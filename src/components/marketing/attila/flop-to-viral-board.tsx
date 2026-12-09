@@ -8,6 +8,7 @@ import type { VsEntry, VsRun } from "./flop-to-viral-data";
 import v from "./flop-to-viral.module.css";
 import { handleOf } from "./ledger-data";
 import { usePaused } from "./pause";
+import { count, SCALE } from "./scale";
 import { useInView, usePrefersReducedMotion } from "./use-in-view";
 import { WORDS } from "./words";
 
@@ -23,6 +24,8 @@ const COUNT_MS = 2000;
 /** A part shows itself once it is this far into the screen (a fifth up from the bottom). */
 const REVEAL_MARGIN = "0px 0px -20% 0px";
 const REDUCE = "(prefers-reduced-motion: reduce)";
+/** The simulated viewers a test plays to (scale.ts): the count's whole. */
+const VIEWERS = SCALE.viewersPerTest;
 
 const f2 = (n: number) => n.toFixed(2);
 
@@ -92,6 +95,16 @@ export function sceneTiles(scenes: readonly (readonly [number, number])[], clipS
 /** The label under the line's end: 15 under it, kept 3 inside the bottom (the sketch's 53 and 30 at 150 × 56). */
 export const endLabelY = (yEnd: number, height: number) => Math.min(height - 3, yEnd + 15);
 
+/**
+ * How many of the 1,000 simulated viewers are still watching at a height on the line: curveScale's y read back to the
+ * share it stands for (3 inside the top is 100%, 3 inside the bottom 0%), times the 1,000, rounded. Fed the point's y,
+ * so the count is the drawn line's own value where the point stands (round(10 × its %)), between the points too.
+ */
+export function watchingAt(yPx: number, height: number, total: number = VIEWERS): number {
+  const share = Math.max(0, Math.min(1, (height - 3 - yPx) / (height - 6)));
+  return Math.round(share * total);
+}
+
 /* ── the reveal ── */
 
 /**
@@ -158,7 +171,7 @@ function countScoresUp(el: HTMLElement) {
 
 /* ── the parts ── */
 
-/** One post: its clip, its score, its line with the point riding it, its scenes, its sentence. */
+/** One post: its clip, its score, its line with the point riding it, its scenes, the viewers still watching. */
 function Card({
   run,
   entry,
@@ -179,8 +192,8 @@ function Card({
   const lineBox = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const point = useRef<SVGGElement>(null);
-  const playhead = useRef<HTMLSpanElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const watching = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(LINE_W_FALLBACK);
 
   // the line is as wide as the card's inside: measured, and again whenever it changes
@@ -203,17 +216,23 @@ function Card({
   const yEnd = y(endPct);
   // where the point starts (the clip at 0:00; the same at any width): written once, then moved by the script below
   const y0 = y(run.points[0]![1]);
+  // the count as the server writes it: the clip at 0:00, the whole 1,000 (the first frame writes the same, no mismatch)
+  const atStart = watchingAt(y0, LINE_H);
+  // for a reader, in the card's name: the line's end as a count (the live count itself is unsaid, it changes every frame)
+  const stayed = Math.round((endPct / 100) * VIEWERS);
 
-  // The point and the strip's playhead follow the clip's own time, every frame while it plays on screen; the scenes it
-  // has not reached yet stay dim. Under the page's pause or reduced motion the clip holds, and so do they.
+  // The point and the count follow the clip's own time, every frame while it plays on screen (written to the page, no
+  // render per frame); the scenes it has not reached yet stay dim. Under the page's pause or reduced motion the clip
+  // holds, and so do they, at the clip's own time.
   useEffect(() => {
     const clip = video.current;
     const dot = point.current;
-    const bar = playhead.current;
     const box = strip.current;
-    if (!clip || !dot || !bar || !box) return;
+    const num = watching.current;
+    if (!clip || !dot || !box || !num) return;
     const tileEls = [...box.querySelectorAll<HTMLElement>("[data-scene]")];
     let last = -1;
+    let shown = -1;
     const place = () => {
       const dur = Number.isFinite(clip.duration) && clip.duration > 0 ? clip.duration : clipS;
       const share = clip.currentTime / dur;
@@ -221,7 +240,11 @@ function Card({
       if (p.x === last) return;
       last = p.x;
       dot.setAttribute("transform", `translate(${f2(p.x)} ${f2(p.y)})`);
-      bar.style.transform = `translateX(${f2(p.x)}px)`;
+      const n = watchingAt(p.y, LINE_H);
+      if (n !== shown) {
+        shown = n;
+        num.textContent = count(n);
+      }
       const t = Math.max(0, Math.min(1, share)) * clipS;
       tileEls.forEach((el, k) => el.toggleAttribute("data-ahead", t < (scenes[k]?.[0] ?? 0)));
     };
@@ -237,7 +260,7 @@ function Card({
   }, [live, width, segs, clipS, scenes]);
 
   return (
-    <section className={v.card} aria-label={w.card(run.views)} data-run={flop ? "flop" : "hit"}>
+    <section className={v.card} aria-label={w.card(run.views, count(stayed), count(VIEWERS))} data-run={flop ? "flop" : "hit"}>
       <div className={v.clip}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the post's own still, lazy and low priority (the headline stays the largest paint) */}
         <img src={run.still} alt="" loading="lazy" decoding="async" fetchPriority="low" />
@@ -282,10 +305,13 @@ function Card({
               {run.marked === k && <span className={v.mark} data-part="mark" />}
             </div>
           ))}
-          <span ref={playhead} className={v.playhead} data-playhead="" />
         </div>
-        <p className={v.say} data-flop={flop ? "" : undefined}>
-          {run.sentence}
+        {/* the viewers still watching at the clip's time, under the scenes (owner 2026-12-09: "/1000 viewers watching") */}
+        <p className={v.live} aria-hidden="true">
+          <b ref={watching} data-watching="">
+            {count(atStart)}
+          </b>
+          <span>{w.watching(count(VIEWERS))}</span>
         </p>
       </div>
     </section>
@@ -294,12 +320,11 @@ function Card({
 
 /**
  * The pair under the hero's button (owner 2026-12-09, the approved sketch): the header row (each post's views, the
- * word under it, one arrow), then the two cards; it ends there (owner 2026-12-09: no breakdown). Handed the entry
- * already through the mock gate (flop-to-viral.tsx, on the server): this part never decides whether a mock may be drawn.
+ * word under it, one arrow), then the two cards; it ends there (owner 2026-12-09: no breakdown).
  *
  * Moves: the scores count up and the lines draw from the left once, the first time the cards come on screen. The point
- * and the strip's playhead run off each clip's real time while it plays. The clips themselves start, hold and stay
- * still as every landing clip does (strip-clips.tsx).
+ * and the count of viewers still watching run off each clip's real time while it plays. The clips themselves start,
+ * hold and stay still as every landing clip does (strip-clips.tsx).
  */
 export function VsBoard({ entry }: { entry: VsEntry }) {
   const w = WORDS.flop;

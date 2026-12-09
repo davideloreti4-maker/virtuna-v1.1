@@ -6,15 +6,16 @@
  * the same hook posted twice; their views as counted on TikTok on `VS_COUNTED`. The 2M post was posted FIRST and the
  * 604 one later, so the page never says "before" or "after". `clip` is each post's first 10 s, muted, 288 x 512 H.264
  * (public/landing/vs/); `still` is its poster, shown until the clip plays; `frames` are one frame from each scene
- * (0–3, 3–6, 6–10 s). The creator's OK is still owed before real traffic.
+ * (0–3, 3–6, 6–10 s). The creator gave her OK to show her videos (owner, 9 Dec 2026).
  *
- * NOT real: every Attila figure here (the score, the line, the sentence) is a stand-in, never run through
- * Attila. So the entry is a mock: it passes proof-gate.ts like proof-data.ts's entries (drawn only where mocks are
- * allowed, decided on the server) and carries the visible "Example" tag wherever it is drawn. Replacing it with a real
- * run is a change to this file only.
+ * NOT real: the Attila numbers (each score, each still-watching line, and the live count read off that line) are
+ * illustrative, written for the sketch; they are not a recorded Attila run. The entry used to be a mock with a visible
+ * "Example" tag; the owner removed the tag knowingly on 9 Dec 2026, so it is no longer a mock and is drawn everywhere,
+ * production included, whatever LANDING_MOCK_PROOF says. Replacing the numbers with a real run is a change to this
+ * file only.
  */
 
-/** One of the two posts, and Attila's (stand-in) read of it. */
+/** One of the two posts, and Attila's (illustrative) read of it. */
 export type VsRun = {
   /** the post: its creator's @ is read from it (ledger-data.ts handleOf) */
   url: string;
@@ -27,16 +28,13 @@ export type VsRun = {
   frames: readonly string[];
   /** 0–100 */
   score: number;
-  /** the read in one line, under the scenes */
-  sentence: string;
   /** the still-watching line: `[seconds, percent still watching]`, 100% at 0:00, the last at the clip's end */
   points: readonly (readonly [number, number])[];
-  /** the scene the sentence names, in the app's coral (scene-strip.tsx's mark), or none */
+  /** the scene marked in the app's coral (scene-strip.tsx's mark), or none */
   marked: number | null;
 };
 
 export type VsEntry = {
-  mock?: true;
   /** the clips' length in seconds: the line's and the scenes' time axis */
   clipS: number;
   /** the scenes, `[start, end]` in seconds */
@@ -48,7 +46,6 @@ export type VsEntry = {
 export const VS_COUNTED = "Dec 3, 2026";
 
 export const FLOP_TO_VIRAL: VsEntry = {
-  mock: true,
   clipS: 10,
   scenes: [
     [0, 3],
@@ -62,7 +59,6 @@ export const FLOP_TO_VIRAL: VsEntry = {
     still: "/landing/vs/flop.webp",
     frames: ["/landing/vs/flop-0.webp", "/landing/vs/flop-1.webp", "/landing/vs/flop-2.webp"],
     score: 32,
-    sentence: "Half leave by 0:03.",
     points: [
       [0, 100],
       [1, 85],
@@ -81,7 +77,6 @@ export const FLOP_TO_VIRAL: VsEntry = {
     still: "/landing/vs/hit.webp",
     frames: ["/landing/vs/hit-0.webp", "/landing/vs/hit-1.webp", "/landing/vs/hit-2.webp"],
     score: 79,
-    sentence: "Most watch to the end.",
     points: [
       [0, 100],
       [1, 95],

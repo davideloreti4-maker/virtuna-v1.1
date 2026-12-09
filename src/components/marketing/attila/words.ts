@@ -22,18 +22,19 @@ export const WORDS = {
   // The page's one action says the price ("Try for $1": priceWords().headerAction; owner 2026-12-08: short). Signed in, it opens the app.
   action: { open: "Open Attila" },
   /**
-   * The hero (owner 2026-12-07, v2; the headline 2026-12-09): the announcement pill, the headline in the full tone with
-   * "go viral" in the accent, its end in the quiet grey, then a real post opened by TikTok's icon (VolumeReel's "Pingo
+   * The hero (owner 2026-12-07, v2; the headline and no pill over it 2026-12-09): the headline in the full tone with
+   * "1,000 viewers" in the accent, its end in the quiet grey, then a real post opened by TikTok's icon (VolumeReel's "Pingo
    * AI" line) and its creator's @, the action, the pair under it (flop-to-viral.tsx, its words `flop` below), then the
    * strip of real posts (formats.tsx). Every figure and the handle come from scale.ts, ledger-data.ts or
    * cover-row-data.ts; these are the words around them.
    */
   hero: {
-    // the headline (owner 2026-12-09, the approved sketch): a question Attila answers with a test before posting, not a
-    // promise; `titleHot`, its end, in the accent the live count had (hero.module.css .hot); `titleEnd` in the quiet
-    // grey, on its own line.
-    title: "Know if your video will go viral",
-    titleHot: "go viral",
+    // the headline (owner 2026-12-09, second pass): what the visitor does, test the video on the simulated viewers, before
+    // posting; no promise. `titleHot`, its end, in the accent the live count had (hero.module.css .hot); a no-break
+    // space holds "1,000 viewers" on one line. `titleEnd` in the quiet grey, on its own line. The 1,000 is scale.ts's
+    // viewersPerTest (words.test.ts checks it).
+    title: "Test your video on 1,000\u00a0viewers",
+    titleHot: "1,000\u00a0viewers",
     titleEnd: "before you post it.",
     // the line under the headline, opened by the platform's icon: a real post from the ledger (its first row), named by
     // its creator's @ (owner 2026-12-07; ledger-data.ts handleOf), and its one fact (the clean-UX pass, owner
@@ -43,9 +44,6 @@ export const WORDS = {
       line: (handle: string, followers: string, views: string) => `${handle} ${subAfter(followers, views)}`,
       after: subAfter,
     },
-    // owner 2026-12-08: "Simulate how your audience reacts to your video", with the app's Audience glyph. The tail
-    // shows from 480 px: on a phone the whole line would not fit one line.
-    pill: { lead: "Simulate how your audience reacts", tail: "to your video" },
     // the icon's name for a screen reader
     platform: "TikTok",
     // the second button, beside the action (wide only): the app's story under the hero (section 1, #steal)
@@ -83,20 +81,26 @@ export const WORDS = {
   },
   // The pair under the hero's button (flop-to-viral.tsx; owner 2026-12-09, the approved sketch): one creator's same hook
   // posted twice, the post that flopped beside the one that went viral, each with Attila's read of it. The views, the
-  // clips and the @ are hers (flop-to-viral-data.ts); the score, the line and the sentence are stand-ins,
-  // marked "Example" (trust.mock). Never "before"/"after": the 2M post was posted first.
+  // clips and the @ are hers, shown with her OK (flop-to-viral-data.ts); the score, the line and the count read off it
+  // are illustrative, shown with no tag since the owner removed it (2026-12-09). Never "before"/"after": the 2M post was
+  // posted first.
   flop: {
     views: (n: string) => `${n} views`,
     flopped: "Flopped",
     viral: "Went viral",
-    /** a card's name for a reader: "The 604-view video" */
-    card: (n: string) => `The ${n}-view video`,
+    /**
+     * a card's name for a reader, with what its live count shows as one figure (the count itself is unsaid: it changes
+     * every frame): "The 604-view video: 290 of 1,000 simulated viewers stayed"
+     */
+    card: (n: string, stayed: string, total: string) => `The ${n}-view video: ${stayed} of ${total} simulated viewers stayed`,
     /** its clip's name: "@meals.with.sierra’s video with 604 views" */
     video: (handle: string, n: string) => `${handle}’s video with ${n} views`,
     /** after the score, in the quiet grey (no "Score" label) */
     outOf: "/100",
     /** under the line's end: the share still watching at the clip's end */
     stayed: (pct: number) => `${pct}% stayed`,
+    /** after the live count under the scenes, in the muted grey: "742" then "/1,000 watching" (owner 2026-12-09) */
+    watching: (total: string) => `/${total} watching`,
   },
   // Section 1 (steal/steal.tsx): the app's own screens, from a viral video to her own hook, tested. The window's words
   // are the app's (steal-screens.tsx); these are the page's around it.

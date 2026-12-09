@@ -39,12 +39,14 @@ describe("AttilaLanding", () => {
     expect(container.querySelector("#why")).toBeNull();
   });
 
-  it("leads with the pill, the headline with \"go viral\" in the accent, its end in grey, a real post opened by TikTok's icon, the covers", () => {
+  it("leads with the headline (no pill over it), \"1,000 viewers\" in the accent, its end in grey, a real post opened by TikTok's icon, the covers", () => {
     render(<AttilaLanding />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    // the headline as a reader hears it (owner 2026-12-09): one sentence; no live count in it any more
+    // the headline as a reader hears it (owner 2026-12-09, second pass): one sentence; no live count in it any more
     expect(h1).toHaveAccessibleName(`${WORDS.hero.title} ${WORDS.hero.titleEnd}`);
-    expect(h1).toHaveAccessibleName("Know if your video will go viral before you post it.");
+    expect(h1.textContent!.replace(/\u00a0/g, " ")).toBe("Test your video on 1,000 viewers before you post it.");
+    // "1,000 viewers" never splits across two lines: a no-break space holds it
+    expect(h1.querySelector(":scope > b")!.textContent).toBe("1,000\u00a0viewers");
     expect(h1.textContent).not.toContain(count(SCALE.dataset));
     // one block of text (its largest paint): the accent an inline <b> holding the title's end, the grey half a <span>
     // after a break
@@ -53,18 +55,11 @@ describe("AttilaLanding", () => {
     expect(h1.querySelector(":scope > span")!.textContent).toBe(WORDS.hero.titleEnd);
     expect(h1.querySelectorAll("div, p")).toHaveLength(0);
     const hero = h1.closest("section")!;
-    // the pill over the headline (owner 2026-12-08): the app's Audience glyph, "Simulate how your audience reacts to your
-    // video" (the tail shows from 480 px), a cream arrow; one tap to the simulation's section
-    const pill = within(hero).getByRole("link", { name: `${WORDS.hero.pill.lead} ${WORDS.hero.pill.tail}` });
-    expect(pill).toHaveAccessibleName("Simulate how your audience reacts to your video");
-    expect(pill).toHaveAttribute("href", "#clone");
-    expect(pill.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(pill.querySelector("b")).toHaveTextContent("Simulate how your audience reacts");
-    // the ring, the arrow and the light round the hairline are drawn, never said; the light's rx is an attribute too
-    // (Safari before 17.4 ignores the CSS rx)
-    for (const svg of pill.querySelectorAll("svg")) expect(svg.closest('[aria-hidden="true"]')).not.toBeNull();
-    expect(pill.querySelector('rect[pathLength="100"]')).toHaveAttribute("rx", "16");
-    // the pill opens the simulation's section, right after the hero
+    // no pill over the headline (owner 2026-12-09: "remove the pill from the hero"): the headline opens the hero, and
+    // nothing in the hero links to the simulation's section, which still follows it
+    expect(hero.firstElementChild).toBe(h1);
+    expect(hero.querySelector('a[href="#clone"]')).toBeNull();
+    expect(hero.textContent).not.toMatch(/Simulate how your audience reacts/);
     expect(hero.nextElementSibling!.id).toBe("clone");
     // the line: TikTok's icon, then the ledger's first row as counted, its creator's @ in the full tone (owner
     // 2026-12-07); it ends there (clean-UX pass 2026-12-08: "Stop guessing. Steal…" cut, the close says it)
@@ -173,7 +168,8 @@ describe("AttilaLanding", () => {
     // nowhere else on the page
     const pair = document.querySelector<HTMLElement>("[data-vs]")!;
     for (const run of [FLOP_TO_VIRAL.flop, FLOP_TO_VIRAL.hit]) {
-      const card = within(pair).getByRole("region", { name: WORDS.flop.card(run.views) });
+      const stayed = count(Math.round(run.points.at(-1)![1] * 10));
+      const card = within(pair).getByRole("region", { name: WORDS.flop.card(run.views, stayed, count(SCALE.viewersPerTest)) });
       expect(card.textContent!.split(handleOf(run))).toHaveLength(2);
     }
     expect(document.body.textContent!.replace(pair.textContent!, "")).not.toContain(handleOf(FLOP_TO_VIRAL.flop).slice(1));
