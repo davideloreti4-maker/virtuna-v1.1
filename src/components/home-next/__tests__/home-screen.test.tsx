@@ -89,7 +89,8 @@ describe("HomeScreen — greeting and field", () => {
     expect(screen.getAllByTestId("slot")).toHaveLength(1);
     const dock = dockOf(container);
     expect(dock).toContainElement(screen.getByTestId("slot"));
-    expect(dock).toHaveClass("sticky", "bottom-0", "pb-[30px]", "md:pb-[24px]");
+    // The Claude app's 8 at the phone's sides and foot (owner 2026-12-09); 16 and 24 from md up.
+    expect(dock).toHaveClass("sticky", "bottom-0", "px-2", "pb-[8px]", "md:px-4", "md:pb-[24px]");
     // No ground and no fade (owner 2026-12-09): the page passes under the field and stays seen around
     // it, and a tap beside the field reaches the page; the field itself takes taps.
     expect(dock.className).not.toMatch(/\bbg-|before:/);
@@ -679,7 +680,11 @@ describe("HomeScreen — New chat (owner 2026-11-26: an empty chat, not Home; re
     const { container } = render(<HomeScreen {...props({ mode: "chat" })} />);
     const dock = dockOf(container);
     expect(dock).toContainElement(screen.getByTestId("slot"));
-    expect(dock).toHaveClass("sticky", "bottom-0", "bg-background", "pb-[30px]", "md:pb-[24px]");
+    expect(dock).toHaveClass("sticky", "bottom-0", "px-2", "pb-[8px]", "md:px-4", "md:pb-[24px]");
+    // No ground, as everywhere since 2026-12-09; taps beside the field reach the page.
+    expect(dock.className).not.toMatch(/\bbg-|before:/);
+    expect(dock).toHaveClass("pointer-events-none");
+    expect(screen.getByTestId("slot").parentElement).toHaveClass("pointer-events-auto");
     // The dock comes after the heading and the chips: the last thing on the page.
     const heading = screen.getByRole("heading", { level: 1, name: "What are we making?" });
     expect(heading.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

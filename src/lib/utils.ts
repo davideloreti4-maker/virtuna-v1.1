@@ -30,6 +30,7 @@ const TYPE_ROLES = [
   "body",
   "reading",
   "prose",
+  "lead",
   "title",
   "subhead",
   "heading",

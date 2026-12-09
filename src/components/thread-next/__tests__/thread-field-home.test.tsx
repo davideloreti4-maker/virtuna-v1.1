@@ -74,7 +74,7 @@ const clip = (name = "take.mp4", type = "video/mp4") => new File(["x"], name, { 
 const text = () => screen.getByRole("textbox") as HTMLTextAreaElement;
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const picked = () => document.querySelector('[data-part="picked-skill"]');
-/** The picked tag's label: the skill and its drawn price ("Hooks · 1"). */
+/** The picked tag's label: the skill's name (no price since 2026-12-09). */
 const pickedLabel = () => (picked() ? within(picked() as HTMLElement).getAllByRole("button")[0]! : null);
 
 beforeEach(() => {
@@ -120,15 +120,15 @@ describe("ThreadField on Home: the audience", () => {
 });
 
 describe("ThreadField on Home: the picked skill", () => {
-  it("shows on the toolbar, under the text, in Skills' place: the price drawn short and said in words", () => {
+  it("shows on the toolbar, under the text, in Skills' place: the skill's name alone, no price (owner 2026-12-09)", () => {
     const { p, rerender } = renderField({ tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 } }) });
     expect(text().compareDocumentPosition(picked()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Skills" })).toBeNull();
-    expect(pickedLabel()).toHaveTextContent(/^Hooks · 1$/);
-    expect(pickedLabel()).toHaveAccessibleDescription("1 credit");
+    expect(pickedLabel()).toHaveTextContent(/^Hooks$/);
+    expect(pickedLabel()).not.toHaveAccessibleDescription();
     rerender(<ThreadField {...p} tool="test" bar={home({ picked: { label: "Simulate", price: 10 } })} />);
-    expect(pickedLabel()).toHaveTextContent(/^Simulate · 10$/);
-    expect(pickedLabel()).toHaveAccessibleDescription("10 credits");
+    expect(pickedLabel()).toHaveTextContent(/^Simulate$/);
+    expect(pickedLabel()).not.toHaveAccessibleDescription();
     rerender(<ThreadField {...p} tool="chat" bar={home({ picked: { label: "Chat", price: null } })} />);
     expect(pickedLabel()).toHaveTextContent(/^Chat$/);
   });
@@ -226,14 +226,24 @@ describe("ThreadField on Home: the card", () => {
     expect(text()).toHaveAttribute("rows", "1");
   });
 
-  it("is a solid floating layer in both places, never glass (rebuild 2026-11-26)", () => {
-    const { unmount } = renderField();
-    expect(screen.getByTestId("thread-field").style.backdropFilter).toBe("");
-    expect(screen.getByTestId("thread-field")).toHaveClass("bg-float", "rounded-3xl", "shadow-[var(--shadow-field)]");
-    unmount();
-    renderField({ bar: null });
-    expect(screen.getByTestId("thread-field").style.backdropFilter).toBe("");
-    expect(screen.getByTestId("thread-field")).toHaveClass("bg-float", "rounded-3xl", "shadow-[var(--shadow-field)]");
+  it("from md up a solid card; on a phone the Claude app's glass card (owner 2026-12-09)", () => {
+    for (const bar of [undefined, null]) {
+      const { unmount } = renderField(bar === null ? { bar: null } : {});
+      const card = screen.getByTestId("thread-field");
+      // Desktop: solid, claude.ai's ring and fall.
+      expect(card).toHaveClass("bg-float", "rounded-3xl", "shadow-[var(--shadow-field)]");
+      // Phone: glass (the token's fill, the inline blur), radius 26, the floating fall.
+      expect(card).toHaveClass("max-md:bg-glass", "max-md:rounded-[var(--radius-composer)]!", "max-md:shadow-[var(--shadow-field-float)]!");
+      expect(card.style.backdropFilter).toContain("blur(");
+      unmount();
+    }
+  });
+
+  it("on a phone the toolbar is the app's: a round +, pills for words, a round send", () => {
+    renderField();
+    expect(screen.getByRole("button", { name: "Add a video" }).className).toMatch(/max-md:rounded-full.*max-md:w-9|max-md:w-9.*max-md:rounded-full/);
+    expect(screen.getByRole("button", { name: "Skills" })).toHaveClass("max-md:h-9", "max-md:rounded-full", "max-md:px-3.5");
+    expect(screen.getByRole("textbox").className).toContain("max-md:text-lead");
   });
 });
 
@@ -389,10 +399,10 @@ describe("ThreadField on Home: a tap on the audience while its popover is open o
   });
 });
 
-describe("ThreadField on Home: send says what the picked skill costs (B6)", () => {
-  it("while a skill is picked, send is described by the pill's text", () => {
+describe("ThreadField on Home: send says which skill it runs (B6; no credits since 2026-12-09)", () => {
+  it("while a skill is picked, send is described by the tag's text", () => {
     renderField({ tool: "hooks", canSend: true, value: "meal prep", sendLabel: "Generate hooks", bar: home({ picked: { label: "Hooks", price: 1 } }) });
-    expect(button("Generate hooks")).toHaveAccessibleDescription("Hooks · 1 credit");
+    expect(button("Generate hooks")).toHaveAccessibleDescription("Hooks");
   });
 
   it("with nothing picked send has no description", () => {

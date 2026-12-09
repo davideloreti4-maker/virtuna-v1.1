@@ -241,8 +241,9 @@ Owner ruling 2026-11-18: this look replaces the flat-warm charcoal system above.
 default (owner ruling 2026-12-05; light was the default until then): the server renders
 `data-theme="dark"` and the head script repaints light only when Light, or Match system on a light
 system, is stored (`src/lib/theme/theme.ts`, `DEFAULT_THEME`). The landing at `/` is dark only
-(owner 2026-12-05): page `#111111`, bands `#0a0a0a`, the app windows it shows at the app's own
-`#191919`, so they stand a step above the page with no glow (`landing.module.css` `.root`). Until
+(owner 2026-12-05): page `#111111`, bands `#0a0a0a`, the app windows it shows at `#191919` (its own
+values, kept when the app's ground went to `#151515` on 2026-12-09), so they stand a step above the
+page with no glow (`landing.module.css` `.root`). Until
 cut-over both exist. With the flag on, the root layout renders
 `<html data-look="next" data-theme="light|dark">` and the scoped blocks in `globals.css`
 (`:root[data-look="next"]` and `…[data-theme="dark"]`) re-value the semantic tokens. Spec:
@@ -257,8 +258,8 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 
 | Token | Role | Light | Dark |
 |---|---|---|---|
-| `--color-background` | ground | `#f9f9f7` | `#191919` |
-| `--color-sidebar` | the desktop sidebar's panel, edged by a hairline | `#f2f1ee` | `#1f1f1f` |
+| `--color-background` | ground | `#f9f9f7` | `#151515` |
+| `--color-sidebar` | the desktop sidebar's panel, edged by a hairline, and the phone's menu | `#f2f1ee` | `#111111` |
 | `--color-surface` | card | `#ffffff` | `#1f1f1f` |
 | `--color-float` | floating layer: message field, popover and menu, dialog, sheet, toast (it wears the float shadow) | `#ffffff` | `#303030` |
 | `--color-surface-elevated` | raised control on a card, tooltip | `#f0efec` | `#303030` |
@@ -287,13 +288,17 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 
 Dark is claude.ai's palette (measured from its `--cds-*` sheet, 2026-12-04): neutral greys with no
 warm cast, white text at .93 / .57 / .40, hover and selected at white 7.5% / 15%. Two fills carry
-depth: a card (`bg-surface`, `#1f1f1f`, the sidebar's tone) sits one faint step above the ground
+depth: a card (`bg-surface`, `#1f1f1f`) sits one faint step above the ground
 and is flat, edged by the 10% hairline (claude.ai's card line is 12%, measured 2026-12-05), and a
 floating layer (`bg-float`) sits clearly lighter and is the only thing that casts a shadow, as
 Claude's message field and menus do. The sidebar's edge is the same hairline in both themes, and
 the message field's controls are ghosts in both. In light both fills are white. Anything
 that wears `--shadow-float` takes `bg-float`; a part inside it painted "the panel's colour" (a
 segment's lit option, a cut-out ring) takes it too.
+
+The dark ground and the sidebar are the Claude iOS app's (owner 2026-12-09, measured on its
+screenshots): the page `#151515`, the menu `#111111`, darker than the page, on the phone and on the
+desktop sidebar alike.
 
 Rules: one meaning per colour (green and coral only say "against your usual"; ink is action).
 `--color-foreground-muted` never carries information on its own. `--color-below` is for arcs,
@@ -319,8 +324,23 @@ hairline and nothing else, in both themes; only the message field and floating l
 Consume these as `shadow-[var(--shadow-float)]`. The utilities `shadow-float`, `shadow-button`
 and `shadow-rest` carry the legacy value: Tailwind copies a shadow token into its utility at
 build time. Glass = `bg-glass` plus `backdrop-filter: blur(24px) saturate(1.6)` as an inline
-style, only where chrome floats over content (the message field, controls on a video). The
-phone has no bottom tab bar: the left drawer, an opaque panel, is its one way around.
+style, only where chrome floats over content (the message field, controls on a video, the phone's
+pushed header). The phone has no bottom tab bar: the left drawer, an opaque panel, is its one way
+around.
+
+The phone's chrome is the Claude iOS app's (owner 2026-12-09). The pushed header has no band behind
+it: a 44 round glass button at the left (Back, or the menu's lines in a chat not opened from Library),
+the title (and the subtitle under it) in a glass pill that hugs it in the middle, a 44 round glass New
+chat at the right; the screen scrolls under them and starts below them at rest. Its glass lays the
+sunken tint over `bg-glass` (`#373737` on the dark ground; the app's pills measure `#353535` to
+`#383838`); its one blur object is `GLASS` in `src/components/shell/glass.tsx` (`shell-guard.test.ts`).
+The drawer (`min(77vw, 320px)`) slides in from the left and pushes the page aside: the page stays in
+view at the right as a card (radius 40, the hover hairline, its content faded to 40% under the ground
+at 60%, the menu's colour round its corners), and a tap on it closes the menu. In the menu: Attila and
+a round search (the palette) at the top, the places as 50-tall rows at 17 with no fill, Recent (a
+speech-bubble glyph per chat, the open one lit by `bg-active`, a small spinner for a chat whose run
+goes on in the background) and "View all" to Library, and at the foot the account's picture (Profile,
+Earn, Settings and Log out behind it, in a menu) and New chat, a white pill.
 
 ### Next look: type, radius, parts
 

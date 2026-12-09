@@ -59,12 +59,12 @@ describe("/dev/settings", () => {
     expect(await thrown(() => Page(search({ state: "nope" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
   });
 
-  it("opens paid by default: Creator, renews 14 Dec, 312 of 500 credits, the made-up email", async () => {
+  it("opens paid by default: Creator, renews 14 Dec, the made-up email, and no credits", async () => {
     const element = await show();
     expect(isValidElement(element) && element.props.state).toBe("paid");
     expect(plan().getByText("Creator")).toBeInTheDocument();
     expect(plan().getByText("$49 a month · renews 14 Dec")).toBeInTheDocument();
-    expect(plan().getByText("312 of 500 credits left")).toBeInTheDocument();
+    expect(plan().queryByText(/credit/i)).toBeNull();
     expect(account().getByText("nia@example.com")).toBeInTheDocument();
   });
 
@@ -74,11 +74,13 @@ describe("/dev/settings", () => {
     ["trial", "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
     ["cancelled", "Ends 14 Dec. Nothing more is billed."],
     ["pastdue", "Whop couldn't take the payment. Update your card there to keep your plan."],
-    ["studio", "Unlimited credits"],
+    ["studio", "$499 a month · renews 2 Dec"],
+    ["usage", "74% used"],
     ["error", "Couldn't load your plan."],
-  ])("%s: the plan card says it", async (state, words) => {
+  ])("%s: the plan card says it, and never a credit", async (state, words) => {
     await show(state);
     expect(plan().getByText(words)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).not.toMatch(/credit/i);
   });
 
   it("loading: the plan card's outline, busy, no words", async () => {

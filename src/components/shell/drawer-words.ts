@@ -4,6 +4,10 @@ export const DRAWER_WORDS = {
   openMenu: "Open menu",
   /** The drawer's title, for a screen reader. */
   menu: "Menu",
-  /** Under Recent: opens Library, where every chat is. */
-  allChats: "All chats",
+  /** The round button at the top right: opens the search over chats and places (the palette). */
+  search: "Search chats",
+  /** Under Recent: opens Library, where every chat is (the Claude app's "View all ›"). */
+  viewAll: "View all",
+  /** A Recent row whose run goes on in the background, for a screen reader (its spinner is drawn). */
+  running: "running",
 } as const;

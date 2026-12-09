@@ -28,6 +28,10 @@ import { useReturnFocus } from "./use-return-focus";
  * outside close them. It opens from plain buttons, so it hands focus back itself
  * (`useReturnFocus`); when what opened it has left the page (More's row), focus goes to the
  * field's text.
+ *
+ * Kept simple, as the Claude app's model picker (owner 2026-12-09: "make audience really simple,
+ * same Claude style … and something to add"): the audiences as a plain list (the name, what it is
+ * modeled on, a check on the one in use) with no rules between them, then one clear add row.
  */
 
 export interface AudienceSheetProps {
@@ -51,10 +55,10 @@ function ChoiceRow({ choice, onSelect }: { choice: AudienceChoice; onSelect(audi
       aria-labelledby={`${id}-name`}
       aria-describedby={`${id}-line`}
       onClick={() => onSelect(choice.audience)}
-      className="flex min-h-[56px] w-full items-center gap-3 px-1 py-2 text-left"
+      className="flex min-h-[56px] w-full items-center gap-3 rounded-xl px-1 py-2 text-left"
     >
       <span className="min-w-0 flex-1">
-        <span id={`${id}-name`} className="block truncate text-ui font-[560] text-foreground">{choice.audience.name}</span>
+        <span id={`${id}-name`} className="block truncate text-ui font-[560] text-foreground max-md:text-lead">{choice.audience.name}</span>
         <span id={`${id}-line`} className="flex items-center gap-1.5 text-meta text-foreground-secondary">
           {choice.audience.source_account_id && platformIdOf(choice.audience.platform) && (
             <PlatformLogo platform={platformIdOf(choice.audience.platform)!} size={13} />
@@ -67,8 +71,8 @@ function ChoiceRow({ choice, onSelect }: { choice: AudienceChoice; onSelect(audi
   );
 }
 
-/** Its text lines up with the audiences above it; the "+" sits in the column the check uses (a
- *  leading disc pushed this one row's text 48 px in from the others). */
+/** The add row, as the Claude app's: a round "+" and the words, after the list. Its line says what
+ *  adding means (the accessible description). */
 function NewAudienceRow({ onClick }: { onClick: () => void }) {
   const id = useId();
   return (
@@ -77,13 +81,15 @@ function NewAudienceRow({ onClick }: { onClick: () => void }) {
       aria-labelledby={`${id}-name`}
       aria-describedby={`${id}-line`}
       onClick={onClick}
-      className="flex min-h-[56px] w-full items-center gap-3 px-1 py-2 text-left"
+      className="mt-1 flex min-h-[56px] w-full items-center gap-3 px-1 py-2 text-left"
     >
+      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-active text-foreground">
+        <PlusIcon size={18} strokeWidth={2} />
+      </span>
       <span className="min-w-0 flex-1">
-        <span id={`${id}-name`} className="block text-ui font-[560] text-foreground">New audience</span>
+        <span id={`${id}-name`} className="block text-ui font-[560] text-foreground max-md:text-lead">New audience</span>
         <span id={`${id}-line`} className="block text-meta text-foreground-secondary">Connect an account or describe one</span>
       </span>
-      <PlusIcon size={18} strokeWidth={2} aria-hidden className="shrink-0 text-foreground-secondary" />
     </button>
   );
 }
@@ -109,7 +115,7 @@ function AudienceBody({
         </IconButton>
       </div>
 
-      <div className="divide-y divide-border">
+      <div>
         {choices.map((choice) => (
           <ChoiceRow key={choice.audience.id} choice={choice} onSelect={onSelect} />
         ))}

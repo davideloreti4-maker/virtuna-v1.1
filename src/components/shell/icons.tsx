@@ -84,6 +84,28 @@ export const BackIcon: ShellIcon = (props) => (
   </Glyph>
 );
 
+/** "View all" under the menu's Recent: Back's chevron, turned. */
+export const ForwardIcon: ShellIcon = (props) => (
+  <Glyph {...props}>
+    <path d="m9.5 6 6 6-6 6" />
+  </Glyph>
+);
+
+/** The menu's search (the chats and places): a lens. */
+export const SearchIcon: ShellIcon = (props) => (
+  <Glyph {...props}>
+    <circle cx="10.75" cy="10.75" r="6.25" />
+    <path d="m15.5 15.5 4 4" />
+  </Glyph>
+);
+
+/** A chat in the menu's Recent: a speech bubble, as the Claude app marks a chat. */
+export const ChatIcon: ShellIcon = (props) => (
+  <Glyph {...props}>
+    <path d="M12 4.75c4.3 0 7.5 2.9 7.5 6.6s-3.2 6.6-7.5 6.6c-.9 0-1.8-.1-2.6-.4L5.5 19.2l1-3.3c-1.3-1.2-2-2.8-2-4.5 0-3.7 3.2-6.65 7.5-6.65z" />
+  </Glyph>
+);
+
 /** The phone's menu inside a chat, in Back's place: three equal lines. */
 export const MenuIcon: ShellIcon = (props) => (
   <Glyph {...props}>

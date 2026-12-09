@@ -129,14 +129,15 @@ describe("ThreadField: the toolbar (rebuild 2026-11-26: no skill pills)", () => 
     expect(p.onOpenMore).toHaveBeenCalledTimes(1);
   });
 
-  it("a picked skill takes Skills' place: a tag named for the skill, its price the description of it and of send", () => {
+  it("a picked skill takes Skills' place: a tag named for the skill, no price anywhere (owner 2026-12-09)", () => {
     render(<ThreadField {...props({ tool: "hooks", canSend: true, bar: bar({ picked: { label: "Hooks", price: 1 } }) })} />);
     expect(screen.queryByRole("button", { name: "Skills" })).toBeNull();
-    expect(button("Hooks")).toHaveTextContent(/^Hooks · 1$/);
-    expect(button("Hooks")).toHaveAccessibleDescription("1 credit");
-    expect(button("Send message")).toHaveAccessibleDescription("Hooks · 1 credit");
-    // Drawn once: the only other "·" is the send's hidden description.
-    expect(screen.getAllByText(/·/).filter((el) => !el.closest("[hidden]"))).toHaveLength(1);
+    expect(button("Hooks")).toHaveTextContent(/^Hooks$/);
+    expect(button("Hooks")).not.toHaveAccessibleDescription();
+    // Send still says what it runs, with no credits.
+    expect(button("Send message")).toHaveAccessibleDescription("Hooks");
+    // No credit, no "·", drawn or hidden.
+    expect(document.body.textContent).not.toMatch(/credit|·/);
   });
 
   it("a skill without a price draws none", () => {

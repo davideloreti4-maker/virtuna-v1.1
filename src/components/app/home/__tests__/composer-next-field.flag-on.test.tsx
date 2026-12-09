@@ -681,7 +681,7 @@ describe("the thread's bottom reserve under the flag", () => {
     await remixSlot();
 
     const region = screen.getByTestId("composer-thread-region");
-    expect(region.className).toContain("pb-[calc(var(--field-reserve)+30px)]");
+    expect(region.className).toContain("pb-[calc(var(--field-reserve)+8px)]");
     expect(region.className).toContain("md:pb-[calc(var(--field-reserve)+24px)]");
     expect(region.className).not.toMatch(/pb-\[(184|240)px\]/);
 
@@ -2032,43 +2032,27 @@ describe("task 6: the thread's header", () => {
   });
 });
 
-describe("task 6: a solid base under the field", () => {
-  it("behind the field, the shell's full width, from the field's top edge to the bottom plus a 24px fade; the dock's padding is unchanged", async () => {
+describe("no ground under the field (owner 2026-12-09: the Claude app's composer)", () => {
+  it("the dock draws nothing but the field's column: no base, no fade; the thread passes under it", async () => {
     threadFixture = seededThread();
     await renderComposer();
     await remixSlot();
     const dock = screen.getByTestId("next-field-dock");
-    const base = dock.firstElementChild as HTMLElement;
-    expect(base.getAttribute("aria-hidden")).toBe("true");
-    expect(base.contains(field())).toBe(false);
-    const classes = base.className.split(/\s+/);
-    expect(classes).toEqual(
-      expect.arrayContaining([
-        "pointer-events-none",
-        "absolute",
-        "inset-x-0",
-        "bottom-0",
-        "bg-background",
-        // Solid from 24px down, fading in over its top 24px (`.composer-veil`'s mask pattern).
-        "[-webkit-mask-image:linear-gradient(to_bottom,transparent_0,black_24px)]",
-        "[mask-image:linear-gradient(to_bottom,transparent_0,black_24px)]",
-      ]),
-    );
-    // Its height is the whole measured block plus the space under the field (the dock's own bottom
-    // padding) plus the fade, on the phone and from md up: solid from the field's top edge.
-    const dockClasses = dock.className.split(/\s+/);
-    for (const prefix of ["", "md:"] as const) {
-      const pb = dockClasses.find((c) => c.startsWith(`${prefix}pb-[`) && (prefix || !c.includes(":")))!;
-      const under = Number(pb.match(/pb-\[(\d+)px\]$/)![1]);
-      const h = classes.find((c) => c.startsWith(`${prefix}h-[`) && (prefix || !c.includes(":")))!;
-      expect(h).toBe(`${prefix}h-[calc(var(--field-reserve)_+_${under + 24}px)]`);
-    }
+    // Its one child is the field's column (positioned, for "Go to the latest"); nothing aria-hidden
+    // painted behind it, and the dock itself has no fill and lets taps through around the field.
+    expect(dock.children).toHaveLength(1);
+    const column = dock.firstElementChild as HTMLElement;
+    expect(column.contains(field())).toBe(true);
+    expect(column.className).toContain("relative");
+    expect(dock.querySelector('[aria-hidden="true"][class*="bg-background"]')).toBeNull();
+    expect(dock.className).not.toMatch(/\bbg-|mask-image/);
+    expect(dock.className.split(/\s+/)).toContain("pointer-events-none");
+    // The Claude app's 8 at the phone's sides; 16 from md up, as before.
+    expect(column.className.split(/\s+/)).toEqual(expect.arrayContaining(["px-2", "md:px-4"]));
     // The dock reads the same measurement the thread reserve does.
     expect(dock.style.getPropertyValue("--field-reserve")).toBe(
       screen.getByTestId("composer-thread-region").style.getPropertyValue("--field-reserve"),
     );
-    // The field's column paints above the base (positioned, later in the tree).
-    expect((base.nextElementSibling as HTMLElement).className).toContain("relative");
   });
 });
 

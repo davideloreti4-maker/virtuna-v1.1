@@ -1,8 +1,9 @@
 /**
  * Every word of the new-look Settings page (spec docs/superpowers/specs/2026-11-26-settings-design.md,
  * sections 2, 5 and 6). Plain, as drawn: no "Readings", no "Room" (the licence credit apart), no
- * "personas", no "test". Prices, credits and the trial's terms come from `PLANS` / `TRIAL`; a plan's
- * own price word and its days come with the view (`@/lib/settings/plan-view`).
+ * "personas", no "test", and no credits (owner 2026-12-09: usage is the weekly meter's percentage,
+ * never a credit count). Prices and the trial's terms come from `PLANS` / `TRIAL`; a plan's own price
+ * word and its days come with the view (`@/lib/settings/plan-view`).
  *
  * A day that is not known is left out of its sentence; nothing here prints "null".
  */
@@ -11,7 +12,6 @@ import { PLANS, TRIAL, usageLabel, type Plan } from "@/lib/pricing";
 import type { PlanState, PlanView } from "@/lib/settings/plan-view";
 import type { ThemeChoice } from "@/lib/theme/theme";
 
-const count = (n: number) => n.toLocaleString("en-US");
 /** "$49 a month": the plan's price word, as the view writes it. */
 const aMonth = (plan: Plan) => `${plan.price} a month`;
 
@@ -38,10 +38,8 @@ export const SEE_PLANS = "See plans";
 export const MANAGE = "Manage on Whop";
 export const MANAGE_LINE = "Payment, invoices, cancel";
 export const UPDATE_ON_WHOP = "Update on Whop";
-export const METER_LABEL = "Credits left";
 /** The weekly usage meter's accessible name: the week, or the trial's pool. */
 export const USAGE_METER_LABEL = { week: "Usage this week", trial: "Trial usage" } as const;
-export const UNLIMITED_CREDITS = "Unlimited credits";
 
 /** A link that leaves for Whop, as a screen reader names it: "Manage on Whop, opens Whop in a new tab". */
 export const opensWhop = (label: string) => `${label}, opens Whop in a new tab`;
@@ -70,25 +68,10 @@ export function planLine(view: PlanView): string {
   }
 }
 
-/** "312 of 500 credits left", "30 of 50 trial credits left", "Unlimited credits"; null: no credits to say. */
-export function creditsLine(view: PlanView): string | null {
-  if (view.kind === "none" || view.credits === null) return null;
-  if (view.credits === "unlimited") return UNLIMITED_CREDITS;
-  const noun = view.state === "trial" ? "trial credits" : "credits";
-  return `${count(Math.max(0, view.credits.left))} of ${count(view.credits.limit)} ${noun} left`;
-}
-
-/** What stands at the right of the credits: "Resets 14 Dec", "Until 14 Dec" (cancelled), "Ends 29 Nov" (trial). */
-export function creditsNote(view: PlanView): string | null {
-  if (view.kind === "none" || view.credits === null || view.credits === "unlimited") return null;
-  if (view.state === "cancelled") return view.on ? `Until ${view.on}` : null;
-  if (view.state === "trial") return view.on ? `Ends ${view.on}` : null;
-  return view.credits.resetsOn ? `Resets ${view.credits.resetsOn}` : null;
-}
-
 /**
  * The weekly usage meter's row (spec 2026-12-08 §2, Claude's settings row): "This week" over "Resets Monday 1:00 AM",
- * "74% used" at the right. In the trial: "Your trial" over "Ends Thursday 6:12 PM". Null: no meter (credits, or none).
+ * "74% used" at the right. In the trial: "Your trial" over "Ends Thursday 6:12 PM". Null: no meter (the credit meter,
+ * or no plan): the card then says nothing about usage, never a credit count.
  */
 export function usageRow(view: PlanView, timeZone?: string): { label: string; when: string | null; used: string; meterLabel: string } | null {
   if (view.kind === "none" || !view.meter) return null;

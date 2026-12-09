@@ -3,7 +3,7 @@
 /**
  * SlashMenu — what "/" in the field offers under the new look, rendered for real (Radix
  * underneath), next to a real textarea that holds the focus, as the composer mounts it. No
- * stand-ins: the price comes from a `priceOf` callback, as the composer passes its own.
+ * stand-ins. No price on any row (owner 2026-12-09: "remove credits everywhere").
  */
 
 import { useRef } from "react";
@@ -65,9 +65,10 @@ describe("slashMatches", () => {
   });
 });
 
-/** Prices as the composer's `priceOf` returns them (a stand-in callback, not the unit). */
-const PRICES: Partial<Record<ToolId, number>> = { test: 10, hooks: 1, script: 2, remix: 10, idea: 1, explore: 3, account: 5 };
-const priceOf = (id: ToolId) => PRICES[id] ?? null;
+/** The prices the menu showed until 2026-12-09: a caller that still hands them in must see none. */
+const OLD_PRICES: Partial<Record<ToolId, number>> = { test: 10, hooks: 1, script: 2, remix: 10, idea: 1, explore: 3, account: 5 };
+/** No credit word, no number (a price), no " · " (the dot a price stood behind). */
+const NO_PRICE = /credit|\d|·/i;
 
 /** The field as the composer draws it: an outer element (the anchor) holding the text, and the
  *  menu inside it while the text starts with "/". */
@@ -76,7 +77,7 @@ function Field({ open = true, ...over }: Partial<SlashMenuProps> & { open?: bool
   return (
     <div ref={anchorRef}>
       <textarea aria-label="Message" />
-      {open && <SlashMenu query="" onSelect={() => {}} priceOf={priceOf} anchorRef={anchorRef} side="top" {...over} />}
+      {open && <SlashMenu query="" onSelect={() => {}} anchorRef={anchorRef} side="top" {...over} />}
     </div>
   );
 }
@@ -106,17 +107,24 @@ afterEach(() => {
 });
 
 describe("SlashMenu", () => {
-  it("lists the seven skills in order, each described by its line and its price", () => {
+  it("lists the seven skills in order, each described by its line alone: no price", () => {
     renderOpen();
     expect(rows()).toHaveLength(SEVEN.length);
     SEVEN.forEach((name, i) => expect(rows()[i]).toHaveAccessibleName(name));
-    expect(row("Simulate")).toHaveAccessibleDescription("See how your audience reacts 10 credits");
-    expect(row("Hooks")).toHaveAccessibleDescription("Write scroll-stopping openings 1 credit");
-    expect(row("Script")).toHaveAccessibleDescription("Write a full script, timed 2 credits");
-    expect(row("Remix")).toHaveAccessibleDescription("Rebuild a proven video 10 credits");
-    expect(row("Ideas")).toHaveAccessibleDescription("Get ideas for your audience 1 credit");
-    expect(row("Explore")).toHaveAccessibleDescription("Find outliers in your niche 3 credits");
-    expect(row("Read my account")).toHaveAccessibleDescription("See what works on your account 5 credits");
+    expect(row("Simulate")).toHaveAccessibleDescription("See how your audience reacts");
+    expect(row("Hooks")).toHaveAccessibleDescription("Write scroll-stopping openings");
+    expect(row("Script")).toHaveAccessibleDescription("Write a full script, timed");
+    expect(row("Remix")).toHaveAccessibleDescription("Rebuild a proven video");
+    expect(row("Ideas")).toHaveAccessibleDescription("Get ideas for your audience");
+    expect(row("Explore")).toHaveAccessibleDescription("Find outliers in your niche");
+    expect(row("Read my account")).toHaveAccessibleDescription("See what works on your account");
+    expect(layer().textContent).not.toMatch(NO_PRICE);
+  });
+
+  it("shows no credits even for a caller that still hands it a price (owner 2026-12-09)", () => {
+    renderOpen({ priceOf: (id) => OLD_PRICES[id] ?? null });
+    expect(layer().textContent).not.toMatch(NO_PRICE);
+    for (const button of rows()) expect(button.getAttribute("aria-describedby") ?? "").not.toMatch(/price/);
   });
 
   it("carries none of the old menu's words: no group labels, no MAX, no command hints", () => {

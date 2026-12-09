@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 
-import { BILLABLE_BY_TOOL, type ToolId } from "@/components/app/home/composer-controls";
+import type { ToolId } from "@/components/app/home/composer-controls";
 import { HomeScreen, type HomeMoney, type HomeRecentRow } from "@/components/home-next/home-screen";
 import { homeSkillOf } from "@/components/home-next/skill-chips";
 import { MenuButton } from "@/components/shell/menu-button";
@@ -18,7 +18,6 @@ import { ThreadField } from "@/components/thread-next/thread-field";
 import type { Audience } from "@/lib/audience/audience-types";
 import { MONEY_GOAL_CENTS, moneyWord, shortMoneyWord } from "@/lib/earn/earn-words";
 import { RemixCarousel, type RemixDrop } from "@/components/home-next/remix-carousel";
-import { creditCost } from "@/lib/pricing";
 
 /**
  * Home on local state, for /dev/home (`page.tsx`): the screen the composer draws, with the real
@@ -156,10 +155,8 @@ const SEND_LABEL: Partial<Record<ToolId, string>> = {
 
 const TIKTOK = /tiktok\.com\//i;
 
-const priceOf = (tool: ToolId): number | null => {
-  const action = BILLABLE_BY_TOOL[tool];
-  return action ? creditCost(action) : null;
-};
+/** No price anywhere, as the composer passes it (owner 2026-12-09: "remove credits everywhere"). */
+const priceOf = (_tool?: ToolId): null => null;
 
 /** A drop as the picks read gives it: Discover's card for the video (`toCardVideo`). */
 const drop = (
@@ -312,7 +309,7 @@ export function DevHome({
             moreOpen={false}
             bar={{
               audience: { label: audience.name, open: sheetOpen, onOpen: () => setSheetOpen(true) },
-              picked: picked ? { label: fieldSkillLabel(tool), price: priceOf(tool) } : null,
+              picked: picked ? { label: fieldSkillLabel(tool), price: priceOf() } : null,
               onClearPicked: () => setTool("chat"),
             }}
           />

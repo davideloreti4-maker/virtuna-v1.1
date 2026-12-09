@@ -315,41 +315,38 @@ const PLACEHOLDER_BY_TOOL: Record<ToolId, string> = {
 // where it is (sidebar, drawer, Home's phone badge) and the server still charges as before.
 const NO_PRICE = (_tool?: ToolId): null => null;
 
-// Where the field sits (reference `.scratch/next-look/part3/design/field-boxes.json`): 16px from
-// the phone's edges and 720 wide from 752 up; 30px above the bottom on the phone, 24 from md up.
+// Where the field sits (reference `.scratch/next-look/part3/design/field-boxes.json`; the phone's
+// values are the Claude app's since 2026-12-09): 8px from the phone's edges and 720 wide from 752 up;
+// 8px above the bottom on the phone, 24 from md up.
 // The thread's bottom reserve is the field's measured height (`--field-reserve`) plus that same
 // space. Tailwind only builds class names it finds whole in the source, so the two are written
-// out, not derived: the 30 and the 24 in both are pinned by the composer test "the dock and the
+// out, not derived: the 8 and the 24 in both are pinned by the composer test "the dock and the
 // reserve agree" (composer-next-field.flag-on.test.tsx).
 // `z-[var(--z-sticky)]`: the thread scrolls under the dock, and parts of it are raised (a hooks card's
 // score column is `relative z-[1]`); at `z-index: auto` the dock painted under them, so the rings
 // drew over the field (walkthrough 2026-12-04). The sticky layer (200) stays under the sidebar (250),
 // the phone's header band (250) and every menu, sheet and toast (400 up).
 const NEXT_DOCK =
-  "pointer-events-none absolute inset-x-0 bottom-0 z-[var(--z-sticky)] pb-[30px] md:pb-[24px]";
-// `relative`: the column paints above the dock's base (`NEXT_DOCK_BASE`), which comes first.
-const NEXT_DOCK_COLUMN = "relative w-full max-w-[752px] mx-auto px-4";
-const NEXT_THREAD_RESERVE = "pb-[calc(var(--field-reserve)+30px)] md:pb-[calc(var(--field-reserve)+24px)]";
+  "pointer-events-none absolute inset-x-0 bottom-0 z-[var(--z-sticky)] pb-[8px] md:pb-[24px]";
+// `relative`: "Go to the latest" is placed against it.
+const NEXT_DOCK_COLUMN = "relative w-full max-w-[752px] mx-auto px-2 md:px-4";
+const NEXT_THREAD_RESERVE = "pb-[calc(var(--field-reserve)+8px)] md:pb-[calc(var(--field-reserve)+24px)]";
 // Keyboard focus (thread answers step 1, Task 7): a control reached by Tab scrolls clear of the docked
 // field (its block plus the space under it, plus 12) and of the phone's header band, never under them.
 const NEXT_THREAD_SCROLL_PAD =
-  "scroll-pb-[calc(var(--field-reserve)+42px)] md:scroll-pb-[calc(var(--field-reserve)+36px)] scroll-pt-[var(--nav-pt)] md:scroll-pt-0";
+  "scroll-pb-[calc(var(--field-reserve)+20px)] md:scroll-pb-[calc(var(--field-reserve)+36px)] scroll-pt-[var(--nav-pt)] md:scroll-pt-0";
 // The room a sent turn takes (thread feel, step 1; persisted-thread-stream.tsx `TURN_ROOM`): the
 // window's height less the field's block less this, so that with the turn's top taken 8 under the
 // window's visible top its least height ends where the thread's visible part ends. On the phone the
 // visible top is under the header band (`--nav-pt`, the region's top padding, which the shell's
-// header covers) and the visible end is the space under the field (30) above the field's block;
+// header covers) and the visible end is the space under the field (8) above the field's block;
 // from md there is no band and that space is 24. Pinned against the dock's own space by the composer
 // test "the room's trim".
-const NEXT_THREAD_ROOM_TRIM = "[--thread-room-trim:calc(var(--nav-pt)+38px)] md:[--thread-room-trim:32px]";
-// A solid page-colour base behind the docked field (thread answers step 1), so text scrolled down
-// to the field never shows under it or beside it (not even at its rounded top corners; Task 7
-// critic): the shell's full width, from the field's top (the whole measured block, plus the dock's
-// 30 / 24 under it) to the bottom, and a 24px fade above that. The fade is `.composer-veil`'s
-// pattern (globals.css): a MASK on a `bg-background` layer, so the page colour is stated once, as the
-// token, and follows the theme.
-const NEXT_DOCK_BASE =
-  "pointer-events-none absolute inset-x-0 bottom-0 bg-background h-[calc(var(--field-reserve)_+_54px)] md:h-[calc(var(--field-reserve)_+_48px)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0,black_24px)] [mask-image:linear-gradient(to_bottom,transparent_0,black_24px)]";
+const NEXT_THREAD_ROOM_TRIM = "[--thread-room-trim:calc(var(--nav-pt)+16px)] md:[--thread-room-trim:32px]";
+// No ground under the docked field (owner 2026-12-09, "remove the background on the composer
+// everywhere", as the Claude app): the thread passes under the field and shows beside and below it;
+// on a phone the field is glass and shows it through itself, blurred. The solid base with its 24px
+// fade that hid the thread there (thread answers step 1) is gone.
 // The field at rest as drawn (96), until the first measurement lands.
 const NEXT_FIELD_REST_HEIGHT = 96;
 // Thread feel §4.6: how long the field shows its send arrow (off) while a stream that has its answer
@@ -6186,10 +6183,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         <div
           className={NEW_LOOK_ENABLED ? NEXT_DOCK : "pointer-events-none absolute inset-x-0 bottom-0 pb-4"}
           data-testid={NEW_LOOK_ENABLED ? "next-field-dock" : undefined}
-          // New look: the base reads the measured block too (the scroll region is a sibling).
+          // New look: the dock reads the measured block too (the scroll region is a sibling).
           style={NEW_LOOK_ENABLED ? ({ "--field-reserve": `${nextFieldHeight}px` } as React.CSSProperties) : undefined}
         >
-          {NEW_LOOK_ENABLED ? <div aria-hidden className={NEXT_DOCK_BASE} /> : null}
           <div className={NEW_LOOK_ENABLED ? NEXT_DOCK_COLUMN : "w-full max-w-[760px] mx-auto px-2.5 sm:px-4"}>
             {/* New look (thread feel, step 1): "Go to the latest", centred 12 above the field's block
                 while more than 150 of the answer is under it. Placed against the column's top (the

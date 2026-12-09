@@ -10,13 +10,12 @@ import { cn } from "@/lib/utils";
 
 import { BulbIcon, DocIcon, LoopIcon, PenIcon, PersonIcon, PulseIcon } from "./field-icons";
 import { MORE_SKILLS } from "./more-sheet";
-import { creditsLabel } from "./thread-field";
 
 /**
  * The "/" menu (new look, Home plan 2026-11-23): what typing "/" in the field offers. The
- * seven skills, as Home's cards and More's rows name them, each with its line and its price. No
- * heading, no group labels, no command hints. It replaces the legacy skill list under the flag;
- * flag off the legacy list stays.
+ * seven skills, as Home's cards and More's rows name them, each with its line. No price, no credits
+ * (owner 2026-12-09), no heading, no group labels, no command hints. It replaces the legacy skill
+ * list under the flag; flag off the legacy list stays.
  *
  * A Radix popover standing on the field's outer element (`anchorRef`): above the docked field in a
  * thread, below the field on Home (`side`). It never takes the focus, so typing goes on in the
@@ -61,24 +60,24 @@ const ICON_BY_SKILL: Partial<Record<ToolId, ShellIcon>> = {
 export interface SlashMenuProps {
   query: string;                                  // the text after "/"
   onSelect(id: ToolId): void;
-  priceOf(id: ToolId): number | null;
+  /** @deprecated Ignored: the menu shows no price (owner 2026-12-09). Optional so a caller that still
+   *  passes it compiles; drop it once none does. */
+  priceOf?(id: ToolId): number | null;
   anchorRef: React.RefObject<HTMLElement | null>; // the field's outer element
   side: "top" | "bottom";                         // a thread: top; Home: bottom
 }
 
 function SkillRow({
   skill,
-  price,
   marked,
   onSelect,
 }: {
   skill: SlashSkill;
-  price: number | null;
   marked: boolean;
   onSelect(id: ToolId): void;
 }) {
-  // Named for the skill alone, so "tap Hooks" finds it; its line and its price are the
-  // description (More's rows, final review 6).
+  // Named for the skill alone, so "tap Hooks" finds it; its line is the description (More's rows,
+  // final review 6).
   const id = useId();
   const Icon = ICON_BY_SKILL[skill.id] ?? BulbIcon;
   return (
@@ -86,7 +85,7 @@ function SkillRow({
       type="button"
       data-enter={marked ? "true" : undefined}
       aria-labelledby={`${id}-name`}
-      aria-describedby={price != null ? `${id}-line ${id}-price` : `${id}-line`}
+      aria-describedby={`${id}-line`}
       // A press keeps the focus in the field's text: typing goes on there once a skill is picked.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onSelect(skill.id)}
@@ -109,16 +108,11 @@ function SkillRow({
         <span id={`${id}-name`} className="block text-ui font-[560] text-foreground">{skill.label}</span>
         <span id={`${id}-line`} className="block text-meta text-foreground-secondary">{skill.line}</span>
       </span>
-      {price != null && (
-        <span id={`${id}-price`} className="shrink-0 text-meta text-foreground-secondary">
-          {creditsLabel(price)}
-        </span>
-      )}
     </button>
   );
 }
 
-export function SlashMenu({ query, onSelect, priceOf, anchorRef, side }: SlashMenuProps): React.JSX.Element {
+export function SlashMenu({ query, onSelect, anchorRef, side }: SlashMenuProps): React.JSX.Element {
   const matches = slashMatches(query);
   const keep = (e: Event) => e.preventDefault();
   // A pick unmounts the menu. A row reached with Tab would take the focus with it, so it goes back
@@ -144,7 +138,7 @@ export function SlashMenu({ query, onSelect, priceOf, anchorRef, side }: SlashMe
       >
         {matches.length > 0 ? (
           matches.map((skill, i) => (
-            <SkillRow key={skill.id} skill={skill} price={priceOf(skill.id)} marked={i === 0} onSelect={pick} />
+            <SkillRow key={skill.id} skill={skill} marked={i === 0} onSelect={pick} />
           ))
         ) : (
           <p className="px-3 py-3 text-meta text-foreground-secondary">No skill by that name</p>

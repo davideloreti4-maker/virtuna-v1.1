@@ -37,9 +37,11 @@ import {
   getActiveThreadCookie,
   setActiveThreadCookie,
 } from "@/lib/threads/active-thread-cookie";
+import { forgetLeftRuns, leaveRun } from "@/lib/thread-next/left-runs";
 import { useBoardStore } from "@/stores/board-store";
 import { useShellStore } from "@/stores/shell-store";
-import { Drawer } from "../drawer";
+import { useSidebarStore } from "@/stores/sidebar-store";
+import { DRAWER_WIDTH, Drawer } from "../drawer";
 import { useThreadActions } from "../use-thread-actions";
 
 // ── The network ──────────────────────────────────────────────────────────────────────────────
@@ -129,6 +131,15 @@ const opener = () => screen.getByRole("button", { name: "open", hidden: true });
 const field = () => screen.getByRole("textbox", { name: "Message", hidden: true });
 const dialog = () => screen.getByRole("dialog", { name: "Menu" });
 const inDialog = () => within(dialog());
+/** The account's picture at the drawer's foot: the button that opens the account menu. */
+const accountButton = (name: string | RegExp = /^Account/) => within(dialog()).findByRole("button", { name });
+/** The account menu, opened from the picture (Radix opens it on Enter, as on a pointer press). */
+async function openAccountMenu(name: string | RegExp = /^Account/) {
+  const button = await accountButton(name);
+  fireEvent.keyDown(button, { key: "Enter" });
+  await settle();
+  return screen.getByRole("menu");
+}
 
 /** Let Radix's timers (its outside-pointer listener, its focus on close) and the queries settle. */
 const settle = () =>
@@ -148,7 +159,10 @@ const setWidth = (value: number) =>
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value });
 const realWidth = window.innerWidth;
 
-/** next/link must not navigate here: the row's own click runs, the link's default is dropped. */
+/** next/link must not navigate here: the row's own click runs, the link's default is dropped. Dropped
+ *  after React's handlers (on the window, bubbling), as next/link itself drops it after running the
+ *  link's onClick: an account menu item (a link inside a Radix item) is selected only while the click
+ *  is not yet prevented. */
 const keepLinksHere = (event: MouseEvent) => {
   if ((event.target as Element | null)?.closest?.("a")) event.preventDefault();
 };
@@ -171,7 +185,9 @@ beforeEach(() => {
   useShellStore.setState({ drawerOpen: false, accountFace: null, threadOpen: false });
   useShellStore.getState().setThreadBack(null);
   useBoardStore.setState({ activeThreadId: null });
-  window.addEventListener("click", keepLinksHere, true);
+  useSidebarStore.setState({ commandOpen: false });
+  forgetLeftRuns();
+  window.addEventListener("click", keepLinksHere);
   // The composer's rule: a bump of the signal puts the cursor in the field.
   stopFieldFocus = useShellStore.subscribe((state, prev) => {
     if (state.fieldFocusSignal !== prev.fieldFocusSignal) document.querySelector<HTMLElement>("textarea")?.focus();
@@ -181,7 +197,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   stopFieldFocus();
-  window.removeEventListener("click", keepLinksHere, true);
+  window.removeEventListener("click", keepLinksHere);
   vi.unstubAllGlobals();
   setWidth(realWidth);
 });
@@ -199,38 +215,36 @@ describe("Drawer: opening and what it holds", () => {
     expect(document.activeElement).toBe(inDialog().getByRole("heading", { name: "Menu" }));
   });
 
-  it("holds the rows in the sidebar's order", async () => {
+  it("holds the rows in the Claude app's order (owner 2026-12-09)", async () => {
     renderDrawer();
     const panel = await open();
     const rows = within(panel);
     await rows.findByRole("list", { name: "Recent" });
-    await rows.findByText("Nia Long");
-    const hairlines = panel.querySelectorAll('[data-part="hairline"]');
-    expect(hairlines).toHaveLength(2);
+    await accountButton("Account: Nia Long");
+    // No dividers: the places, Recent and the foot are set apart by space, as in the reference.
+    expect(panel.querySelectorAll('[data-part="hairline"]')).toHaveLength(0);
 
     const order = [
       rows.getByText("Attila"),
-      rows.getByRole("button", { name: "New chat" }),
+      rows.getByRole("button", { name: "Search chats" }),
       rows.getByRole("link", { name: "Home" }),
       rows.getByRole("link", { name: "Discover" }),
       rows.getByRole("link", { name: "Audience" }),
       rows.getByRole("link", { name: "Library" }),
-      hairlines[0]!,
-      rows.getByRole("link", { name: "Profile" }),
-      rows.getByRole("link", { name: "Earn" }),
       rows.getByText("Recent"),
-      rows.getByRole("link", { name: "All chats" }),
       rows.getByRole("button", { name: HEADSET.title! }),
       rows.getByRole("button", { name: IDEAS.title! }),
-      hairlines[1]!,
-      rows.getByText("Nia Long"),
-      rows.getByRole("link", { name: "Settings" }),
-      rows.getByRole("button", { name: "Log out" }),
+      rows.getByRole("link", { name: "View all" }),
+      rows.getByRole("button", { name: "Account: Nia Long" }),
+      rows.getByRole("button", { name: "New chat" }),
       rows.getByRole("button", { name: "Close" }),
     ];
     order.slice(1).forEach((element, i) => {
       expect(order[i]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
+    // Profile, Earn, Settings and Log out are behind the picture, not rows of the panel.
+    for (const name of ["Profile", "Earn", "Settings"]) expect(rows.queryByRole("link", { name })).toBeNull();
+    expect(rows.queryByRole("button", { name: "Log out" })).toBeNull();
     // Attila is the brand, not a way anywhere.
     expect(rows.getByText("Attila").closest("a, button")).toBeNull();
     expect(rows.queryByRole("heading", { name: "Attila" })).toBeNull();
@@ -238,22 +252,48 @@ describe("Drawer: opening and what it holds", () => {
     expect(rows.queryByRole("navigation")).toBeNull();
   });
 
+  it("draws the places as plain rows, the open chat lit, and New chat as the ink pill", async () => {
+    useShellStore.setState({ threadOpen: true });
+    useBoardStore.setState({ activeThreadId: GHOSTS.id });
+    renderDrawer();
+    const panel = await open();
+    const rows = within(panel);
+    const classes = (element: Element) => element.className.split(/\s+/);
+    await rows.findByRole("list", { name: "Recent" });
+    // The places: 50 tall, 17, no fill at rest (Home is current here and still has none).
+    for (const name of ["Home", "Discover", "Audience", "Library"]) {
+      const row = rows.getByRole("link", { name });
+      expect(classes(row)).toEqual(expect.arrayContaining(["h-[50px]", "text-lead"]));
+      expect(classes(row).filter((c) => /^bg-/.test(c))).toEqual([]);
+    }
+    // The open chat: a lit rounded row; the others are not lit.
+    expect(classes(rows.getByRole("button", { name: GHOSTS.title! }))).toEqual(expect.arrayContaining(["bg-active", "rounded-2xl"]));
+    expect(classes(rows.getByRole("button", { name: HEADSET.title! }))).not.toContain("bg-active");
+    // New chat: our ink action as a pill (phone only; not the `next:` pill the button guard refuses).
+    expect(classes(rows.getByRole("button", { name: "New chat" }))).toEqual(
+      expect.arrayContaining(["rounded-full", "bg-action", "text-action-foreground"]),
+    );
+  });
+
   it.each([
-    ["/home", "Home"],
-    ["/feed/video/v1", "Discover"],
-    ["/library", "Library"],
-    ["/audience/new", "Audience"],
-    ["/profile", "Profile"],
-    ["/earn", "Earn"],
-    ["/settings", null],
-  ] as const)("lights the place the creator is on: %s", async (path, lit) => {
+    ["/home", "Home", null],
+    ["/feed/video/v1", "Discover", null],
+    ["/library", "Library", null],
+    ["/audience/new", "Audience", null],
+    ["/profile", null, "Profile"],
+    ["/earn", null, "Earn"],
+    ["/settings", null, "Settings"],
+  ] as const)("marks the place the creator is on: %s", async (path, lit, litInAccount) => {
     nav.pathname = path;
     renderDrawer();
     const panel = await open();
     await within(panel).findByRole("list", { name: "Recent" });
     const current = panel.querySelectorAll('[aria-current="page"]');
     expect(Array.from(current, (element) => element.textContent)).toEqual(lit ? [lit] : []);
-    expect(within(panel).getByRole("link", { name: "Settings" })).not.toHaveAttribute("aria-current");
+    // Profile, Earn and Settings are marked inside the account menu, where they are.
+    const menu = await openAccountMenu();
+    const currentInMenu = menu.querySelectorAll('[aria-current="page"]');
+    expect(Array.from(currentInMenu, (element) => element.textContent)).toEqual(litInAccount ? [litInAccount] : []);
   });
 
   it("inside a chat whose row is listed, that row is lit and Home is not; a chat Recent does not list leaves Home lit", async () => {
@@ -308,11 +348,11 @@ describe("Drawer: opening and what it holds", () => {
     ["loads", () => ({ held: new Promise<never>(() => {}) })],
     ["is empty", () => ({ body: { threads: [] } })],
     ["failed", () => ({ status: 500, body: { error: "down" } })],
-  ] as const)("no Recent label, rows or All chats while the list %s", async (state, answer) => {
+  ] as const)("no Recent label, rows or View all while the list %s", async (state, answer) => {
     answers.threads = answer();
     renderDrawer();
     const panel = await open();
-    await within(panel).findByText("Nia Long");
+    await accountButton("Account: Nia Long");
     if (state !== "loads") {
       await waitFor(() => expect(client.getQueryState(queryKeys.threads.list())?.status).toBe(state === "failed" ? "error" : "success"));
     } else {
@@ -320,48 +360,101 @@ describe("Drawer: opening and what it holds", () => {
     }
     expect(within(panel).queryByText("Recent")).toBeNull();
     expect(within(panel).queryByRole("list")).toBeNull();
-    expect(within(panel).queryByRole("link", { name: "All chats" })).toBeNull();
+    expect(within(panel).queryByRole("link", { name: "View all" })).toBeNull();
+  });
+
+  it("a chat whose run goes on in the background shows a small spinner, gone when the run ends", async () => {
+    renderDrawer();
+    const panel = await open();
+    const rows = within(panel);
+    await rows.findByRole("list", { name: "Recent" });
+    expect(panel.querySelector('[data-part="running"]')).toBeNull();
+
+    let sink!: ReturnType<typeof leaveRun>;
+    act(() => {
+      sink = leaveRun({ threadId: GHOSTS.id, skill: "hooks", startedAt: Date.now(), steps: [] });
+    });
+    // Said as well as drawn: its name ends with "running".
+    const row = rows.getByRole("button", { name: /^Remix: ghost factories\s*, running$/ });
+    expect(row.querySelector('[data-part="running"]')).not.toBeNull();
+    // One spinner: only that chat's run.
+    expect(panel.querySelectorAll('[data-part="running"]')).toHaveLength(1);
+
+    act(() => sink.end());
+    expect(rows.getByRole("button", { name: GHOSTS.title! }).querySelector('[data-part="running"]')).toBeNull();
   });
 });
 
 // ── The account ──────────────────────────────────────────────────────────────────────────────
 
+// Owner 2026-12-09: as the Claude app's account button, the account is its picture at the drawer's foot,
+// and Profile, Earn, Settings and Log out are behind it, in a small menu.
 describe("Drawer: the account", () => {
-  const account = () => dialog().querySelector<HTMLElement>('[data-part="account"]')!;
+  // Found in the document: while the account menu is open (a modal layer) the drawer is hidden from
+  // the accessibility tree, so `dialog()` does not find it then.
+  const account = () => document.querySelector<HTMLElement>('[role="dialog"] [data-part="account"]')!;
 
-  it("the account: the initials and the name, no balance (usage meter: no number in the chrome)", async () => {
+  it("the account: its picture with the initials, named for the account, no balance (usage meter: no number in the chrome)", async () => {
     renderDrawer();
     await open();
-    await within(account()).findByText("Nia Long");
+    const button = await accountButton("Account: Nia Long");
+    expect(button).toBe(account());
     await settle();
-    expect(account()).not.toHaveTextContent(/credit|% used/);
-    expect(within(account()).getByText("NL")).toBeInTheDocument();
-    expect(within(account()).getByText("Nia Long")).toBeInTheDocument();
-    // Not a control: the rows under it are.
-    expect(account().closest("a, button")).toBeNull();
-    expect(within(account()).queryByRole("button")).toBeNull();
+    expect(button).toHaveTextContent(/^NL$/);
+    expect(dialog()).not.toHaveTextContent(/credit|% used/);
+    expect(button).toHaveAttribute("aria-haspopup", "menu");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("the picture opens the account menu: the name, then Profile, Earn, Settings and Log out", async () => {
+    renderDrawer();
+    await open();
+    const menu = await openAccountMenu("Account: Nia Long");
+    expect(account()).toHaveAttribute("aria-expanded", "true");
+    expect(within(menu).getByText("Nia Long")).toBeInTheDocument();
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Profile", "Earn", "Settings", "Log out"]);
+    expect(within(menu).getByRole("menuitem", { name: "Profile" })).toHaveAttribute("href", "/profile");
+    expect(within(menu).getByRole("menuitem", { name: "Earn" })).toHaveAttribute("href", "/earn");
+    expect(within(menu).getByRole("menuitem", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(menu).not.toHaveTextContent(/credit|% used/);
+  });
+
+  it("Escape closes the account menu only: the drawer stays open and the focus is back on the picture", async () => {
+    renderDrawer();
+    await open();
+    await openAccountMenu();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(useShellStore.getState().drawerOpen).toBe(true);
+    expect(dialog()).toBeInTheDocument();
+    expect(document.activeElement).toBe(account());
   });
 
   it("no name: the email and its letter", async () => {
     answers.profile = { body: { ...NIA, name: "  " } };
     renderDrawer();
     await open();
-    await within(account()).findByText("nia.tests@example.com");
-    expect(within(account()).getByText("N")).toBeInTheDocument();
+    const button = await accountButton("Account: nia.tests@example.com");
+    expect(button).toHaveTextContent(/^N$/);
+    const menu = await openAccountMenu();
+    expect(within(menu).getByText("nia.tests@example.com")).toBeInTheDocument();
   });
 
   it("neither: Account and ?", async () => {
     answers.profile = { body: { ...NIA, name: "", email: "" } };
     renderDrawer();
     await open();
-    await within(account()).findByText("Account");
-    expect(within(account()).getByText("?")).toBeInTheDocument();
+    await waitFor(() => expect(account()).toHaveTextContent(/^\?$/));
+    expect(account()).toHaveAccessibleName("Account");
+    const menu = await openAccountMenu("Account");
+    expect(within(menu).getByText("Account")).toBeInTheDocument();
   });
 
   it("opening the drawer asks for no balance", async () => {
     renderDrawer();
     await open();
-    await within(account()).findByText("Nia Long");
+    await accountButton("Account: Nia Long");
     await settle();
     expect(requests("/api/subscription")).toBe(0);
   });
@@ -371,8 +464,8 @@ describe("Drawer: the account", () => {
     renderDrawer();
     await open();
     // Empty while the read is out, then the fallback once it has failed.
-    await within(account()).findByText("?");
-    expect(within(account()).getByText("Account")).toBeInTheDocument();
+    await waitFor(() => expect(account()).toHaveTextContent(/^\?$/));
+    expect(account()).toHaveAccessibleName("Account");
     expect(useShellStore.getState().accountFace).toEqual({ picture: null, initials: "?" });
   });
 
@@ -397,10 +490,7 @@ describe("Drawer: what each row does", () => {
     ["Home", "/home"],
     ["Discover", "/feed"],
     ["Library", "/library"],
-    ["Profile", "/profile"],
-    ["Earn", "/earn"],
-    ["Settings", "/settings"],
-    ["All chats", "/library"],
+    ["View all", "/library"],
   ] as const)(
     "a row that leads elsewhere closes it and leaves the focus where the new screen puts it: %s",
     async (name, href) => {
@@ -417,6 +507,54 @@ describe("Drawer: what each row does", () => {
       expect(document.activeElement).not.toBe(opener());
     },
   );
+
+  it.each([
+    ["Profile", "/profile"],
+    ["Earn", "/earn"],
+    ["Settings", "/settings"],
+  ] as const)(
+    "an account menu item that leads elsewhere closes the menu and the drawer; the focus is not sent back: %s",
+    async (name, href) => {
+      nav.pathname = "/audience";
+      renderDrawer();
+      await open();
+      const menu = await openAccountMenu();
+      const item = within(menu).getByRole("menuitem", { name });
+      expect(item).toHaveAttribute("href", href);
+
+      fireEvent.click(item);
+      expect(useShellStore.getState().drawerOpen).toBe(false);
+      await settle();
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).not.toBe(opener());
+    },
+  );
+
+  it("an account menu item for where the creator is closes both, and the focus goes back to the opener", async () => {
+    nav.pathname = "/settings";
+    renderDrawer();
+    await open();
+    const menu = await openAccountMenu();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Settings" }));
+    expect(useShellStore.getState().drawerOpen).toBe(false);
+    await settle();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it("Search closes the drawer in the tap and opens the search over chats and places", async () => {
+    renderDrawer();
+    const panel = await open();
+    fireEvent.click(within(panel).getByRole("button", { name: "Search chats" }));
+    expect(useShellStore.getState().drawerOpen).toBe(false);
+    expect(useSidebarStore.getState().commandOpen).toBe(true);
+    await settle();
+    expect(screen.queryByRole("dialog", { name: "Menu" })).toBeNull();
+    // The palette takes the focus (its field): nothing sends it back to the opener.
+    expect(document.activeElement).not.toBe(opener());
+  });
 
   it("a row that leads where the creator is closes it and the focus goes back to the opener", async () => {
     nav.pathname = "/audience";
@@ -541,10 +679,11 @@ describe("Drawer: what each row does", () => {
     expect(document.activeElement).toBe(opener());
   });
 
-  it("Log out signs out once and closes; nothing is pushed", async () => {
+  it("Log out (in the account menu) signs out once and closes; nothing is pushed", async () => {
     renderDrawer();
-    const panel = await open();
-    fireEvent.click(within(panel).getByRole("button", { name: "Log out" }));
+    await open();
+    const menu = await openAccountMenu();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Log out" }));
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(useShellStore.getState().drawerOpen).toBe(false);
     await settle();
@@ -588,12 +727,14 @@ describe("Drawer: closing", () => {
     bar.remove();
   });
 
-  it("a tap on the scrim closes it; the focus goes back to the opener", async () => {
+  it("a tap on the page beside it (the cover over it) closes it; the focus goes back to the opener", async () => {
     renderDrawer();
     await open();
-    const scrim = document.querySelector<HTMLElement>('[data-part="scrim"]')!;
-    expect(scrim).not.toBeNull();
-    fireEvent.pointerDown(scrim);
+    const cover = document.querySelector<HTMLElement>('[data-part="cover"]')!;
+    expect(cover).not.toBeNull();
+    // Clear: the page beside the menu shows as the shell draws it (a card), not under a dim.
+    expect(cover.className.split(/\s+/).filter((name) => /^bg-/.test(name))).toEqual([]);
+    fireEvent.pointerDown(cover);
     await settle();
     expect(useShellStore.getState().drawerOpen).toBe(false);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -698,10 +839,10 @@ describe("Drawer: while it is open", () => {
     expect(document.body).not.toHaveAttribute("data-scroll-locked");
   });
 
-  it("slides only when motion is allowed", async () => {
+  it("slides only when motion is allowed, at the width the page moves aside by", async () => {
     renderDrawer();
     const panel = await open();
-    const scrim = document.querySelector<HTMLElement>('[data-part="scrim"]')!;
+    const cover = document.querySelector<HTMLElement>('[data-part="cover"]')!;
     const moving = (element: HTMLElement) =>
       element.className.split(/\s+/).filter((name) => /animate-|slide-|fade-|duration-/.test(name));
     expect(moving(panel)).toEqual(
@@ -710,14 +851,17 @@ describe("Drawer: while it is open", () => {
         "motion-safe:data-[state=closed]:slide-out-to-left",
       ]),
     );
-    for (const name of [...moving(panel), ...moving(scrim)]) expect(name.startsWith("motion-safe:")).toBe(true);
+    for (const name of [...moving(panel), ...moving(cover)]) expect(name.startsWith("motion-safe:")).toBe(true);
+    // The Claude app's menu width (320 of 414); NextShell moves the page by the same value. (The
+    // panel's inline width is dropped by happy-dom's style parser; the browser captures measure it.)
+    expect(DRAWER_WIDTH).toBe("min(77vw, 320px)");
   });
 
   it("axe finds nothing with it open", async () => {
     renderDrawer();
     const panel = await open();
     await within(panel).findByRole("list", { name: "Recent" });
-    await within(panel).findByText("Nia Long");
+    await accountButton("Account: Nia Long");
     // The drawer on its own, every rule.
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(panel)).toHaveNoViolations();
@@ -726,5 +870,13 @@ describe("Drawer: while it is open", () => {
     // trap keeps the focus inside: `aria-hidden-focus` cannot see the trap.
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(document.body, { rules: { "aria-hidden-focus": { enabled: false } } })).toHaveNoViolations();
+  });
+
+  it("axe finds nothing in the account menu", async () => {
+    renderDrawer();
+    await open();
+    const menu = await openAccountMenu("Account: Nia Long");
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(menu)).toHaveNoViolations();
   });
 });

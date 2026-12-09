@@ -585,12 +585,14 @@ describe('NextShell — the thread header names its audience', () => {
     const header = pushedHeader();
     const title = within(header).getByRole('heading', { level: 1, name: 'Three hooks for the gym video' });
     const sub = within(header).getByText('For @nia.tests');
-    // Stacked: the line follows the title, inside the same centred cell of the 40px band.
+    // Stacked: the line follows the title, inside the same glass pill of the 44 header.
     expect(title.compareDocumentPosition(sub) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(title.parentElement).toBe(sub.parentElement);
-    expect(header.className).toContain('h-10');
-    // 12 / 500 in the muted ink (`.ax-sub`); the title keeps its tracking as an <h1> (inline).
-    expect(sub.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-label', 'font-medium', 'text-foreground-muted', 'truncate']));
+    expect(title.parentElement).toHaveAttribute('data-part', 'title-pill');
+    expect(header.className).toContain('h-11');
+    // 12 / 500 in the secondary ink (the Claude app's subtitle line); the title keeps its tracking as an
+    // <h1> (inline).
+    expect(sub.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-label', 'font-medium', 'text-foreground-secondary', 'truncate']));
     expect(title.style.letterSpacing).toBe('-0.014em');
   });
 
@@ -902,77 +904,116 @@ describe('NextShell — no bottom bar on a phone', () => {
   );
 });
 
-// The band's fade (mobile review 2026-12-05): a thread scrolled under the phone's pushed header was
-// cut flat at the band's edge, mid-letter; the docked field has a fade above it, the band had none.
-describe("NextShell — the band's fade under a pushed header", () => {
-  /** A thread: the shell's band, and in <main> a tall scroller, a sideways row and the field's text. */
-  const threadTree = () => (
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <TooltipProvider>
-          <NextShell>
-            <div data-testid="thread-scroller">
-              <div data-testid="sideways-row" />
-              <textarea aria-label="Message" />
-            </div>
-          </NextShell>
-        </TooltipProvider>
-      </ToastProvider>
-    </QueryClientProvider>
-  );
-  /** Layout the DOM here does not compute: heights, as a 390×844 phone draws them. */
-  const size = (el: HTMLElement, scrollHeight: number, clientHeight: number) => {
-    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: scrollHeight });
-    Object.defineProperty(el, 'clientHeight', { configurable: true, value: clientHeight });
-  };
-  const scroll = (el: HTMLElement, top: number) =>
-    act(() => {
-      el.scrollTop = top;
-      el.dispatchEvent(new Event('scroll'));
-    });
-  const fade = () => document.querySelector<HTMLElement>('[data-part="band-fade"]')!;
-
+// The Claude app's header and menu (owner 2026-12-09). The header is three pieces of glass with no band
+// behind them: the screen scrolls under it (at rest it still starts below the band <main> reserves), and a
+// tap between its parts reaches the screen. The menu pushes the page aside: a card at the right.
+describe('NextShell — the header floats over the page (Claude app, 2026-12-09)', () => {
   beforeEach(() => {
     setWidth(390);
-    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 844 });
+    useShellStore.setState({ threadBack: null, threadTitleHint: null, libraryScroll: null, threadAudience: '' });
+    clearActiveThreadCookie();
+  });
+
+  const band = () => document.querySelector<HTMLElement>('[data-part="band"]')!;
+  const classes = (element: Element) => element.className.split(/\s+/);
+
+  it.each([
+    ['a chat', '/home', true],
+    ['a pushed page', '/settings', false],
+  ] as const)('%s: nothing behind the header, no fade; taps pass between its parts, its buttons take them', (_what, path, chat) => {
+    pathname = path;
+    useShellStore.setState({ threadOpen: chat });
+    useBoardStore.setState({ activeThreadId: chat ? 't1' : null });
+    renderShell();
+    expect(band()).toContainElement(pushedHeader());
+    // No fill (the old `bg-background` band) and no band-fade under it.
+    expect(classes(band()).filter((name) => /^bg-/.test(name))).toEqual([]);
+    expect(document.querySelector('[data-part="band-fade"]')).toBeNull();
+    expect(classes(band())).toEqual(expect.arrayContaining(['pointer-events-none', 'fixed', 'md:hidden', '[&_button]:pointer-events-auto']));
+    // Both sides are the 44 round glass buttons, blurred inline.
+    const newChat = within(pushedHeader()).getByRole('button', { name: 'New chat' });
+    const leading = pushedHeader().firstElementChild as HTMLElement;
+    for (const button of [leading, newChat]) {
+      expect(classes(button)).toEqual(expect.arrayContaining(['size-11', 'rounded-full', 'bg-glass']));
+      expect(button.style.backdropFilter).toBe('blur(24px) saturate(1.6)');
+    }
+  });
+
+  it('<main> still reserves the band, so a screen starts below the header at rest', () => {
+    pathname = '/settings';
+    renderShell();
+    const main = screen.getByRole('main');
+    expect(classes(main)).toContain('pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))]');
+    expect(main.style.getPropertyValue('--mobile-nav-band')).toBe('46px');
+    // The header's 44 row fits inside the band's 46 (the band's own height, `calc(env(…) + 46px)`, is
+    // dropped by happy-dom's style parser; the browser captures measure it).
+    expect(classes(pushedHeader())).toContain('h-11');
+  });
+
+  const page = () => document.querySelector<HTMLElement>('[data-part="page"]')!;
+  const veil = () => document.querySelector<HTMLElement>('[data-part="page-veil"]')!;
+  /** Let Radix's timers (its outside-pointer listener, its focus on close) settle. */
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+  it('the menu pushes the page aside by its width, a rounded card with a veil; closed, the page is back', async () => {
     pathname = '/home';
     useShellStore.setState({ threadOpen: true });
     useBoardStore.setState({ activeThreadId: 't1' });
+    renderShell();
+    await settle();
+    // At rest: no transform (nothing holds the fixed header), no card, the veil hidden.
+    expect(page().getAttribute('style') ?? '').toBe('');
+    expect(page()).not.toHaveAttribute('data-aside');
+    expect(classes(page())).not.toContain('rounded-[var(--radius-aside)]');
+    expect(classes(veil())).toEqual(expect.arrayContaining(['invisible', 'opacity-0', 'pointer-events-none']));
+
+    fireEvent.click(menu()!);
+    await settle();
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
+    expect(page().getAttribute('style')).toBe('transform: translateX(min(77vw, 320px));');
+    expect(page()).toHaveAttribute('data-aside');
+    expect(classes(page())).toContain('rounded-[var(--radius-aside)]');
+    // The card's face: the ground at 60% over the screen and its hairline; it takes no taps (the
+    // drawer's cover does).
+    expect(classes(veil())).toEqual(
+      expect.arrayContaining(['visible', 'opacity-100', 'bg-background/60', 'shadow-[inset_0_0_0_1px_var(--color-border-hover)]', 'pointer-events-none']),
+    );
+    // The page and the frame's ground under it, in the menu's colour round the card's corners.
+    expect(classes(page().parentElement!)).toContain('max-md:bg-[var(--color-sidebar)]');
+
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await settle();
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+    expect(page().getAttribute('style') ?? '').toBe('');
+    expect(classes(veil())).toContain('invisible');
   });
 
-  it('is off at rest, on while the thread is scrolled under the band, off again at its top', () => {
-    render(threadTree());
-    const thread = screen.getByTestId('thread-scroller');
-    size(thread, 3000, 700);
-    expect(fade()).toHaveAttribute('aria-hidden', 'true');
-    expect(fade()).toHaveClass('opacity-0');
-    scroll(thread, 400);
-    expect(fade()).toHaveClass('opacity-100');
-    scroll(thread, 0);
-    expect(fade()).toHaveClass('opacity-0');
+  it('the page moves only when motion is allowed (the same 300 ms and curve as the panel)', () => {
+    pathname = '/settings';
+    renderShell();
+    const moving = classes(page()).filter((name) => /transition|duration-|ease-/.test(name));
+    expect(moving).toEqual(
+      expect.arrayContaining([
+        'max-md:motion-safe:transition-[transform,border-radius]',
+        'max-md:motion-safe:duration-300',
+        'max-md:motion-safe:ease-[var(--ease-out-quart)]',
+      ]),
+    );
+    for (const name of moving) expect(name).toContain('motion-safe:');
+    for (const name of classes(veil()).filter((n) => /transition|duration-/.test(n))) expect(name.startsWith('motion-safe:')).toBe(true);
   });
 
-  it("a sideways row or the field's own text scrolling does not move it", () => {
-    render(threadTree());
-    const row = screen.getByTestId('sideways-row');
-    size(row, 200, 200);
-    scroll(row, 0);
-    const text = screen.getByRole('textbox', { name: 'Message' });
-    size(text, 300, 120);
-    scroll(text, 80);
-    expect(fade()).toHaveClass('opacity-0');
-  });
-
-  it('another chat opened starts at rest', () => {
-    render(threadTree());
-    const thread = screen.getByTestId('thread-scroller');
-    size(thread, 3000, 700);
-    scroll(thread, 400);
-    expect(fade()).toHaveClass('opacity-100');
-    act(() => useBoardStore.setState({ activeThreadId: 't2' }));
-    expect(fade()).toHaveClass('opacity-0');
-    // …until it scrolls under the band itself.
-    scroll(thread, 120);
-    expect(fade()).toHaveClass('opacity-100');
+  it('on a desk the page never moves: the drawer does not open there', async () => {
+    setWidth(1440);
+    pathname = '/library';
+    renderShell();
+    await settle();
+    await act(async () => useShellStore.getState().openDrawer());
+    await settle();
+    expect(page().getAttribute('style') ?? '').toBe('');
+    expect(page()).not.toHaveAttribute('data-aside');
   });
 });
