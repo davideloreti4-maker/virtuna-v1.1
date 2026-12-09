@@ -7,7 +7,7 @@ import { DELETE_ACCOUNT, MANAGE_HREF, PASSWORD_FAILED } from "@/components/setti
 import type { PlanView } from "@/lib/settings/plan-view";
 import { useThemeChoice } from "@/lib/theme/use-theme";
 
-import { CANCELLED, DEV_EMAIL, IN_TRIAL, NO_PLAN, NO_PLAN_TRIAL_USED, PAID, PAST_DUE, STUDIO } from "./fixtures";
+import { CANCELLED, DEV_EMAIL, IN_TRIAL, NO_PLAN, NO_PLAN_TRIAL_USED, PAID, PAST_DUE, STUDIO, USAGE, USAGE_FULL, USAGE_TRIAL } from "./fixtures";
 
 /**
  * Settings on fixtures and local handlers, for /dev/settings (`page.tsx`). Nothing is sent: a password
@@ -23,6 +23,9 @@ export type DevSettingsState =
   | "cancelled"
   | "pastdue"
   | "studio"
+  | "usage"
+  | "usage-trial"
+  | "usage-full"
   | "google"
   | "noemail"
   | "loading"
@@ -39,6 +42,9 @@ const VIEW: Partial<Record<DevSettingsState, PlanView>> = {
   cancelled: CANCELLED,
   pastdue: PAST_DUE,
   studio: STUDIO,
+  usage: USAGE,
+  "usage-trial": USAGE_TRIAL,
+  "usage-full": USAGE_FULL,
   // The confirm's states: a plan that will not bill again, with credits left to lose.
   "delete-confirm": CANCELLED,
   "delete-failed": CANCELLED,

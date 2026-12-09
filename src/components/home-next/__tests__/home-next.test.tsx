@@ -104,7 +104,7 @@ function renderHomeNext(
   render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
-        <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={onPickSkill} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} {...over} />
+        <HomeNext field={<div data-testid="slot" />} activeSkill={null} onPickSkill={onPickSkill} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} {...over} />
       </ToastProvider>
     </QueryClientProvider>,
   );
@@ -316,9 +316,9 @@ describe("HomeNext", () => {
     expect(router.push).toHaveBeenCalledWith("/home");
   });
 
-  it("shows the balance it is given, and a card picks its skill", async () => {
-    const { onPickSkill } = renderHome({ credits: 12 });
-    expect(screen.getByText("12 credits")).toBeInTheDocument();
+  it("shows no balance, and a card picks its skill", async () => {
+    const { onPickSkill } = renderHome();
+    expect(screen.queryByText(/credits?$/)).toBeNull();
     // A phone: Hooks is a row in the card's second step.
     fireEvent.click(within(screen.getByRole("group", { name: "Stage" })).getByRole("button", { name: "Plan a video" }));
     fireEvent.click(screen.getByRole("button", { name: "Hooks" }));
@@ -880,7 +880,7 @@ describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", ()
     render(
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <HomeNext field={<div data-testid="slot" />} credits={null} activeSkill={null} onPickSkill={vi.fn()} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} />
+          <HomeNext field={<div data-testid="slot" />} activeSkill={null} onPickSkill={vi.fn()} onClearSkill={vi.fn()} onFill={vi.fn()} onUpload={vi.fn()} />
         </ToastProvider>
       </QueryClientProvider>,
     );

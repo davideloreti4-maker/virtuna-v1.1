@@ -57,9 +57,6 @@ export function Drawer({ actions }: { actions: ThreadActions }): React.JSX.Eleme
   const wide = hydrated && !isMobile;
   /** A row led elsewhere: the focus is not given back to the opener. */
   const handedOn = useRef(false);
-  /** The balance shown last: from the second opening it is drawn while the new read is out. Here, not
-   *  in the module: it goes with the frame, so nothing of one account outlives a sign-out. */
-  const balanceRef = useRef<number | null>(null);
 
   // The account, read here, once per mount of the shell, from the query the sidebar already makes.
   // Home's rule for the initials, empty while the first read is out; the sidebar's for the name.
@@ -151,7 +148,7 @@ export function Drawer({ actions }: { actions: ThreadActions }): React.JSX.Eleme
           <DialogPrimitive.Title ref={titleRef} tabIndex={-1} className="sr-only outline-none">
             {DRAWER_WORDS.menu}
           </DialogPrimitive.Title>
-          <DrawerRows actions={actions} account={account} choose={choose} balanceRef={balanceRef} />
+          <DrawerRows actions={actions} account={account} choose={choose} />
           <DialogPrimitive.Close className={CLOSE}>Close</DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

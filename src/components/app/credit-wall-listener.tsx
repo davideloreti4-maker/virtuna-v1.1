@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
-import { useSubscription } from "@/hooks/use-subscription";
+import { creditUsage, useSubscription } from "@/hooks/use-subscription";
 
 // Split like the composer's mount (#268): the dialog chain reaches the Whop checkout embed
 // (~330KB), which must not ride into every (app) page for a wall almost nobody hits.
@@ -41,7 +41,7 @@ export function CreditWallListener() {
     <ReadingLimitDialog
       open
       quota={quota}
-      renewsAt={usage?.renewsAt ?? null}
+      renewsAt={creditUsage(usage)?.renewsAt ?? null}
       onClose={() => setQuota(null)}
     />
   );

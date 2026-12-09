@@ -78,10 +78,10 @@ describe("SettingsScreen: the plan card", () => {
   const TABLE: Row[] = [
     { state: "paid, renewing", view: PAID, name: "Creator", pill: "Active", line: "$49 a month · renews 14 Dec", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: [312, 500], way: "manage" },
     { state: "cancelled, still running", view: CANCELLED, name: "Creator", pill: "Cancelled", line: "Ends 14 Dec. Nothing more is billed.", credits: "312 of 500 credits left", note: "Until 14 Dec", meter: [312, 500], way: "manage" },
-    { state: "payment failed", view: PAST_DUE, name: "Creator", pill: "Payment failed", line: "Whop couldn't take the payment. Update your card there to keep your credits.", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: null, way: "update" },
+    { state: "payment failed", view: PAST_DUE, name: "Creator", pill: "Payment failed", line: "Whop couldn't take the payment. Update your card there to keep your plan.", credits: "312 of 500 credits left", note: "Resets 14 Dec", meter: null, way: "update" },
     { state: "in the trial", view: IN_TRIAL, name: "Creator", pill: "Trial", line: "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel.", credits: "30 of 50 trial credits left", note: "Ends 29 Nov", meter: [30, 50], way: "manage" },
     { state: "Studio", view: STUDIO, name: "Studio", pill: "Active", line: "$499 a month · renews 2 Dec", credits: "Unlimited credits", note: null, meter: null, way: "manage" },
-    { state: "no plan, trial unused", view: NO_PLAN, name: "No plan", pill: null, line: "Try any plan for $1: 50 credits over 3 days.", credits: null, note: null, meter: null, way: "plans" },
+    { state: "no plan, trial unused", view: NO_PLAN, name: "No plan", pill: null, line: "Try any plan for $1 for 3 days.", credits: null, note: null, meter: null, way: "plans" },
     { state: "no plan, trial used", view: NO_PLAN_TRIAL_USED, name: "No plan", pill: null, line: "Plans from $49 a month.", credits: null, note: null, meter: null, way: "plans" },
   ];
 
@@ -137,6 +137,56 @@ describe("SettingsScreen: the plan card", () => {
     expect(planCard().getByRole("meter")).toHaveAttribute("aria-valuenow", "500");
     rerender(<SettingsScreen {...props({ plan: ready({ ...PAID, credits: { left: -3, limit: 500, resetsOn: null } }) })} />);
     expect(planCard().getByRole("meter")).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  describe("the weekly usage meter's row (spec 2026-12-08 §2)", () => {
+    // The instants are read in the test machine's own zone, as a viewer's browser reads them: so the
+    // words are checked by shape (a day's name and a time), and the exact local words in settings-words.test.
+    const WEEK = { percent: 74, resetsAt: "2026-12-14T00:00:00Z", inTrial: false };
+    const DAY_TIME = /^(Resets|Ends) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2}:\d{2} (AM|PM)$/;
+
+    it("a paid week: This week, when it resets, a bar of the percentage, the percentage in words; no credits", () => {
+      render(<SettingsScreen {...props({ plan: ready({ ...PAID, credits: null, meter: WEEK }) })} />);
+      const card = planCard();
+      expect(card.getByText("This week")).toBeInTheDocument();
+      expect(card.getByText(/^Resets /).textContent).toMatch(DAY_TIME);
+      expect(card.getByText("74% used")).toBeInTheDocument();
+      const bar = card.getByRole("meter", { name: "Usage this week" });
+      expect(bar).toHaveAttribute("aria-valuemin", "0");
+      expect(bar).toHaveAttribute("aria-valuemax", "100");
+      expect(bar).toHaveAttribute("aria-valuenow", "74");
+      expect(bar).toHaveAttribute("aria-valuetext", "74% used");
+      expect((bar.firstElementChild as HTMLElement).style.width).toBe("74%");
+      // Ink on the quiet track, never accent.
+      expect(bar.firstElementChild).toHaveClass("bg-foreground");
+      expect(bar.innerHTML).not.toMatch(/accent/);
+      expect(card.queryByText(/credit/i)).toBeNull();
+    });
+
+    it("the trial: Your trial, when it ends, its own meter name", () => {
+      render(<SettingsScreen {...props({ plan: ready({ ...IN_TRIAL, credits: null, meter: { percent: 40, resetsAt: "2026-12-10T17:12:00Z", inTrial: true } }) })} />);
+      expect(planCard().getByText("Your trial")).toBeInTheDocument();
+      expect(planCard().getByText(/^Ends /).textContent).toMatch(DAY_TIME);
+      expect(planCard().getByRole("meter", { name: "Trial usage" })).toHaveAttribute("aria-valuenow", "40");
+    });
+
+    it("at 100% the bar is full and the words say so", () => {
+      render(<SettingsScreen {...props({ plan: ready({ ...PAID, credits: null, meter: { ...WEEK, percent: 100 } }) })} />);
+      expect(planCard().getByText("100% used")).toBeInTheDocument();
+      expect((planCard().getByRole("meter").firstElementChild as HTMLElement).style.width).toBe("100%");
+    });
+
+    it("payment failed: the row's words without the bar, under the Whop button", () => {
+      render(<SettingsScreen {...props({ plan: ready({ ...PAST_DUE, credits: null, meter: WEEK }) })} />);
+      expect(planCard().getByText("74% used")).toBeInTheDocument();
+      expect(planCard().queryByRole("meter")).toBeNull();
+    });
+
+    it("axe finds nothing on the card with the row", async () => {
+      const { container } = render(<SettingsScreen {...props({ plan: ready({ ...PAID, credits: null, meter: WEEK }) })} />);
+      // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+      expect(await axe(container)).toHaveNoViolations();
+    });
   });
 
   it("while the plan loads: the card's outline, busy, and never No plan or a way to buy", () => {

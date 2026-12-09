@@ -11,9 +11,13 @@ left") was set aside for now and can be added later as a pure UI change (§8).
 | Stage | Price | Budget | Resets | Most it can cost us |
 |---|---|---|---|---|
 | Trial | $1 / 3 days | **$0.75**, one pool for the whole trial | never | 75% of the $1 |
-| Creator (`starter`) | $49/mo | **$2.50 / week** (~$11/mo) | weekly | ~22% of price |
-| Pro (`pro`) | $99/mo | **$7 / week** (~$30/mo), 2.8× Creator | weekly | ~31% |
-| Studio (`studio`) | $499/mo | **$35 / week** (~$150/mo), 14× Creator | weekly | ~30% |
+| Creator (`starter`) | $49/mo | **$1.75 / week** (~$7.60/mo), 1× | weekly | ~15% of price |
+| Pro (`pro`) | $99/mo | **$8.75 / week** (~$38/mo), 5× Creator | weekly | ~38% |
+| Studio (`studio`) | $499/mo | **$35 / week** (~$150/mo), 20× Creator | weekly | ~30% |
+
+**Reset 2026-12-08 (phase 3):** first locked at $2.50 / $7 / $35 (1 : 2.8 : 14). The plan cards sell 1× / 5× / 20×
+(owner ruling on #707), so the budgets now keep that ratio, anchored on Studio's $35. `USAGE_MULTIPLE` in
+`src/lib/pricing.ts` is the one source of the multiples; a test in `meter.test.ts` holds the budgets to it.
 | Lapsed / never paid (`free`) | — | **$0** | — | — |
 
 "Most it can cost us" is a user who spends every cent, every week, before payment fees. Most users
@@ -302,3 +306,29 @@ overridden to its local spend + $0.01):
 - A stopped or cut-off chat turn is never charged (rule 3).
 - `/api/analyze/[id]/chat` (legacy UI) is neither metered nor gated. Retire it or gate it in phase 4.
 - A tool-using chat turn costs roughly 3× a plain one. Weigh this in the week-1 budget review.
+
+## 11. Phase 3 as built (2026-12-08)
+
+Branch `claude/usage-meter-phase3`. Ships in the same deploy as the flip (D1). The words were decided in the session
+(the owner's handoff left the calls to it); the record of each word is the Claude Doc "Usage meter phase 3: words for
+sign-off".
+
+- **Budgets** follow the cards' 1 : 5 : 20, $1.75 / $8.75 / $35 a week (§1). Trial stays $0.75.
+- **Client reads both shapes.** `UsageData = CreditUsage | MeterUsage` (`hooks/use-subscription.ts`), told apart by
+  `percentUsed` (`isMeterUsage`, `creditUsage`). Legacy flag-off readers take `creditUsage()` and show nothing under `usd`.
+- **Chrome:** the credit tag is gone from the sidebar, the phone drawer (and its `/api/subscription` read on open) and
+  the phone Home badge, under either meter.
+- **Settings:** under `usd` the plan card shows one row: "This week" / "Resets Monday 1:00 AM" (viewer's time,
+  `lib/billing/local-when.ts`) / ink bar on the quiet track / "74% used"; the trial "Your trial" / "Ends …". Payment
+  failed: the words, no bar. A cancelled plan's row says no reset. Plans sheet: "1× usage" / "5× more usage than
+  Creator" / "20× …". No credit words in the no-plan line, the past-due line, the $1 line or the delete sheet.
+- **Wall:** under `usd` (the 402 carries `percentUsed`) "You've hit this week's limit" / "You've used your trial's
+  usage", "Resets Monday 1:00 AM." from the 402's own `resetsAt`, "Pro gives you 5× Creator's usage for $99/mo.";
+  server sentences in `credit-gate.ts` `usageRefusalMessage`. Under credits the old words stay until phase 4.
+- **Trial microcopy** `TRIAL.microcopy`, `trialRequiredMessage`, `trialOfferMessage`, `/pricing`, the sealed-visitor
+  wall and the claim dialog: no credits. The chat agent's visible strings say "needs a plan" / "You've hit this week's limit".
+- **Chat gaps fixed:** a plain chat ask refused with the 402 goes back into the field and the turn before it comes back
+  (`chat.start` resolves `'refused'`); a refused drawer retry removes its unanswered turn and puts the question back.
+- **Dev:** `/dev/settings?state=usage|usage-trial|usage-full`.
+- **Not done here:** legacy flag-off screens and the credit meter's own sentences (phase 4); a refused main-chat
+  *Retry* of a failed turn still drops that live turn (pre-existing, noted by the fix's author).

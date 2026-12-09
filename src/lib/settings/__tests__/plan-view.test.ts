@@ -38,6 +38,22 @@ describe("planViewOf", () => {
     });
   });
 
+  it("the weekly usage meter: the percentage and the reset instant, no credits", () => {
+    const usage = { percentUsed: 74.9, resetsAt: "2026-11-30T00:00:00.000Z", enforced: true, inTrial: false };
+    expect(planViewOf(sub({ usage }), live(), NOW)).toEqual<PlanView>({
+      kind: "plan",
+      name: "Creator",
+      price: "$49 a month",
+      state: "renews",
+      on: "14 Dec",
+      credits: null,
+      meter: { percent: 74, resetsAt: "2026-11-30T00:00:00.000Z", inTrial: false },
+    });
+    // Out-of-range numbers are held to 0–100.
+    const over = planViewOf(sub({ usage: { ...usage, percentUsed: 140 } }), live(), NOW);
+    expect(over.kind === "plan" && over.meter?.percent).toBe(100);
+  });
+
   it("the live renewal day wins over the stored one", () => {
     const view = planViewOf(sub({ currentPeriodEnd: "2026-12-01T00:00:00.000Z" }), live({ renewsAt: "2026-12-14T10:00:00.000Z" }), NOW);
     expect(view.kind === "plan" && view.on).toBe("14 Dec");

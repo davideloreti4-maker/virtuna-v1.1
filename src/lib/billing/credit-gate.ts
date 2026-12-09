@@ -45,16 +45,17 @@ export function quotaRefusalMessage(verdict: QuotaVerdict, cost?: number): strin
 }
 
 /**
- * The walls under the weekly dollar meter (spec §2): usage, never credits or dollars. Interim wording until
- * phase 3, where the owner signs off the words. The reset day is said without a time: Monday 00:00 UTC is
- * Sunday evening in the Americas, so "on Monday" is never later than the truth.
+ * The walls under the weekly dollar meter (spec §2): usage, never credits or dollars. The reset day is said
+ * without a time: Monday 00:00 UTC is Sunday evening in the Americas, so "Monday" is never later than the truth.
+ * Studio has no plan above it, so its wall offers no upgrade.
  */
 function usageRefusalMessage(v: UsdQuotaVerdict): string {
   if (v.reason === "trial_required") return `${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — every skill.`;
   if (v.isDemo) return `That was your free test. ${TRIAL.price} unlocks the whole platform for ${TRIAL.days} days — the simulation verdict included.`;
-  if (v.inTrial) return "You've used your trial's usage. Your plan's weekly usage starts when the trial converts.";
+  if (v.inTrial) return "Your plan's weekly usage starts when the trial ends.";
   if (v.tier === "free") return `Start a plan — the ${TRIAL.price} trial unlocks every skill for ${TRIAL.days} days.`;
-  return "You've used this week's usage. It resets on Monday.";
+  if (v.tier === "studio") return "Your usage resets every Monday.";
+  return "Upgrade to keep going now, or wait for the reset.";
 }
 
 /** The walls under the credit meter (the default). */

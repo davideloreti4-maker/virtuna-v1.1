@@ -9,7 +9,7 @@ import { PLANS, type PaidPlanId } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
 import { arrowTarget } from "./radio-keys";
-import { PLANS_TITLE, planCredits, startPlanLabel, startPlanLine } from "./settings-words";
+import { PLANS_TITLE, planUsage, startPlanLabel, startPlanLine } from "./settings-words";
 
 /**
  * See plans (spec 2026-11-26-settings-design 5; drawing frame 7): "Choose a plan", the three plans as
@@ -68,10 +68,10 @@ function PlanChoice({ trialAvailable, onStart }: { trialAvailable: boolean; onSt
                 on ? "shadow-[inset_0_0_0_2px_var(--color-foreground)]" : "shadow-[inset_0_0_0_1px_var(--color-border-hover)]",
               )}
             >
-              {/* The spaces keep the radio's name "Creator 500 credits a month $49", not run together. */}
+              {/* The spaces keep the radio's name "Pro 5× more usage than Creator $99", not run together. */}
               <span className="min-w-0 flex-1">
                 <span className="block text-title font-[640] text-foreground">{each.name}</span>{" "}
-                <span className="block text-meta text-foreground-secondary">{planCredits(each)}</span>
+                <span className="block text-meta text-foreground-secondary">{planUsage(each)}</span>
               </span>{" "}
               <span className="shrink-0 text-ui font-bold text-foreground">{each.price}</span>
             </button>

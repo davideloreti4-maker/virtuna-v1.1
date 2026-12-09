@@ -49,6 +49,7 @@ import {
 } from "@/lib/threads/active-thread-cookie";
 import { useBoardStore } from "@/stores/board-store";
 import { useShellStore } from "@/stores/shell-store";
+import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 
 // ── the network ──────────────────────────────────────────────────────────────
 type Call = { url: string; init?: RequestInit };
@@ -87,6 +88,10 @@ let subscriptionFixture: unknown = {};
 let holdChatOpen = false;
 /** The chat route refuses (a 500): the run fails and its turn shows the error and a Retry. */
 let failChat = false;
+/** The weekly usage meter refuses the chat turn before its stream starts (a 402, nothing saved). */
+let meterRefusesChat = false;
+/** While set, the chat route answers only once this settles (a send whose answer is still out). */
+let chatGate: Promise<void> | null = null;
 /** While set, `/api/threads/open` answers only once this settles (a reload whose load is still out). */
 let openGate: Promise<void> | null = null;
 /** How `/api/threads/open` fails, if it does: a 500, or the request itself rejecting. */
@@ -133,6 +138,8 @@ function installFetch() {
     if (url.includes("/api/analyze")) return sse(init?.signal, holdAnalyzeOpen);
     if (url.includes("/api/tools/explore")) return sse(init?.signal, holdExploreOpen);
     if (url.includes("/api/tools/chat")) {
+      if (chatGate) await chatGate;
+      if (meterRefusesChat) return { ok: false, status: 402, json: async () => METER_WALL } as unknown as Response;
       if (failChat) return { ok: false, status: 500, json: async () => ({ error: "boom" }) } as unknown as Response;
       return sse(init?.signal, holdChatOpen);
     }
@@ -200,6 +207,17 @@ async function renderHome() {
   await settle();
 }
 
+/** The usd meter's refusal of a plain chat turn, as `/api/tools/chat` answers it with the 402. */
+const METER_WALL = {
+  error: "credit_quota_exceeded",
+  message: "You've used this week's usage. It resets on Monday.",
+  tier: "starter",
+  inTrial: false,
+  reason: "allowance",
+  percentUsed: 100,
+  resetsAt: "2026-12-14T00:00:00.000Z",
+};
+
 /** One settled exchange, in the shape `/api/threads/open` returns it. */
 function chatThread() {
   const at = "2026-11-21T00:00:00.000Z";
@@ -238,6 +256,8 @@ beforeEach(() => {
   subscriptionFixture = {};
   holdChatOpen = false;
   failChat = false;
+  meterRefusesChat = false;
+  chatGate = null;
   openGate = null;
   openFails = null;
   holdExploreOpen = false;
@@ -473,6 +493,71 @@ describe("Home: /home with no chat open", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBe(retry);
   });
 
+  it("a chat send from Home the weekly meter refuses (402): the wall, then Home again with the question back in the field", async () => {
+    meterRefusesChat = true;
+    const walls: unknown[] = [];
+    const onWall = (e: Event) => walls.push((e as CustomEvent).detail);
+    window.addEventListener(CREDIT_WALL_EVENT, onWall);
+    await renderHome();
+    fireEvent.change(text(), { target: { value: "hello" } });
+    fireEvent.keyDown(text(), { key: "Enter" });
+
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    await waitFor(() => expect(text().value).toBe("hello"));
+    await settle(100);
+    window.removeEventListener(CREDIT_WALL_EVENT, onWall);
+
+    expect(walls).toEqual([METER_WALL]);
+    // Nothing was saved: no turn for it, no error line, and the screen is Home again.
+    expect(shell()).toHaveAttribute("data-layout", "home");
+    expect(screen.queryByText("hello", { selector: "p" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeInTheDocument();
+    // The message the server never stored does not name the chat.
+    expect(useShellStore.getState().threadTitleHint).toBeNull();
+    expect(requests("/api/tools/chat")).toHaveLength(1);
+  });
+
+  it("inside a chat, a refused chat send leaves the chat as it was: its turns, no turn for the question, no room under the last", async () => {
+    threadFixture = chatThread();
+    meterRefusesChat = true;
+    await renderHome();
+    expect(await screen.findByText("Start with the mirror shot.")).toBeInTheDocument();
+    fireEvent.change(text(), { target: { value: "and the second shot?" } });
+    fireEvent.keyDown(text(), { key: "Enter" });
+
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    await waitFor(() => expect(text().value).toBe("and the second shot?"));
+    await settle(100);
+
+    expect(shell()).toHaveAttribute("data-layout", "thread");
+    expect(screen.getByText("What should I film first?", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("Start with the mirror shot.")).toBeInTheDocument();
+    expect(screen.queryByText("and the second shot?", { selector: "p" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The send took no room under the chat's last turn: it left nothing to take it.
+    expect(document.querySelector("[data-room]")).toBeNull();
+  });
+
+  it("a refused chat send leaves what was typed in the field while it was out", async () => {
+    meterRefusesChat = true;
+    const gate = deferred();
+    chatGate = gate.promise;
+    await renderHome();
+    fireEvent.change(text(), { target: { value: "hello" } });
+    fireEvent.keyDown(text(), { key: "Enter" });
+    await waitFor(() => expect(requests("/api/tools/chat")).toHaveLength(1));
+    await waitFor(() => expect(text().value).toBe(""));
+    fireEvent.change(text(), { target: { value: "one more thing" } });
+
+    await act(async () => gate.resolve());
+    await settle(100);
+
+    expect(text().value).toBe("one more thing");
+    expect(screen.queryByText("hello", { selector: "p" })).toBeNull();
+    expect(shell()).toHaveAttribute("data-layout", "home");
+  });
+
   it("the audience: named in the field, its sheet opens, a tap on another persists it and renames the control", async () => {
     const first = "3f2a7c1e-5b6d-4e8f-9a0b-1c2d3e4f5a6b";
     const second = "6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -654,13 +739,19 @@ describe("Home: the final fix round", () => {
     expect(screen.queryByText("0 credits")).toBeNull();
   });
 
-  it("A4: a paid plan shows what is left", async () => {
+  it("A4, since the weekly usage meter: a paid plan shows no balance on Home (credit meter)", async () => {
     subscriptionFixture = { tier: "starter", isTrial: false, usage: { used: 470, limit: 500, remaining: 30, enforced: true, inTrial: false, renewsAt: null, periodStart: null } };
     await renderHome();
-    expect(await screen.findByText("30 credits")).toBeInTheDocument();
+    expect(screen.queryByText(/credits?$/)).toBeNull();
   });
 
-  it("A5: a refused upload on Home says no credits were used", async () => {
+  it("A4, since the weekly usage meter: a paid plan shows no balance on Home (usage meter)", async () => {
+    subscriptionFixture = { tier: "starter", isTrial: false, usage: { percentUsed: 74, resetsAt: "2026-12-14T00:00:00Z", enforced: true, inTrial: false } };
+    await renderHome();
+    expect(screen.queryByText(/credits?$|% used/)).toBeNull();
+  });
+
+  it("A5: a refused upload on Home says nothing was charged", async () => {
     upload.mockResolvedValue({ error: { message: "storage down" } });
     await renderHome();
     fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [clip()] } });
@@ -668,17 +759,17 @@ describe("Home: the final fix round", () => {
     await waitFor(() => expect(field().textContent).toContain("That upload didn't go through."));
     await waitFor(() => expect(shell()).toHaveAttribute("data-layout", "home"));
     expect(within(field()).getByRole("alert")).toHaveTextContent(
-      "That upload didn't go through. Check your connection and try again. No credits used.",
+      "That upload didn't go through. Check your connection and try again. Nothing was charged.",
     );
   });
 
-  it("A5: an expired session on a video send says no credits were used too", async () => {
+  it("A5: an expired session on a video send says nothing was charged too", async () => {
     sessionUser = null;
     await renderHome();
     fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [clip()] } });
     fireEvent.click(field().querySelector('button[type="submit"]') as HTMLButtonElement);
     await waitFor(() => expect(field().textContent).toContain("Your session expired."));
-    expect(within(field()).getByRole("alert")).toHaveTextContent(/Your session expired\..* No credits used\.$/);
+    expect(within(field()).getByRole("alert")).toHaveTextContent(/Your session expired\..* Nothing was charged\.$/);
   });
 
   it("A7: the / list opens over the field; the card in the page stays, and all its skills with it", async () => {

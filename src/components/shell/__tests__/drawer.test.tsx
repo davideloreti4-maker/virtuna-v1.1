@@ -204,7 +204,7 @@ describe("Drawer: opening and what it holds", () => {
     const panel = await open();
     const rows = within(panel);
     await rows.findByRole("list", { name: "Recent" });
-    await rows.findByText("30 credits");
+    await rows.findByText("Nia Long");
     const hairlines = panel.querySelectorAll('[data-part="hairline"]');
     expect(hairlines).toHaveLength(2);
 
@@ -329,10 +329,12 @@ describe("Drawer: opening and what it holds", () => {
 describe("Drawer: the account", () => {
   const account = () => dialog().querySelector<HTMLElement>('[data-part="account"]')!;
 
-  it("the account: the initials, the name, the balance in the sidebar's words", async () => {
+  it("the account: the initials and the name, no balance (usage meter: no number in the chrome)", async () => {
     renderDrawer();
     await open();
-    await within(account()).findByText("30 credits");
+    await within(account()).findByText("Nia Long");
+    await settle();
+    expect(account()).not.toHaveTextContent(/credit|% used/);
     expect(within(account()).getByText("NL")).toBeInTheDocument();
     expect(within(account()).getByText("Nia Long")).toBeInTheDocument();
     // Not a control: the rows under it are.
@@ -356,61 +358,12 @@ describe("Drawer: the account", () => {
     expect(within(account()).getByText("?")).toBeInTheDocument();
   });
 
-  it("a free tier: no balance line", async () => {
-    answers.subscription = { body: { ...PRO, tier: "free" } };
+  it("opening the drawer asks for no balance", async () => {
     renderDrawer();
     await open();
     await within(account()).findByText("Nia Long");
-    await waitFor(() => expect(requests("/api/subscription")).toBe(1));
-    await settle();
-    expect(account()).not.toHaveTextContent(/credit/);
-  });
-
-  it("the balance is asked for when the drawer opens, not before", async () => {
-    const view = renderDrawer();
     await settle();
     expect(requests("/api/subscription")).toBe(0);
-
-    await open();
-    await within(account()).findByText("30 credits");
-    expect(requests("/api/subscription")).toBe(1);
-
-    view.rerender(tree());
-    await settle();
-    expect(requests("/api/subscription")).toBe(1);
-  });
-
-  it("while the balance is on its way the block holds the picture and the name alone: no placeholder", async () => {
-    const subscription = deferred();
-    answers.subscription = { held: subscription.held };
-    renderDrawer();
-    await open();
-    await within(account()).findByText("Nia Long");
-    expect(account().textContent).toBe("NLNia Long");
-
-    await act(async () => subscription.resolve({ body: PRO }));
-    await within(account()).findByText("30 credits");
-  });
-
-  it("from the second opening the balance shown last is there at once, while the new read is out", async () => {
-    renderDrawer();
-    await open();
-    await within(account()).findByText("30 credits");
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    await settle();
-    expect(screen.queryByRole("dialog")).toBeNull();
-
-    const next = deferred();
-    answers.subscription = { held: next.held };
-    await act(async () => useShellStore.getState().openDrawer());
-    // Asked for again, and drawn before it answers: the name does not move.
-    expect(requests("/api/subscription")).toBe(2);
-    expect(within(account()).getByText("30 credits")).toBeInTheDocument();
-
-    // The fresh value once it is in.
-    await act(async () => next.resolve({ body: { ...PRO, usage: { ...PRO.usage, remaining: 12 } } }));
-    await within(account()).findByText("12 credits");
-    expect(within(account()).queryByText("30 credits")).toBeNull();
   });
 
   it("a failed profile read: Account and ?", async () => {
@@ -764,7 +717,7 @@ describe("Drawer: while it is open", () => {
     renderDrawer();
     const panel = await open();
     await within(panel).findByRole("list", { name: "Recent" });
-    await within(panel).findByText("30 credits");
+    await within(panel).findByText("Nia Long");
     // The drawer on its own, every rule.
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(panel)).toHaveNoViolations();

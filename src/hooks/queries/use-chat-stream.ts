@@ -48,6 +48,9 @@ import { parseStepFrame, type ActiveStep, type StepFrame } from '@/lib/tools/cha
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
+/** How `start` ended, when the caller has something to undo: `'refused'` is the meter's pre-stream 402. */
+export type ChatStartOutcome = 'refused' | undefined;
+
 export interface UseChatStreamReturn {
   /** Accumulated assistant turn text (in-flight, empty when idle/complete). */
   streamingText: string;
@@ -189,13 +192,17 @@ export interface UseChatStreamReturn {
    *   done, so the composer's fold reads the thread again and the stored turn decides what it shows.
    *   `replaces` is Try again or Edit: the question row of the version this run replaces. A replacement the
    *   route refuses (409: no longer the last turn) is quiet, as a resume is.
+   * Resolves to `'refused'` when the weekly meter refused the turn before its stream started (402, nothing
+   * saved, the wall dialog raised) and the run is still the one on screen: the caller that drew the ask as a
+   * sent turn puts it back. Every other ending (an answer, an error line, a Stop, a quiet 409, a run let go)
+   * resolves to undefined.
    */
   start: (
     ask: string,
     platform: string,
     skill?: string,
     opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string },
-  ) => Promise<void>;
+  ) => Promise<ChatStartOutcome>;
   /**
    * The failed turn's Retry. A turn the route cut off (`cutOffTurnId`) is continued: its ask, skill and
    * riders again, naming that turn (`resumeOf`), since the route already stored the ask and what was
@@ -394,7 +401,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     platform: string,
     skill?: string,
     opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string },
-  ) => {
+  ): Promise<ChatStartOutcome> => {
     // Abort any prior in-flight stream
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -493,8 +500,11 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
           // The route refuses before it writes the resume marker: the resume was never consumed, so its
           // turn's line keeps offering Retry the rest.
           if (resuming) forgetResumeSent(resuming);
-          if (ours()) setIsDone(true);
-          return;
+          // Still the run on screen: the caller puts its ask back (`start`'s outcome). A run stopped or let go
+          // meanwhile is that run's to show.
+          if (!ours()) return;
+          setIsDone(true);
+          return 'refused';
         }
         throw new Error((err as { error?: string }).error ?? 'Chat request failed');
       }

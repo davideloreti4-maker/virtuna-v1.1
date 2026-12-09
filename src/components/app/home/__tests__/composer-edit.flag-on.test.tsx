@@ -286,7 +286,7 @@ describe("Home's door to the editor", () => {
 });
 
 describe("a sentence under the field when the video changes", () => {
-  const UPLOAD_FAILED = "That upload didn't go through. Check your connection and try again. No credits used.";
+  const UPLOAD_FAILED = "That upload didn't go through. Check your connection and try again. Nothing was charged.";
   /** A Simulate send whose upload storage refuses: its sentence stands by the field, the video still staged for another try. */
   async function failASimulateUpload() {
     storageUpload.mockResolvedValue({ error: { message: "storage down" } });

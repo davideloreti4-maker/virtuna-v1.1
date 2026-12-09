@@ -136,7 +136,6 @@ export interface HomeNextProps {
   field: React.ReactNode;
   /** The remix carousel, drawn by the composer (it owns the drops' warm and the Remix handoff). */
   remixes?: React.ReactNode;
-  credits: number | null;
   /** The armed skill (its chip pressed, its starters shown), or null for plain chat. */
   activeSkill: HomeSkillId | null;
   /** The "/" list is open over the field: the chips and starters step aside. */
@@ -178,7 +177,6 @@ export function faceOf(profile: ProfileFace | undefined): HomeFace | null {
 export function HomeNext({
   field,
   remixes,
-  credits,
   activeSkill,
   slashOpen = false,
   onPickSkill,
@@ -238,7 +236,6 @@ export function HomeNext({
       money={moneyOf(earn)}
       remixes={remixes}
       opener={<MenuButton variant="picture" />}
-      credits={credits}
       field={field}
       activeSkill={activeSkill}
       slashOpen={slashOpen}

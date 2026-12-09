@@ -495,7 +495,7 @@ export interface ChatAgentStreamDeps {
    * rest" turn (turn durability spec §4.5), which binds none of the skills its cut-off turn delivered.
    * Stated by the caller, like `sealedVisitor`, because a resume chain can withhold EVERY generator,
    * and "nothing bound" must then not read as an unpaid visitor: for a creator who is not sealed, the
-   * directive says the skills already ran (not "needs an account with credits"), `unbound` alone does
+   * directive says the skills already ran (not "needs a plan"), `unbound` alone does
    * not arm the artefact guard, and a call to a withheld skill is told it already ran. A sealed
    * visitor is unaffected.
    */
@@ -654,7 +654,7 @@ function toolUseDirective(
           : "")
       : withheldOnly
         ? // Nothing generative is bound because every content tool already ran in this answer (a resume
-          // of a cut-off turn). The creator has paid; "needs an account with credits" would be false.
+          // of a cut-off turn). The creator has paid; "needs a plan" would be false.
           "The content tools already ran earlier in this answer, and their cards are on the creator's " +
           "screen. No content tool is available while you finish it. Do NOT make more content: no tool " +
           "call for it, and no ideas, hooks or script written out in prose. Finish the answer in words " +
@@ -665,7 +665,7 @@ function toolUseDirective(
         // ship the same pack relabelled as thinking (measured: a refusal opener followed by three finished,
         // quoted hook lines). What is banned is the ARTEFACT, not the topic.
         "You have NO content-generation tools on this account. When the creator wants content MADE, say " +
-        "plainly that making it needs an account with credits. " +
+        "plainly that making it needs a plan. " +
         "HARD LIMIT — you may NOT produce the artefact yourself, in any wrapper: no hook lines, no opening " +
         "lines, no idea/concept list, no script or outline, not even ONE as an example, an illustration, a " +
         "demo, or 'the thinking'. A refusal sentence followed by the content is still delivering the " +
@@ -852,7 +852,7 @@ function replayPriorTurn(
  * work at all: a token already streamed cannot be recalled.
  */
 const LEAK_MIN_QUOTE_LENGTH = 25;
-const LEAK_REDACTION = "[a line like that needs an account with credits]";
+const LEAK_REDACTION = "[a line like that needs a plan]";
 const QUOTE_OPENERS = new Set(['"', "“", "«"]);
 const QUOTE_CLOSERS = new Set(['"', "”", "»"]);
 
@@ -896,7 +896,7 @@ const QUOTE_CLOSERS = new Set(['"', "”", "»"]);
  * register on this path regardless.
  */
 const LEAK_MIN_STRUCTURED_LENGTH = 30;
-const LEAK_STRUCTURED_REDACTION = "[the pack itself needs an account with credits]";
+const LEAK_STRUCTURED_REDACTION = "[the pack itself needs a plan]";
 /** A markdown list item (`-`, `*`, `+`, `1.`, `1)`) or heading (`#`…`######`) carrying content. */
 const STRUCTURED_LINE = /^[ \t]{0,6}(?:[-*+]|\d{1,2}[.)]|#{1,6})[ \t]+\S/;
 /** The marker alone. Deliberately WITHOUT the trailing `\S` of the detector above, which would
@@ -1846,7 +1846,7 @@ export async function runChatAgentStream(
           tool_call_id: call.id,
           content: JSON.stringify({
             error: "this skill is not available on this account",
-            tell_the_creator: "Making that needs an account with credits.",
+            tell_the_creator: "Making that needs a plan.",
             note: "do NOT write the ideas/hooks/script yourself in prose as a substitute — offer the thinking instead",
           }),
         });
@@ -1916,10 +1916,10 @@ export async function runChatAgentStream(
             role: "tool",
             tool_call_id: call.id,
             content: JSON.stringify({
-              error: "not enough credits to run this",
+              error: "this week's usage is used up",
               // The honest sentence the 402 wall would have shown. A mid-stream turn cannot BE a
               // 402, so the model relays it verbatim rather than inventing its own excuse.
-              tell_the_creator: admission.reason ?? "You're out of credits for this action.",
+              tell_the_creator: admission.reason ?? "You've hit this week's limit.",
               note: "do NOT run or fake the result, and do not answer the request in prose as though it succeeded",
             }),
           });

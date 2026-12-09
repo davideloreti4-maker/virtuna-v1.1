@@ -26,7 +26,6 @@ import {
   DELETING,
   TYPE_DELETE,
   blockedBody,
-  creditsLost,
   deleteTitle,
   opensWhop,
 } from "./settings-words";
@@ -155,8 +154,8 @@ export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDel
     else setError(result === "whop_unreachable" ? DELETE_WHOP_UNREACHABLE : DELETE_FAILED);
   };
 
-  const left = plan && typeof plan.credits === "object" && plan.credits !== null ? plan.credits.left : 0;
-  const body = [DELETE_BODY, left > 0 ? creditsLost(left) : null, CANT_UNDO].filter(Boolean).join(" ");
+  // No balance to lose: users never see a count since the weekly usage meter (phase 3, 2026-12-08).
+  const body = [DELETE_BODY, CANT_UNDO].join(" ");
 
   return (
     <SheetShell

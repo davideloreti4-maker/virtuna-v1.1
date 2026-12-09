@@ -10,13 +10,14 @@ import { DevSettings, type DevSettingsState } from "./dev-settings";
  * Nothing here sends anything. Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07), and with the flag off
  * it does not exist.
  *
- *   /dev/settings?state=paid|none|none-used|trial|cancelled|pastdue|studio
+ *   /dev/settings?state=paid|none|none-used|trial|cancelled|pastdue|studio|usage|usage-trial|usage-full
  *   /dev/settings?state=google|noemail|loading|error
  *   /dev/settings?state=delete-blocked|delete-confirm|delete-failed|delete-whop
  *
  * - paid (default): Creator, renews 14 Dec, 312 of 500 credits left
  * - none: no plan, the $1 trial unused · none-used: no plan, the trial used
  * - trial · cancelled · pastdue (payment failed) · studio (unlimited credits)
+ * - usage · usage-trial · usage-full: the weekly usage meter's row (BILLING_METER=usd)
  * - google: the email signs in with Google · noemail: an account with no email
  * - loading: the plan card's outline · error: the plan could not be read; Try again loads it
  * - delete-blocked: the delete sheet open on "Cancel your plan first" (the plan renews)
@@ -38,6 +39,9 @@ const STATES: readonly DevSettingsState[] = [
   "cancelled",
   "pastdue",
   "studio",
+  "usage",
+  "usage-trial",
+  "usage-full",
   "google",
   "noemail",
   "loading",

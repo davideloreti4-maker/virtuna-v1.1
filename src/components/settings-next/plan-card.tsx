@@ -27,11 +27,16 @@ import {
   creditsNote,
   opensWhop,
   planLine,
+  usageRow,
 } from "./settings-words";
 
 /**
  * The Plan card (spec 2026-11-26-settings-design 2.1; drawing frames 1 to 4 and 6), presentational:
- * the plan's name with its quiet pill, one line, the credits with their meter, and the one way on.
+ * the plan's name with its quiet pill, one line, the usage with its meter, and the one way on.
+ *
+ * The usage: under the weekly usage meter (spec 2026-12-08 §2) one row, Claude's settings row: "This week" over
+ * "Resets Monday 1:00 AM", a thin bar, "74% used" (the trial: "Your trial" over "Ends Thursday 6:12 PM"). Under the
+ * credit meter (until phase 4) the credits' words over their meter, as before.
  *
  *   a plan that runs        Creator [Active] · the line · credits, meter · Manage on Whop (a link, new tab)
  *   payment failed          the line in ink, "Update on Whop" (the ink button, a link), the credits' words
@@ -76,6 +81,46 @@ function CreditsWords({ line, note, className }: { line: string; note: string | 
   );
 }
 
+/**
+ * The weekly usage meter's row: the label and when it resets at the left, the bar, the percentage at the right. The
+ * bar is ink on the quiet track at any level, never accent; at 100% the words carry the state. `withMeter` false:
+ * the words alone (payment failed, as the credits' words there).
+ */
+function UsageRow({
+  row,
+  percent,
+  withMeter,
+  className,
+}: {
+  row: NonNullable<ReturnType<typeof usageRow>>;
+  percent: number;
+  withMeter: boolean;
+  className: string;
+}) {
+  return (
+    <div data-part="usage" className={cn("flex items-center gap-4", className)}>
+      <p className="min-w-0 shrink-0">
+        <span className="block text-ui font-[560] text-foreground">{row.label}</span>
+        {row.when && <span className="block text-meta text-foreground-secondary">{row.when}</span>}
+      </p>
+      {withMeter && (
+        <div
+          role="meter"
+          aria-label={row.meterLabel}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-valuetext={row.used}
+          className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-sunken"
+        >
+          <div className="h-full rounded-full bg-foreground" style={{ width: `${percent}%` }} />
+        </div>
+      )}
+      <span className="ml-auto shrink-0 text-ui tabular-nums text-foreground-secondary">{row.used}</span>
+    </div>
+  );
+}
+
 function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: string; onStartPlan: PlanCardProps["onStartPlan"] }) {
   const lineId = useId();
   const [plansOpen, setPlansOpen] = useState(false);
@@ -114,6 +159,9 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
   const credits = creditsLine(view);
   const note = creditsNote(view);
   const pool = typeof view.credits === "object" ? view.credits : null;
+  // The weekly usage meter, in the viewer's own time zone (the plan arrives after mount: no server render of it).
+  const usage = usageRow(view);
+  const percent = view.meter?.percent ?? 0;
   const left = pool ? Math.min(Math.max(pool.left, 0), pool.limit) : 0;
 
   return (
@@ -131,6 +179,8 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
               <ArrowSquareOut size={18} aria-hidden />
             </a>
           </Button>
+        ) : usage ? (
+          <UsageRow row={usage} percent={percent} withMeter className="mt-3.5" />
         ) : (
           credits && (
             <>
@@ -152,7 +202,8 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
         )}
       </div>
       {/* Payment failed: the button above is the way, so no row; the credits stay in words, with no meter. */}
-      {pastDue && credits && <CreditsWords line={credits} note={note} className="py-3.5" />}
+      {pastDue && usage && <UsageRow row={usage} percent={percent} withMeter={false} className="py-3.5" />}
+      {pastDue && !usage && credits && <CreditsWords line={credits} note={note} className="py-3.5" />}
       {!pastDue && (
         <a href={manageHref} {...NEW_TAB} aria-label={opensWhop(MANAGE)} aria-describedby={lineId} className="flex min-h-16 items-center gap-3 py-3.5">
           <span className="min-w-0 flex-1">

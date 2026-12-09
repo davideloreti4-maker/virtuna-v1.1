@@ -183,7 +183,7 @@ describe("the quota wall", () => {
           used: 0,
           cost: 1,
           reason: "trial_required",
-          message: "$1 unlocks the whole platform for 3 days — every skill, 50 credits.",
+          message: "$1 unlocks the whole platform for 3 days — every skill.",
         })}
         onClose={vi.fn()}
       />
@@ -192,10 +192,10 @@ describe("the quota wall", () => {
     expect(screen.getByRole("heading", { name: /needs the trial/i })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /free test used/i })).toBeNull();
     expect(screen.queryByRole("heading", { name: /don't have a plan/i })).toBeNull();
-    // The body says what the dollar buys, in the server's sentence's place (the exact counts are pinned
+    // The body says what the dollar buys, in the server's sentence's place (the exact sentence is pinned
     // against pricing in reading-limit-dialog.paid.test.tsx; no pick here, so the default plan's price).
     expect(
-      screen.getByText(/^Test \d+ videos on your audience for \$1\. \d+ days, then \$49 a month\. Cancel anytime\.$/)
+      screen.getByText(/^Test your videos on your audience for \$1\. \d+ days, then \$49 a month\. Cancel anytime\.$/)
     ).toBeTruthy();
     expect(screen.queryByText(/unlocks the whole platform/i)).toBeNull();
     // The $1 door still opens, and it opens as a TRIAL (not a plan purchase).
@@ -261,7 +261,7 @@ describe("the quota wall", () => {
             used: 0,
             cost: 1,
             reason: "trial_required",
-            message: "$1 unlocks the whole platform for 3 days — every skill, 50 credits.",
+            message: "$1 unlocks the whole platform for 3 days — every skill.",
           })}
           onClose={vi.fn()}
         />
@@ -310,5 +310,60 @@ describe("the quota wall", () => {
       expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
       expect(__funnelBuffer().map((r) => r.event)).not.toContain("activation_wall_shown");
     });
+  });
+});
+
+/**
+ * The weekly usage meter's 402 (BILLING_METER=usd, spec 2026-12-08 §2): a percentage and a reset instant, never a credit
+ * count. Its words say "this week" and "usage"; the reset is read from the refusal itself, in the viewer's time zone.
+ */
+describe("the wall under the weekly usage meter", () => {
+  const usdWall = (over: Partial<CreditQuotaExceeded> = {}): CreditQuotaExceeded => ({
+    message: "Upgrade to keep going now, or wait for the reset.",
+    tier: "starter",
+    inTrial: false,
+    reason: "allowance",
+    percentUsed: 100,
+    resetsAt: "2026-12-14T00:00:00.000Z",
+    ...over,
+  });
+  // The reset in the test machine's own zone, as the browser reads it.
+  const DAY_TIME = /(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2}:\d{2} (AM|PM)/;
+
+  it("a spent Creator: this week's limit, when it resets, Pro at 5× Creator's usage; never credits", () => {
+    render(<ReadingLimitDialog open quota={usdWall()} onClose={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "You've hit this week's limit" })).toBeTruthy();
+    expect(screen.getByText("Upgrade to keep going now, or wait for the reset.")).toBeTruthy();
+    expect(screen.getByText(/^Resets /).textContent).toMatch(new RegExp(`^Resets ${DAY_TIME.source}\\.$`));
+    expect(screen.getByText("Pro gives you 5× Creator's usage for $99/mo.")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/credit/i);
+  });
+
+  it("a spent Pro: Studio at 20× Creator's usage", () => {
+    render(<ReadingLimitDialog open quota={usdWall({ tier: "pro" })} onClose={vi.fn()} />);
+    expect(screen.getByText("Studio gives you 20× Creator's usage for $499/mo.")).toBeTruthy();
+  });
+
+  it("a spent Studio: the reset, no plan above it", () => {
+    render(<ReadingLimitDialog open quota={usdWall({ tier: "studio", message: "Your usage resets every Monday." })} onClose={vi.fn()} />);
+    expect(screen.getByText(/^Resets /)).toBeTruthy();
+    expect(screen.queryByText(/gives you/)).toBeNull();
+  });
+
+  it("the trial's pool: its own title, the day the plan starts, no checkout", () => {
+    render(
+      <ReadingLimitDialog
+        open
+        quota={usdWall({ inTrial: true, resetsAt: "2026-12-10T17:12:00.000Z", message: "Your plan's weekly usage starts when the trial ends." })}
+        renewsAt="2026-07-16T11:00:00.000Z"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "You've used your trial's usage" })).toBeTruthy();
+    expect(screen.getByText(/^Your Creator plan starts /).textContent).toMatch(DAY_TIME);
+    // The credit meter's renewal prop is not this meter's reset: never shown beside it.
+    expect(screen.queryByText(/July 16/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /upgrade|start for/i })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/credit/i);
   });
 });

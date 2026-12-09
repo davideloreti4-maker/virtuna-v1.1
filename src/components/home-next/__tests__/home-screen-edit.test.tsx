@@ -13,7 +13,7 @@ import { HomeScreen, type HomeScreenProps } from "../home-screen";
 afterEach(cleanup);
 
 const props = (more: Partial<HomeScreenProps> = {}): HomeScreenProps => ({
-  greeting: "Good evening, Nia.", credits: null, field: <div />, activeSkill: null,
+  greeting: "Good evening, Nia.", field: <div />, activeSkill: null,
   onPickSkill: vi.fn(), onClearSkill: vi.fn(), onFill: vi.fn(), onUpload: vi.fn(),
   recent: [], onOpenThread: vi.fn(), recentOnDesktop: false, ...more,
 });

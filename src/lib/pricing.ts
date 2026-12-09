@@ -236,11 +236,11 @@ export const TRIAL = {
   /** The badge on every pricing card. */
   badge: "$1 for 3 days",
   /**
-   * The risk-reducer under every CTA. It has to carry BOTH surprises a buyer could
-   * otherwise hit: the pool is capped at 50 credits, and it renews at the plan price.
-   * Burying either one is how you earn chargebacks.
+   * The risk-reducer under every CTA: it renews at the plan price. Burying that is how you earn
+   * chargebacks. No credit count since the weekly usage meter (phase 3, 2026-12-08): the trial's
+   * pool is a hidden budget, and users never see credits or dollars.
    */
-  microcopy: "$1 for 3 days · 50 credits, then the plan price — cancel anytime",
+  microcopy: "$1 for 3 days, then the plan price — cancel anytime",
 } as const;
 
 export interface Plan {
@@ -334,6 +334,24 @@ export function getPlan(id: PaidPlanId): Plan {
 
 export function isPaidPlanId(value: unknown): value is PaidPlanId {
   return value === "starter" || value === "pro" || value === "studio";
+}
+
+/**
+ * Each plan's weekly usage as a multiple of Creator's: the plan cards' "1× / 5× / 20×" (owner ruling on #707,
+ * 2026-12-08). The server's weekly budgets (`lib/billing/budgets.ts`) keep exactly this ratio; a test holds them
+ * together. Never a dollar figure here: this file ships to the client.
+ */
+export const USAGE_MULTIPLE: Readonly<Record<PaidPlanId, number>> = Object.freeze({ starter: 1, pro: 5, studio: 20 });
+
+/** "1× usage" / "5× more usage than Creator": the landing cards' words, for every other place that sells a plan. */
+export function usageLabel(plan: Plan): string {
+  const n = USAGE_MULTIPLE[plan.id];
+  return n === 1 ? `${n}× usage` : `${n}× more usage than ${getPlan("starter").name}`;
+}
+
+/** "5× Creator's usage": the wall's upgrade line. */
+export function usageVsCreator(plan: Plan): string {
+  return `${USAGE_MULTIPLE[plan.id]}× ${getPlan("starter").name}'s usage`;
 }
 
 /** "500 credits a month" / "Unlimited credits" — one phrasing, used everywhere. */

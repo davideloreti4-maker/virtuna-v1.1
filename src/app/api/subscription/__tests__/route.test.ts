@@ -78,11 +78,11 @@ describe("credits (the default) — unchanged", () => {
 describe("usd", () => {
   beforeEach(() => vi.stubEnv("BILLING_METER", "usd"));
 
-  it("a Creator at $1.85: exactly the four fields, 74%, next Monday", async () => {
-    db.spend = 1.85;
+  it("a Creator at $1.30: exactly the four fields, 74%, next Monday", async () => {
+    db.spend = 1.3;
     const body = await (await GET()).json();
     expect(body.usage).toEqual({ percentUsed: 74, resetsAt: "2026-12-14T00:00:00.000Z", enforced: true, inTrial: false });
-    expect(JSON.stringify(body)).not.toContain("1.85");
+    expect(JSON.stringify(body)).not.toContain("1.3");
     expect(JSON.stringify(body)).not.toContain("2.5");
   });
   it("the trial: resets when the trial converts", async () => {

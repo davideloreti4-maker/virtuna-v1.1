@@ -160,7 +160,7 @@ describe("Retry the rest", () => {
     expect(boundTools()).not.toContain("generate_ideas");
     const system = (lastRequest().messages as Array<{ content: string }>)[0]!.content;
     expect(system).toContain("already ran earlier in this answer");
-    expect(system).not.toContain("needs an account with credits");
+    expect(system).not.toContain("needs a plan");
     expect(sse).toContain("The second hook is the strongest.");
   });
 
@@ -212,7 +212,7 @@ describe("Retry the rest", () => {
     expect(boundTools()).not.toContain("generate_hooks");
     expect(boundTools()).not.toContain("generate_ideas");
     expect(toolResults()).toContain("send a new message");
-    expect(toolResults()).not.toContain("needs an account with credits");
+    expect(toolResults()).not.toContain("needs a plan");
     expect(sse).not.toContain('"idea-card"');
     expect(sse).not.toContain("event: dispatch");
     expect(ledger).toEqual([]);

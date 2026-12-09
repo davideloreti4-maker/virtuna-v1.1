@@ -14,7 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
-import { PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, type PaidPlanId } from "@/lib/pricing";
+import { PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, usageVsCreator, type PaidPlanId } from "@/lib/pricing";
+import { localWhen } from "@/lib/billing/local-when";
 import { useCalibratedAudience } from "@/hooks/use-calibrated-audience";
 import { track } from "@/lib/analytics/funnel-events";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
@@ -137,6 +138,11 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // nothing above Studio) — those two walls end in a date, never a checkout.
   const upgrade = quota.inTrial || fairUse ? null : nextPlanUp(quota.tier);
   const noPlan = !plan;
+  // The weekly usage meter's 402 (BILLING_METER=usd) carries a percentage and its own reset instant, never a credit
+  // count: its words say "this week" and "usage", read the reset from the refusal, in the viewer's time. The credit
+  // meter's 402 keeps the credit words until phase 4 deletes that meter.
+  const meter = quota.percentUsed !== undefined;
+  const resetAt = meter ? localWhen(quota.resetsAt) : null;
 
   // JUST ACTIVATED — the creator who finished onboarding and spent their one free card: a
   // calibrated audience they own, no plan, and no trial history.
@@ -191,7 +197,9 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // the no-plan title used to be the server's sentence verbatim, so the dialog said
   // "Start a plan to run a Reading" twice, as its own heading and its own body.
   const title = quota.inTrial
-    ? "Your trial credits are spent"
+    ? meter
+      ? "You've used your trial's usage"
+      : "Your trial credits are spent"
     : fairUse
       ? "That's today's fair-use ceiling"
       : trialRequired
@@ -208,7 +216,9 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
               : "Your audience is ready"
             : noPlan
               ? "You don't have a plan yet"
-              : "You're out of credits";
+              : meter
+                ? "You've hit this week's limit"
+                : "You're out of credits";
 
   // The wall leaves the screen and its action has not run: the action it kept (`openPaywall`'s) is dropped.
   const close = () => {
@@ -282,7 +292,20 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
 
           {/* px-6 to sit on DialogHeader's own p-6 gutter — without it these lines run to the
               dialog's edge while the description above them stays inset. */}
-          {((renewsAt && !fairUse) || upgrade) && (
+          {meter && (resetAt || upgrade) && (
+            <div className="space-y-1 px-6 text-sm text-foreground-secondary">
+              {resetAt && (
+                <p>{quota.inTrial ? <>Your {plan ? plan.name : "plan"} plan starts {resetAt}.</> : <>Resets {resetAt}.</>}</p>
+              )}
+              {upgrade && (
+                <p>
+                  {getPlan(upgrade).name} gives you {usageVsCreator(getPlan(upgrade))} for {getPlan(upgrade).price}
+                  {getPlan(upgrade).priceSuffix}.
+                </p>
+              )}
+            </div>
+          )}
+          {!meter && ((renewsAt && !fairUse) || upgrade) && (
             <div className="space-y-1 px-6 text-sm text-foreground-secondary">
               {/* The fair-use wall resets at midnight UTC (the server's message says so) —
                   the billing renewal date would be the WRONG date to show next to it. */}

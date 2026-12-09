@@ -6,7 +6,8 @@
  *
  * A day that is not known is left out of its sentence; nothing here prints "null".
  */
-import { PLANS, TRIAL, creditsLabel, type Plan } from "@/lib/pricing";
+import { localWhen } from "@/lib/billing/local-when";
+import { PLANS, TRIAL, usageLabel, type Plan } from "@/lib/pricing";
 import type { PlanState, PlanView } from "@/lib/settings/plan-view";
 import type { ThemeChoice } from "@/lib/theme/theme";
 
@@ -38,6 +39,8 @@ export const MANAGE = "Manage on Whop";
 export const MANAGE_LINE = "Payment, invoices, cancel";
 export const UPDATE_ON_WHOP = "Update on Whop";
 export const METER_LABEL = "Credits left";
+/** The weekly usage meter's accessible name: the week, or the trial's pool. */
+export const USAGE_METER_LABEL = { week: "Usage this week", trial: "Trial usage" } as const;
 export const UNLIMITED_CREDITS = "Unlimited credits";
 
 /** A link that leaves for Whop, as a screen reader names it: "Manage on Whop, opens Whop in a new tab". */
@@ -52,7 +55,7 @@ function lowest(): Plan {
 export function planLine(view: PlanView): string {
   if (view.kind === "none") {
     return view.trialAvailable
-      ? `Try any plan for ${TRIAL.price}: ${TRIAL.credits} credits over ${TRIAL.days} days.`
+      ? `Try any plan for ${TRIAL.price} for ${TRIAL.days} days.`
       : `Plans from ${aMonth(lowest())}.`;
   }
   switch (view.state) {
@@ -61,7 +64,7 @@ export function planLine(view: PlanView): string {
     case "cancelled":
       return view.on ? `Ends ${view.on}. Nothing more is billed.` : "Nothing more is billed.";
     case "pastDue":
-      return "Whop couldn't take the payment. Update your card there to keep your credits.";
+      return "Whop couldn't take the payment. Update your card there to keep your plan.";
     case "trial":
       return `${TRIAL.price} for ${TRIAL.days} days. Becomes ${view.name}, ${view.price}, ${view.on ? `on ${view.on} ` : ""}unless you cancel.`;
   }
@@ -83,12 +86,30 @@ export function creditsNote(view: PlanView): string | null {
   return view.credits.resetsOn ? `Resets ${view.credits.resetsOn}` : null;
 }
 
+/**
+ * The weekly usage meter's row (spec 2026-12-08 §2, Claude's settings row): "This week" over "Resets Monday 1:00 AM",
+ * "74% used" at the right. In the trial: "Your trial" over "Ends Thursday 6:12 PM". Null: no meter (credits, or none).
+ */
+export function usageRow(view: PlanView, timeZone?: string): { label: string; when: string | null; used: string; meterLabel: string } | null {
+  if (view.kind === "none" || !view.meter) return null;
+  const { percent, resetsAt, inTrial } = view.meter;
+  const at = localWhen(resetsAt, timeZone);
+  // A cancelled plan's week may never reset for them (the plan ends first): its line already says when it ends.
+  const when = at === null || view.state === "cancelled" ? null : inTrial ? `Ends ${at}` : `Resets ${at}`;
+  return {
+    label: inTrial ? "Your trial" : "This week",
+    when,
+    used: `${percent}% used`,
+    meterLabel: inTrial ? USAGE_METER_LABEL.trial : USAGE_METER_LABEL.week,
+  };
+}
+
 /* ── 5 See plans ──────────────────────────────────────────────────────────── */
 
 export const PLANS_TITLE = "Choose a plan";
 
-/** "500 credits a month" / "Unlimited credits". */
-export const planCredits = (plan: Plan): string => creditsLabel(plan);
+/** "1× usage" / "5× more usage than Creator": the landing cards' words. */
+export const planUsage = (plan: Plan): string => usageLabel(plan);
 
 /** "Start Creator for $1" while the trial is unused, else "Start Creator · $49 a month". */
 export function startPlanLabel(plan: Plan, trialAvailable: boolean): string {
@@ -98,7 +119,7 @@ export function startPlanLabel(plan: Plan, trialAvailable: boolean): string {
 /** The line under the button: what the dollar buys and what follows, or how the plan is billed. */
 export function startPlanLine(plan: Plan, trialAvailable: boolean): string {
   return trialAvailable
-    ? `${TRIAL.credits} credits over ${TRIAL.days} days, then ${aMonth(plan)}. Cancel any time on Whop.`
+    ? `${TRIAL.days} days, then ${aMonth(plan)}. Cancel any time on Whop.`
     : "Billed monthly by Whop. Cancel any time.";
 }
 
@@ -149,8 +170,6 @@ export const CANCEL_ON_WHOP = "Cancel on Whop";
 export const deleteTitle = (email: string | null): string => (email ? `Delete ${email}?` : "Delete your account?");
 export const DELETE_BODY =
   "Your chats, audiences, simulations, uploaded and saved videos and the creators you follow are deleted; your connected accounts are disconnected.";
-/** "The 312 credits left are lost." */
-export const creditsLost = (left: number): string => (left === 1 ? "The 1 credit left is lost." : `The ${count(left)} credits left are lost.`);
 export const CANT_UNDO = "This can't be undone.";
 /** What the confirm asks to be typed, case as typed. */
 export const DELETE_WORD = "DELETE";

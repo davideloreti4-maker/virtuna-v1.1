@@ -135,16 +135,14 @@ describe("Delete account: the confirm", () => {
   });
 
   it.each([
-    ["a cancelled plan with credits left", CANCELLED, "The 312 credits left are lost."],
-    ["no plan", NO_PLAN, null],
-    ["a cancelled plan with none left", { ...CANCELLED, credits: { left: 0, limit: 500, resetsOn: null } }, null],
-    ["a cancelled Studio", { ...STUDIO, state: "cancelled" }, null],
-    ["a cancelled plan whose credits were not read", { ...CANCELLED, credits: null }, null],
-  ] as const)("says the credits that are lost only when some are left: %s", async (_state, view, sentence) => {
+    ["a cancelled plan with credits left", CANCELLED],
+    ["no plan", NO_PLAN],
+    ["a cancelled Studio", { ...STUDIO, state: "cancelled" }],
+  ] as const)("says no balance is lost (users never see one since the weekly usage meter): %s", async (_state, view) => {
     await openOn(view);
     const sheet = within(await dialog(CONFIRM));
-    if (sentence) expect(sheet.getByText(new RegExp(`are disconnected\\. ${sentence.replace(".", "\\.")} This can't be undone\\.$`))).toBeInTheDocument();
-    else expect(sheet.queryByText(/credits? left/)).toBeNull();
+    expect(sheet.getByText(/are disconnected\. This can't be undone\.$/)).toBeInTheDocument();
+    expect(sheet.queryByText(/credits?/)).toBeNull();
   });
 
   it("a plan not known yet does not hold the confirm back: the server decides", async () => {

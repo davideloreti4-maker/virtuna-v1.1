@@ -250,7 +250,7 @@ describe("runSkillDispatch [the till]", () => {
 
     expect(ideas.run).not.toHaveBeenCalled();
     expect(till.charge).not.toHaveBeenCalled();
-    expect(res.toolCalls[0]).toMatchObject({ ran: false, note: "refused: no credits" });
+    expect(res.toolCalls[0]).toMatchObject({ ran: false, note: "refused: no weekly usage left" });
   });
 
   it("charges ONCE on delivery, under the action the skill declared", async () => {

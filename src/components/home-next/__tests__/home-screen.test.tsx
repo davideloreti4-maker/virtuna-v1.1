@@ -32,7 +32,6 @@ function props(over: Partial<HomeScreenProps> = {}): HomeScreenProps {
     greeting: "Good morning, Nia.",
     // The drawer's opener as a container passes it; given a face, since a screen test has no shell.
     opener: <MenuButton variant="picture" face={{ picture: null, initials: "NL" }} />,
-    credits: 30,
     field: <div data-testid="slot" />,
     activeSkill: null,
     onPickSkill: vi.fn(),
@@ -466,35 +465,11 @@ describe("HomeScreen — the phone's top row", () => {
     expect(document.querySelector('a[href="/profile"], a[href="/you"]')).toBeNull();
   });
 
-  it("without an opener the credits stay at the right", () => {
-    const { container } = render(<HomeScreen {...props({ opener: undefined })} />);
-    expect(container.querySelector('[data-part="opener"]')).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open menu" })).toBeNull();
-    const credits = container.querySelector<HTMLElement>('[data-part="credits"]')!;
-    expect(credits).toHaveClass("ml-auto");
-    // Alone in the row, and still pushed to its right end.
-    expect(credits.parentElement!.children).toHaveLength(1);
-    cleanup();
-    // With the opener, the same badge: the opener at the left, the credits at the right.
-    renderHome();
-    const shown = document.querySelector<HTMLElement>('[data-part="credits"]')!;
-    expect(shown).toHaveClass("ml-auto");
-    expect(shown.previousElementSibling).toBe(openerSlot());
-  });
-
-  it.each([
-    [30, "30 credits"],
-    [1, "1 credit"],
-    [0, "0 credits"],
-  ])("credits %i read %s", (credits, label) => {
-    renderHome({ credits });
-    expect(screen.getByText(label)).toBeInTheDocument();
-  });
-
-  it("an unlimited plan (or a balance still loading) shows no pill", () => {
-    const { container } = render(<HomeScreen {...props({ credits: null })} />);
+  it("the phone row holds the opener alone: no balance tag (usage meter, no number in the chrome)", () => {
+    const { container } = render(<HomeScreen {...props()} />);
     expect(container.querySelector('[data-part="credits"]')).toBeNull();
-    expect(screen.queryByText(/credits?$/)).not.toBeInTheDocument();
+    expect(openerSlot().parentElement!.children).toHaveLength(1);
+    expect(screen.queryByText(/credits?$|% used/)).not.toBeInTheDocument();
   });
 
   it("the row is the phone's only (the sidebar has the account from md up)", () => {

@@ -12,7 +12,7 @@ import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
 import { openPaywall, paywallPaid, PLAN_WAIT } from "@/lib/paywall/open";
 import { readPickedPlan, writePickedPlan } from "@/lib/paywall/picked-plan";
 import * as pricing from "@/lib/pricing";
-import { CREDIT_COSTS, TRIAL, getPlan, type PaidPlanId } from "@/lib/pricing";
+import { TRIAL, getPlan, type PaidPlanId } from "@/lib/pricing";
 
 /**
  * THE WALL, PAID — from `openPaywall` to the action running, through the real listener, dialog, checkout
@@ -57,7 +57,7 @@ const answer = (body: unknown) => new Response(JSON.stringify(body));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** The sentence worked out from pricing a second time, not read from the code under test. */
 const offer = (planId: PaidPlanId) =>
-  `Test ${Math.floor(TRIAL.credits / CREDIT_COSTS.score)} videos on your audience for ${TRIAL.price}. ${TRIAL.days} days, then ${getPlan(planId).price} a month. Cancel anytime.`;
+  `Test your videos on your audience for ${TRIAL.price}. ${TRIAL.days} days, then ${getPlan(planId).price} a month. Cancel anytime.`;
 
 beforeEach(() => {
   plan = FREE;
@@ -392,7 +392,8 @@ describe("what the trial's wall says", () => {
     const wall = await ask();
     const body = within(wall).getByText(offer("starter")).textContent ?? "";
     expect(body).not.toContain("—");
-    expect(body).toContain(`${Math.floor(TRIAL.credits / CREDIT_COSTS.score)} videos`);
+    expect(body).toContain("Test your videos");
+    expect(body).not.toMatch(/credit/i);
     expect(body).toContain(`${TRIAL.days} days`);
   });
 });

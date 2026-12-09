@@ -69,11 +69,11 @@ describe("/dev/settings", () => {
   });
 
   it.each([
-    ["none", "Try any plan for $1: 50 credits over 3 days."],
+    ["none", "Try any plan for $1 for 3 days."],
     ["none-used", "Plans from $49 a month."],
     ["trial", "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
     ["cancelled", "Ends 14 Dec. Nothing more is billed."],
-    ["pastdue", "Whop couldn't take the payment. Update your card there to keep your credits."],
+    ["pastdue", "Whop couldn't take the payment. Update your card there to keep your plan."],
     ["studio", "Unlimited credits"],
     ["error", "Couldn't load your plan."],
   ])("%s: the plan card says it", async (state, words) => {
@@ -100,10 +100,10 @@ describe("/dev/settings", () => {
     expect(await screen.findByRole("dialog", { name: "Cancel your plan first" })).toBeInTheDocument();
   });
 
-  it.each(["delete-confirm", "delete-failed", "delete-whop"])("%s: the sheet open on the confirm, with the credits lost", async (state) => {
+  it.each(["delete-confirm", "delete-failed", "delete-whop"])("%s: the sheet open on the confirm, no balance lost", async (state) => {
     await show(state);
     const sheet = within(await screen.findByRole("dialog", { name: "Delete nia@example.com?" }));
-    expect(sheet.getByText(/The 312 credits left are lost\./)).toBeInTheDocument();
+    expect(sheet.queryByText(/credits? left/)).toBeNull();
     expect(sheet.getByRole("textbox", { name: "Type DELETE" })).toBeInTheDocument();
   });
 
