@@ -13,7 +13,7 @@ import { handleOf, LEDGER, SMALLEST } from "../ledger-data";
 import { priceWords } from "../price-words";
 import { REMIXERS } from "../remixers-data";
 import { Questions } from "../questions";
-import { count, SCALE, spoken } from "../scale";
+import { count, SCALE } from "../scale";
 import { WORDS } from "../words";
 
 /** The page's one action says the price. */
@@ -61,21 +61,12 @@ describe("AttilaLanding", () => {
     expect(hero.querySelector('a[href="#clone"]')).toBeNull();
     expect(hero.textContent).not.toMatch(/Simulate how your audience reacts/);
     expect(hero.nextElementSibling!.id).toBe("clone");
-    // the line: TikTok's icon, then the ledger's first row as counted, its creator's @ in the full tone (owner
-    // 2026-12-07); it ends there (clean-UX pass 2026-12-08: "Stop guessing. Steal…" cut, the close says it)
-    const story = LEDGER[0]!;
-    const line = WORDS.hero.sub.line(handleOf(story), count(story.followers), spoken(story.views));
-    // (the handle is its own element, so the line is found by the <p>'s whole text)
-    const sub = within(hero).getByText((_, el) => el?.tagName === "P" && el.textContent === line);
-    expect(sub.textContent).toBe(line);
-    expect(sub.textContent).toBe(
-      "@paula.eatss had 767 followers when one video hit 3.8 million views.",
-    );
-    expect(within(sub).getByRole("img", { name: WORDS.hero.platform })).toBeInTheDocument();
-    // the handle stands in its own element (the full tone), not a link
-    const who = within(sub).getByText("@paula.eatss");
-    expect(who.tagName).toBe("B");
-    expect(who.closest("a")).toBeNull();
+    // the line (2026-12-09 review): what the test gives back, the score and where viewers swipe away, the words the pair
+    // under the button shows. It replaced @paula.eatss's follower fact, so no icon and no handle in it
+    const sub = within(hero).getByText(WORDS.hero.sub);
+    expect(sub.tagName).toBe("P");
+    expect(sub.textContent).toBe("Attila scores it and shows where viewers swipe away, so you can fix it first.");
+    expect(sub.children).toHaveLength(0);
     // the old covers row is gone: its six posts are the strip under the button (formats.tsx), shown once
     expect(hero.querySelector("[data-covers]")).toBeNull();
     // (the moving strip holds the posts twice for its loop; the second copy is hidden from readers)
@@ -148,7 +139,7 @@ describe("AttilaLanding", () => {
     expect(document.querySelector("main")!.textContent).not.toMatch(/example account/i);
   });
 
-  it("names real creators only where their own post stands: the hero's line (the ledger's first row), the strip and the remixers", () => {
+  it("names real creators only where their own post stands: the strip, the remixers and the pair under the hero's button", () => {
     render(<AttilaLanding />);
     // the strip (owner 2026-12-08, "with @ and views"): each post's creator once, beside the post, read from its link
     const strip = document.querySelector<HTMLElement>("[data-formats]")!;
@@ -158,12 +149,6 @@ describe("AttilaLanding", () => {
     // the remixers (owner 2026-12-08): each post's creator beside it, read from its link
     const fmt = document.getElementById("remixers")!;
     for (const r of REMIXERS) for (const p of [r.original, r.remix]) expect(fmt.textContent!.split(handleOf(p))).toHaveLength(2);
-    // outside the strip and the remixers, only the hero's line names anyone: the ledger's first row, once (owner 2026-12-07)
-    const outside = document.body.textContent!.replace(strip.textContent!, "").replace(fmt.textContent!, "");
-    expect(outside.split(handleOf(LEDGER[0]!).slice(1))).toHaveLength(2);
-    expect(document.querySelector("section[aria-labelledby='attila-hero'] p")!.textContent).toContain(handleOf(LEDGER[0]!));
-    for (const c of COVERS.filter((x) => x.url !== LEDGER[0]!.url)) expect(outside, handleOf(c)).not.toContain(handleOf(c).slice(1));
-    for (const post of LEDGER.slice(1)) expect(outside).not.toContain(handleOf(post).slice(1));
     // the pair under the hero's button (owner 2026-12-09): her @ on each of her own two posts, read from its link, and
     // nowhere else on the page
     const pair = document.querySelector<HTMLElement>("[data-vs]")!;
@@ -173,6 +158,11 @@ describe("AttilaLanding", () => {
       expect(card.textContent!.split(handleOf(run))).toHaveLength(2);
     }
     expect(document.body.textContent!.replace(pair.textContent!, "")).not.toContain(handleOf(FLOP_TO_VIRAL.flop).slice(1));
+    // outside those three, nobody is named: the hero's line named the ledger's first row (@paula.eatss) until the
+    // 2026-12-09 review; her post stands in the strip
+    const outside = document.body.textContent!.replace(strip.textContent!, "").replace(fmt.textContent!, "").replace(pair.textContent!, "");
+    for (const c of COVERS) expect(outside, handleOf(c)).not.toContain(handleOf(c).slice(1));
+    for (const post of LEDGER) expect(outside, handleOf(post)).not.toContain(handleOf(post).slice(1));
   });
 
   it("is cut: no tour, no band cards, no logo wall, no method, no cost panels; nothing announced as coming; no vendor named", () => {

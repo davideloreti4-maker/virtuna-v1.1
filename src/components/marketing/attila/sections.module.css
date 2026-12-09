@@ -250,8 +250,8 @@
 
 /* ── under the hero's button: formats that blew up, a row of real viral posts you swipe. Quiet: the line in the page's
    grey, covers with no frame, the views and the @ on each, the source line under them in the faint grey ── */
-/* 16 under the action on a phone (28 until Dec 8, for the page's 7,000 px on a phone with the simulation's two-tone headline) */
-.fmt { margin: 16px calc(-1 * var(--hg, var(--g))) 0; }
+/* 48 under the 604 → 2M cards on a phone (16 until the 2026-12-09 review: the strip's heading sat on the cards' last line) */
+.fmt { margin: 48px calc(-1 * var(--hg, var(--g))) 0; }
 /* over the strip: the library's views, counted (scale.ts), the figure in the full tone */
 .fmtT { padding: 0 var(--g); font-size: 15px; line-height: 21px; color: var(--mute); }
 .fmtT b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
