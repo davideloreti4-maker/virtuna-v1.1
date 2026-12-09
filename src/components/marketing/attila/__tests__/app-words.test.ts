@@ -17,7 +17,7 @@ import { RemixAnswer } from "@/components/thread-next/remix-answer";
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
 import { sourceStatsOf } from "@/lib/thread-next/run-source";
 import { AUDIENCE_RING as APP_AUDIENCE_RING, GROUPS_FIRST } from "@/lib/audience-next/audience-model";
-import { allGroups, AUDIENCE_STRINGS, groupCount, seenIn, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
+import { allGroups, AUDIENCE_STRINGS, shareOf, sourceLine } from "@/lib/audience-next/audience-words";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
 import { timesLabel as appTimes, viewsLabel as appViews } from "@/lib/multiple-words";
 import { COUNT_WORDS as APP_COUNT_WORDS, countAt as appCountAt, OF_VIEWERS as APP_OF_VIEWERS } from "@/lib/result/count";
@@ -60,7 +60,7 @@ import {
   viewsLabel,
   watchingAt,
 } from "../platform/panel-kit";
-import { OPEN, ROWS_FIRST, sheetOf, WORDS_APP } from "../platform/panels/audience-engine";
+import { ROWS_FIRST, WORDS_APP } from "../platform/panels/audience-engine";
 import { CHIPS, HOOKS_ASK, LABELS, packWords, REPLY, SCRIPT_ASK, SOURCE_STATS } from "../platform/panels/chat";
 import { SAMPLE } from "../sample";
 import { APP as STEAL_APP } from "../steal/steal-screens";
@@ -146,7 +146,7 @@ describe("the example account, run through the app's own rules", () => {
     expect(mine.dotR).toBe(app.dotR);
     expect(mine.wedges.map((w) => w.dots)).toEqual(app.wedges.map((w) => w.dots));
     expect(mine.wedges.map((w) => w.dots.length)).toEqual(IN_APP_ORDER.map((g) => g.share * 10));
-    /* the Audience page's ring: the app's radii, the groups largest first, each wedge its sheet's count */
+    /* the Audience page's ring: the app's radii, the groups largest first, a dot a viewer */
     expect(AUDIENCE_RING).toEqual(APP_AUDIENCE_RING);
     const page = ringOf(BY_SHARE, AUDIENCE_RING);
     expect(page.wedges.map((w) => w.dots.length)).toEqual(BY_SHARE.map((g) => g.share * 10));
@@ -169,7 +169,7 @@ describe("the words inside the panels are the app's own", () => {
     expect(REPLY).not.toMatch(/Attila/);
   });
 
-  it("the Audience page and a group's sheet", () => {
+  it("the Audience page", () => {
     const S = AUDIENCE_STRINGS;
     /* every word the panel's page says, and no other (spec 2026-12-07-audience-ring-first): the ring, the account
        it was read from (its line by the app's own rule), the main button, then "Who they are". The example account
@@ -182,11 +182,8 @@ describe("the words inside the panels are the app's own", () => {
       tryVideo: S.tryVideo,
       whoTheyAre: S.whoTheyAre,
       shareOf: shareOf("your"),
-      judge: S.judge,
-      seen: seenIn("your"),
       all: allGroups,
     });
-    expect(sheetOf(OPEN).count).toBe(groupCount(BY_SHARE[OPEN]!.share * 10));
   });
 
   it("the chips under an answer, and what a press sends as her turn", () => {
