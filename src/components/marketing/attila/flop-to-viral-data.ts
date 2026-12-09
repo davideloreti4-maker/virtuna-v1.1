@@ -4,7 +4,7 @@
  *
  * Real: both posts are @meals.with.sierra's public TikTok posts (the @ is read from each link, handleOf, never typed),
  * the same hook posted twice; their views as counted on TikTok on `VS_COUNTED`. The 2M post was posted FIRST and the
- * 604 one later, so the page never says "before" or "after". `clip` is each post's first 10 s, muted, 288 x 512 H.264
+ * 604 one later, so the page calls them "Flopped" / "Went viral", never "Before" / "After" (inOrder below). `clip` is each post's first 10 s, muted, 288 x 512 H.264
  * (public/landing/vs/); `still` is its poster, shown until the clip plays; `frames` are one frame from each scene
  * (0–3, 3–6, 6–10 s). The creator gave her OK to show her videos (owner, 9 Dec 2026).
  *
@@ -41,6 +41,28 @@ export type VsEntry = {
 };
 
 export const VS_COUNTED = "Dec 3, 2026";
+
+/**
+ * When a TikTok post went up, read from its link: a post's id carries its posting time in seconds since 1970 in its
+ * top 32 bits (read as a float, the id is off by under 2^11, far under a second once divided). Null for a link with no
+ * TikTok video id.
+ */
+export function postedAt(url: string): number | null {
+  const id = /\/video\/(\d+)/.exec(url)?.[1];
+  return id ? Math.floor(Number(id) / 2 ** 32) : null;
+}
+
+/**
+ * Whether the low-view post really went up before the high-view one: only then may the page call them "Before" and
+ * "After" (owner 2026-12-09: "before and after is best for traffic"). @meals.with.sierra's pair is the other way round
+ * (the 2M post on Nov 12, the 604 one on Dec 1), so it keeps "Flopped" / "Went viral"; a pair in real order, swapped in
+ * here, reads Before / After with no other change.
+ */
+export function inOrder(entry: VsEntry): boolean {
+  const flop = postedAt(entry.flop.url);
+  const hit = postedAt(entry.hit.url);
+  return flop !== null && hit !== null && flop < hit;
+}
 
 export const FLOP_TO_VIRAL: VsEntry = {
   clipS: 10,

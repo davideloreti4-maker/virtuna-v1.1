@@ -281,7 +281,14 @@ function Card({
  * still watching run off each clip's real time while it plays. The clips themselves start,
  * hold and stay still as every landing clip does (strip-clips.tsx).
  */
-export function VsBoard({ entry }: { entry: VsEntry }) {
+export function VsBoard({
+  entry,
+  ordered,
+}: {
+  entry: VsEntry;
+  /** the low-view post really went up first, so the header says "Before" / "After" (flop-to-viral-data.ts inOrder) */
+  ordered: boolean;
+}) {
   const w = WORDS.flop;
   const root = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
@@ -297,11 +304,11 @@ export function VsBoard({ entry }: { entry: VsEntry }) {
       <div className={v.head} data-head="">
         <div>
           <p className={v.views}>{w.views(entry.flop.views)}</p>
-          <p className={v.word}>{w.flopped}</p>
+          <p className={v.word}>{ordered ? w.before : w.flopped}</p>
         </div>
         <div>
           <p className={v.views}>{w.views(entry.hit.views)}</p>
-          <p className={v.word}>{w.viral}</p>
+          <p className={v.word}>{ordered ? w.after : w.viral}</p>
         </div>
         <svg className={v.arrow} viewBox="0 0 48 20" aria-hidden="true">
           <path d="M3 10H42M35 3.5 42 10 35 16.5" />
