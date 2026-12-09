@@ -147,7 +147,7 @@ describe("the pair: what it draws and says", () => {
     expect(inOrder({ ...swapped, flop: { ...swapped.flop, url: "https://www.tiktok.com/@a" } })).toBe(false);
   });
 
-  it("gives each post a labelled region: its clip (labelled, muted, waiting for the page to load), its @, one figure, no sentence", () => {
+  it("gives each post a labelled region: its clip (labelled, muted, its source given once the page runs), its @, one figure, no sentence", () => {
     const { container } = render(<FlopToViral />);
     for (const run of RUNS) {
       // the region's name carries what the live count shows over time, as one figure: how many of the 1,000 stayed
@@ -161,8 +161,9 @@ describe("the pair: what it draws and says", () => {
       expect(video).toHaveAttribute("playsinline");
       const still = card.querySelector("img")!;
       expect(still).toHaveAttribute("src", run.still);
-      expect(still).toHaveAttribute("loading", "lazy");
-      expect(still).toHaveAttribute("fetchpriority", "low");
+      // in the first screen on a phone: fetched at once, first (hinted in the head too: flop-to-viral.tsx)
+      expect(still).not.toHaveAttribute("loading", "lazy");
+      expect(still).toHaveAttribute("fetchpriority", "high");
       // the @ read from the post's link, once, at the clip's foot
       expect(handleOf(run)).toBe("@meals.with.sierra");
       expect(card.textContent!.split(handleOf(run))).toHaveLength(2);

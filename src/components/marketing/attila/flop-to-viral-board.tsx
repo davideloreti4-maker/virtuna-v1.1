@@ -209,9 +209,9 @@ function Card({
   return (
     <section className={v.card} aria-label={w.card(run.views, count(stayed), count(VIEWERS))} data-run={flop ? "flop" : "hit"}>
       <div className={v.clip}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the post's own still, lazy and low priority (the headline stays the largest paint) */}
-        <img src={run.still} alt="" loading="lazy" decoding="async" fetchPriority="low" />
-        {/* its clip over the still: given its source once the page has loaded, playing muted while on screen (strip-clips.tsx) */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- the post's own still, hinted in the head (flop-to-viral.tsx): in the first screen on a phone */}
+        <img src={run.still} alt="" decoding="async" fetchPriority="high" />
+        {/* its clip over the still: given its source as soon as the page runs, playing muted while on screen (strip-clips.tsx `eager`) */}
         <video ref={video} data-src={run.clip} muted playsInline loop preload="none" aria-label={w.video(handle, run.views)} />
         <p className={v.who}>{handle}</p>
       </div>
