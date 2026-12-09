@@ -81,13 +81,16 @@
 }
 
 /* ── the header: paper, a hairline under it; the lockup, three anchors (wide only), Sign in, the ink button ── */
-/* the bar over the header (top-bar.tsx): one centred line on the coral (owner 2026-12-09: "in the red color"), its words
-   in the page's dark (#111 on #ff6363 is 6.5:1; white would be 2.9:1, under 4.5 for 13 px text). The live figure and the
-   action in the heavier weight; the action's link stretches over the whole bar (::after), so a tap anywhere on it
-   starts. It scrolls away; the header under it stays sticky. */
+/* the bar over the header (top-bar.tsx): one centred line on the red (owner 2026-12-09: "in the red color"). The coral
+   itself with dark words read muddy (owner: "looking weird"); the ground is the coral's deeper shade with white words,
+   the brightest red of its hue that white still reads on (#fff on #d33b3b is 4.7:1, over 4.5 for 13 px text; the
+   page's #efefef would be 4.1). The live figure and the action in the heavier weight; the action's link stretches over
+   the whole bar (::after), so a tap anywhere on it starts. It scrolls away; the header under it stays sticky. */
 .bar {
+  --bar-red: #d33b3b;
+  --bar-text: #fff;
   position: relative;
-  background: var(--coral);
+  background: var(--bar-red);
 }
 .barIn {
   display: flex;
@@ -101,10 +104,10 @@
   line-height: 18px;
   letter-spacing: -0.003em;
   white-space: nowrap;
-  color: var(--paper);
+  color: var(--bar-text);
 }
 .barDot { opacity: 0.55; }
-/* the live figure (count-up.tsx) in the bar's dark, not the accent it wore in the headline: coral on coral would vanish */
+/* the live figure (count-up.tsx) in the bar's white, not the accent it wore in the headline: coral on red would vanish */
 .barProof .figure { font-weight: 650; }
 .barProof .live,
 .barProof .glyph {
@@ -116,7 +119,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--paper);
+  color: var(--bar-text);
   font-weight: 650;
 }
 .barLink::after {
@@ -126,7 +129,7 @@
 }
 .barLink .arrow { width: 13px; height: 13px; margin-right: 0; }
 .barLink:focus-visible { outline: none; }
-.barLink:focus-visible::after { outline: 2px solid var(--paper); outline-offset: -4px; border-radius: 4px; }
+.barLink:focus-visible::after { outline: 2px solid var(--bar-text); outline-offset: -4px; border-radius: 4px; }
 .bar:active .arrow { transform: translateX(2px); }
 @media (hover: hover) {
   .bar:hover .arrow { transform: translateX(2px); }
