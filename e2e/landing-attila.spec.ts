@@ -582,7 +582,7 @@ test.describe("headline on a small phone", () => {
 
 test.describe("bar figure", () => {
   atSize(SIZES[0]);
-  test("counts up to the dataset now, grows one video at a time (holds after the 90-day cap), in the bar's white on its red, on one line", async ({ page }) => {
+  test("counts up to the dataset now, grows one video at a time (holds after the 90-day cap), in the headline's coral on the dark bar, on one line", async ({ page }) => {
     /* after hydration (the run starts there, not at `load`); then polls, never fixed waits */
     await ready(page);
     const fig = page.locator("[data-top-bar] b > span[aria-hidden]");
@@ -600,7 +600,7 @@ test.describe("bar figure", () => {
       /* one video at a time: the poll resolves at the first step, and the next is DATASET_TICK_MS away */
       expect(await read()).toBe(a + 1);
     }
-    /* owner 2026-12-09: the bar in the red (the coral's deeper shade, #d33b3b); its words, the figure's digits too, in white */
+    /* owner 2026-12-09: the bar dark (the bands' ground); the red is the figure's alone, a coral gradient clipped to each digit */
     const paint = await page.evaluate(() => {
       const bar = document.querySelector<HTMLElement>("[data-top-bar]")!;
       const d = bar.querySelector<HTMLElement>("b > span[aria-hidden] > span")!;
@@ -617,9 +617,9 @@ test.describe("bar figure", () => {
         height: bar.getBoundingClientRect().height,
       };
     });
-    expect(paint.ground).toBe("rgb(211, 59, 59)");
-    expect(paint.digit).toBe("rgb(255, 255, 255)");
-    expect(paint.image).toBe("none");
+    expect(paint.ground).toBe("rgb(10, 10, 10)");
+    expect(paint.digit).toBe("rgba(0, 0, 0, 0)");
+    expect(paint.image).toMatch(/^linear-gradient\(/);
     expect(paint.fits).toBe(true);
     expect(paint.height).toBe(36);
   });
