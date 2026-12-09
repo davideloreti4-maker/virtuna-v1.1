@@ -45,7 +45,7 @@ const VIEW: Partial<Record<DevSettingsState, PlanView>> = {
   usage: USAGE,
   "usage-trial": USAGE_TRIAL,
   "usage-full": USAGE_FULL,
-  // The confirm's states: a plan that will not bill again, with credits left to lose.
+  // The confirm's states: a plan that will not bill again.
   "delete-confirm": CANCELLED,
   "delete-failed": CANCELLED,
   "delete-whop": CANCELLED,

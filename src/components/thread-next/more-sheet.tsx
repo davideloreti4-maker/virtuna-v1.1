@@ -13,13 +13,13 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 
 import { BulbIcon, CloseIcon, DocIcon, LoopIcon, PenIcon, PersonIcon, PulseIcon, ScissorsIcon } from "./field-icons";
-import { creditsLabel } from "./thread-field";
 import { useReturnFocus } from "./use-return-focus";
 
 /**
  * The skill menu (was More, spec 2026-11-20 §4.3; since 2026-11-26 the field has no skill pills, so
- * this lists every skill): each with its price and one line, then the profile read. The audience
- * and the platform lens live in the audience sheet, opened from the field's own audience control.
+ * this lists every skill): each with one line, then the profile read. No price, no credits (owner
+ * 2026-12-09: "remove credits everywhere"). The audience and the platform lens live in the audience
+ * sheet, opened from the field's own audience control.
  *
  * On the phone it is a bottom sheet (the `Sheet` part). From 768 up it is a popover standing on
  * the field's top edge, left-aligned with it, at the sheet's own phone width, so the drawn
@@ -34,19 +34,21 @@ export type Lens = "tiktok" | "instagram" | "youtube";
 
 export interface MoreSheetProps {
   open: boolean; onOpenChange(open: boolean): void;
-  skills: Array<{ id: ToolId; label: string; line: string; price: number | null }>;   // SKILL_MENU, priced
+  skills: ReadonlyArray<{ id: ToolId; label: string; line: string }>;  // SKILL_MENU
   /** The skill the next send uses (its row is marked); "chat" or absent: none. */
   selected?: ToolId;
   onSelectSkill(id: ToolId): void;                                      // closes the sheet
   onReadFile(): void;                                                   // the profile read: must click the evidence input synchronously
-  readFilePrice: number | null;                                         // creditCost("profile"); null: not shown
+  /** @deprecated Ignored: the menu shows no price (owner 2026-12-09). Optional so a caller that still
+   *  passes it compiles; drop it once none does. */
+  readFilePrice?: number | null;
   /** The field's outer element (the same ref the field takes as `anchorRef`): on desktop the
    *  popover stands on it. Added to the planned props; absent, More is the bottom sheet. */
   anchorRef?: React.RefObject<HTMLElement | null>;
 }
 
 /** The skills More offers, in the drawn order, with the drawn lines (PROMISE_BY_TOOL in
- *  `v8/skills-panel.tsx`, shortened as the reference shows them). The caller adds each price.
+ *  `v8/skills-panel.tsx`, shortened as the reference shows them).
  *  The account read is named as an action here ("Read my account"; the old look keeps "Your
  *  account"): the new look has a page, You, that lists the creator's accounts. */
 export const MORE_SKILLS: ReadonlyArray<{ id: ToolId; label: string; line: string }> = [
@@ -125,26 +127,23 @@ function Row({
   icon,
   label,
   line,
-  price,
   selected = false,
   onClick,
 }: {
   icon: ShellIcon;
   label: string;
   line: string;
-  price: number | null;
   selected?: boolean;
   onClick: () => void;
 }) {
-  // Named for the skill alone, so "tap Ideas" finds it; its line and its price are the
-  // description (final review 6).
+  // Named for the skill alone, so "tap Ideas" finds it; its line is the description (final review 6).
   const id = useId();
   return (
     <button
       type="button"
       onClick={onClick}
       aria-labelledby={`${id}-name`}
-      aria-describedby={price != null ? `${id}-line ${id}-price` : `${id}-line`}
+      aria-describedby={`${id}-line`}
       aria-current={selected || undefined}
       className={cn(
         "-mx-1 flex min-h-[60px] w-[calc(100%+8px)] items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors duration-150 hover:bg-hover",
@@ -156,11 +155,6 @@ function Row({
         <span id={`${id}-name`} className="block text-ui font-[560] text-foreground">{label}</span>
         <span id={`${id}-line`} className={cn("block text-meta text-foreground-secondary", selected && LIT_QUIET)}>{line}</span>
       </span>
-      {price != null && (
-        <span id={`${id}-price`} className={cn("shrink-0 text-meta text-foreground-secondary", selected && LIT_QUIET)}>
-          {creditsLabel(price)}
-        </span>
-      )}
     </button>
   );
 }
@@ -175,7 +169,6 @@ function MoreBody({
   skills,
   onSelectSkill,
   onReadFile,
-  readFilePrice,
   selected,
   onOpenChange,
 }: MoreSheetProps & { title: React.ReactNode }) {
@@ -196,7 +189,6 @@ function MoreBody({
             icon={ICON_BY_SKILL[skill.id] ?? BulbIcon}
             label={skill.label}
             line={skill.line}
-            price={skill.price}
             selected={skill.id === selected}
             onClick={() => {
               onSelectSkill(skill.id);
@@ -208,7 +200,6 @@ function MoreBody({
           icon={DocIcon}
           label="Read a file"
           line="Reads a person from a screenshot"
-          price={readFilePrice}
           onClick={() => {
             // First, inside the tap: the composer clicks its file input here, and iOS Safari
             // drops a picker opened after the gesture.

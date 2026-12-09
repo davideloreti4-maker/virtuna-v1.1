@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { creditCost } from "@/lib/pricing";
-import { BILLABLE_BY_TOOL, type ToolId } from "@/components/app/home/composer-controls";
+import type { ToolId } from "@/components/app/home/composer-controls";
 import { viewOf } from "@/components/editor/__tests__/views";
 import * as ShellIcons from "@/components/shell/icons";
 import { AnswerCard, AnswerFoot, AnswerPrimary, CardHeader } from "@/components/thread-next/answer-card";
@@ -40,11 +39,6 @@ import type { PartId } from "./catalog";
  */
 
 const noop = () => {};
-
-const priceOf = (tool: ToolId): number | null => {
-  const action = BILLABLE_BY_TOOL[tool];
-  return action ? creditCost(action) : null;
-};
 
 /** A labelled row of specimens. */
 function Row({ label, children }: { label?: string; children: React.ReactNode }) {
@@ -129,14 +123,13 @@ function MoreSheetPart() {
       <MoreSheet
         open={open}
         onOpenChange={setOpen}
-        skills={SKILL_MENU.filter((s) => s.id !== "edit").map((s) => ({ ...s, price: priceOf(s.id) }))}
+        skills={SKILL_MENU.filter((s) => s.id !== "edit")}
         selected={tool}
         onSelectSkill={(id) => {
           setTool(id);
           setOpen(false);
         }}
         onReadFile={noop}
-        readFilePrice={creditCost("profile")}
         anchorRef={anchorRef}
       />
     </>

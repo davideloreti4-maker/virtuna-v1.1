@@ -15,13 +15,13 @@ const planOf = (id: PaidPlanId) => {
   return { kind: "plan" as const, name: plan.name, price: `${plan.price} a month` };
 };
 
-/** Creator, renewing 14 Dec, 312 of 500 credits left. */
-export const PAID: Plan = { ...planOf("starter"), state: "renews", on: "14 Dec", credits: { left: 312, limit: 500, resetsOn: "14 Dec" } };
+/** Creator, renewing 14 Dec, its usage not read (no usage row; the card never shows credits, owner 2026-12-09). */
+export const PAID: Plan = { ...planOf("starter"), state: "renews", on: "14 Dec", credits: null };
 export const CANCELLED: Plan = { ...PAID, state: "cancelled" };
 export const PAST_DUE: Plan = { ...PAID, state: "pastDue" };
-/** The $1 trial of Creator: 30 of 50 trial credits, it becomes the plan on 29 Nov. */
-export const IN_TRIAL: Plan = { ...PAID, state: "trial", on: "29 Nov", credits: { left: 30, limit: 50, resetsOn: "29 Nov" } };
-export const STUDIO: Plan = { ...planOf("studio"), state: "renews", on: "2 Dec", credits: "unlimited" };
+/** The $1 trial of Creator: it becomes the plan on 29 Nov. */
+export const IN_TRIAL: Plan = { ...PAID, state: "trial", on: "29 Nov" };
+export const STUDIO: Plan = { ...planOf("studio"), state: "renews", on: "2 Dec", credits: null };
 /**
  * The weekly usage meter (BILLING_METER=usd): Creator at 74% of this week, resetting Monday 14 Dec 00:00 UTC (shown in
  * the viewer's own time); the trial at 40% of its pool, ending Thursday 10 Dec 17:12 UTC; a week at 100%.

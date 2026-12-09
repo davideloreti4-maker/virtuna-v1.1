@@ -318,7 +318,7 @@ const FIELD: GallerySection[] = [
     note: "The thread's field on local state; nothing is sent. Type / for the slash menu.",
     exhibits: [
       part("field-rest", "At rest"),
-      part("field-hooks", "A skill picked", "Hooks, with its price."),
+      part("field-hooks", "A skill picked", "Hooks, with no price."),
       part("field-typed", "Typed"),
       part("field-simulate", "Simulate, waiting for a video"),
       part("field-brief", "With a hook brief", "The brief a card hands over to Simulate."),

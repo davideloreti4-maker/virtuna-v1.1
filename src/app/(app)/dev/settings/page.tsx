@@ -14,9 +14,9 @@ import { DevSettings, type DevSettingsState } from "./dev-settings";
  *   /dev/settings?state=google|noemail|loading|error
  *   /dev/settings?state=delete-blocked|delete-confirm|delete-failed|delete-whop
  *
- * - paid (default): Creator, renews 14 Dec, 312 of 500 credits left
+ * - paid (default): Creator, renews 14 Dec, no usage read (never a credit count)
  * - none: no plan, the $1 trial unused · none-used: no plan, the trial used
- * - trial · cancelled · pastdue (payment failed) · studio (unlimited credits)
+ * - trial · cancelled · pastdue (payment failed) · studio
  * - usage · usage-trial · usage-full: the weekly usage meter's row (BILLING_METER=usd)
  * - google: the email signs in with Google · noemail: an account with no email
  * - loading: the plan card's outline · error: the plan could not be read; Try again loads it

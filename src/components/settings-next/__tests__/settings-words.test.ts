@@ -1,16 +1,16 @@
 /**
  * The Settings page's words (spec 2026-11-26-settings-design, 2.1, 2.4 and 5), against the real
- * `PLANS` and `TRIAL`: each sentence as the spec writes it, and each with its day left out.
+ * `PLANS` and `TRIAL`: each sentence as the spec writes it, and each with its day left out. None says
+ * a credit (owner 2026-12-09: "remove credits everywhere").
  */
 import { describe, expect, it } from "vitest";
 
 import { PLANS } from "@/lib/pricing";
 import type { PlanView } from "@/lib/settings/plan-view";
 
+import * as WORDS from "../settings-words";
 import {
   blockedBody,
-  creditsLine,
-  creditsNote,
   deleteTitle,
   emailLine,
   opensWhop,
@@ -50,29 +50,28 @@ describe("planLine: the line under the plan's name", () => {
   });
 });
 
-describe("the credits and what stands at their right", () => {
-  it.each<[string, PlanView, string | null, string | null]>([
-    ["renewing", plan(), "312 of 500 credits left", "Resets 14 Dec"],
-    ["cancelled", plan({ state: "cancelled" }), "312 of 500 credits left", "Until 14 Dec"],
-    ["payment failed", plan({ state: "pastDue" }), "312 of 500 credits left", "Resets 14 Dec"],
-    ["the trial", plan({ state: "trial", on: "29 Nov", credits: { left: 30, limit: 50, resetsOn: "29 Nov" } }), "30 of 50 trial credits left", "Ends 29 Nov"],
-    ["Studio", plan({ credits: "unlimited" }), "Unlimited credits", null],
-    ["a plan whose credits were not read", plan({ credits: null }), null, null],
-    ["no plan", { kind: "none", trialAvailable: true }, null, null],
-  ])("%s", (_state, view, line, note) => {
-    expect(creditsLine(view)).toBe(line);
-    expect(creditsNote(view)).toBe(note);
+/** Every string a value holds, nested records included (functions are said by the tests above and below). */
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (value && typeof value === "object") return Object.values(value).flatMap(strings);
+  return [];
+}
+
+describe('no credits (owner 2026-12-09: "remove credits everywhere")', () => {
+  it("no word the page holds is about credits", () => {
+    const words = Object.values(WORDS).flatMap(strings);
+    expect(words.length).toBeGreaterThan(30);
+    for (const word of words) expect(word).not.toMatch(/credit/i);
   });
 
-  it("writes thousands with a comma and never a count under zero", () => {
-    expect(creditsLine(plan({ credits: { left: 1234, limit: 1500, resetsOn: null } }))).toBe("1,234 of 1,500 credits left");
-    expect(creditsLine(plan({ credits: { left: -4, limit: 500, resetsOn: null } }))).toBe("0 of 500 credits left");
-  });
-
-  it("says no day it does not know", () => {
-    expect(creditsNote(plan({ credits: { ...CREDITS, resetsOn: null } }))).toBeNull();
-    expect(creditsNote(plan({ state: "cancelled", on: null }))).toBeNull();
-    expect(creditsNote(plan({ state: "trial", on: null }))).toBeNull();
+  it("a view that still carries a credit pool (the credit meter) gets no credit count and no usage row", () => {
+    for (const credits of [CREDITS, "unlimited", null] as const) {
+      for (const state of ["renews", "cancelled", "pastDue", "trial"] as const) {
+        const view = plan({ state, credits });
+        expect(planLine(view)).not.toMatch(/credit|312|500/i);
+        expect(usageRow(view)).toBeNull();
+      }
+    }
   });
 });
 

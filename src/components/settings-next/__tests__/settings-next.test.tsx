@@ -150,12 +150,14 @@ describe("SettingsNext: the page", () => {
 });
 
 describe("SettingsNext: the plan, from both reads", () => {
-  it("the stored plan and the live read: a renewing Creator plan, its credits", async () => {
+  it("the stored plan and the live read: a renewing Creator plan; its credit balance is never shown", async () => {
     renderSettings();
     await planReady();
     expect(planCard().getByText("Creator")).toBeInTheDocument();
     expect(planCard().getByText("Active")).toBeInTheDocument();
-    expect(planCard().getByText("312 of 500 credits left")).toBeInTheDocument();
+    // The credit meter's balance (312 of 500) comes with the read; the card says none of it (owner 2026-12-09).
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).not.toMatch(/credit|312/i);
+    expect(planCard().queryByRole("meter")).toBeNull();
     expect(sent("GET", "/api/subscription")).toHaveLength(1);
     expect(sent("GET", "/api/settings/plan-state")).toHaveLength(1);
   });

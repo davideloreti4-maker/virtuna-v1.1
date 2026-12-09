@@ -16,15 +16,12 @@ import { PlansSheet } from "./plans-sheet";
 import {
   MANAGE,
   MANAGE_LINE,
-  METER_LABEL,
   NO_PLAN,
   PLAN_FAILED,
   PLAN_PILL,
   SEE_PLANS,
   TRY_AGAIN,
   UPDATE_ON_WHOP,
-  creditsLine,
-  creditsNote,
   opensWhop,
   planLine,
   usageRow,
@@ -35,11 +32,12 @@ import {
  * the plan's name with its quiet pill, one line, the usage with its meter, and the one way on.
  *
  * The usage: under the weekly usage meter (spec 2026-12-08 §2) one row, Claude's settings row: "This week" over
- * "Resets Monday 1:00 AM", a thin bar, "74% used" (the trial: "Your trial" over "Ends Thursday 6:12 PM"). Under the
- * credit meter (until phase 4) the credits' words over their meter, as before.
+ * "Resets Monday 1:00 AM", a thin bar, "74% used" (the trial: "Your trial" over "Ends Thursday 6:12 PM"). Never a
+ * credit count (owner 2026-12-09: "remove credits everywhere"): under the credit meter (until phase 4 deletes it)
+ * the card says nothing about usage.
  *
- *   a plan that runs        Creator [Active] · the line · credits, meter · Manage on Whop (a link, new tab)
- *   payment failed          the line in ink, "Update on Whop" (the ink button, a link), the credits' words
+ *   a plan that runs        Creator [Active] · the line · the usage row · Manage on Whop (a link, new tab)
+ *   payment failed          the line in ink, "Update on Whop" (the ink button, a link), the usage in words
  *   no plan                 "No plan" · the line · See plans (opens the sheet of plans)
  *   loading                 the card's outline, busy, no words: "No plan" and a way to buy never flash
  *   the read failed         "Couldn't load your plan." and Try again
@@ -71,20 +69,10 @@ const focusDropped = () => {
   return !active || active === document.body;
 };
 
-/** "312 of 500 credits left" and, at the right, when they reset or end. */
-function CreditsWords({ line, note, className }: { line: string; note: string | null; className: string }) {
-  return (
-    <p className={cn("flex flex-wrap items-baseline justify-between gap-x-3 text-ui text-foreground", className)}>
-      <span className="font-[560]">{line}</span>
-      {note && <span className="text-foreground-secondary">{note}</span>}
-    </p>
-  );
-}
-
 /**
  * The weekly usage meter's row: the label and when it resets at the left, the bar, the percentage at the right. The
  * bar is ink on the quiet track at any level, never accent; at 100% the words carry the state. `withMeter` false:
- * the words alone (payment failed, as the credits' words there).
+ * the words alone (payment failed).
  */
 function UsageRow({
   row,
@@ -156,13 +144,9 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
   }
 
   const pastDue = view.state === "pastDue";
-  const credits = creditsLine(view);
-  const note = creditsNote(view);
-  const pool = typeof view.credits === "object" ? view.credits : null;
   // The weekly usage meter, in the viewer's own time zone (the plan arrives after mount: no server render of it).
   const usage = usageRow(view);
   const percent = view.meter?.percent ?? 0;
-  const left = pool ? Math.min(Math.max(pool.left, 0), pool.limit) : 0;
 
   return (
     <div className="divide-y divide-border">
@@ -179,31 +163,12 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
               <ArrowSquareOut size={18} aria-hidden />
             </a>
           </Button>
-        ) : usage ? (
-          <UsageRow row={usage} percent={percent} withMeter className="mt-3.5" />
         ) : (
-          credits && (
-            <>
-              <CreditsWords line={credits} note={note} className="mt-3.5" />
-              {pool && (
-                <div
-                  role="meter"
-                  aria-label={METER_LABEL}
-                  aria-valuemin={0}
-                  aria-valuemax={pool.limit}
-                  aria-valuenow={left}
-                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-sunken"
-                >
-                  <div className="h-full rounded-full bg-foreground" style={{ width: `${pool.limit > 0 ? (left / pool.limit) * 100 : 0}%` }} />
-                </div>
-              )}
-            </>
-          )
+          usage && <UsageRow row={usage} percent={percent} withMeter className="mt-3.5" />
         )}
       </div>
-      {/* Payment failed: the button above is the way, so no row; the credits stay in words, with no meter. */}
+      {/* Payment failed: the button above is the way, so no row; the usage stays in words, with no meter. */}
       {pastDue && usage && <UsageRow row={usage} percent={percent} withMeter={false} className="py-3.5" />}
-      {pastDue && !usage && credits && <CreditsWords line={credits} note={note} className="py-3.5" />}
       {!pastDue && (
         <a href={manageHref} {...NEW_TAB} aria-label={opensWhop(MANAGE)} aria-describedby={lineId} className="flex min-h-16 items-center gap-3 py-3.5">
           <span className="min-w-0 flex-1">

@@ -36,7 +36,7 @@ import {
  * server checks the plan again, removes the files, then the account) and answers what happened.
  *
  *   a plan renews      "Cancel your plan first": why, "Cancel on Whop" (a link, new tab), Close
- *   otherwise          "Delete nia@example.com?": what goes, the credits lost, "This can't be undone.",
+ *   otherwise          "Delete nia@example.com?": what goes, "This can't be undone.",
  *                      the field "Type DELETE", Delete account (waits for exactly DELETE), Cancel
  *
  * - The face follows the plan the page read (`canDelete`), when the sheet opens and whenever that read
