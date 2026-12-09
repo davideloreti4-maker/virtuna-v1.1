@@ -84,6 +84,8 @@ export type PriceWords = {
   /** How many videos the trial's credits test: the offer is said in these ("Test 5 videos for $1."). */
   trialTests: number;
   headerAction: string;
+  /** The action in the bar over the header (top-bar.tsx): the page's action with the product named ("Try Attila for $1"). */
+  barAction: string;
   /** the offer's headline (owner 2026-12-08: no counts in it), its second half in the quiet grey */
   offerTitle: string; offerTitleEnd: string;
   reminder: { title: string; line: string } | null;
@@ -155,6 +157,7 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
   /** how many videos a pool of credits tests */
   const testsOf = (credits: number) => Math.floor(credits / CREDIT_COSTS.score);
   const headerAction = `Try for ${TRIAL.price}`;
+  const barAction = `Try Attila for ${TRIAL.price}`;
   const trialTests = testsOf(TRIAL.credits);
 
   const offered = new Set((src.OFFERED_PLANS ?? src.PLANS).map((p) => p.id));
@@ -296,6 +299,7 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
     trialPrice: TRIAL.price, trialDays: TRIAL.days, trialCredits: TRIAL.credits, monthly,
     trialTests,
     headerAction,
+    barAction,
     offerTitle: WORDS.offer.title,
     offerTitleEnd: WORDS.offer.titleEnd(TRIAL.price),
     trialLine: `${TRIAL.price} gets you ${TRIAL.days} days and ${num(TRIAL.credits)} credits, enough to test ${trialTests} videos. After that, the plan you picked below. Cancel before the ${TRIAL.days} days end and you’ve paid ${TRIAL.price}, nothing more.`,

@@ -21,7 +21,7 @@
 export const FUNNEL_EVENTS = [
   // the landing at / (2026-12-04)
   "landing_view",
-  // a start action used on the landing (2026-12-06): `where` (hero, close, header, float, plan) and, for the hero's
+  // a start action used on the landing (2026-12-06): `where` (hero, close, header, float, bar, plan) and, for the hero's
   // and the close's form, whether a handle was typed. landing_view → landing_start is the page's click-through.
   "landing_start",
   // pre-account, on /go

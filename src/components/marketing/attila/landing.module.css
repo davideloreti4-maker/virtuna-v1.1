@@ -81,6 +81,53 @@
 }
 
 /* ── the header: paper, a hairline under it; the lockup, three anchors (wide only), Sign in, the ink button ── */
+/* the bar over the header (top-bar.tsx): one centred line on the bands' ground, a hairline under it. The proof in the
+   grey, the action in the full tone; the action's link stretches over the whole bar (::after), so a tap anywhere on it
+   starts. It scrolls away; the header under it stays sticky. */
+.bar {
+  position: relative;
+  background: var(--ink);
+  box-shadow: 0 1px 0 var(--line);
+}
+.barIn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
+  padding: 0 var(--g);
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.003em;
+  white-space: nowrap;
+  color: var(--mute);
+}
+.barDot { color: var(--faint); }
+.barLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  font-weight: 560;
+}
+.barLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.barLink .arrow { width: 13px; height: 13px; margin-right: 0; }
+.barLink:focus-visible { outline: none; }
+.barLink:focus-visible::after { outline: 2px solid var(--text); outline-offset: -4px; border-radius: 4px; }
+.bar:active .arrow { transform: translateX(2px); }
+@media (hover: hover) {
+  .bar:hover .arrow { transform: translateX(2px); }
+}
+/* a 320 px phone: the line still fits */
+@media (max-width: 359px) {
+  .barIn { gap: 6px; font-size: 12px; }
+}
+
 .top {
   position: sticky;
   z-index: 30;
