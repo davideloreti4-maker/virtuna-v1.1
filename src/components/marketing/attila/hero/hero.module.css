@@ -14,7 +14,8 @@
 .hero {
   --hg: var(--g);
   position: relative;
-  padding: 40px var(--hg) 0;
+  /* 48 over the headline on a phone: it opens the hero now (owner 2026-12-09: the pill over it went) */
+  padding: 48px var(--hg) 0;
   text-align: center;
 }
 /* Phone first (the traffic is TikTok's and Instagram's in-app browsers, ~390 wide): the headline, the line
@@ -22,89 +23,12 @@
    a ~664-tall first screen the caption and the window start under it, and the floating action stands in for the
    button until the button is on screen. */
 .hero > :not(.hs) { position: relative; z-index: 2; }
-/* the pill over the headline (owner 2026-12-08): the app's Audience glyph in a round chip, "Simulate how your audience
-   reacts" in the full tone ("to your video" after it, in the grey, from 480 px), the arrow in a cream chip that steps
-   right on hover, and the light lapping its hairline (owner 2026-12-07). Matte: a faint fill, a 10%
-   hairline, no accent (the headline under it holds the accent), no glow. 32 tall: its padding round the 24 px chips. */
-.pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 auto 28px;
-  padding: 4px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 500;
-  letter-spacing: -0.006em;
-  color: var(--text);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: box-shadow 0.16s, background-color 0.16s;
-  -webkit-tap-highlight-color: transparent;
-}
-.pill:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-.ring,
-.pillGo { display: grid; flex: none; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.08); }
-.ring svg { width: 15px; height: 15px; color: var(--text); }
-/* the end of the line ("to your video") from 480 px; a phone's pill keeps one line */
-.pillTail { display: none; }
-@media (min-width: 480px) {
-  .pillTail { display: inline; }
-}
-.pillW { padding-right: 2px; color: rgba(255, 255, 255, 0.6); }
-.pillW b { font-weight: 560; color: var(--text); }
-/* the arrow in the page's action colour: the one thing here that says "tap" */
-.pillGo { background: var(--action); color: var(--on-action); transition: transform 0.18s ease, background-color 0.16s; }
-.pillGo svg { width: 13px; height: 13px; }
-@media (hover: hover) {
-  .pill:hover { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
-  .pill:hover .pillGo { transform: translateX(2px); background: var(--action-hover); }
-}
-/* under 380 px: 12.5 px words and tighter gaps, so a 360 phone keeps room to spare for a fallback font or text scaling */
-@media (max-width: 379.98px) {
-  .pill { gap: 6px; font-size: 12.5px; }
-}
-/* under 360 (the owner's 357 phone, 344 at the least): 12 px words and 22 px chips, still one line */
-@media (max-width: 359.98px) {
-  .pill { gap: 5px; padding: 3px; font-size: 12px; }
-  .ring, .pillGo { width: 22px; height: 22px; }
-  .ring svg { width: 14px; height: 14px; }
-  .lap rect { rx: 13.5px; }
-}
-/* A light travelling round the pill's hairline (owner 2026-12-07): a short white highlight, 55%, laps the pill once
-   every 4 s at an even speed. An SVG rect traces the border 0.5 px in, its corner radius half the pill's height; its
-   length is normalised to 100 (pathLength), so a 9-long dash moved 100 along it is one lap whatever the pill's width.
-   Never the accent; no glow, no blur. Reduced motion: no light, only the hairline. The page's pause control holds it. */
-.pill .lap { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.lap rect {
-  x: 0.5px;
-  y: 0.5px;
-  width: calc(100% - 1px);
-  height: calc(100% - 1px);
-  rx: 15.5px;
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-  stroke-linecap: round;
-  stroke-dasharray: 9 91;
-  animation: pillLap 4s linear infinite;
-}
-@keyframes pillLap {
-  to { stroke-dashoffset: -100; }
-}
-:global([data-paused]) .lap rect { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) {
-  .pill .lap { display: none; }
-}
+/* the headline opens the hero (owner 2026-12-09: the pill over it went), 40 on a phone (owner 2026-12-09: "a bit"
+   bigger than 36) */
 .h1 {
   max-width: 11em;
   margin: 0 auto;
-  font-size: 36px;
+  font-size: 40px;
   line-height: 1.02;
   font-weight: 560;
   letter-spacing: -0.042em;
@@ -114,7 +38,7 @@
 /* the headline's second tone: its end, in the quiet grey, on its own line by the <br> before it (hero.tsx). Inline,
    not a block, so the browser scores the headline as one block of text, its largest paint */
 .h1 > span { color: rgba(255, 255, 255, 0.42); }
-/* "go viral" (owner 2026-12-09): the headline's one accent, the one its live count had (landing.module.css .figure,
+/* "1,000 viewers" (owner 2026-12-09): the headline's one accent, the one its live count had (landing.module.css .figure,
    .live: the coral lit from above, clipped to the glyphs; no glow). Inline, in the headline's own weight and tracking
    (a bare <b> renders "bolder") */
 .hot {
@@ -129,15 +53,21 @@
 @media (forced-colors: active) {
   .hot { -webkit-text-fill-color: currentColor; }
 }
-/* under 360 px the headline steps down to 34 (owner 2026-12-07): at 36 the owner's 357-wide phone broke it to five
-   lines; 34 keeps it to four down to 344. Nothing from 360 up changes. */
+/* under 360 px the headline steps down, as it did from 36 to 34 (owner 2026-12-07: the owner's 357-wide phone), by the
+   same 40/36 as the rest: 38, three lines down to 340. Under 340 (320 wide) "before you post it." needs 36 to keep one
+   line (at 38 it left "it." alone on a fourth). Nothing from 360 up changes. */
 @media (max-width: 359.98px) {
-  .h1 { font-size: 34px; }
+  .h1 { font-size: 38px; }
 }
-/* VolumeReel's line runs 16 on 28; 27 keeps the air and the button on a 640-tall first screen */
+@media (max-width: 339.98px) {
+  .h1 { font-size: 36px; }
+}
+/* VolumeReel's line runs 16 on 28; 27 keeps the air and the button on a 640-tall first screen. Under 960 px it stands
+   12 further in from each side of the screen than the headline (owner 2026-12-09: "more space on both sides") */
 .sub {
   max-width: 34em;
   margin: 28px auto 0;
+  padding: 0 12px;
   font-size: 16px;
   line-height: 27px;
   color: var(--mute);
@@ -181,11 +111,9 @@
 .simH > span { display: block; }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
-  .pill { margin-bottom: 32px; padding: 5px; font-size: 14px; line-height: 20px; }
-  .ring, .pillGo { width: 26px; height: 26px; }
-  .lap rect { rx: 17.5px; }
-  .h1 { max-width: 19em; font-size: 60px; line-height: 1; letter-spacing: -0.044em; }
-  .sub { max-width: 660px; margin-top: 32px; font-size: 19px; line-height: 30px; text-wrap: balance; }
+  /* 60 × 40/36, the phone's step */
+  .h1 { max-width: 19em; font-size: 67px; line-height: 1; letter-spacing: -0.044em; }
+  .sub { max-width: 660px; margin-top: 32px; padding: 0; font-size: 19px; line-height: 30px; text-wrap: balance; }
   .app { width: 22px; height: 22px; }
   .app svg { width: 14px; height: 14px; }
   /* the two buttons side by side, the lines under them centred on the pair */

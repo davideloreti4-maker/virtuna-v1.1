@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Founder } from "../founder";
 import { AttilaLanding } from "../landing";
 import { COVERS } from "../cover-row-data";
-import { FLOP_TO_VIRAL } from "../flop-to-viral-data";
 import { Formats } from "../formats";
 import { handleOf } from "../ledger-data";
 import { FOUNDER, RATING, RESULTS, type ResultEntry } from "../proof-data";
@@ -23,14 +22,17 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** The mocks the page draws: the hero's pair only (owner 2026-12-09: results + founder off the page; the rating pill is off too). */
-const PAGE_MOCKS = [FLOP_TO_VIRAL].filter((e) => e.mock);
-/** Every word of a mock entry a visitor could read: names, handles, quotes, results; the pair's stand-in reads. */
+/**
+ * The mocks the page draws: none today. The results + founder are off the page and the rating pill is off too (owner
+ * 2026-12-09); the hero's pair is no mock since the owner took its Example tag off (2026-12-09, flop-to-viral-data.ts).
+ * The checks below still hold every mock that comes back to the page to its tag.
+ */
+const PAGE_MOCKS: readonly { mock?: boolean }[] = [];
+/** Every word of a mock entry a visitor could read: names, handles, quotes, results. */
 const mockWords = [
   ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, `${e.tested.views} views`]),
   ...FOUNDER.filter((e) => e.mock).flatMap((e) => [e.name, e.quote]),
   ...RATING.filter((e) => e.mock).map((e) => `${e.count} reviews`),
-  ...[FLOP_TO_VIRAL].filter((e) => e.mock).flatMap((e) => [e.flop.sentence, e.hit.sentence]),
 ];
 
 /** Every text node on the page that holds a mock entry's words: each must stand inside a marked mock ([data-mock]). */
@@ -83,8 +85,10 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(container.querySelector("[data-mock]")).toBeNull();
     for (const id of ["results", "founder"]) expect(document.getElementById(id)).toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
-    // the pair under the hero's button (its Attila figures are stand-ins) is not drawn at all
-    expect(container.querySelector("[data-vs]")).toBeNull();
+    // the pair under the hero's button is no mock (owner 2026-12-09: its Example tag removed): drawn whatever the switch
+    // says, with no mark
+    expect(container.querySelector("[data-vs]")).not.toBeNull();
+    expect(container.querySelector("[data-vs][data-mock], [data-vs] [data-mock]")).toBeNull();
     // the strip of real posts is real data, not proof: it stays, and nothing in it says mock
     expect(container.querySelector("[data-formats]")).not.toBeNull();
     const text = container.textContent!;
@@ -358,7 +362,10 @@ describe("the moving strip under the hero's button: real posts, not proof", () =
     vi.stubEnv("LANDING_MOCK_PROOF", "off");
     render(<AttilaLanding />);
     const strip = document.querySelector("[data-formats]")!;
-    expect(strip.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
+    // under the button, after the pair (604 views beside 2M), which is drawn in production too since it is no mock
+    // (owner 2026-12-09)
+    expect(strip.previousElementSibling).toHaveAttribute("data-vs");
+    expect(strip.previousElementSibling!.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
     // the hero ends on it; the simulation is a section of its own after it (owner 2026-12-08)
     expect(strip.nextElementSibling).toBeNull();
     expect(strip.closest("section")!.nextElementSibling!.id).toBe("clone");
