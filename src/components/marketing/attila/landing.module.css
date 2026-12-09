@@ -81,13 +81,13 @@
 }
 
 /* ── the header: paper, a hairline under it; the lockup, three anchors (wide only), Sign in, the ink button ── */
-/* the bar over the header (top-bar.tsx): one centred line on the bands' ground, a hairline under it. The proof in the
-   grey, the action in the full tone; the action's link stretches over the whole bar (::after), so a tap anywhere on it
+/* the bar over the header (top-bar.tsx): one centred line on the coral (owner 2026-12-09: "in the red color"), its words
+   in the page's dark (#111 on #ff6363 is 6.5:1; white would be 2.9:1, under 4.5 for 13 px text). The live figure and the
+   action in the heavier weight; the action's link stretches over the whole bar (::after), so a tap anywhere on it
    starts. It scrolls away; the header under it stays sticky. */
 .bar {
   position: relative;
-  background: var(--ink);
-  box-shadow: 0 1px 0 var(--line);
+  background: var(--coral);
 }
 .barIn {
   display: flex;
@@ -101,15 +101,23 @@
   line-height: 18px;
   letter-spacing: -0.003em;
   white-space: nowrap;
-  color: var(--mute);
+  color: var(--paper);
 }
-.barDot { color: var(--faint); }
+.barDot { opacity: 0.55; }
+/* the live figure (count-up.tsx) in the bar's dark, not the accent it wore in the headline: coral on coral would vanish */
+.barProof .figure { font-weight: 650; }
+.barProof .live,
+.barProof .glyph {
+  color: inherit;
+  background-image: none;
+  -webkit-text-fill-color: currentColor;
+}
 .barLink {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--text);
-  font-weight: 560;
+  color: var(--paper);
+  font-weight: 650;
 }
 .barLink::after {
   content: "";
@@ -118,7 +126,7 @@
 }
 .barLink .arrow { width: 13px; height: 13px; margin-right: 0; }
 .barLink:focus-visible { outline: none; }
-.barLink:focus-visible::after { outline: 2px solid var(--text); outline-offset: -4px; border-radius: 4px; }
+.barLink:focus-visible::after { outline: 2px solid var(--paper); outline-offset: -4px; border-radius: 4px; }
 .bar:active .arrow { transform: translateX(2px); }
 @media (hover: hover) {
   .bar:hover .arrow { transform: translateX(2px); }

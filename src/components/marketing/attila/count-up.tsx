@@ -52,7 +52,8 @@ function paint(el: HTMLElement, text: string, roll: boolean) {
 }
 
 /**
- * The headline's live figure: the owner's dataset, growing at its real rate (scale.ts datasetAt).
+ * The dataset's live figure (the headline's until 2026-12-09, now the bar over the header's: top-bar.tsx): the owner's
+ * dataset, growing at its real rate (scale.ts datasetAt).
  *
  * The server writes the counted figure (10,283,914), so the number is true before any script and never more than the
  * real one; a reader hears that figure once (the moving copy is hidden from them). Once the page runs it counts up to
