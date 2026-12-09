@@ -295,11 +295,10 @@
 .app :global(.ax-wg.coral) { stroke: var(--a-below); opacity: 0.42; }
 .app :global(.out > .ax-wi) { opacity: 0; }
 .app :global(.ax-ring g) { transition: opacity 0.2s ease; }
-.app :global(.ax-ring g.dim) { opacity: 0.3; }
 .app :global(.ax-rc) { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .app :global(.ax-rc b) { font-size: 42px; line-height: 42px; font-weight: 620; letter-spacing: -0.05em; color: var(--a-fg); font-variant-numeric: tabular-nums; }
 .app :global(.ax-rc small) { margin-left: 1px; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; color: var(--a-fg3); }
-.app :global(.ax-rc > span), .app :global(.ax-swap > * > span) { margin-top: 4px; font-size: 13px; line-height: 16px; font-weight: 400; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
+.app :global(.ax-rc > span) { margin-top: 4px; font-size: 13px; line-height: 16px; font-weight: 400; letter-spacing: 0; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
 .app :global(.ax-rowsc) { padding: 4px 20px 8px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
 .app :global(.ax-rowsc .ax-rh) { padding: 14px 0 7px; font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: 0; color: var(--a-fg2); }
 .app :global(.ax-rowsc ul) { margin: 0; padding: 0; list-style: none; }
@@ -352,8 +351,7 @@
 .app :global(.ax-pg) { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 0; }
 .app :global(.ax-rstage) { display: flex; flex: none; justify-content: center; overflow: hidden; padding: 24px 0; border-radius: 16px; background: radial-gradient(80% 70% at 50% 42%, #282828 0%, #1f1f1f 100%); box-shadow: 0 0 0 1px var(--a-line); }
 .app :global(.ax-rstage .ax-rc b) { font-size: 30px; line-height: 34px; letter-spacing: -0.045em; }
-.app :global(.ax-rstage .ax-swap > * > span) { margin-top: 0; }
-.app :global(.ax-rstage .ax-swap > * > span.nm) { font-size: 12px; }
+.app :global(.ax-rstage .ax-rc > span) { margin-top: 0; }
 .app :global(.ax-srcc) { display: flex; flex: none; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--a-surface); box-shadow: 0 0 0 1px var(--a-line); }
 .app :global(.ax-face) { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--a-sunk); font-size: 16px; font-weight: 560; }
 .app :global(.ax-face i) { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--a-fg); color: var(--a-on); box-shadow: 0 0 0 2px var(--a-surface); }
@@ -370,47 +368,17 @@
 .app :global(.ax-gh) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0 4px; }
 .app :global(.ax-gh b) { font-size: 16px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
 .app :global(.ax-gh span) { font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
-.app :global(.ax-swap) { display: grid; place-items: center; }
-.app :global(.ax-swap > *) { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; transition: opacity 0.2s ease; }
-.app :global(.ax-swap > .b), .app:global([data-sheet="open"] .ax-swap > .a) { opacity: 0; }
-.app:global([data-sheet="open"] .ax-swap > .b) { opacity: 1; }
 .app :global(.ax-groups ul) { margin: 0; padding: 0; list-style: none; }
 .app :global(.ax-groups li + li) { border-top: 1px solid var(--a-line); }
 /* "All 10" under the first four rows (groups-card.tsx): a plain row that opens the rest in place */
 .app :global(.ax-all) { display: flex; height: 44px; align-items: center; border-top: 1px solid var(--a-line); font-size: 15px; line-height: 20px; font-weight: 560; }
-/* a row: 8 of room either side for its tint (the group whose sheet is open); the words stay where they are drawn */
+/* a row (groups-card.tsx): 8 of room either side, as the app's row keeps for its tint */
 .app :global(.ax-gr) { display: flex; align-items: flex-start; gap: 12px; margin: 0 -8px; padding: 12px 8px; border-radius: 12px; transition: background-color 0.15s ease; }
-.app :global(.ax-gr.on) { background: var(--a-hover); }
 .app :global(.ax-gr > i) { flex: none; width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--a-fg); }
 .app :global(.ax-gr > span) { flex: 1; min-width: 0; }
 .app :global(.ax-gr b) { display: block; font-size: 15px; line-height: 20px; font-weight: 630; }
 .app :global(.ax-gr span span) { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
 .app :global(.ax-gr em) { flex: none; font-style: normal; font-size: 15px; line-height: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-/* one group's sheet (audience-next/group-sheet.tsx on thread-next/answer-sheet.tsx): a bottom sheet on a phone, the
-   centred 560 dialog from 768; over the page's scrim */
-.app :global(.ax-scrim) { position: absolute; inset: 0; background: var(--a-scrim); opacity: 0; transition: opacity 0.2s ease; }
-.app :global(.ax-sheet) { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; padding: 0 20px 34px; border-radius: 20px 20px 0 0; background: var(--a-float); box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.6); transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
-.app :global(.ax-grab) { display: flex; height: 28px; justify-content: center; }
-.app :global(.ax-grab::before) { content: ""; width: 38px; height: 5px; margin-top: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); }
-.app:global([data-sheet="open"] .ax-scrim) { opacity: 1; }
-.app:global([data-sheet="open"] .ax-sheet) { transform: none; }
-.app :global(.ax-st) { margin-top: 1px; padding: 0 2px; font-size: 18px; line-height: 26px; font-weight: 560; letter-spacing: -0.018em; }
-.app :global(.ax-sn) { margin-top: 2px; padding: 0 2px; color: var(--a-fg2); font-variant-numeric: tabular-nums; }
-.app :global(.ax-sq) { margin-top: 14px; padding: 0 2px; font-size: 17px; line-height: 23px; font-weight: 500; letter-spacing: -0.01em; text-wrap: pretty; }
-.app :global(.ax-sp) { padding: 14px 2px 0; }
-.app :global(.ax-sp .ax-sl) { font-size: 13px; line-height: 18px; letter-spacing: 0; color: var(--a-fg2); }
-.app :global(.ax-sp p + p) { margin-top: 4px; text-wrap: pretty; }
-@container (min-width: 600px) {
-  /* the dialog stands in the middle of a window, under the ring. A frame is shorter than a window, and its middle is
-     the ring's lower half: here the dialog stands 24 px above the frame's foot, so the ring and its lit group show */
-  .app :global(.ax-sheet) { left: 50%; right: auto; bottom: 24px; top: auto; width: min(560px, calc(100% - 32px)); padding: 24px; border-radius: 20px; box-shadow: 0 0 0 1px var(--a-line), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24); opacity: 0; transform: translate(-50%, 0) scale(0.95); transition: opacity 0.2s ease, transform 0.2s ease; }
-  .app:global([data-sheet="open"] .ax-sheet) { opacity: 1; transform: translate(-50%, 0); }
-  .app :global(.ax-grab) { display: none; }
-  .app :global(.ax-st) { margin-top: 0; }
-}
-/* the sheet on its own, where the page behind it is not drawn (the cost table) */
-.app :global(.ax-sheet.alone) { position: static; width: auto; padding: 24px; border-radius: 20px; box-shadow: 0 0 0 1px var(--a-line); opacity: 1; transform: none; transition: none; }
-.app :global(.ax-sheet.alone .ax-grab) { display: none; }
 
 /* ── the moment (result/moment.tsx): the scene's frame, the sentence, what happens in the scene, the words said ── */
 .app :global(.ax-mo) { display: flex; min-height: 44px; align-items: center; gap: 14px; }
@@ -424,6 +392,6 @@
 .app :global(.ax-mo span + span) { -webkit-line-clamp: 3; }
 
 @media (prefers-reduced-motion: reduce) {
-  .app :global(.ax-part .ax-land), .app :global(.ax-col), .app :global(.ax-sheet), .app :global(.ax-scrim), .app :global(.ax-wi), .app :global(.ax-ring g), .app :global(.ax-swap > *), .app :global(.ax-gr), .app :global(.ax-bar i), .app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring), .app :global(.ax-edit) { transition: none; }
+  .app :global(.ax-part .ax-land), .app :global(.ax-col), .app :global(.ax-wi), .app :global(.ax-ring g), .app :global(.ax-gr), .app :global(.ax-bar i), .app :global(.ax-g-v), .app :global(.ax-g-n), .app :global(.ax-g-p), .app :global(.ax-g-ring), .app :global(.ax-edit) { transition: none; }
   .app :global([data-g="running"] .ax-g-ring) { animation: none; }
 }

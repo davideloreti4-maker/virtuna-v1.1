@@ -1259,19 +1259,15 @@ test.describe("app windows", () => {
         expect(errors).toEqual([]);
       });
 
-      test("section 2: the ring of 1,000, Fast scrollers' sheet up, then Who they are; the ring's count stands clear of the sheet", async ({ page }) => {
+      test("section 2: the ring of 1,000, then the page scrolls to Who they are and back; no group's sheet", async ({ page }) => {
         const errors = await ready(page);
         await toWindow(page, "viewers");
         const aud = windowOf(page, "viewers").locator(".ax-aud");
-        await expect(aud).toHaveAttribute("data-sheet", "open", { timeout: 6000 });
-        await page.waitForTimeout(500);
-        const clear = await aud.evaluate((root) => {
-          const sheet = root.querySelector(".ax-sheet")!.getBoundingClientRect();
-          const centre = root.querySelector(".ax-rc .b")!.getBoundingClientRect();
-          return Math.round(sheet.top - centre.bottom);
-        });
-        expect(clear, "the count and the group's name end above the sheet").toBeGreaterThanOrEqual(0);
-        await expect(aud).toHaveAttribute("data-sheet", "closed", { timeout: 8000 });
+        await expect(aud.locator(".ax-rc")).toHaveText("1,000viewers");
+        await expect(aud.locator(".ax-sheet, .ax-scrim")).toHaveCount(0);
+        const pg = aud.locator(".ax-pg");
+        await expect.poll(() => pg.evaluate((n) => (n as HTMLElement).style.transform), { timeout: 6000 }).toMatch(/^translateY\(-/);
+        await expect.poll(() => pg.evaluate((n) => (n as HTMLElement).style.transform), { timeout: 8000 }).toBe("");
         await expect(aud.locator(".ax-all")).toHaveText("All 10");
         expect(errors).toEqual([]);
       });
@@ -1471,14 +1467,15 @@ test.describe("floating button", () => {
 
 test.describe("reduced motion", () => {
   test.use({ viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } });
-  test("every app window holds its final frame: the hook at 64, the group's sheet up; nothing moves", async ({ page }) => {
+  test("every app window holds its final frame: the hook at 64, the audience page at rest; nothing moves", async ({ page }) => {
     await open(page);
     await expect(page.locator("[data-film-count]")).toHaveText(/460/);
     for (const n of ["steal", "viewers"] as const) await windowOf(page, n).scrollIntoViewIfNeeded();
     const slot = windowOf(page, "steal").locator('[data-sx="card"] .ax-slot');
     await expect(slot).toHaveAttribute("data-g", "done");
     await expect(slot).toContainText("64");
-    await expect(windowOf(page, "viewers").locator(".ax-aud")).toHaveAttribute("data-sheet", "open");
+    await expect(windowOf(page, "viewers").locator(".ax-aud .ax-rc")).toHaveText("1,000viewers");
+    expect(await windowOf(page, "viewers").locator(".ax-pg").evaluate((n) => (n as HTMLElement).style.transform)).toBe("");
     const a = await page.evaluate(() => [...document.querySelectorAll("[data-app-window]")].map((w) => w.innerHTML).join(""));
     await page.waitForTimeout(2600);
     expect(await page.evaluate(() => [...document.querySelectorAll("[data-app-window]")].map((w) => w.innerHTML).join("")), "nothing moves").toBe(a);
