@@ -32,7 +32,9 @@ function sourceFiles(dir: string): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) {
-      if (e.name === "__tests__" || e.name === "node_modules" || e.name === "test") continue;
+      // src/test/ holds fixtures (they may name models); a production folder named `test` elsewhere
+      // (e.g. app/api/tools/test/) is scanned like any other.
+      if (e.name === "__tests__" || e.name === "node_modules" || relative(SRC, p) === "test") continue;
       out.push(...sourceFiles(p));
     } else if (/\.(ts|tsx)$/.test(e.name) && !/\.(test|spec)\.tsx?$/.test(e.name)) {
       out.push(p);

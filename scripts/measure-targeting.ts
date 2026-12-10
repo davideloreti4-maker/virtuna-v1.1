@@ -96,7 +96,8 @@ const { runIdeasPipeline } = require("../src/lib/tools/runners/ideas-runner");
 const { runScriptPipeline } = require("../src/lib/tools/runners/script-runner");
 const { selectPersonaTargets } = require("../src/lib/audience/select-persona-targets");
 const { GENERAL_AUDIENCE, rowToAudience } = require("../src/lib/audience/audience-repo");
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 /** The ONLY row with calibration.source='scrape'. `calibration` is a TOP-LEVEL column. */
@@ -316,7 +317,7 @@ Respond ONLY with JSON: { "matches": [ { "card": "C1", "archetype": "<slug>" }, 
 
   const ai = getQwenClient();
   const res = await ai.chat.completions.create({
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("chat.fallback"),
     messages: [
       {
         role: "system",

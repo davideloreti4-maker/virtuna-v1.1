@@ -35,7 +35,8 @@ register({
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { createClient } = require("@supabase/supabase-js");
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { roleModel } = require("@/lib/engine/qwen/roles");
 const { embedQueryText } = require("@/lib/grounding/embedder");
 const { matchSharedTeardowns } = require("@/lib/grounding/corpus");
 
@@ -145,7 +146,7 @@ async function runLoop(userAsk: string, stream: boolean): Promise<{ toolCalls: n
 
     if (!stream) {
       const res = await qwen.chat.completions.create({
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("chat.fallback"),
         temperature: 0,
         seed: QWEN_SEED,
         messages,
@@ -157,7 +158,7 @@ async function runLoop(userAsk: string, stream: boolean): Promise<{ toolCalls: n
       calls = (msg?.tool_calls ?? []) as ToolCallLike[];
     } else {
       const res = await qwen.chat.completions.create({
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("chat.fallback"),
         temperature: 0,
         seed: QWEN_SEED,
         messages,
@@ -219,7 +220,7 @@ async function arm(label: string, ask: string, stream: boolean): Promise<boolean
 }
 
 async function main(): Promise<void> {
-  console.log(`model: ${QWEN_REASONING_MODEL} · temp 0 · seed ${QWEN_SEED} · corpus: live prod`);
+  console.log(`model: ${roleModel("chat.fallback")} · temp 0 · seed ${QWEN_SEED} · corpus: live prod`);
 
   const a = await arm(
     "A — non-stream round-trip",

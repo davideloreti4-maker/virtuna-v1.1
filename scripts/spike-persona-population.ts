@@ -35,7 +35,8 @@ register({
 });
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 
 // ─── Schema (the design-doc strawman, inline for the spike) ───────────────────
 
@@ -98,7 +99,7 @@ async function qwenJSON(system: string, user: string, temperature: number): Prom
   const ai = getQwenClient();
   const res = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("calibrate.synth"),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },

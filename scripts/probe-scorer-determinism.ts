@@ -37,7 +37,8 @@ const tsconfig = JSON.parse(readFileSync(resolve(__dirname, "../tsconfig.json"),
 register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.paths });
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 const { stripModelOutput } = require("../src/lib/engine/utils/strip");
 const { calculateCost } = require("../src/lib/engine/qwen/cost");
 
@@ -68,7 +69,7 @@ function assertMirrorIsCurrent(): void {
     ["max_tokens",     "max_tokens: 2000,"],
     ["seed",           "geminiParams.seed = QWEN_SEED"],
     ["thinking off",   "geminiParams.enable_thinking = false"],
-    ["model constant", "const model = QWEN_REASONING_MODEL"],
+    ["model role",     'const model = roleModel("pipeline.read")'],
   ];
   const drifted = required.filter(([, needle]) => !src.includes(needle)).map(([name]) => name);
   if (drifted.length > 0) {
@@ -102,7 +103,7 @@ interface Run { scores: number[]; costCents: number }
 async function scoreOnce(): Promise<Run | null> {
   const ai = getQwenClient();
   const params = {
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("pipeline.read"),
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user",   content: `Analyze this TikTok content:\n\n${CAPTION}` },
@@ -127,7 +128,7 @@ async function scoreOnce(): Promise<Run | null> {
   );
   return {
     scores: FACTORS.map((n) => byName.get(n) ?? NaN),
-    costCents: calculateCost(QWEN_REASONING_MODEL, completion.usage ?? undefined),
+    costCents: calculateCost(roleModel("pipeline.read"), completion.usage ?? undefined),
   };
 }
 
@@ -135,7 +136,7 @@ async function main() {
   assertMirrorIsCurrent();
 
   console.log(`${"═".repeat(78)}\n  PROBE — scorer determinism (pipeline.ts:675-715, the eval path)\n${"═".repeat(78)}`);
-  console.log(`  model : ${QWEN_REASONING_MODEL}  ·  temperature 0  ·  seed ${QWEN_SEED}  ·  thinking off`);
+  console.log(`  model : ${roleModel("pipeline.read")}  ·  temperature 0  ·  seed ${QWEN_SEED}  ·  thinking off`);
   console.log(`  input : ONE frozen caption, byte-identical across all ${RUNS} runs.`);
   console.log(`  \x1b[2mThe scores below are what every eval row's bucket is computed from.\x1b[0m\n`);
 

@@ -20,7 +20,8 @@
  * those it also flattened the shape (`personas`/`persona_weights` at top level). Both trip a HARD
  * zod invariant, `defaultSynthesize` has no retry, and `calibration.ts:375` converts the throw into
  * `{ error: "scrape_failed" }` — an outage, mislabelled, after the Apify scrape is already paid for.
- * CALIBRATE is therefore held on plus via `QWEN_CALIBRATE_MODEL`, mirroring the Apollo holdout.
+ * CALIBRATE was therefore held on plus by its own scoped model setting (today the `calibrate.synth`
+ * role in roles.ts), mirroring the Apollo holdout.
  *
  * THE SILENT-FAILURE SURFACE (why a green suite proves nothing here)
  * `SynthSchema` is deliberately tolerant so a sloppy model can never fail a bake:
@@ -35,7 +36,7 @@
  *
  * Usage:
  *   npx tsx scripts/calibrate-synth-harness.ts                      # the shipped default (plus)
- *   QWEN_CALIBRATE_MODEL=qwen3.7-flash npx tsx scripts/calibrate-synth-harness.ts   # re-test flash
+ *   QWEN_ROLE_CALIBRATE_SYNTH=qwen3.8-flash npx tsx scripts/calibrate-synth-harness.ts   # another allowed model
  *   npx tsx scripts/calibrate-synth-harness.ts --baseline   # score the PROD signature only
  *
  * INPUT IS REAL, NOT A FIXTURE: 32 real @zachking posts (`account_posts` — real views/likes/
@@ -46,7 +47,7 @@
  * KNOWN LIMITATION (stated, not papered over): the raw Apify bundle is not persisted, so
  * there are no `mediaUrl`s and no subtitle URLs to replay → `watchNotes: []` and
  * `subCoverage 0/32`. The omni WATCH layer is therefore absent for BOTH models (it is a
- * different model, `QWEN_OMNI_MODEL`, untouched by this swap). The prod baseline printed for
+ * different model, the `omni.video` role, untouched by this swap). The prod baseline printed for
  * reference DID have watchNotes, so treat it as a reference, not a control.
  *
  * Evidence-only: edits NO engine file. Costs one synth call per run (~1¢ on plus, ~0.1¢ on flash).
@@ -65,7 +66,9 @@ const { createServiceClient } = require("../src/lib/supabase/service");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { enrichSignature } = require("../src/lib/audience/enrich-signature");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { QWEN_CALIBRATE_MODEL, QWEN_REASONING_MODEL, getQwenClient } = require("../src/lib/engine/qwen/client");
+const { getQwenClient } = require("../src/lib/engine/qwen/client");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { calculateCost } = require("../src/lib/engine/qwen/cost");
 
@@ -280,8 +283,8 @@ async function main() {
   const prod = aud?.[0];
 
   console.log(`\n████ CALIBRATE SYNTH — plus vs flash ████`);
-  console.log(`  model under test : ${QWEN_CALIBRATE_MODEL}   (QWEN_CALIBRATE_MODEL — scoped holdout)`);
-  console.log(`  platform default : ${QWEN_REASONING_MODEL}   (QWEN_REASONING_MODEL — everything else)`);
+  console.log(`  model under test : ${roleModel("calibrate.synth")}   (role calibrate.synth, override QWEN_ROLE_CALIBRATE_SYNTH)`);
+  console.log(`  chat fallback    : ${roleModel("chat.fallback")}   (role chat.fallback, for reference)`);
   console.log(`  input            : REAL @zachking — 32 account_posts + 2026-07-17 snapshot`);
 
   if (prod?.signature) report(score("PROD BASELINE (plus, 2026-07-14, watchNotes present)", prod.signature, null));
@@ -323,7 +326,7 @@ async function main() {
 
   const c = captured[captured.length - 1];
   const cost = c ? (() => { try { return calculateCost(c.model, c.usage ?? undefined); } catch { return null; } })() : null;
-  const pass = report(score(QWEN_CALIBRATE_MODEL, sig, ms));
+  const pass = report(score(roleModel("calibrate.synth"), sig, ms));
   console.log(`  cost               : ${cost !== null ? `${cost}¢` : "n/a"} · usage ${JSON.stringify(c?.usage ?? null)}`);
   if (process.argv.includes("--raw")) dumpCapture();
   if (!pass) process.exitCode = 1;

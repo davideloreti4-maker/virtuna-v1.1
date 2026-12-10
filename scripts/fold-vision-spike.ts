@@ -36,6 +36,7 @@ import {
   FoldResponseSchema,
 } from "../src/lib/engine/wave3/fold-prompts";
 import { getQwenClient, QWEN_SEED } from "../src/lib/engine/qwen/client";
+import { roleModel } from "../src/lib/engine/qwen/roles";
 import { calculateCost } from "../src/lib/engine/qwen/cost";
 import { stripModelOutput } from "../src/lib/engine/utils/strip";
 import type { SegmentGrid, EmotionArcPoint } from "../src/lib/engine/types";
@@ -125,7 +126,7 @@ async function main() {
   const videoUrl = signed.signedUrl;
 
   // -------- Omni read (substrate) --------
-  console.log(`[spike] omni read (${process.env.QWEN_OMNI_MODEL ?? "qwen3.5-omni-flash"})...`);
+  console.log(`[spike] omni read (${roleModel("omni.video")})...`);
   const tOmni = performance.now();
   const omni = await analyzeVideoWithOmni(videoUrl, {});
   console.log(`[spike] omni read done in ${((performance.now() - tOmni) / 1000).toFixed(1)}s | segments=${omni.segments?.length ?? 0}`);

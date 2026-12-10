@@ -237,7 +237,7 @@ async function read(n: number): Promise<void> {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local"); // in-process; what is already set stays as it is
   const { askQwen } = await import("../src/lib/edit/agent/model");
   const { calculateCost } = await import("../src/lib/engine/qwen/cost");
-  const { QWEN_REASONING_MODEL } = await import("../src/lib/engine/qwen/client");
+  const { roleModel } = await import("../src/lib/engine/qwen/roles");
   const found = JSON.parse(readFileSync(join(DIR, `analysis-${n}.json`), "utf8")) as { ms: number; facts: { source: { w: number; h: number } } };
   const analysis = TakeAnalysisSchema.parse(found);
   const measures = measuresOf(analysis, found.ms);
@@ -252,7 +252,7 @@ async function read(n: number): Promise<void> {
   const judgement = await judgeSheet(sheet.toString("base64"), frames, seenOf(analysis, found.ms), async (messages, opts) => {
     const asked = await askQwen(messages, opts);
     answers.push(asked.text);
-    usage.push({ ...asked.usage, ms: asked.ms, cents: calculateCost(QWEN_REASONING_MODEL, { prompt_tokens: asked.usage.input, completion_tokens: asked.usage.output }) });
+    usage.push({ ...asked.usage, ms: asked.ms, cents: calculateCost(roleModel("edit.agent"), { prompt_tokens: asked.usage.input, completion_tokens: asked.usage.output }) });
     return asked;
   });
   const style = styleOfReference(measures, text, judgement, `truth ${n}`);

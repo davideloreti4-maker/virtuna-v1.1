@@ -88,7 +88,7 @@ async function main() {
   const { analysisOf } = await import("../src/lib/edit/analysis");
   const { filmFrames } = await import("../src/lib/edit");
   const { review } = await import("../src/lib/edit/review");
-  const { QWEN_REASONING_MODEL } = await import("../src/lib/engine/qwen/client");
+  const { roleModel } = await import("../src/lib/engine/qwen/roles");
 
   const masked = (text: string) => text.replaceAll(user, "<user>").replaceAll(takeId, "<take>");
   const say = (line: unknown) => console.log(masked(JSON.stringify(line)));
@@ -102,7 +102,7 @@ async function main() {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "analysis.json"), masked(JSON.stringify(analyses[asset.id]))); // the take's pauses and faces, to replay a request
   say({
-    model: QWEN_REASONING_MODEL, limits: AGENT_LIMITS, filmFrames: filmFrames(edit), words: asset.kind === "video" ? asset.words?.length ?? 0 : 0,
+    model: roleModel("edit.agent"), limits: AGENT_LIMITS, filmFrames: filmFrames(edit), words: asset.kind === "video" ? asset.words?.length ?? 0 : 0,
     firstEditErrors: findings.filter((finding) => finding.severity === "error").map((finding) => finding.code),
     systemChars: systemPrompt().length, contextChars: opening.length,
   });
@@ -177,7 +177,7 @@ async function firstCutRun(user: string, takeId: string, out: string, args: stri
   const { analysisOf } = await import("../src/lib/edit/analysis");
   const { StyleProfileSchema } = await import("../src/lib/edit/style/profile");
   const { layout } = await import("../src/lib/edit/derive");
-  const { QWEN_REASONING_MODEL } = await import("../src/lib/engine/qwen/client");
+  const { roleModel } = await import("../src/lib/engine/qwen/roles");
   const { withRenderer } = await import("./edit-render");
 
   const masked = (text: string) => text.replaceAll(user, "<user>").replaceAll(takeId, "<take>");
@@ -210,7 +210,7 @@ async function firstCutRun(user: string, takeId: string, out: string, args: stri
     return got;
   };
 
-  say({ firstCut: name, model: QWEN_REASONING_MODEL, takeMs: asset.kind === "video" ? asset.ms : null, words: asset.kind === "video" ? asset.words?.length ?? 0 : 0, style: style ?? null });
+  say({ firstCut: name, model: roleModel("edit.agent"), takeMs: asset.kind === "video" ? asset.ms : null, words: asset.kind === "video" ? asset.words?.length ?? 0 : 0, style: style ?? null });
   const result = await firstCut({ asset, analysis, user, deadlineMs: Date.now() + AGENT_LIMITS.firstCutMs, style }, { ask, stills });
   const frames = layout(result.edit).frames;
   const errors = result.findings.filter((finding) => finding.severity === "error");
@@ -253,7 +253,7 @@ async function firstCutRun(user: string, takeId: string, out: string, args: stri
   say({ firstCut: name, boundaries });
 
   writeFileSync(join(out, `${name}.json`), masked(JSON.stringify({
-    style: style ?? null, model: QWEN_REASONING_MODEL, ms: result.ms, cents, tokens: result.tokens, choices: result.choices, say: result.say,
+    style: style ?? null, model: roleModel("edit.agent"), ms: result.ms, cents, tokens: result.tokens, choices: result.choices, say: result.say,
     ops: result.ops, findings: result.findings, errorsLeft: errors, rounds: result.rounds, match: result.match, film: { frames, seconds: frames / 30 },
     rendered, sheet: { frames: picked, across: SHEET.across }, boundaries, stills: drawn, answers, edit: result.edit,
   }, null, 1)));

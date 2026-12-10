@@ -13,7 +13,7 @@
  * (see signature_series). Subniche stays free — soft-vocab philosophy: hard
  * constraints only where retrieval depends on them.
  *
- * Deterministic: QWEN_REASONING_MODEL, temperature 0, seed QWEN_SEED — rerunning
+ * Deterministic: roleModel("chat.fallback"), temperature 0, seed QWEN_SEED — rerunning
  * yields the same labels.
  *
  * Run:  npx tsx scripts/backfill-niche.ts            (dry run — prints distribution)
@@ -36,7 +36,8 @@ register({
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { createClient } = require("@supabase/supabase-js");
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { roleModel } = require("@/lib/engine/qwen/roles");
 
 const WRITE = process.argv.includes("--write");
 const BATCH = 40;
@@ -99,7 +100,7 @@ async function classifyBatch(rows: Row[], offset: number): Promise<Labeled[]> {
     summary: r.summary.slice(0, 200),
   }));
   const res = await qwen.chat.completions.create({
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("chat.fallback"),
     temperature: 0,
     seed: QWEN_SEED,
     response_format: { type: "json_object" },

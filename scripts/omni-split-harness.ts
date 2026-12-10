@@ -45,7 +45,7 @@ process.env.ENGINE_AUDIO_SPLIT = "false";
 const { createServiceClient } = require("../src/lib/supabase/service");
 const { analyzeVideoWithOmni, assembleOmniOutput } = require("../src/lib/engine/qwen/omni-analysis");
 const { runModalitySplit } = require("../src/lib/engine/qwen/split/run");
-const { QWEN_OMNI_MODEL, QWEN_REASONING_MODEL } = require("../src/lib/engine/qwen/client");
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -176,8 +176,8 @@ async function once(runIdx: number, signedUrl: string) {
 
 async function main() {
   console.log(`\n████ OMNI MODALITY-SPLIT HARNESS ████`);
-  console.log(`  unified : ${QWEN_OMNI_MODEL} watches + hears`);
-  console.log(`  split   : ${QWEN_REASONING_MODEL} watches · ${QWEN_OMNI_MODEL} hears · ${QWEN_REASONING_MODEL} grades coherence`);
+  console.log(`  unified : ${roleModel("omni.video")} watches + hears`);
+  console.log(`  split   : ${roleModel("split.video")} watches · ${roleModel("split.audio")} hears · ${roleModel("split.video")} grades coherence`);
 
   const supabase = createServiceClient();
   let storagePath = EXISTING_PATH;

@@ -61,7 +61,9 @@ register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.pa
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createServiceClient } = require("../src/lib/supabase/service");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { getQwenClient, QWEN_OMNI_MODEL, QWEN_REASONING_MODEL, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { calculateCost } = require("../src/lib/engine/qwen/cost");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -143,18 +145,18 @@ async function main() {
   try {
     const legs: Leg[] = [];
     // A — what production pays today.
-    legs.push(await call("A. CURRENT omni on full video", QWEN_OMNI_MODEL,
+    legs.push(await call("A. CURRENT omni on full video", roleModel("omni.video"),
       [{ type: "video_url", video_url: { url: videoUrl } }, { type: "text", text: VIDEO_PROMPT }]));
     // B — omni on audio only. Two shapes; DashScope has accepted either historically.
-    const b1 = await call("B. omni on AUDIO (input_audio)", QWEN_OMNI_MODEL,
+    const b1 = await call("B. omni on AUDIO (input_audio)", roleModel("split.audio"),
       [{ type: "input_audio", input_audio: { data: audioUrl, format: "mp3" } }, { type: "text", text: AUDIO_PROMPT }]);
     legs.push(b1);
     if (!b1.ok) {
-      legs.push(await call("B2. omni on AUDIO (audio_url)", QWEN_OMNI_MODEL,
+      legs.push(await call("B2. omni on AUDIO (audio_url)", roleModel("split.audio"),
         [{ type: "audio_url", audio_url: { url: audioUrl } }, { type: "text", text: AUDIO_PROMPT }]));
     }
     // C — flash takes the eyes.
-    legs.push(await call("C. flash on VIDEO (the new eyes)", QWEN_REASONING_MODEL,
+    legs.push(await call("C. flash on VIDEO (the new eyes)", roleModel("split.video"),
       [{ type: "video_url", video_url: { url: videoUrl } }, { type: "text", text: VIDEO_PROMPT }]));
 
     console.log(`\n  ${"".padEnd(34)} ${"model".padEnd(19)} ${"input".padStart(10)} ${"output".padStart(9)}  ${"time".padStart(5)}  cost`);

@@ -23,7 +23,8 @@ const tsconfig = JSON.parse(readFileSync(resolve(__dirname, "../tsconfig.json"),
 register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.paths });
 
 /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-explicit-any */
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { roleModel } = require("@/lib/engine/qwen/roles");
 const { SKILL_TOOLS } = require("@/lib/tools/skill-dispatch");
 const { runChatAgentStream } = require("@/lib/tools/chat-agent-loop");
 const { KC_CHAT_SYSTEM_PROMPT } = require("@/lib/kc/compiled");
@@ -40,7 +41,7 @@ async function runCase(label: string, ask: string): Promise<void> {
   console.log(`ask: "${ask}"`);
   const ai = getQwenClient();
   const params: Record<string, unknown> = {
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("chat.fallback"),
     messages: [
       {
         role: "system",
@@ -145,7 +146,7 @@ async function runLoopCase(label: string, ask: string): Promise<void> {
 
 async function main(): Promise<void> {
   console.log("SPIKE: does DashScope stream delta.tool_calls?");
-  console.log(`model: ${QWEN_REASONING_MODEL}   tools: ${SKILL_TOOLS.map((s: any) => s.name).join(", ")}`);
+  console.log(`model: ${roleModel("chat.fallback")}   tools: ${SKILL_TOOLS.map((s: any) => s.name).join(", ")}`);
   for (const c of CASES) {
     try {
       await runCase(c.label, c.ask);
