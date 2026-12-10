@@ -1,13 +1,9 @@
 /**
- * Phase 5 — Gemini segmented analysis schemas.
- *
- * Two-layer discipline (AI-SPEC §4b lines 640-643):
- *   1. responseSchema (OpenAPI-3 subset) — sent to Gemini so the *decoder* is constrained.
- *   2. Zod schema — applied client-side to `response.text`. Catches what the decoder slips through.
- *
- * Hand-written TWICE (Zod + Gemini literal) by intent — the two schemas serve different layers
- * and `zod-to-json-schema` emits Gemini-incompatible keywords (`$schema`, `additionalProperties`,
- * `$ref`). See 05-RESEARCH.md Pitfall #7.
+ * Zod schemas (and their inferred types) for the video analysis's hook / body / CTA segments
+ * and the 7-field HookDecomposition. `types.ts` re-exports the types and folds the hook and CTA
+ * schemas into the video response schema; the live read path is Qwen omni (`qwen/schemas.ts`
+ * must stay field-compatible). The file was gemini/schemas.ts until 2026-12-10; the Gemini-side
+ * responseSchema it once paired with is long gone.
  *
  * Polarity warning: `cognitive_load` uses the SAME 0-10 range but INVERTED semantics —
  * higher score = MORE cognitive load = WORSE retention. Every downstream consumer needs

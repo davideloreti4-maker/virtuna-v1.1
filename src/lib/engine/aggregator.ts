@@ -22,8 +22,11 @@ import type { EmotionArcPoint } from "./qwen/schemas";
 import type { HookDecomposition } from "./types";
 import type { PipelineResult } from "./pipeline";
 import type { StageEventCallback } from "./events";
-// The persisted model labels name the roles that made the read (`omni.video`) and the Apollo judge
-// (`apollo`); the stored field names `gemini_model` / `deepseek_model` stay as they are.
+// The persisted model labels: `deepseek_model` records the Apollo judge's role (`apollo`);
+// `gemini_model` records the `omni.video` role, which is the read's model only in omni mode: a
+// text-mode read runs `pipeline.read` and a split-mode read runs `split.video` + `split.audio`, so
+// for those the label is not accurate (a limitation that predates the registry). The stored field
+// names `gemini_model` / `deepseek_model` stay as they are.
 import { roleModel } from "./qwen/roles";
 // ml.ts call removed (Plan 02, R9): ml predict + feature-vector-to-ml-input no longer called here.
 // ml.ts moves to _dormant/ in Plan 05. SCORE_WEIGHT_KEYS ml key retained until Plan 04 blend cut.
@@ -714,7 +717,7 @@ export async function aggregateScores(
 
   // Phase 2 (Quick 260528-nqx) — hook_decomposition pluck from Gemini analysis.
   // Wave 1 hook-segment analysis emits this on geminiResult.analysis per the
-  // GeminiVideoAnalysisSchema (gemini/schemas.ts:85). pipeline.ts:874 already
+  // GeminiVideoAnalysisSchema (video-analysis-schemas.ts). pipeline.ts:874 already
   // reads .watermark_detected off the same field; we now surface the full
   // decomposition into PredictionResult so HookDecompNode renders real data
   // instead of falling back to COPY.HOOK_DECOMP_UNAVAILABLE. Non-fatal:

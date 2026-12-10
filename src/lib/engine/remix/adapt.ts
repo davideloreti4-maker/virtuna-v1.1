@@ -485,7 +485,7 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
     try {
       // Retry nudge goes on the USER message (not system) to preserve the byte-stable
       // ADAPT_SYSTEM_PROMPT prefix for DashScope cache hits on retries (T-03-08).
-      // Aligns with decode.ts:67 and deepseek.ts:471 patterns.
+      // Aligns with decode.ts:67 and apollo-judge.ts patterns.
       const extraInstruction = missingScriptRetry
         ? "\nIMPORTANT: Your previous response omitted the \"script\" array. A TIMED BEAT MAP was supplied, so EVERY concept MUST include \"script\" with exactly one entry per beat, in order. Return the full JSON object with it."
         : attempt > 0
@@ -512,7 +512,7 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
           seed:            QWEN_SEED, // 7
           // Bound generation: ADAPT_SYSTEM_PROMPT now carries the full KNOWLEDGE_CORE
           // (Plan 03-03), so without these the reasoning model emits unbounded CoT and
-          // times out (>90s) — the same failure fixed for deepseek.ts at the 03-04
+          // times out (>90s) — the same failure fixed for apollo-judge.ts at the 03-04
           // checkpoint. Mirrors decode.ts (1200); 3 concepts fit comfortably.
           //
           // A SHOOT SHEET DOES NOT. 3 concepts x MAX_BEATS(8) entries x ~65 tokens per entry is

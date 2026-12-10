@@ -59,8 +59,8 @@ export const COMPLETED_PREDICTION: CompletedPrediction = {
   latency_ms: 8500,
   cost_cents: 33,
   engine_version: "v3.0.0-test",
-  gemini_model: "gemini-2.5-flash-lite",
-  deepseek_model: "deepseek-chat",
+  gemini_model: "qwen3.5-omni-flash",
+  deepseek_model: "qwen3.7-flash",
   input_mode: "text",
   has_video: false,
   // Phase 1 fields (Plans 04 + 05 + 06) — fixture pre-populates so tests written

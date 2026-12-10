@@ -13,6 +13,11 @@
  * On any error: returns { evidence: [], score: null, availability: false,
  * cost_cents: <whatever-accrued> } — never throws (BENCH-05 invariant: retrieval
  * failure must NEVER break the prediction pipeline).
+ *
+ * No production caller: the pipeline uses createEmptyRetrievalResult() until the M2 corpus
+ * milestone. The query embedder is an input (`embedQuery`), so this module loads no embedding
+ * model; M2 passes the embedder its re-embedded corpus was built with. (It imported the Gemini
+ * embedder stub, which always threw, until 2026-12-10.)
  */
 
 import * as Sentry from "@sentry/nextjs";
@@ -33,7 +38,7 @@ import type {
   RetrievalEvidenceItem,
 } from "@/lib/engine/types";
 
-import { buildSubjectText, embedQuery } from "./embedder";
+import { buildSubjectText } from "./subject-text";
 import {
   matchTrainingCorpus,
   matchScrapedVideos,
@@ -65,11 +70,18 @@ const GRACEFUL_EMPTY: BenchmarkRetrievalResult = {
   cost_cents: 0,
 };
 
+/** Embeds one query text into the corpus's vector space (768-d, same model as the stored rows). */
+export type QueryEmbedder = (
+  text: string,
+) => Promise<{ vector: number[]; cost_cents: number }>;
+
 export interface RunBenchmarkRetrievalInput {
   payload: ContentPayload;
   creatorContext: CreatorContext;
   wave0Result: Wave0Result;
   supabase: SupabaseClient;
+  /** The query embedder (see QueryEmbedder). */
+  embedQuery: QueryEmbedder;
   onEvent?: StageEventCallback;
   requestId?: string;
 }
@@ -78,7 +90,7 @@ export interface RunBenchmarkRetrievalInput {
  * Wave 1 retrieval stage. Returns a BenchmarkRetrievalResult — never throws.
  *
  * Flow (D-04):
- *  1. Build subject text (D-06) + embed once (Gemini RETRIEVAL_QUERY).
+ *  1. Build subject text (D-06) + embed once (the caller's `embedQuery`).
  *  2. For each tier T1→T3, query training_corpus then scraped_videos until
  *     K_REC=10 raw matches are collected. Higher tiers preserved as more
  *     authoritative (no replacement once collected).
@@ -95,7 +107,7 @@ export interface RunBenchmarkRetrievalInput {
 export async function runBenchmarkRetrieval(
   input: RunBenchmarkRetrievalInput,
 ): Promise<BenchmarkRetrievalResult> {
-  const { payload, creatorContext, wave0Result, supabase, onEvent, requestId } =
+  const { payload, creatorContext, wave0Result, supabase, embedQuery, onEvent, requestId } =
     input;
   const startTs = emitStageStart(onEvent, "retrieval", 1);
   let costCents = 0;
@@ -117,7 +129,7 @@ export async function runBenchmarkRetrieval(
     const platform = creatorContext.target_platforms?.[0] ?? "tiktok";
     const followerTier = getFollowerTier(creatorContext.follower_count) ?? null;
 
-    // D-06 — subject text + Gemini embedding (single call per prediction).
+    // D-06 — subject text + one query embedding per prediction.
     const subject = buildSubjectText({
       primary_slug: primary,
       creator_handle: payload.creator_handle ?? null,

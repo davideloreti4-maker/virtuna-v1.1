@@ -1,3 +1,10 @@
+/**
+ * The Apollo judge, on Qwen via the registry's `apollo` role (DashScope). The file was
+ * deepseek.ts until 2026-12-10; no DeepSeek model runs here. The exported names
+ * (`reasonWithDeepSeek`, `buildDeepSeekUserMessage`, the `DeepSeek*` types) and the persisted
+ * fields (`deepseek_reasoning`, `deepseek_model`) keep their old names: stored rows, logs and
+ * the UI read them.
+ */
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
 import {
@@ -17,9 +24,7 @@ import { roleModel } from "./qwen/roles";
 import { calculateCost } from "./qwen/cost";
 import { stripModelOutput } from "./utils/strip";
 
-// NOTE: "deepseek" is a LEGACY module/stage name — this stage actually runs Qwen
-// (the registry's `apollo` role) via DashScope, not DeepSeek. The pipeline
-// is Qwen-only. The string is kept because log dashboards + tests key off the
+// The "deepseek" log module name is legacy and kept: log dashboards and tests key off the
 // "deepseek" / "deepseek_reasoning" stage names.
 const log = createLogger({ module: "deepseek" });
 

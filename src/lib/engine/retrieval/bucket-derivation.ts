@@ -45,8 +45,10 @@ export const CORPUS_NICHE_ALIASES: Record<string, string> = {
 
 /**
  * WR-04: reverse mapping (corpus form → NICHE_TREE form). Single source of
- * truth — both `scripts/embed-corpus.ts` and `src/lib/engine/corpus/orchestrator.ts`
- * import this constant rather than re-deriving it locally. Adding a new key
+ * truth for turning a training_corpus niche back into the form buildSubjectText
+ * expects. Its two users (the embed-corpus backfill and the corpus orchestrator's
+ * embed step) were removed with the Gemini embedder on 2026-12-10; kept for the M2
+ * re-embed. Adding a new key
  * to CORPUS_NICHE_ALIASES requires also updating this object (intentionally
  * eager-evaluated so the relationship is reviewable in a diff).
  */

@@ -9,7 +9,7 @@
  *
  * ⚠️ MODEL-POLICY.md called CALIBRATE "the OTHER thinking-ON call site". That was WRONG —
  * `enrich-signature.ts:391` sets `enable_thinking: false` explicitly (D-01), and Apollo is
- * the ONLY thinking-ON call in the codebase (`engine/deepseek.ts:554`, the single
+ * the ONLY thinking-ON call in the codebase (`engine/apollo-judge.ts`, then deepseek.ts:554, the single
  * `enable_thinking: true` in non-test source). So Apollo's failure mode — a thinking_budget
  * that stops being spent — never applied here. (Doc corrected 2026-08-04.)
  *

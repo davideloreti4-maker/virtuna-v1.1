@@ -11,8 +11,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/types/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { computeHashtagFrequency } from "@/lib/competitors-utils";
-import { analyzeStrategy, generateRecommendations } from "./deepseek";
-import { explainViralVideos, analyzeHashtagGap } from "./gemini";
+import { roleModel } from "@/lib/engine/qwen/roles";
+import { analyzeStrategy, generateRecommendations } from "./strategy-analysis";
+import { explainViralVideos, analyzeHashtagGap } from "./viral-explainer";
 import type {
   StrategyAnalysis,
   ViralExplanation,
@@ -124,7 +125,7 @@ export async function getStrategyAnalysis(
     competitorId,
     "strategy",
     analysis,
-    "deepseek-chat",
+    roleModel("intelligence"),
     usage.prompt_tokens,
     usage.completion_tokens
   );
@@ -161,7 +162,7 @@ export async function getViralDetection(
     competitorId,
     "viral",
     analysis,
-    "gemini-2.5-flash-lite",
+    roleModel("intelligence"),
     usage.prompt_tokens,
     usage.completion_tokens
   );
@@ -217,7 +218,7 @@ export async function getHashtagGap(
     competitorId,
     "hashtag_gap",
     analysis,
-    "gemini-2.5-flash-lite",
+    roleModel("intelligence"),
     usage.prompt_tokens,
     usage.completion_tokens,
     userId
@@ -250,7 +251,7 @@ export async function getRecommendations(
     competitorId,
     "recommendations",
     analysis,
-    "deepseek-chat",
+    roleModel("intelligence"),
     usage.prompt_tokens,
     usage.completion_tokens
   );

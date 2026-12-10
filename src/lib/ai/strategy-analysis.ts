@@ -1,7 +1,7 @@
 /**
- * Qwen AI client for strategy analysis and content recommendations.
- * Replaces the former DeepSeek client — same public API, same return types.
- * Model: QWEN_REASONING_MODEL (qwen3.7-flash) via DashScope International (OpenAI-compatible).
+ * Qwen client for strategy analysis and content recommendations (competitor
+ * intelligence), on the registry's `intelligence` role via DashScope International
+ * (OpenAI-compatible). The file was ai/deepseek.ts until 2026-12-10; no DeepSeek model runs here.
  */
 
 import OpenAI from "openai";
@@ -21,8 +21,7 @@ import { recordQwenUsage } from "../billing/cost-ledger";
 import { meteredFetch } from "../engine/qwen/metered-fetch";
 
 const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
-// Single source of truth — was a divergent `?? "qwen3.6-plus"` literal that drifted
-// from the central QWEN_REASONING_MODEL (qwen3.7-flash). Import the constant so it can't.
+// The registry's `intelligence` role, read at each request.
 const model = () => roleModel("intelligence");
 
 let client: OpenAI | null = null;

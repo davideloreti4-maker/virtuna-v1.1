@@ -13,7 +13,7 @@
  * it can't hallucinate/typo the long TikTok post ids — we map indices → ids in code.
  *
  * Uses roleModel("pillars") (roles.ts) via the shared DashScope client,
- * temp 0 + fixed seed for reproducibility, mirroring the deepseek.ts JSON convention.
+ * temp 0 + fixed seed for reproducibility, mirroring the apollo-judge.ts JSON convention.
  */
 
 import { z } from "zod";

@@ -65,7 +65,7 @@ import { analyzeVideoWithOmni } from "@/lib/engine/qwen/omni-analysis";
 import { runModalitySplit } from "@/lib/engine/qwen/split/run";
 import { AudioLegZodSchema, VideoLegZodSchema } from "@/lib/engine/qwen/split/schemas";
 import { runPredictionPipeline } from "@/lib/engine/pipeline";
-import { reasonWithDeepSeek, resetCircuitBreaker } from "@/lib/engine/deepseek";
+import { reasonWithDeepSeek, resetCircuitBreaker } from "@/lib/engine/apollo-judge";
 import { apolloSystemPrompt } from "@/lib/engine/apollo-core";
 import { foldSystemPrompt } from "@/lib/engine/wave3/fold-prompts";
 import { textAnalysisMessages } from "@/lib/engine/text-analysis-prompt";

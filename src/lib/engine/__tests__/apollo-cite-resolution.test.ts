@@ -10,7 +10,7 @@
  * These exercise the guard directly (pure function, no LLM/network mock).
  */
 import { describe, it, expect } from "vitest";
-import { guardApolloCites } from "../deepseek";
+import { guardApolloCites } from "../apollo-judge";
 import { PRESENT_SECTIONS } from "../apollo-core";
 import type { DeepSeekReasoning } from "../types";
 

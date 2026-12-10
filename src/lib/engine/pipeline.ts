@@ -25,7 +25,7 @@ import { getQwenClient, QWEN_SEED } from "./qwen/client";
 import { roleModel } from "./qwen/roles";
 import { calculateCost } from "./qwen/cost";
 import { stripModelOutput } from "./utils/strip";
-import { reasonWithDeepSeek } from "./deepseek";
+import { reasonWithDeepSeek } from "./apollo-judge";
 import {
   fetchCreatorContext,
   formatCreatorContext,

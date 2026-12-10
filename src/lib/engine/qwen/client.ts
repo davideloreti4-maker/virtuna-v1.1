@@ -29,7 +29,7 @@ export function getQwenClient(): OpenAI {
     }
     // maxRetries:0 — the SDK never retries; `retryingFetch` retries a 429/5xx once, under the meter
     // (retrying-fetch.ts). Stage loops still retry any error on top (e.g. the Apollo judge,
-    // deepseek.ts), so a refused call can reach 2 tries × the stage's attempts. (Audit A2.)
+    // apollo-judge.ts), so a refused call can reach 2 tries × the stage's attempts. (Audit A2.)
     // fetch: every call through this client lands in the usage ledger (metered-fetch.ts); a refused
     // try is not metered, the call that answers is, once.
     client = new OpenAI({
@@ -68,8 +68,8 @@ export function getQwenClient(): OpenAI {
  * batches of 12 and 24 runs, so it is a stable estimate rather than one still growing with n.
  *
  * Apollo drifts far LESS than the read, and that is a design worth copying: its dimensions are
- * quantized to fixed band anchors (strong→85 / mid→50 / weak→20, deepseek.ts:458) and the
- * composite is a post-parse rubric-sum rather than a model-emitted number (F26, deepseek.ts:229).
+ * quantized to fixed band anchors (strong→85 / mid→50 / weak→20, apollo-judge.ts) and the
+ * composite is a post-parse rubric-sum rather than a model-emitted number (F26, apollo-judge.ts).
  * A quantized score must flip a whole band to move; a free-form 0-10 factor only has to waver.
  * When a number here needs to be stable, quantize it — do not ask the model more firmly.
  *

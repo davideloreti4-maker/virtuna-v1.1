@@ -240,7 +240,7 @@ process.env.DASHSCOPE_API_KEY = "test-key";
 // =====================================================
 
 import { runPredictionPipeline } from "../pipeline";
-import { resetCircuitBreaker } from "../deepseek";
+import { resetCircuitBreaker } from "../apollo-judge";
 import { makeGeminiAnalysis, makeDeepSeekReasoning } from "./factories";
 
 // =====================================================

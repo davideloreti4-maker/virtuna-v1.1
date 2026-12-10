@@ -49,11 +49,7 @@ vi.mock("@/lib/cache", () => ({
 // ml mock removed (Plan 04, R9): ml key removed from blend; ../ml moves to _dormant/ in Plan 05.
 // Leftover mock would strand a dead import and compile-fail the suite after the move.
 
-vi.mock("../gemini", () => ({
-  GEMINI_MODEL: "gemini-test",
-}));
-
-vi.mock("../deepseek", () => ({
+vi.mock("../apollo-judge", () => ({
   DEEPSEEK_MODEL: "deepseek-test",
   isCircuitOpen: vi.fn(() => true),
 }));

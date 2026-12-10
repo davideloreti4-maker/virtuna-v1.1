@@ -69,7 +69,7 @@ export const ROLES = {
   pillars: { model: LEGACY.flash37, group: "groupA", where: "content-pillars/cluster.ts" },
   "edit.agent": { model: LEGACY.flash37, group: "groupA", where: "edit/agent/model.ts, edit/agent/loop.ts, api/edit/agent-calls.ts" },
   "decode.live": { model: LEGACY.flash37, group: "groupA", where: "decode/live-decode.ts" },
-  intelligence: { model: LEGACY.flash37, group: "groupA", where: "ai/strategy-analysis.ts, ai/viral-explainer.ts (competitor intelligence)" },
+  intelligence: { model: LEGACY.flash37, group: "groupA", where: "ai/strategy-analysis.ts, ai/viral-explainer.ts (competitor intelligence); ai/intelligence-service.ts (the cache row's model label)" },
   // ── group B: feeds a number creators see; moves only with an owner-approved sample ──────────────
   apollo: { model: LEGACY.flash37, group: "groupB", where: "engine/apollo-judge.ts; aggregator.ts label" },
   fold: { model: LEGACY.flash37, group: "groupB", where: "engine/wave3/fold.ts" },
