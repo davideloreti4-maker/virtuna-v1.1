@@ -19,6 +19,7 @@ vi.mock("@supabase/ssr", () => ({
   }),
 }));
 
+import * as route from "../confirm/route";
 import { CONFIRM_FAILED, GET } from "../confirm/route";
 
 const ORIGIN = "http://localhost:3000";
@@ -74,5 +75,20 @@ describe("GET /auth/confirm", () => {
     const res = await call({ token_hash: "abc", type: "email_change", next: "/home" });
     expect(where(res)).toBe(FAILED);
     expect(res.cookies.get("sb-proj-auth-token")).toBeUndefined();
+  });
+});
+
+describe("HEAD /auth/confirm", () => {
+  // Next answers a HEAD with the route's GET when the route exports no HEAD: a mail scanner's HEAD on the link would
+  // then spend the one-time token before the buyer clicks. The route's own HEAD verifies nothing.
+  it("is the route's own, answers 200 and never verifies the token", async () => {
+    const head = (route as Record<string, unknown>).HEAD;
+    expect(typeof head).toBe("function");
+    const url = new URL("/auth/confirm?token_hash=abc&type=magiclink&next=%2Fhome", ORIGIN);
+    const res = (await (head as (r: NextRequest) => Response | Promise<Response>)(new NextRequest(url, { method: "HEAD" }))) as Response;
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(h.calls).toEqual([]);
   });
 });

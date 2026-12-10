@@ -47,3 +47,9 @@ export async function GET(request: NextRequest) {
   for (const { name, value, options } of pending) res.cookies.set(name, value, options);
   return res;
 }
+
+/** A mail scanner's HEAD (link previews, safe-link checks) must not spend the one-time token: without its own HEAD,
+ *  Next answers a HEAD with GET, which verifies it. Nothing is verified here. */
+export function HEAD() {
+  return new Response(null, { status: 200 });
+}
