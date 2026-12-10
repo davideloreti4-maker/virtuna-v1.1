@@ -1,8 +1,12 @@
 /**
  * first-run-actions.ts — the browser's writes during the first run (POST /api/funnel/first-run): the first Test's
- * start, its failure, the result opened, and the three ways to (re)build: a niche (no account), another @ ("Use a
- * different @" / "Add your account instead"), Try again after our failure. Server only, service client, the session's
- * user. A build is queued only for a paying buyer, at most FIRST_RUN_BUILD_CAP per buyer (each is a paid scrape).
+ * start, its result (named by the id analyze answered, `test_done`), its failure, the result opened, and the three ways
+ * to (re)build: a niche (no account), another @ ("Use a different @" / "Add your account instead"), Try again after our
+ * failure. Server only, service client, the session's user. A build is queued only for a paying buyer, at most
+ * FIRST_RUN_BUILD_CAP per buyer (each is a paid scrape).
+ *
+ * The first Test's state: started → named (`first_result_id`, the first `test_done` wins) → opened. Once a result is
+ * named it is kept: neither a failure nor a new start from another tab clears it (the database's filter decides).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -15,6 +19,8 @@ import type { FirstRunAction } from "./first-run-types";
 import { readLead } from "./lead";
 
 export const FIRST_RUN_BUILD_CAP = 4;
+/** Longer than any `analysis_results.id` (nanoid 12, or a uuid on older rows). */
+const RESULT_ID_MAX = 100;
 
 export function parseFirstRunAction(body: unknown): FirstRunAction | null {
   if (!body || typeof body !== "object") return null;
@@ -25,6 +31,10 @@ export function parseFirstRunAction(body: unknown): FirstRunAction | null {
     case "result_seen":
     case "retry":
       return { action: b.action };
+    case "test_done":
+      return typeof b.resultId === "string" && b.resultId.length > 0 && b.resultId.length <= RESULT_ID_MAX
+        ? { action: "test_done", resultId: b.resultId }
+        : null;
     case "niche": {
       const description = typeof b.description === "string" ? cleanNiche(b.description) : null;
       return description ? { action: "niche", description } : null;
@@ -49,17 +59,41 @@ export async function applyFirstRunAction(
   const lead = await readLead(db, userId);
   if (!lead) return { status: 404, error: "no_lead" };
   const at = now.toISOString();
-  const update = async (patch: Record<string, unknown>) => {
-    const { error } = await db.from("funnel_leads").update({ ...patch, updated_at: at }).eq("user_id", userId);
+  /** A write to the lead; `beforeResult`: only while no first result is named. */
+  const update = async (patch: Record<string, unknown>, beforeResult = false) => {
+    const query = db.from("funnel_leads").update({ ...patch, updated_at: at }).eq("user_id", userId);
+    const { error } = await (beforeResult ? query.is("first_result_id", null) : query);
     if (error) throw new Error(`funnel_leads write failed: ${error.message}`);
   };
 
   if (a.action === "test_started") {
-    await update({ first_test_started_at: at, first_result_id: null });
+    await update({ first_test_started_at: at }, true);
     return { status: 204 };
   }
   if (a.action === "test_failed") {
-    await update({ first_test_started_at: null });
+    await update({ first_test_started_at: null }, true);
+    return { status: 204 };
+  }
+  if (a.action === "test_done") {
+    // The user's own Test run (never another user's, never a remix), or nothing is written.
+    const { data: run, error } = await db
+      .from("analysis_results")
+      .select("id")
+      .eq("id", a.resultId)
+      .eq("user_id", userId)
+      .eq("mode", "score")
+      .maybeSingle();
+    if (error) throw new Error(`analysis_results read failed: ${error.message}`);
+    if (!run) return { status: 404, error: "unknown_result" };
+    if (lead.first_result_id) return { status: 204 }; // the first wins
+    if (!lead.first_test_started_at) return { status: 409, error: "not_started" };
+    const { error: writeError } = await db
+      .from("funnel_leads")
+      .update({ first_result_id: a.resultId, updated_at: at })
+      .eq("user_id", userId)
+      .is("first_result_id", null)
+      .not("first_test_started_at", "is", null);
+    if (writeError) throw new Error(`funnel_leads first_result_id write failed: ${writeError.message}`);
     return { status: 204 };
   }
   if (a.action === "result_seen") {

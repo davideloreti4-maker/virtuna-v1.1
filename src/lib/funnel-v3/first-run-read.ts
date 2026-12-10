@@ -18,10 +18,8 @@ import type { FirstRunBuild, FirstRunRead, FirstRunTest } from "./first-run-type
 import { readLead, type FunnelLeadRow } from "./lead";
 
 export const FIRST_RUN_DAYS = 3;
-/** The first Test's run, unfinished this long after its start, is reported failed (Try again starts it anew). */
+/** A first Test started this long ago with no result named is reported failed (Try again starts it anew). */
 export const FIRST_TEST_GIVE_UP_MS = 10 * 60_000;
-/** The start is the server's clock, the run's `created_at` the database's. */
-const CLOCK_SLACK_MS = 30_000;
 const DAY_MS = 86_400_000;
 
 export interface ReadUser {
@@ -34,10 +32,7 @@ export interface ReadUser {
 
 interface RunRow {
   id: string;
-  created_at: string | null;
   heatmap: unknown;
-  overall_score: number | string | null;
-  engine_version: string | null;
   input_mode: string | null;
 }
 
@@ -69,21 +64,17 @@ function buildOf(r: AudienceBuildRow, latest: LatestPost | null): FirstRunBuild 
   };
 }
 
-async function firstRunOf(db: SupabaseClient, userId: string, lead: FunnelLeadRow): Promise<RunRow | null> {
-  const base = db
+/** The named first result, read as the user's own; null when it is not (gone, or never theirs). */
+async function namedRun(db: SupabaseClient, userId: string, resultId: string): Promise<RunRow | null> {
+  const { data, error } = await db
     .from("analysis_results")
-    .select("id, created_at, heatmap, overall_score, engine_version, input_mode")
+    .select("id, heatmap, input_mode")
+    .eq("id", resultId)
     .eq("user_id", userId)
-    .is("deleted_at", null);
-  const query = lead.first_result_id
-    ? base.eq("id", lead.first_result_id).limit(1)
-    : base
-        .gte("created_at", new Date(Date.parse(lead.first_test_started_at!) - CLOCK_SLACK_MS).toISOString())
-        .order("created_at", { ascending: true })
-        .limit(1);
-  const { data, error } = await query;
+    .is("deleted_at", null)
+    .maybeSingle();
   if (error) throw new Error(`analysis_results read failed: ${error.message}`);
-  return ((data ?? []) as RunRow[])[0] ?? null;
+  return (data as RunRow | null) ?? null;
 }
 
 /** The result page's sentence and number for a written run; nulls when it holds no audience the page can draw. */
@@ -105,24 +96,18 @@ async function testOf(
   now: Date,
 ): Promise<FirstRunTest> {
   const t: FirstRunTest = { status: "waiting", subject: null, resultId: null, headline: null, completion: null, views: null, postedAt: null };
+  // The first Test is the result its run answered with (`test_done`), never a run found by time.
+  if (lead.first_result_id) {
+    const run = await namedRun(db, userId, lead.first_result_id);
+    if (!run) return { ...t, status: "done", resultId: lead.first_result_id };
+    const subject = run.input_mode === "video_url" || run.input_mode === "tiktok_url" ? "latest" : "upload";
+    const got = subject === "latest" && latest ? { views: latest.views, postedAt: latest.postedAt } : { views: null, postedAt: null };
+    return { ...t, ...got, subject, resultId: run.id, status: "done", ...resultOf(run) };
+  }
   if (row?.status !== "done") return t;
   if (!lead.first_test_started_at) return { ...t, status: "ready" };
-
-  const run = await firstRunOf(db, userId, lead);
   const startedAgo = now.getTime() - Date.parse(lead.first_test_started_at);
-  if (!run) return { ...t, status: startedAgo > FIRST_TEST_GIVE_UP_MS ? "failed" : "running" };
-
-  const subject = run.input_mode === "video_url" || run.input_mode === "tiktok_url" ? "latest" : "upload";
-  const got = subject === "latest" && latest ? { views: latest.views, postedAt: latest.postedAt } : { views: null, postedAt: null };
-  if (run.overall_score == null && run.engine_version === "pending") {
-    const age = run.created_at ? now.getTime() - Date.parse(run.created_at) : startedAgo;
-    return { ...t, ...got, subject, resultId: run.id, status: age > FIRST_TEST_GIVE_UP_MS ? "failed" : "running" };
-  }
-  if (lead.first_result_id !== run.id) {
-    const { error } = await db.from("funnel_leads").update({ first_result_id: run.id, updated_at: now.toISOString() }).eq("user_id", userId);
-    if (error) throw new Error(`funnel_leads first_result_id write failed: ${error.message}`);
-  }
-  return { ...t, ...got, subject, resultId: run.id, status: "done", ...resultOf(run) };
+  return { ...t, status: startedAgo > FIRST_TEST_GIVE_UP_MS ? "failed" : "running" };
 }
 
 export async function readFirstRun(

@@ -121,43 +121,58 @@ describe("readFirstRun", () => {
     expect(r.firstRun?.build).toMatchObject({ status: "done", audienceId: "aud-1", coverUrl: POST.cover_url });
   });
 
-  it("started: running while the run is in flight; failed 10 minutes on with nothing", async () => {
-    const seed = (started: string, runs: Row[]) =>
-      fakeDb({
-        funnel_leads: [lead({ build_id: "b1", first_test_started_at: started })], user_subscriptions: [TRIAL],
-        audience_builds: [build({ status: "done", step: 3, audience_id: "aud-1" })], connected_accounts: [ACCOUNT], account_posts: [POST],
-        analysis_results: runs,
-      });
-    const placeholder = { id: "r1", user_id: U, created_at: ago(1), overall_score: null, engine_version: "pending", heatmap: null, input_mode: "video_url" };
-    expect((await readFirstRun(seed(ago(2), [placeholder]).client, ANON, NOW)).firstRun?.test).toMatchObject({ status: "running", resultId: "r1", subject: "latest" });
-    expect((await readFirstRun(seed(ago(2), []).client, ANON, NOW)).firstRun?.test.status).toBe("running");
-    expect((await readFirstRun(seed(ago(11), []).client, ANON, NOW)).firstRun?.test.status).toBe("failed");
+  /** A done build, the Test in the state the lead says, and these runs in `analysis_results`. */
+  const doneWith = (over: Row, runs: Row[]) =>
+    fakeDb({
+      funnel_leads: [lead({ build_id: "b1", ...over })], user_subscriptions: [TRIAL],
+      audience_builds: [build({ status: "done", step: 3, audience_id: "aud-1" })], connected_accounts: [ACCOUNT], account_posts: [POST],
+      analysis_results: runs,
+    });
+  const written = (id: string, over: Row = {}): Row => ({
+    id, user_id: U, mode: "score", created_at: ago(1), overall_score: 61, engine_version: "3.29.0",
+    heatmap: (opening as unknown as ResultRow).heatmap, input_mode: "video_url", ...over,
   });
 
-  it("done: the result page's sentence and number, It got from the latest post, the result stamped", async () => {
-    const run = { id: "r1", user_id: U, created_at: ago(1), overall_score: 61, engine_version: "3.29.0", heatmap: (opening as unknown as ResultRow).heatmap, input_mode: "video_url" };
-    const db = fakeDb({
-      funnel_leads: [lead({ build_id: "b1", first_test_started_at: ago(2) })], user_subscriptions: [TRIAL],
-      audience_builds: [build({ status: "done", step: 3, audience_id: "aud-1" })], connected_accounts: [ACCOUNT], account_posts: [POST],
-      analysis_results: [{ id: "older", user_id: U, created_at: ago(30), overall_score: 50, engine_version: "x", heatmap: null, input_mode: "video_url" }, run],
-    });
+  it("started and no result named yet: running, whatever else was run since; failed 10 minutes on", async () => {
+    // The field's held Test and the card's held upload land before the first Test's own row: neither is it.
+    const held = [written("held-field", { input_mode: "video_upload" }), written("held-upload", { input_mode: "video_upload", created_at: ago(1.5) })];
+    const running = await readFirstRun(doneWith({ first_test_started_at: ago(2) }, held).client, ANON, NOW);
+    expect(running.firstRun?.test).toEqual({ status: "running", subject: null, resultId: null, headline: null, completion: null, views: null, postedAt: null });
+    expect((await readFirstRun(doneWith({ first_test_started_at: ago(11) }, held).client, ANON, NOW)).firstRun?.test.status).toBe("failed");
+  });
+
+  it("done: the named result, with the result page's sentence and number and It got from the latest post", async () => {
     const audience = audienceOf(opening as unknown as ResultRow)!;
+    // An upload run before it and one after it: the read takes the named one, never the nearest in time.
+    const db = doneWith({ first_test_started_at: ago(2), first_result_id: "r1" }, [
+      written("before", { input_mode: "video_upload", created_at: ago(1.9), heatmap: null }),
+      written("r1", { created_at: ago(0.5) }),
+      written("after", { input_mode: "video_upload", created_at: ago(0.2), heatmap: null }),
+    ]);
     const r = await readFirstRun(db.client, ANON, NOW);
     expect(r.firstRun?.test).toEqual({
       status: "done", subject: "latest", resultId: "r1",
       headline: verdictOf(audience).sentence, completion: headlineOf(audience).value,
       views: 604, postedAt: new Date(String(POST.posted_at)).toISOString(),
     });
-    expect(db.rows("funnel_leads")[0]!.first_result_id).toBe("r1");
+    expect(db.calls.filter((c) => c.op !== "select").map((c) => c.values)).toEqual([{ last_seen_at: NOW.toISOString() }]);
+  });
+
+  it("done long after the start: the named result stays done (the give-up clock is only for no result)", async () => {
+    const db = doneWith({ first_test_started_at: ago(60), first_result_id: "r1" }, [written("r1")]);
+    expect((await readFirstRun(db.client, ANON, NOW)).firstRun?.test).toMatchObject({ status: "done", resultId: "r1" });
   });
 
   it("an uploaded first video has no It got", async () => {
-    const run = { id: "r2", user_id: U, created_at: ago(1), overall_score: 61, engine_version: "3.29.0", heatmap: (opening as unknown as ResultRow).heatmap, input_mode: "video_upload" };
-    const db = fakeDb({
-      funnel_leads: [lead({ build_id: "b1", first_test_started_at: ago(2) })], user_subscriptions: [TRIAL],
-      audience_builds: [build({ status: "done", step: 3, audience_id: "aud-1" })], connected_accounts: [ACCOUNT], account_posts: [POST], analysis_results: [run],
+    const db = doneWith({ first_test_started_at: ago(2), first_result_id: "r2" }, [written("r2", { input_mode: "video_upload" })]);
+    expect((await readFirstRun(db.client, ANON, NOW)).firstRun?.test).toMatchObject({ status: "done", subject: "upload", views: null, postedAt: null });
+  });
+
+  it("a named result the read cannot find as the user's own: done, with nothing of another user's", async () => {
+    const db = doneWith({ first_test_started_at: ago(2), first_result_id: "theirs" }, [written("theirs", { user_id: "someone-else" })]);
+    expect((await readFirstRun(db.client, ANON, NOW)).firstRun?.test).toEqual({
+      status: "done", subject: null, resultId: "theirs", headline: null, completion: null, views: null, postedAt: null,
     });
-    expect((await readFirstRun(db.client, ANON, NOW)).firstRun?.test).toMatchObject({ subject: "upload", views: null, postedAt: null });
   });
 
   it("over once the result was opened: the confirm line for an unconfirmed email, none once confirmed", async () => {

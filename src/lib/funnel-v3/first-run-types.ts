@@ -65,6 +65,8 @@ export interface FirstRunRead {
 
 export type FirstRunAction =
   | { action: "test_started" }
+  /** The first Test's run answered with its stored result's id (`runFirstTest`): that result is the first one. */
+  | { action: "test_done"; resultId: string }
   | { action: "test_failed" }
   | { action: "result_seen" }
   | { action: "retry" }

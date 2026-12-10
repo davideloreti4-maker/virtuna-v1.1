@@ -307,6 +307,18 @@ describe("POST /api/analyze — Accept-header content negotiation (PIPE-04)", ()
     expect(res.headers.get("content-type")).toContain("application/json");
     const body = await res.json();
     expect(body.overall_score).toBe(80);
+    // The stored row's id, as a cache hit's payload carries it: the caller names its result by it.
+    expect(body.id).toBe("test-req-id");
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ id: "test-req-id" }));
+  });
+
+  it("a JSON answer whose row was not stored names no id", async () => {
+    mockInsert.mockResolvedValueOnce({ error: { message: "insert refused" } } as never);
+    const res = await POST(makeRequest(validInput, { Accept: "application/json" }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.overall_score).toBe(80);
+    expect(body).not.toHaveProperty("id");
   });
 
   it("defaults to SSE when Accept header is missing", async () => {
@@ -894,8 +906,9 @@ describe("POST /api/analyze — the funnel wall (verdict seal, §0b②)", () => 
     expect(body.persona_behavioral_aggregate).toBeNull();
     expect(body.behavioral_predictions).toBeNull();
     expect(body.predicted_engagement).toBeNull();
-    // The craft half survives.
+    // The craft half survives, and so does the stored row's id.
     expect(body.overall_score).toBe(80);
+    expect(body.id).toBe("test-req-id");
   });
 
   it("SSE path: the complete event to an anonymous session is sealed", async () => {

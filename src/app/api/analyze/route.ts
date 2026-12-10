@@ -1052,7 +1052,9 @@ async function handlePost(request: Request) {
         await withinWait(card);
       }
 
-      return Response.json(sealForWire(finalResult));
+      // The stored row's id, as a cache hit's payload carries it: the caller names its result by it (the first
+      // run's `test_done`). None when the row was not stored.
+      return Response.json(sealForWire(insertError ? finalResult : { ...finalResult, id: jsonInsertId }));
     }
 
     // -------------------------------------------------------
