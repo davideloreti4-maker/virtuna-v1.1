@@ -19,7 +19,7 @@ import { ConnectRow } from "./connect-row";
 import { FactRow } from "./fact-row";
 import { GoalRow } from "./goal-row";
 import { NicheRow } from "./niche-row";
-import { ROW_BUTTON, SettingsRow } from "./row-parts";
+import { LIST_CARD, ROW_BUTTON, ROW_LABEL, ROW_VALUE, SECTION_HEADING, SettingsRow, TWO_LINE } from "./row-parts";
 import { WhoBlock } from "./who-block";
 import {
   ACCOUNTS_FAILED,
@@ -106,10 +106,6 @@ export interface YouScreenProps {
 
 /** The global `h1` tracking is unlayered and beats a utility: inline. */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
-/** The drawing's `.lab`: 15 at 650 (640 here), 18 above, 8 below. */
-const SECTION_HEADING = "mb-2 mt-[18px] text-ui font-[640] text-foreground";
-/** The drawing's `.card` of rows: 24 radius, 18 at the sides, 4 above and below; rows split by hairlines. */
-const LIST_CARD = "px-[18px] py-1";
 const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
 /** The focus fell to the page: the control that held it is gone. Only then does the screen move it. */
 const focusDropped = () => {
@@ -180,7 +176,7 @@ export function YouScreen(props: YouScreenProps): React.JSX.Element {
   if (props.state === "error") {
     return (
       <Frame>
-        <Card className="p-[18px] md:mt-2.5">
+        <Card className="p-[18px] max-md:p-5 md:mt-2.5">
           <p role="alert" className="text-ui text-foreground">
             {LOAD_FAILED}
           </p>
@@ -205,15 +201,15 @@ export function YouScreen(props: YouScreenProps): React.JSX.Element {
  *  line has no second logo (2026-12-05): the face carries the platform's mark. */
 function AccountRow({ account, menu }: { account: YouAccountRow; menu: React.ReactNode }) {
   return (
-    <div className="flex min-h-16 items-center gap-3 py-3.5">
+    <div className={cn("flex items-center gap-3 max-md:gap-2.5", TWO_LINE)}>
       <AccountFace account={account} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-title font-[640] text-foreground">@{account.handle}</span>
+          <span className={cn("truncate", ROW_LABEL)}>@{account.handle}</span>
           {account.primary && <Badge className="shrink-0">Primary</Badge>}
         </span>
         {/* The platform's name only: the face already shows its mark (the tile, or the badge on a picture). */}
-        <span className="block truncate text-ui text-foreground-secondary">{account.line}</span>
+        <span className={cn("block truncate", ROW_VALUE)}>{account.line}</span>
       </span>
       {menu}
     </div>
@@ -249,10 +245,10 @@ function AccountFace({ account }: { account: YouAccountRow }) {
 }
 
 /** A card of one line and one action: "Connect your account" and the not-read card (drawing `.connect`). */
-function LineCard({ line, children }: { line: string; children: React.ReactNode }) {
+function LineCard({ line, children, className }: { line: string; children: React.ReactNode; className?: string }) {
   return (
-    <Card className="p-[18px]">
-      <p className="text-title font-[430] text-foreground">{line}</p>
+    <Card className={cn("p-[18px] max-md:p-5", className)}>
+      <p className="text-title font-[430] text-foreground max-md:text-lead max-md:font-normal">{line}</p>
       <div className="mt-3.5">{children}</div>
     </Card>
   );
@@ -492,9 +488,9 @@ function Ready(props: YouScreenProps & { retried: boolean }) {
           <h2 id={readId} className={SECTION_HEADING}>
             From your account
           </h2>
-          <Card className="px-[18px] py-4">
-            {read.what && <p className="text-title font-[430] text-foreground">{read.what}</p>}
-            {read.how && <p className={cn("text-ui text-foreground-secondary", read.what && "mt-2")}>{read.how}</p>}
+          <Card className="px-[18px] py-4 max-md:px-5">
+            {read.what && <p className="text-title font-[430] text-foreground max-md:text-lead max-md:font-normal">{read.what}</p>}
+            {read.how && <p className={cn(ROW_VALUE, read.what && "mt-2")}>{read.how}</p>}
             {read.foot && <p className="mt-3 text-meta text-foreground-secondary">{read.foot}</p>}
           </Card>
           <p className="mt-2.5 text-reading text-foreground-secondary">{READ_HINT}</p>
@@ -515,10 +511,11 @@ function Ready(props: YouScreenProps & { retried: boolean }) {
       {connectAt === "card" &&
         // The drawing's middle phone: straight under Who, no heading. Its Connect opens the form in
         // place, in this card; Cancel and Escape bring the line and Connect back, with the focus.
+        // A phone: a card of its own under Who's, 16 between them as the app's cards.
         (open === "connect" ? (
-          <Card className={LIST_CARD}>{connectForm}</Card>
+          <Card className={cn(LIST_CARD, "max-md:mt-4")}>{connectForm}</Card>
         ) : (
-          <LineCard line={CONNECT_LINE}>
+          <LineCard line={CONNECT_LINE} className="max-md:mt-4">
             <Button ref={refFor("connect")} type="button" variant="primary" onClick={() => openRow("connect")} className={ROW_BUTTON}>
               Connect
             </Button>
@@ -611,7 +608,7 @@ function Ready(props: YouScreenProps & { retried: boolean }) {
       {connectAt === "row" && (
         // A read and no account (every account disconnected): no Accounts section, one quiet row so
         // there is still a way back in.
-        <Card className={cn("mt-[18px]", LIST_CARD)}>{connectForm}</Card>
+        <Card className={cn("mt-[18px] max-md:mt-4", LIST_CARD)}>{connectForm}</Card>
       )}
       {/* Under the Accounts card. Kept in the page (and shown, empty) so a notice is announced when it comes. */}
       <p role="status" className={cn("text-meta font-[560] text-foreground", accountsNotice && "mt-2")}>

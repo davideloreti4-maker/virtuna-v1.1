@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { EARN_RULE, type EarnPage, type EnrolRefusal } from "@/lib/earn/earn";
 import { EARN_STRINGS, earnedAmount, goalWord, howItWorks, joinedLine, ratePct, rateSubtitle, whopTimingLine } from "@/lib/earn/earn-words";
+import { ROW_LABEL, ROW_VALUE } from "@/components/you-next/row-parts";
 import { cn } from "@/lib/utils";
 
 import { GetPaid } from "./get-paid";
@@ -42,8 +43,8 @@ export interface EarnScreenProps {
 const BUTTON = "h-12 px-5 text-ui";
 const COLUMNS = "mt-6 grid gap-3 md:grid-cols-2 md:items-start";
 const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
-/** A section's heading, as Profile's and Settings' are. */
-const LABEL = "text-ui font-[640] text-foreground";
+/** A section's heading, as Profile's and Settings' are (`row-parts`' SECTION_HEADING on a phone: 15 regular, the light grey, in line with the card's words). */
+const LABEL = "text-ui font-[640] text-foreground max-md:px-5 max-md:font-normal! max-md:text-foreground/80";
 /** As an `<h1>` the app-wide `h1` tracking (unlayered) would beat a utility: inline. */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
 
@@ -60,7 +61,7 @@ function useHasShareSheet(): boolean {
 function Frame({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
   return (
     <div data-testid="earn-next" className="flex w-full flex-1 flex-col">
-      <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 md:pb-16 md:pt-11">
+      <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 max-md:px-5 max-md:pt-[25px] md:pb-16 md:pt-11">
         <h1 className="hidden pb-2 text-3xl font-bold leading-[35px] text-foreground md:block" style={HEADING_STYLE}>
           {EARN_STRINGS.title}
         </h1>
@@ -109,7 +110,7 @@ export function EarnScreen(props: EarnScreenProps): React.JSX.Element {
   if (props.state === "error") {
     return (
       <Frame>
-        <Card className="p-[18px] md:mt-2.5">
+        <Card className="p-[18px] max-md:p-5 md:mt-2.5">
           <p role="alert" className="text-ui text-foreground">
             {EARN_STRINGS.loadFailed}
           </p>
@@ -169,19 +170,19 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
 
   return (
     <Frame>
-      <p className="mt-3 text-ui text-foreground-secondary">
+      <p className="mt-3 text-ui text-foreground-secondary max-md:px-5">
         {amount !== null && <span className="text-stat font-bold tabular-nums text-foreground">{amount}</span>}
         <span>{amount !== null ? " / " : ""}{goalWord()}</span>
       </p>
-      <p className="mt-1.5 text-ui tabular-nums text-foreground-secondary">{joinedLine(page.joined)}</p>
+      <p className="mt-1.5 text-ui tabular-nums text-foreground-secondary max-md:px-5">{joinedLine(page.joined)}</p>
 
       <div className={COLUMNS}>
         <section aria-labelledby={linkId} className="min-w-0">
-          <Card className="p-[18px]">
-            <h2 id={linkId} className="text-title font-[640] text-foreground">
+          <Card className="p-[18px] max-md:p-5">
+            <h2 id={linkId} className={ROW_LABEL}>
               {EARN_STRINGS.cardTitle}
             </h2>
-            <p className="mt-1 text-ui text-foreground-secondary">{rateSubtitle()}</p>
+            <p className={cn("mt-1", ROW_VALUE)}>{rateSubtitle()}</p>
             <div className="mt-4 flex h-14 items-center gap-1 rounded-xl bg-surface-sunken pl-4 pr-1.5 next:rounded-2xl">
               <input
                 ref={fieldRef}
@@ -222,8 +223,8 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
         <div className="flex min-w-0 flex-col gap-3">
           {whop && <GetPaid whop={whop} onEnrol={onEnrol} />}
           <section aria-labelledby={howId} className="min-w-0">
-            <Card className="p-[18px]">
-              <h2 id={howId} className="text-title font-[640] text-foreground">
+            <Card className="p-[18px] max-md:p-5">
+              <h2 id={howId} className={ROW_LABEL}>
                 {EARN_STRINGS.howItWorks}
               </h2>
               <ol className="mt-1.5">
@@ -241,11 +242,11 @@ function Ready({ page, retried, onEnrol = noEnrol }: { page: NonNullable<EarnScr
         </div>
       </div>
 
-      <section aria-labelledby={earningsId} className="mt-8">
+      <section aria-labelledby={earningsId} className="mt-8 max-md:mt-[25px]">
         <h2 id={earningsId} className={LABEL}>
           {EARN_STRINGS.earningsLabel}
         </h2>
-        <Card className="mt-3 p-[18px]">
+        <Card className="mt-3 p-[18px] max-md:mt-[9px] max-md:p-5">
           {nothingEarned ? (
             <div className="flex flex-col items-center px-4 py-8 text-center">
               <p className="text-title font-[640] text-foreground">{EARN_STRINGS.emptyTitle}</p>

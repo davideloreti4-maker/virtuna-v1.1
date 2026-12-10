@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
-import { EditorActions, ErrorLine, SettingsRow } from "../row-parts";
+import { EditorActions, ErrorLine, ROW_LABEL, RowButton, RowList, SECTION_HEADING, SettingsRow } from "../row-parts";
 
 afterEach(cleanup);
 
@@ -61,5 +61,43 @@ describe("ErrorLine", () => {
     render(<ErrorLine id="about-error">{"Couldn't save. Try again."}</ErrorLine>);
     expect(screen.getByRole("alert")).toHaveAttribute("id", "about-error");
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save. Try again.");
+  });
+});
+
+// The settings family on a phone: the Claude iOS app's Settings, measured (owner 2026-12-10).
+describe("the phone's settings rows", () => {
+  it("a row that leads somewhere has the app's glyph (phone only); a card's hairlines start at its words", () => {
+    const { container } = render(<SettingsRow earn />);
+    const glyphs = container.querySelectorAll('[data-part="row-glyph"]');
+    expect(glyphs).toHaveLength(2);
+    for (const glyph of glyphs) {
+      expect(glyph.className).toContain("md:hidden");
+      expect(glyph.getAttribute("aria-hidden")).toBe("true");
+    }
+    // One hairline, between the two rows, 40 in (after the glyph), phone only; a desk keeps its full-width divide.
+    const hairlines = container.querySelectorAll('[data-part="row-hairline"]');
+    expect(hairlines).toHaveLength(1);
+    expect(hairlines[0]!.className).toEqual(expect.stringContaining("left-10"));
+    expect(hairlines[0]!.className).toContain("md:hidden");
+    expect(container.querySelector("ul")!.className).toEqual(expect.stringContaining("max-md:divide-y-0"));
+  });
+
+  it("without glyphs the hairline starts at the card's 20 (the row's own start)", () => {
+    const { container } = render(
+      <RowList>
+        <span>one</span>
+        <span>two</span>
+      </RowList>,
+    );
+    expect(container.querySelector('[data-part="row-hairline"]')!.className).toEqual(expect.stringContaining("left-0"));
+  });
+
+  it("a row's name is 17 regular on a phone, important: the dark weights remap font-[640] in an unlayered rule", () => {
+    render(<RowButton label="Niche" value={null} onOpen={() => {}} />);
+    const name = screen.getByText("Niche");
+    for (const c of ["max-md:text-lead", "max-md:font-normal!"]) expect(name.className.split(/\s+/)).toContain(c);
+    expect(ROW_LABEL).toContain("max-md:font-normal!");
+    expect(SECTION_HEADING).toContain("max-md:font-normal!");
+    expect(SECTION_HEADING).toContain("max-md:text-foreground/80");
   });
 });
