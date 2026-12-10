@@ -96,11 +96,16 @@ export function ConfirmEmailLine({ email, userId, dismissable = true }: { email:
   return (
     <>
       <div data-confirm-line="" className="flex min-h-11 items-center gap-1 px-2 text-meta text-foreground-secondary">
-        <span className="min-w-0 truncate">{W.line}</span>
-        <span aria-hidden>·</span>
-        <button ref={setOpener} type="button" onClick={() => setOpen(true)} className="tap-44 shrink-0 font-[620] text-foreground">
-          {W.action}
-        </button>
+        {/* One sentence with "Enter code" in its flow, wrapping, never cut: on a 390 phone the line, the action and
+            the dismiss do not fit one row (it was cut at "acco…"); two lines (36) still fit the 44 row, so the dock's
+            room for it holds. The dot is held to both sides (no-break spaces): a wrap never starts a line with it. */}
+        <p data-confirm-text="" className="min-w-0 flex-1 text-pretty">
+          {W.line}
+          <span aria-hidden>{" · "}</span>
+          <button ref={setOpener} type="button" onClick={() => setOpen(true)} className="tap-44 whitespace-nowrap font-[620] text-foreground">
+            {W.action}
+          </button>
+        </p>
         {dismissable && (
           <button
             type="button"
