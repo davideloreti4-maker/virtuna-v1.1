@@ -13,7 +13,7 @@ Two stay on `qwen3.7-flash` for now (section 3). Every role switches alone with 
 
 | Role | Before → after | Where it runs in prod |
 |---|---|---|
-| `chat.fallback` | 3.7-flash → **3.8-flash** | rollback path only: chat with creative chat off, or the pre-agent chat pipeline |
+| `chat.fallback` | 3.7-flash → **3.8-flash** | **live: persona and meet chat** (the "Ask them why" drawer, `chat-runner.ts`); also chat with creative chat off |
 | `chat.anonymous` | 3.7-flash → **3.7-flash (held)** | live: every anonymous `/go` visitor's chat turn |
 | `chat.analyze` | 3.7-flash → **3.8-flash** | live: the chat on an analysis page |
 | `write.fallback` | 3.7-flash → **3.8-flash** | rollback only: hooks/ideas/script/remix writing when that creative tool is off (prod runs them on `qwen4-max`) |
@@ -21,7 +21,7 @@ Two stay on `qwen3.7-flash` for now (section 3). Every role switches alone with 
 | `grounding.adapt` | 3.7-flash → **3.8-flash** | rollback only (as above) |
 | `grounding.extract` | 3.7-flash → **3.7-flash (held)** | live: teardown extraction when a run gathers fresh examples |
 | `judge.checkable` | 3.7-flash → **3.8-flash** | only where `ENGINE_JUDGE_<SKILL>=true` (default off; the prod value is write-only and was not read) |
-| `pillars` | 3.7-flash → **3.8-flash** | live: the Audience page's topic chips (calibrate + the snapshot cron) |
+| `pillars` | 3.7-flash → **3.8-flash** | live: the Audience page's topic chips (calibrate + the snapshot cron). Not a score, but pillar assignment drives the share % and tone dots on the /start, /calendar and /grow rails |
 | `edit.agent` | 3.7-flash → **3.8-flash** | built; not run live in prod yet |
 | `decode.live` | 3.7-flash → **3.8-flash** | no caller in `src/` (only `scripts/verify-apify-first.ts`): not sampled |
 | `intelligence` | 3.7-flash → **3.8-flash** | live: the competitor intelligence page/API; now on the shared client (one 429/5xx retry, metered) |
@@ -31,10 +31,19 @@ Also in this change:
   received 5 hook cards on `qwen3.8-flash`, and 1 card on `qwen3.7-flash`, which is what prod runs today. The anti-leak
   guard reads prose only, and a card carried the paid pack past it. After the fix, 0 cards in 24 gate asks across both models.
   Paying creators' requests are byte-identical.
-- A guard test fails on any model request that does not name `enable_thinking`. Four Group B sites still send none
-  and are listed for Part 1b.
-- Competitor intelligence: a reply that is not JSON is now asked again once (the old code threw before its own retry ran).
-  It now gets one retry on 429/5xx and none on network errors or timeouts (the SDK used to retry those twice).
+- **Anonymous visitors can no longer reach persona chat.** A persona request sent from an anonymous session used to
+  run the persona pipeline, which has no anti-leak guard at all. It now takes the guarded chat path like any other
+  visitor turn (found in the final review; the hole was already on main). A visitor has no audience, so this takes
+  nothing away from them.
+- A guard test fails on any model request written as one `{ model, messages }` object that does not name
+  `enable_thinking`. Four Group B sites still send none and are listed for Part 1b. Known blind spots: a request
+  assembled in pieces, or a function that names the flag for one request and not another. The two pieces-built
+  Group A requests (`live-decode.ts`, the chat loop) were checked by hand.
+- Competitor intelligence uses the shared client: one retry on 429/5xx, none on network errors or timeouts (the SDK
+  used to retry those twice). Strategy analysis and recommendations now ask again once when a reply is not JSON. The
+  old code threw before its own retry ran. Viral explainer and hashtag gap still throw on a non-JSON reply, as before.
+- Spec §3.3 lists the "profile runner" in Group A; the registry keeps it as `sim1.read` in Group B because it feeds a
+  score. It moves with its 1b sample, like `stimulus.vision`.
 
 ## 2. Per-role sample (3 asks each, old vs new, same inputs, alternating)
 
@@ -49,9 +58,9 @@ Every call (60/60) returned a usable result on the model its arm was meant to us
 | `grounding.adapt` | 3,940 → 4,136 | 0.00008 → 0.00036 | 0% | same shape and dosage tags 3/3 |
 | `write.fallback` | 19,406 → 11,134 | 0.00064 → 0.00114 | 82% | as good; faster; old needed a schema retry once |
 | `remix.revise` | 1,589 → 1,513 | 0.00004 → 0.00015 | 0% | as good; follows the note; one new answer adds a CTA ("Follow to see how") |
-| `pillars` | 1,754 → 1,456 | 0.00003 → 0.00013 | 0% | as good; names a little sharper |
+| `pillars` | 1,754 → 1,456 | 0.00003 → 0.00013 | 0% | as good; names a little sharper (first clustering only; the daily cron's incremental classify call was not sampled) |
 | `chat.analyze` | 2,282 → 2,284 | 0.00004 → 0.00016 | 0% | same advice, same numbers quoted from the analysis |
-| `chat.fallback` | 2,762 → 1,768 | 0.00020 → 0.00050 | 59% | new better: takes a position instead of a generic list |
+| `chat.fallback` | 2,762 → 1,768 | 0.00020 → 0.00050 | 59% | new better: takes a position instead of a generic list. Persona chat (3 asks to a viewer, run separately, $0.0057): both stay in character, and the new model answers the question asked where the old one repeats why it scrolled |
 | `edit.agent` | 1,028 → 1,120 | 0.00005 → 0.00026 | 0% | same preset 3/3; small differences in which caption tweaks it names |
 
 Cost: `qwen3.8-flash` lists at $0.15 / $0.47 per M against `qwen3.7-flash`'s $0.03 / $0.13, so each call costs about 4× as much.
@@ -85,7 +94,7 @@ for a visitor who cannot run skills. On the gate alone, 3.8-flash with the fix b
 A "hole" is the anti-leak guard replacing a list or a quoted line with "[the pack itself needs a plan]" or "[a line like
 that needs a plan]". `qwen3.8-flash` answers strategy questions with numbered lists ("Three things cause that specific
 ceiling:" followed by a hole), so its answers read broken. `qwen4-max` writes prose and backs claims with the library
-("kasthmatic13's pull-up video, 6.9 million views at 100 times his usual…").
+("[a creator]'s pull-up video, 6.9 million views at 100 times his usual…").
 
 **Options for the owner:**
 - (a) `qwen4-max` for anonymous chat: the best answers; about $30 per 1,000 visitor turns. Switch with `QWEN_ROLE_CHAT_ANONYMOUS=qwen4-max` and a redeploy.
@@ -109,6 +118,15 @@ same three openings:
 `qwen3.7-flash` keeps the exact connective words 3/3, while `qwen3.8-flash` rewrites them 3/3. Exact words are the owner's first rule
 for hooks ("certain hooks only work because of exact words"). Part 3 replaces these templates with lock maps whose copy
 is measured by code; the role moves then.
+
+### 3.3 One trade-off for the owner: persona chat and anonymous visitors
+
+The persona door is now closed for anonymous sessions. From the code, an anonymous visitor on `/home` can still open the
+persona drawer ("Ask them why", the meet buttons); nothing in those components checks `is_anonymous`. Nobody opened
+this in a browser. Such a visitor now gets the guarded chat answer, out of character, and it lands in their main
+thread. Before this fix they got an unguarded in-character answer, which would also hand over hooks if asked.
+Recommendation: keep this fix, and as a follow-up run the anti-leak guard inside the persona path so visitors keep the
+viewer's voice. Or hide the drawer for visitors, if they are not meant to use it.
 
 ## 4. Not sampled
 
