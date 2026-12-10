@@ -14,6 +14,7 @@ import { clearHeld, firstRunHoldOn, holdLinkForFirstRun, readHeld, setHeldUser, 
 import { PLAN_WAIT } from "@/lib/paywall/open";
 import { QUIET_MS } from "@/lib/paywall/use-plan-landed";
 import { resultHref } from "@/lib/result/href";
+import { clearActiveThreadCookie, getActiveThreadCookie, setActiveThreadCookie } from "@/lib/threads/active-thread-cookie";
 import { renderWithClient } from "@/test/render-with-client";
 
 const h = vi.hoisted(() => ({
@@ -23,6 +24,14 @@ const h = vi.hoisted(() => ({
   analyze: [] as Array<{ status: number; body: unknown }>,
   latest: { status: 200, body: {} as unknown },
   plan: true,
+  /** The open chat (active-thread cookie) each /api/analyze request went with. */
+  cookieAtAnalyze: [] as Array<string | null>,
+  /** Set: /api/analyze's request also opens this chat, as the buyer would meanwhile. */
+  openDuring: null as string | null,
+  /** Set: test_failed is answered only once it resolves (the server is slow). */
+  gate: null as Promise<void> | null,
+  /** Set: test_started is refused (another tab or device claimed the first Test). */
+  refuseStart: false,
   updateUser: vi.fn(async () => ({ data: { user: { id: "u1", new_email: "a@b.co" } }, error: null })),
   upload: vi.fn(async (..._args: unknown[]) => ({ error: null })),
   push: vi.fn(),
@@ -39,6 +48,7 @@ vi.mock("@/lib/supabase/client", () => ({
 import { FirstRunProvider, useFirstRun } from "../first-run-provider";
 
 const LATEST = "https://www.tiktok.com/@sierra/video/7391234567890123456";
+const EXTRA = "https://www.tiktok.com/@sierra/video/7000000000000000001";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
@@ -55,6 +65,8 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     // As the server does: a start makes the read say "running"; a failure makes it "ready" again (never once a result
     // is named); a result named makes it "done".
     const { action, resultId } = JSON.parse(String(init!.body)) as { action: string; resultId?: string };
+    if (action === "test_failed" && h.gate) await h.gate;
+    if (action === "test_started" && h.refuseStart) return json({ error: "already_started" }, 409);
     const read = h.read as FirstRunRead;
     const fr = read.firstRun;
     if (fr && fr.test.resultId === null) {
@@ -68,6 +80,8 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   if (url === "/api/threads/new") return json({ threadId: "t1" });
   if (url.startsWith("/api/threads/")) return json({});
   if (url === "/api/analyze") {
+    h.cookieAtAnalyze.push(getActiveThreadCookie());
+    if (h.openDuring) setActiveThreadCookie(h.openDuring);
     const answer = (h.analyze.length > 1 ? h.analyze.shift() : h.analyze[0]) ?? { status: 200, body: {} };
     return json(answer.body, answer.status);
   }
@@ -129,6 +143,10 @@ beforeEach(() => {
   h.analyze = [{ status: 200, body: {} }];
   h.latest = { status: 200, body: { url: LATEST, coverUrl: null, postedAt: "2026-12-09T10:00:00.000Z", views: 604 } };
   h.plan = true;
+  h.cookieAtAnalyze = [];
+  h.openDuring = null;
+  h.gate = null;
+  h.refuseStart = false;
   h.updateUser.mockClear();
   h.upload.mockClear();
   h.push.mockClear();
@@ -140,6 +158,7 @@ afterEach(() => {
   vi.useRealTimers();
   clearHeld();
   setHeldUser(null);
+  clearActiveThreadCookie();
   vi.unstubAllGlobals();
   document.cookie = "funnel_v3=; path=/; max-age=0";
 });
@@ -206,6 +225,14 @@ describe("FirstRunProvider", () => {
     fireEvent.click(screen.getByRole("button", { name: "refresh" }));
     await settle();
     expect(sent("/api/analyze")).toHaveLength(1);
+    // The hold stays on: a Test from the field is then the first Test, at once (never swallowed).
+    expect(firstRunHoldOn()).toBe(true);
+    h.analyze = [{ status: 200, body: { id: "r1" } }];
+    act(() => {
+      holdLinkForFirstRun(EXTRA); // as the composer holds a Test from the field
+    });
+    await waitFor(() => expect(sent("/api/analyze")).toHaveLength(2));
+    expect(analyzed()[1]).toMatchObject({ input_mode: "video_url", video_url: EXTRA });
   });
 
   it("no latest post: no_latest, the upload is the first Test, nothing stamped", async () => {
@@ -383,5 +410,173 @@ describe("FirstRunProvider", () => {
       await vi.advanceTimersByTimeAsync(3 * QUIET_MS);
     });
     expect(sent("/api/subscription").length).toBe(after);
+  });
+
+  describe("across reloads, pages and tabs (fix round 1)", () => {
+    const waiting = { ...base.test, status: "waiting" as const };
+    const building = (over: Partial<NonNullable<FirstRunData["build"]>>) => ({ ...base.build!, ...over });
+    const described = { noAccount: true, platform: null, handle: null, build: building({ kind: "described", handle: null }) };
+
+    it.each(["running", "done"] as const)("a Test held on an earlier page goes once the read says the first Test is out (%s)", async (status) => {
+      setHeldUser("u1");
+      holdLinkForFirstRun(EXTRA);
+      h.read = readOf({ test: { ...base.test, status, ...(status === "done" ? { subject: "latest" as const, resultId: "r1" } : {}) } });
+      mount();
+      await waitFor(() => expect(sent("/api/analyze")).toHaveLength(1));
+      expect(analyzed()[0]).toMatchObject({ input_mode: "video_url", video_url: EXTRA });
+      expect(readHeld()).toBeNull();
+      await settle();
+      expect(sent("/api/analyze")).toHaveLength(1);
+      expect(sent("/api/account-posts/latest")).toHaveLength(0);
+    });
+
+    it("each run leaves the buyer's open chat as it was: the run's own thread only while analyze is asked", async () => {
+      setActiveThreadCookie("chat-9");
+      setHeldUser("u1");
+      holdLinkForFirstRun(EXTRA);
+      h.read = readOf();
+      mount();
+      await waitFor(() => expect(sent("/api/analyze")).toHaveLength(2));
+      await waitFor(() => expect(screen.getByText("Your video's result is in")).toBeTruthy());
+      expect(h.cookieAtAnalyze).toEqual(["t1", "t1"]);
+      expect(getActiveThreadCookie()).toBe("chat-9");
+    });
+
+    it("no open chat before a run: none after; a chat the buyer opened during it is kept", async () => {
+      h.read = readOf();
+      const first = mount();
+      await waitFor(() => expect(probe().test).toBe("running"));
+      await settle();
+      expect(h.cookieAtAnalyze).toEqual(["t1"]);
+      expect(getActiveThreadCookie()).toBeNull();
+      first.unmount();
+
+      h.read = readOf();
+      h.openDuring = "chat-new";
+      mount();
+      await waitFor(() => expect(probe().test).toBe("running"));
+      await settle();
+      expect(getActiveThreadCookie()).toBe("chat-new");
+    });
+
+    it("Try again clears the failure only once the server answered test_failed: the new start comes after it", async () => {
+      h.read = readOf();
+      h.analyze = [
+        { status: 500, body: {} },
+        { status: 200, body: { id: "r1" } },
+      ];
+      mount();
+      await waitFor(() => expect(probe().failure).toBe("failed"));
+      let answer!: () => void;
+      h.gate = new Promise<void>((r) => (answer = r));
+      fireEvent.click(screen.getByRole("button", { name: "retry" }));
+      await settle();
+      // The server has not answered: nothing starts, the card still says it did not finish.
+      expect(actions()).toEqual(["test_started", "test_failed", "test_failed"]);
+      expect(probe().failure).toBe("failed");
+      expect(sent("/api/analyze")).toHaveLength(1);
+      h.gate = null;
+      answer();
+      await waitFor(() => expect(actions()).toEqual(["test_started", "test_failed", "test_failed", "test_started", "test_done"]));
+      expect(sent("/api/analyze")).toHaveLength(2);
+    });
+
+    it("a start the server refuses (another tab or device has the first Test): nothing runs here", async () => {
+      h.read = readOf();
+      h.refuseStart = true;
+      mount();
+      await waitFor(() => expect(probe().failure).toBe("failed"));
+      expect(actions()).toEqual(["test_started"]);
+      expect(sent("/api/analyze")).toHaveLength(0);
+      expect(steps()).not.toContain("first_test_sent");
+    });
+
+    it("a refused start puts a video of theirs back, for Try again", async () => {
+      setHeldUser("u1");
+      writeHeld({ kind: "upload", storagePath: "u1/take.mp4", platform: "tiktok" });
+      h.read = readOf(described);
+      h.refuseStart = true;
+      mount();
+      await waitFor(() => expect(probe().failure).toBe("failed"));
+      expect(readHeld()).toEqual({ kind: "upload", storagePath: "u1/take.mp4", platform: "tiktok" });
+      await settle();
+      expect(actions()).toEqual(["test_started"]);
+    });
+
+    it.each([
+      ["thin", false, { build: building({ status: "thin", audienceId: null }), test: waiting }],
+      ["failed, not retried", false, { build: building({ status: "failed", audienceId: null }), test: waiting }],
+      ["retrying", true, { build: building({ status: "running", step: 1, retrying: true, audienceId: null }), test: waiting }],
+      ["queued", true, { build: building({ status: "queued", step: 0, audienceId: null }), test: waiting }],
+      ["the trial starting (no build row yet)", true, { build: null, test: waiting }],
+      ["no account, before the niche", false, { noAccount: true, platform: null, handle: null, build: null, test: waiting }],
+      ["ready, the first Test not sent (waiting for their video)", true, described],
+      ["ready, the first Test out", false, { test: { ...base.test, status: "running" as const } }],
+      ["ready, the first result in", false, { test: { ...base.test, status: "done" as const, subject: "latest" as const, resultId: "r1" } }],
+      ["ready, the first Test given up", false, { test: { ...base.test, status: "failed" as const } }],
+    ] as Array<[string, boolean, Partial<FirstRunData>]>)("the hold, %s: on %s", async (_, on, over) => {
+      h.read = readOf(over);
+      mount();
+      await waitFor(() => expect(probe().test).not.toBeNull());
+      await settle();
+      expect(firstRunHoldOn()).toBe(on);
+    });
+
+    it("the hold goes off when this tab's first Test failed (Try again first)", async () => {
+      h.read = readOf();
+      h.analyze = [{ status: 500, body: {} }];
+      mount();
+      await waitFor(() => expect(probe().failure).toBe("failed"));
+      expect(firstRunHoldOn()).toBe(false);
+    });
+
+    it("a reload remembers the latest post could not be the first Test: it is not tested again", async () => {
+      h.read = readOf();
+      h.analyze = [{ status: 422, body: { cause: "postIsPhoto" } }];
+      const first = mount();
+      await waitFor(() => expect(probe().uploadFirst).toBe(true));
+      first.unmount();
+
+      h.calls = [];
+      mount();
+      await waitFor(() => expect(probe().test).toBe("ready"));
+      await settle();
+      expect(probe().uploadFirst).toBe(true);
+      expect(sent("/api/account-posts/latest")).toHaveLength(0);
+      expect(sent("/api/analyze")).toHaveLength(0);
+    });
+
+    it("a reload keeps a video of theirs that failed for Try again: never run again on its own", async () => {
+      h.read = readOf();
+      h.analyze = [
+        { status: 422, body: { cause: "postIsPhoto" } },
+        { status: 500, body: {} },
+        { status: 200, body: { id: "r2" } },
+      ];
+      const first = mount();
+      await waitFor(() => expect(probe().failure).toBe("untestable"));
+      fireEvent.click(screen.getByRole("button", { name: "pick" }));
+      await waitFor(() => expect(probe().failure).toBe("failed"));
+      const video = analyzed()[1]!.video_storage_path;
+      first.unmount();
+
+      h.calls = [];
+      mount();
+      await waitFor(() => expect(probe().test).toBe("ready"));
+      await settle();
+      expect(probe()).toMatchObject({ failure: "failed", uploadFirst: true });
+      expect(sent("/api/analyze")).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: "retry" }));
+      await waitFor(() => expect(sent("/api/analyze")).toHaveLength(1));
+      expect(analyzed()[0]).toMatchObject({ input_mode: "video_upload", video_storage_path: video });
+    });
+
+    it("what this browser kept is this user's and this build's only", async () => {
+      window.localStorage.setItem("attila.firstRun.local", JSON.stringify({ userId: "u1", buildId: "b0", uploadFirst: true, failedHeld: true }));
+      h.read = readOf();
+      mount();
+      await waitFor(() => expect(sent("/api/analyze")).toHaveLength(1));
+      expect(analyzed()[0]).toMatchObject({ video_url: LATEST });
+    });
   });
 });

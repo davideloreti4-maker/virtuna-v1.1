@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeDb, type Row } from "@/test/fake-db";
 
 import { applyFirstRunAction, FIRST_RUN_BUILD_CAP, parseFirstRunAction } from "../first-run-actions";
+import { FIRST_TEST_GIVE_UP_MS } from "../first-run-read";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const U = "00000000-0000-4000-8000-0000000000b1";
@@ -49,6 +50,44 @@ describe("applyFirstRunAction", () => {
     expect(db.rows("funnel_leads")[0]!.first_result_seen_at).toBe(NOW.toISOString());
   });
 
+  // Two tabs or devices that both read "ready" both try to start the first Test: the start is a claim, so one runs it.
+  describe("test_started: a claim on the first Test", () => {
+    const GIVE_UP_AGO = new Date(NOW.getTime() - FIRST_TEST_GIVE_UP_MS).toISOString();
+    const JUST_OVER = new Date(NOW.getTime() - FIRST_TEST_GIVE_UP_MS - 1).toISOString();
+
+    it("the first claim stamps; a second while it runs is refused and keeps the first stamp", async () => {
+      const db = fakeDb({ funnel_leads: [lead()] });
+      expect(await applyFirstRunAction(db.client, U, { action: "test_started" }, NOW)).toEqual({ status: 204 });
+      const later = new Date(NOW.getTime() + 5_000);
+      expect(await applyFirstRunAction(db.client, U, { action: "test_started" }, later)).toEqual({ status: 409, error: "already_started" });
+      expect(db.rows("funnel_leads")[0]!.first_test_started_at).toBe(NOW.toISOString());
+    });
+
+    it("a start past the give-up is claimed again; one at the give-up is not yet", async () => {
+      const at = fakeDb({ funnel_leads: [lead({ first_test_started_at: GIVE_UP_AGO })] });
+      expect(await applyFirstRunAction(at.client, U, { action: "test_started" }, NOW)).toEqual({ status: 409, error: "already_started" });
+      const over = fakeDb({ funnel_leads: [lead({ first_test_started_at: JUST_OVER })] });
+      expect(await applyFirstRunAction(over.client, U, { action: "test_started" }, NOW)).toEqual({ status: 204 });
+      expect(over.rows("funnel_leads")[0]!.first_test_started_at).toBe(NOW.toISOString());
+    });
+
+    it("after test_failed (Try again) the start is free again", async () => {
+      const db = fakeDb({ funnel_leads: [lead({ first_test_started_at: "2026-12-10T11:59:00.000Z" })] });
+      await applyFirstRunAction(db.client, U, { action: "test_failed" }, NOW);
+      expect(await applyFirstRunAction(db.client, U, { action: "test_started" }, NOW)).toEqual({ status: 204 });
+    });
+
+    it("both guards are on the write itself (each update names first_result_id is null and its own start guard)", async () => {
+      const db = fakeDb({ funnel_leads: [lead({ first_test_started_at: JUST_OVER })] });
+      await applyFirstRunAction(db.client, U, { action: "test_started" }, NOW);
+      const writes = db.calls.filter((c) => c.table === "funnel_leads" && c.op === "update");
+      expect(writes.map((c) => c.filters)).toEqual([
+        expect.arrayContaining([`eq:user_id`, "is:first_result_id", "is:first_test_started_at"]),
+        expect.arrayContaining([`eq:user_id`, "is:first_result_id", "lt:first_test_started_at"]),
+      ]);
+    });
+  });
+
   describe("test_done: the first Test named by its result's id", () => {
     const STARTED = "2026-12-10T11:58:00.000Z";
     const run = (id: string, over: Row = {}): Row => ({ id, user_id: U, mode: "score", created_at: "2026-12-10T11:59:00Z", ...over });
@@ -86,7 +125,7 @@ describe("applyFirstRunAction", () => {
     it("once the result is in, test_failed and test_started keep it (and its start)", async () => {
       const db = fakeDb({ funnel_leads: [lead({ first_test_started_at: STARTED, first_result_id: "r1" })] });
       expect(await applyFirstRunAction(db.client, U, { action: "test_failed" }, NOW)).toEqual({ status: 204 });
-      expect(await applyFirstRunAction(db.client, U, { action: "test_started" }, NOW)).toEqual({ status: 204 });
+      expect(await applyFirstRunAction(db.client, U, { action: "test_started" }, NOW)).toEqual({ status: 409, error: "already_started" });
       expect(db.rows("funnel_leads")[0]).toMatchObject({ first_result_id: "r1", first_test_started_at: STARTED });
     });
   });

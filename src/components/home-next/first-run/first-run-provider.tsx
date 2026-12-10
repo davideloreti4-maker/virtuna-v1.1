@@ -8,14 +8,17 @@
  * What it does, with v3 on for this browser (off: nothing is read and every field is inert):
  * - reads GET /api/funnel/first-run (`useFirstRunRead`); before the plan lands the plan wait asks (`usePlanLanded`)
  *   and the read follows when it lands;
- * - turns the composer's hold on from the first read until the first Test is sent (a Test from the field waits for
- *   the buyer's audience), and keeps the held Test tied to this session's user;
+ * - turns the composer's hold on while an audience is on its way and no first Test is out (a Test from the field
+ *   waits for the buyer's audience), never for a build that stopped; keeps the held Test tied to this session's user;
  * - D4: runs the first Test here, the moment the read says the audience is ready and no first Test started, and, if
  *   the tab was closed, the next time the shell opens: today's `runFirstTest` (a thread pinned to the audience, then
- *   `/api/analyze`) on the latest post, or on the held video when the card is the upload. The lead is stamped first
- *   (`test_started`); the run's result is named by the id it answers (`test_done`); `test_failed` when it ends without
- *   one (never for `unknown`: the run may still finish);
- * - a held Test goes after the first, in a chat of its own;
+ *   `/api/analyze`) on the latest post, or on the held video when the card is the upload. The lead is claimed first
+ *   (`test_started`: refused, nothing runs, another tab or device has it); the run's result is named by the id it
+ *   answers (`test_done`); `test_failed` when it ends without one (never for `unknown`: the run may still finish);
+ * - keeps in this browser, per user and build, what a reload must not forget (the latest post could not be the first
+ *   Test; a video of theirs failed and waits for Try again);
+ * - a held Test goes after the first, in a chat of its own, whenever the first is out (this page or an earlier one);
+ * - leaves the buyer's open chat (the active-thread cookie) as it was after each of its runs;
  * - asks for the confirm code once; says one toast at a time; counts the part's events.
  */
 import * as React from "react";
@@ -27,7 +30,7 @@ import { FirstTestError, latestPostUrl, runFirstTest, type FirstTestInput } from
 import { useFunnelV3On } from "@/lib/funnel-next/use-funnel-on";
 import { sendCodeOnce } from "@/lib/funnel-v3/claim-once";
 import { trackStep } from "@/lib/funnel-v3/events";
-import { firstTestSent, isReady, NO_LOCAL, testsUpload, type FirstRunLocal } from "@/lib/funnel-v3/first-run-state";
+import { firstTestSent, isBuilding, isReady, NO_LOCAL, testsUpload, type FirstRunLocal } from "@/lib/funnel-v3/first-run-state";
 import type { FirstRunAction, FirstRunData } from "@/lib/funnel-v3/first-run-types";
 import { FIRST_RUN_WORDS } from "@/lib/funnel-v3/first-run-words";
 import {
@@ -42,6 +45,7 @@ import {
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { usePlanLanded } from "@/lib/paywall/use-plan-landed";
 import { resultHref } from "@/lib/result/href";
+import { clearActiveThreadCookie, getActiveThreadCookie, setActiveThreadCookie } from "@/lib/threads/active-thread-cookie";
 import { validateVideoFile } from "@/lib/video-file";
 
 import { notePaidReturn, useFirstRunRead } from "./use-first-run-read";
@@ -112,6 +116,54 @@ async function act(body: FirstRunAction): Promise<Response | null> {
   }
 }
 
+/**
+ * `runFirstTest` from the shell, leaving the buyer's open chat as it was. The run points the active-thread cookie at
+ * its own thread (analyze takes its audience from the open thread), so the cookie is put back after analyze answered
+ * or failed: the first moment the browser guarantees the request, cookie and all, reached the server (a fetch attaches
+ * cookies in parallel with the page, so a write right after `fetch()` could race it). Not when the buyer has opened
+ * another chat meanwhile (the cookie no longer names the run's thread).
+ */
+async function runFromShell(audienceId: string, input: FirstTestInput): Promise<string | null> {
+  const before = getActiveThreadCookie();
+  const made = { id: null as string | null };
+  try {
+    return await runFirstTest(audienceId, input, fetch, { made: (id) => (made.id = id) });
+  } finally {
+    if (made.id !== null && getActiveThreadCookie() === made.id) {
+      if (before === null) clearActiveThreadCookie();
+      else setActiveThreadCookie(before);
+    }
+  }
+}
+
+/** What a reload must not forget, kept per user and build in this browser (one entry; another user's or build's is
+ *  nothing). `uploadFirst`: the latest post could not be the first Test. `failedHeld`: a video of theirs failed and is
+ *  held for Try again (never run again on its own). */
+interface Kept {
+  uploadFirst: boolean;
+  failedHeld: boolean;
+}
+const KEPT_KEY = "attila.firstRun.local";
+const NOTHING_KEPT: Kept = { uploadFirst: false, failedHeld: false };
+
+function readKept(userId: string, buildId: string): Kept {
+  try {
+    const raw = JSON.parse(browserStorage("local")?.getItem(KEPT_KEY) ?? "null") as Record<string, unknown> | null;
+    if (!raw || raw.userId !== userId || raw.buildId !== buildId) return NOTHING_KEPT;
+    return { uploadFirst: raw.uploadFirst === true, failedHeld: raw.failedHeld === true };
+  } catch {
+    return NOTHING_KEPT;
+  }
+}
+
+function keep(userId: string, buildId: string, patch: Partial<Kept>): void {
+  try {
+    browserStorage("local")?.setItem(KEPT_KEY, JSON.stringify({ ...readKept(userId, buildId), ...patch, userId, buildId }));
+  } catch {
+    // Not kept: this page still knows.
+  }
+}
+
 export function FirstRunProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
   const v3 = useFunnelV3On() === true;
   const [paidReturn] = useState(notePaidReturn);
@@ -129,12 +181,30 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
   const claimAsked = useRef(false);
   /** An upload first Test that went out and got no answer (`unknown`): Try again plays it again (a cache hit). */
   const unanswered = useRef<FirstTestInput | null>(null);
-  /** The latest read, for a decision taken after an await. */
+  /** The latest read and user, for a decision taken after an await. */
   const frRef = useRef(fr);
+  const userRef = useRef(userId);
   useEffect(() => {
     frRef.current = fr;
-  }, [fr]);
+    userRef.current = userId;
+  }, [fr, userId]);
   const refresh = useCallback(() => void refetch(), [refetch]);
+  /** Kept for this user and `buildId` (see `Kept`). */
+  const keepFor = useCallback((buildId: string, patch: Partial<Kept>) => {
+    if (userRef.current) keep(userRef.current, buildId, patch);
+  }, []);
+
+  // What this browser kept for this user's build, read into this tab's knowledge before anything runs on it.
+  const buildId = fr?.build?.id ?? null;
+  const keptKey = userId && buildId ? `${userId}:${buildId}` : null;
+  const [readKey, setReadKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!userId || !buildId) return;
+    const k = readKept(userId, buildId);
+    setLocal((l) => ({ ...l, uploadFirst: l.uploadFirst || k.uploadFirst, testFailure: l.testFailure ?? (k.failedHeld ? "failed" : null) }));
+    setReadKey(`${userId}:${buildId}`);
+  }, [userId, buildId]);
+  const knows = keptKey !== null && readKey === keptKey;
 
   // Whose held Test this is (the session's user, from the read), so another account's never runs here; before the
   // hold goes on, so a Test held from the field carries it.
@@ -148,8 +218,13 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
     return subscribeHeld(read);
   }, []);
 
-  // The field holds a Test from the first read until the first Test is sent.
-  const holdOn = fr !== null && !(isReady(fr) && firstTestSent(fr));
+  // The field holds a Test while an audience is on its way (building, or about to: an account buyer before the build
+  // row) and while it is ready with no first Test out and none failed; never for a build that stopped (thin, failed
+  // and not retried) or a failed first Test (Try again first). A latest post that could not be tested keeps it on:
+  // a Test from the field is then the first Test, at once.
+  const holdOn =
+    fr !== null &&
+    (isBuilding(fr) || (!fr.build && !fr.noAccount) || (isReady(fr) && fr.test.status === "ready" && local.testFailure !== "failed"));
   useEffect(() => setFirstRunHold(holdOn), [holdOn]);
   useEffect(() => () => setFirstRunHold(false), []);
 
@@ -207,7 +282,7 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
       clearHeld();
       setLocal((l) => ({ ...l, extraRunning: true }));
       try {
-        await runFirstTest(audienceId, held);
+        await runFromShell(audienceId, held);
         say({ variant: "success", title: W.toast.heldDone, action: { label: W.toast.library, onClick: () => router.push("/library") } });
       } catch (e) {
         if (!(e instanceof FirstTestError && e.failure === "unknown")) say({ variant: "error", title: W.card.failed });
@@ -244,6 +319,7 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
           }
           if (!url) {
             // No post to test: the card becomes the upload; a held video starts the first Test from the effect.
+            keepFor(current.build!.id, { uploadFirst: true });
             setLocal((l) => ({ ...l, testFailure: "no_latest", uploadFirst: true }));
             return;
           }
@@ -255,11 +331,19 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
           input = held;
         }
         unanswered.current = null;
-        await act({ action: "test_started" });
+        const claimed = await act({ action: "test_started" });
+        if (!claimed?.ok) {
+          // Not this tab's to run (another tab or device has it, or the claim did not go): nothing runs; the read
+          // says what is. A video of theirs is put back for Try again.
+          if (!latest) writeHeld(input);
+          setLocal((l) => ({ ...l, testFailure: "failed" }));
+          refresh();
+          return;
+        }
         trackStep("first_test_sent");
         refresh();
         try {
-          const named = await runFirstTest(audienceId, input);
+          const named = await runFromShell(audienceId, input);
           out = true;
           // Named by its id; none named is no failure: the read says "running" until its give-up.
           if (named) await act({ action: "test_done", resultId: named });
@@ -273,8 +357,12 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
             await act({ action: "test_failed" });
             // A video of theirs that failed is held again for Try again; one refused for its own cause is not (it
             // would fail the same way), and it is "failed", never "untestable": that line names the latest post.
-            if (!latest && kind === "failed") writeHeld(input);
+            if (!latest && kind === "failed") {
+              writeHeld(input);
+              keepFor(current.build!.id, { failedHeld: true });
+            }
             const refusedLatest = latest && kind === "untestable";
+            if (refusedLatest) keepFor(current.build!.id, { uploadFirst: true });
             setLocal((l) => (refusedLatest ? { ...l, testFailure: "untestable", uploadFirst: true } : { ...l, testFailure: "failed" }));
           }
         }
@@ -284,14 +372,21 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
       }
       if (out) void sendHeld(audienceId);
     },
-    [refresh, sendHeld],
+    [refresh, sendHeld, keepFor],
   );
 
   // The audience is ready and no first Test started: run it (on the latest post, or on the held video).
   useEffect(() => {
-    if (!fr || !isReady(fr) || fr.test.status !== "ready" || local.testFailure === "failed") return;
+    if (!fr || !knows || !isReady(fr) || fr.test.status !== "ready" || local.testFailure === "failed") return;
     if (!testsUpload(fr, local) || local.held) void startFirstTest(fr, local);
-  }, [fr, local, startFirstTest]);
+  }, [fr, knows, local, startFirstTest]);
+
+  // The first Test is out (this page or an earlier one, this tab or another): a Test held for after it goes now.
+  useEffect(() => {
+    if (!fr || !knows || !isReady(fr) || !firstTestSent(fr) || !local.held || testsUpload(fr, local)) return;
+    if (running.current || local.extraRunning || !fr.build?.audienceId) return;
+    void sendHeld(fr.build.audienceId);
+  }, [fr, knows, local, sendHeld]);
 
   const pickVideo = useCallback(
     async (file: File) => {
@@ -343,10 +438,15 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
     // An upload that went out unanswered is played again (the same video: a cache hit that names its result).
     if (unanswered.current && !readHeld()) writeHeld(unanswered.current);
     unanswered.current = null;
-    setLocal((l) => ({ ...l, testFailure: null }));
-    // The server may hold a start that never finished: cleared, the read says "ready" and the effect runs it.
-    void act({ action: "test_failed" }).then(refresh);
-  }, [refresh]);
+    const b = frRef.current?.build?.id;
+    if (b) keepFor(b, { failedHeld: false });
+    // The server may hold a start that never finished: cleared, the read says "ready" and the effect runs it. The
+    // failure is cleared only once the server answered, so the next start is never sent before (and wiped by) it.
+    void act({ action: "test_failed" }).then(() => {
+      setLocal((l) => ({ ...l, testFailure: null }));
+      refresh();
+    });
+  }, [refresh, keepFor]);
 
   const openResult = useCallback(() => {
     const id = fr?.test.resultId;

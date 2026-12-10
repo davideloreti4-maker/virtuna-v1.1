@@ -5,8 +5,9 @@
  * failure. Server only, service client, the session's user. A build is queued only for a paying buyer, at most
  * FIRST_RUN_BUILD_CAP per buyer (each is a paid scrape).
  *
- * The first Test's state: started → named (`first_result_id`, the first `test_done` wins) → opened. Once a result is
- * named it is kept: neither a failure nor a new start from another tab clears it (the database's filter decides).
+ * The first Test's state: started → named (`first_result_id`, the first `test_done` wins) → opened. A start is a claim
+ * (one first Test at a time; another may start once the read has given the last one up). Once a result is named it is
+ * kept: neither a failure nor a new start from another tab clears it (the database's filter decides).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -14,7 +15,7 @@ import { readHandle } from "@/lib/funnel-next/handle";
 import { cleanNiche } from "@/lib/onboarding/answers";
 
 import { kickBuildLater, queueBuild, type QueueInput } from "./build-queue";
-import { buildRow, hasPlan } from "./first-run-read";
+import { buildRow, FIRST_TEST_GIVE_UP_MS, hasPlan } from "./first-run-read";
 import type { FirstRunAction } from "./first-run-types";
 import { readLead } from "./lead";
 
@@ -67,8 +68,26 @@ export async function applyFirstRunAction(
   };
 
   if (a.action === "test_started") {
-    await update({ first_test_started_at: at }, true);
-    return { status: 204 };
+    // A claim, so two tabs or devices that both read "ready" do not both run the first Test: stamped only while no
+    // result is named and no start is under way (none, or one past the read's give-up). One SQL statement's guard,
+    // `first_result_id is null and (first_test_started_at is null or first_test_started_at < cutoff)`, written as two
+    // guarded updates (PostgREST's `or` aside): each is atomic, their union is that guard, and a racing claim's
+    // update re-checks its guard against the row the winner wrote (no longer null, not before the cutoff), so one wins.
+    const cutoff = new Date(now.getTime() - FIRST_TEST_GIVE_UP_MS).toISOString();
+    const claim = async (free: "none" | "stale") => {
+      const query = db
+        .from("funnel_leads")
+        .update({ first_test_started_at: at, updated_at: at })
+        .eq("user_id", userId)
+        .is("first_result_id", null);
+      const { data, error } = await (free === "none" ? query.is("first_test_started_at", null) : query.lt("first_test_started_at", cutoff)).select(
+        "user_id",
+      );
+      if (error) throw new Error(`funnel_leads first_test_started_at claim failed: ${error.message}`);
+      return (data?.length ?? 0) > 0;
+    };
+    if ((await claim("none")) || (await claim("stale"))) return { status: 204 };
+    return { status: 409, error: "already_started" };
   }
   if (a.action === "test_failed") {
     await update({ first_test_started_at: null }, true);
