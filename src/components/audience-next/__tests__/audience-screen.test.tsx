@@ -246,12 +246,16 @@ describe("AudienceScreen: the title", () => {
     expect(screen.getByRole("heading", { level: 1 }).closest("header")!.className).toMatch(/\bmax-md:hidden\b/);
   });
 
-  it("not pushed: no shell title, the h1 on every width, the phone's band taken back", () => {
+  it("not pushed: no shell title, the place's top bar names it on a phone, the h1 there for the outline", () => {
     const { container } = showing(OWN);
     expect(useShellStore.getState().pushedTitle).toBe("");
-    expect(screen.getByRole("heading", { level: 1 }).className).not.toMatch(/\bmax-md:hidden\b/);
-    expect(screen.getByRole("heading", { level: 1 }).closest("header")!.className).not.toMatch(/\bmax-md:hidden\b/);
-    expect((container.firstElementChild as HTMLElement).className).toMatch(/max-md:-mt-\[var\(--mobile-nav-band\)\]/);
+    // Owner 2026-12-10 (the Claude app's top bar): the bar names the place; the page's heading is unseen on a
+    // phone, not gone, and the page starts under the bar (the band is not taken back any more).
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    expect(header.className).not.toMatch(/\bmax-md:hidden\b/);
+    expect(header).toHaveClass("max-md:sr-only");
+    expect(container.querySelector("[data-place-bar]")).toHaveTextContent("Audience");
+    expect((container.firstElementChild as HTMLElement).className).not.toMatch(/mobile-nav-band/);
   });
 
   it("pushed: the phone's band is not taken back (the shell's pushed header sits there)", () => {
@@ -276,31 +280,31 @@ describe("AudienceScreen: the title", () => {
 });
 
 describe("AudienceScreen: the drawer's opener", () => {
-  // As a container passes it; given a face, since a screen test has no shell.
-  const OPENER = <MenuButton variant="picture" face={{ picture: null, initials: "NL" }} />;
+  // As a container passes it: the top bar's menu button (owner 2026-12-10).
+  const OPENER = <MenuButton variant="lines" />;
   const slot = () => document.querySelector<HTMLElement>('[data-part="opener"]');
   // The face the drawer's frame publishes, for the loading frame (it passes the opener without one).
   afterEach(() => useShellStore.setState({ drawerOpen: false, accountFace: null }));
 
-  /** The header's row: the opener's slot first, then the h1. */
+  /** The phone's top bar: the opener's slot first, the place's name after it; the page's h1 after the bar. */
   function expectOpenerBeforeHeading() {
     const opener = screen.getByRole("button", { name: "Open menu" });
-    expect(opener).toHaveTextContent("NL");
     const part = slot()!;
     expect(part.contains(opener)).toBe(true);
-    expect(part).toHaveClass("flex", "shrink-0", "md:hidden");
-    const header = part.parentElement!;
-    expect(header.tagName).toBe("HEADER");
-    expect(header.firstElementChild).toBe(part);
-    expect(part.nextElementSibling).toBe(screen.getByRole("heading", { level: 1, name: "Audience" }));
+    const bar = part.closest<HTMLElement>("[data-place-bar]")!;
+    expect(bar).toHaveClass("md:hidden");
+    expect(bar).toHaveTextContent("Audience");
+    const heading = screen.getByRole("heading", { level: 1, name: "Audience" });
+    expect(bar.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }
 
   it("the opener comes before the heading on /audience", () => {
     showing(OWN, { opener: OPENER, menu: <button type="button">dots</button> });
     expectOpenerBeforeHeading();
-    // More is the identity row's, not the header's.
-    const header = slot()!.parentElement!;
-    expect(within(header).getAllByRole("button").map((b) => b.textContent)).toEqual(["NL"]);
+    // More is the identity row's, not the header's nor the bar's.
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    expect(within(header).queryAllByRole("button")).toEqual([]);
+    expect(within(slot()!.closest<HTMLElement>("[data-place-bar]")!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     expect(within(block("identity")!).getByRole("button", { name: "dots" })).toBeTruthy();
     // Not a slot of an audience: none yet, a failed read and the outline carry it too.
     for (const state of [{ kind: "none" }, { kind: "failed" }, { kind: "loading" }] as const) {

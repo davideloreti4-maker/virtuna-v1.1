@@ -114,9 +114,14 @@ describe("LibraryScreen — the header", () => {
     expect(headings[0]).toHaveTextContent("Library");
   });
 
-  it("cancels the phone's top band, as Home does", () => {
+  it("starts under the phone's top bar: the band is not cancelled any more (owner 2026-12-10, the Claude app's bar)", () => {
     renderLibrary();
-    expect(screen.getByTestId("library-next")).toHaveClass("max-md:-mt-[var(--mobile-nav-band)]");
+    expect(screen.getByTestId("library-next")).not.toHaveClass("max-md:-mt-[var(--mobile-nav-band)]");
+    // The bar names the place in its middle, as words the page's own heading already says (read once).
+    const bar = screen.getByTestId("library-next").querySelector<HTMLElement>("[data-place-bar]")!;
+    expect(bar).toHaveClass("fixed", "md:hidden");
+    expect(bar).toHaveTextContent("Library");
+    expect(bar.querySelector('[aria-hidden="true"]')).toHaveTextContent("Library");
   });
 });
 
@@ -254,44 +259,37 @@ describe("LibraryScreen — the five chips on a phone: the selected one in view 
 
 describe("LibraryScreen — the drawer's opener", () => {
   // As a container passes it; given a face, since a screen test has no shell.
-  const OPENER = <MenuButton variant="picture" face={{ picture: null, initials: "NL" }} />;
+  const OPENER = <MenuButton variant="lines" />;
   const slot = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="opener"]');
   const searchButton = () => screen.getByRole("button", { name: "Search" });
   const field = () => screen.getByRole("textbox", { name: "Search" });
 
-  it("the opener sits before the heading on the phone", () => {
+  it("the opener is the top bar's first part, the place's name after it, Search last (owner 2026-12-10)", () => {
     const { container } = renderLibrary({ opener: OPENER });
     const opener = screen.getByRole("button", { name: "Open menu" });
-    expect(opener).toHaveTextContent("NL");
     const part = slot(container)!;
     expect(part.contains(opener)).toBe(true);
-    expect(part).toHaveClass("flex", "shrink-0", "md:hidden");
-    expect(part).not.toHaveClass("hidden");
-    // First in the header's row, the heading right after it.
-    const header = part.parentElement!;
-    expect(header.tagName).toBe("HEADER");
-    expect(header.firstElementChild).toBe(part);
-    expect(part.nextElementSibling).toBe(screen.getByRole("heading", { level: 1, name: "Library" }));
+    const bar = part.closest<HTMLElement>("[data-place-bar]")!;
+    expect(bar).toHaveClass("md:hidden");
+    expect(part.compareDocumentPosition(searchButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar.contains(searchButton())).toBe(true);
+    // The page's own heading: unseen on the phone, there for the outline.
+    expect(screen.getByRole("heading", { level: 1, name: "Library" })).toHaveClass("max-md:sr-only");
     cleanup();
-    // Not given: no slot, the heading first, as before.
+    // Not given: no slot; the bar and Search still there.
     const bare = renderLibrary();
     expect(slot(bare.container)).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 }).closest("header")!.firstElementChild).toBe(screen.getByRole("heading", { level: 1 }));
+    expect(searchButton().closest("[data-place-bar]")).not.toBeNull();
   });
 
-  it("the opener hides while the search is open, and comes back when it closes", () => {
-    const { container } = renderLibrary({ opener: OPENER });
+  it("Search steps aside while the search is open, and comes back when it closes", () => {
+    renderLibrary({ opener: OPENER });
     fireEvent.click(searchButton());
-    // The field takes the row.
     expect(field()).toHaveFocus();
-    expect(slot(container)).toHaveClass("hidden");
+    expect(searchButton()).toHaveClass("invisible");
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(searchButton()).toHaveFocus();
-    expect(slot(container)).not.toHaveClass("hidden");
-    cleanup();
-    // Opened on a kept query: hidden from the first frame.
-    const kept = renderLibrary({ opener: OPENER, query: "morning" });
-    expect(slot(kept.container)).toHaveClass("hidden");
+    expect(searchButton()).not.toHaveClass("invisible");
   });
 });
 
@@ -299,10 +297,10 @@ describe("LibraryScreen — search on a phone", () => {
   const searchButton = () => screen.getByRole("button", { name: "Search" });
   const field = () => screen.getByRole("textbox", { name: "Search" });
 
-  it("closed: a round button; the field is hidden on the phone and shown on a desk", () => {
+  it("closed: a round button in the top bar; the field is hidden on the phone and shown on a desk", () => {
     renderLibrary();
-    expect(searchButton()).toHaveClass("md:hidden");
-    expect(searchButton()).not.toHaveClass("hidden");
+    expect(searchButton().closest("[data-place-bar]")).toHaveClass("md:hidden");
+    expect(searchButton()).not.toHaveClass("invisible");
     expect(field().closest("[data-part='search']")).toHaveClass("hidden", "md:flex");
   });
 
@@ -310,7 +308,7 @@ describe("LibraryScreen — search on a phone", () => {
     renderLibrary();
     fireEvent.click(searchButton());
     expect(field().closest("[data-part='search']")).not.toHaveClass("hidden");
-    expect(searchButton()).toHaveClass("hidden");
+    expect(searchButton()).toHaveClass("invisible");
     expect(field()).toHaveFocus();
     // The heading makes room for the field on the phone, and stays the page's name.
     expect(screen.getByRole("heading", { level: 1 })).toHaveClass("max-md:sr-only");
@@ -355,7 +353,7 @@ describe("LibraryScreen — the phone's field follows the query (fix round 1)", 
     expect(wrap()).toHaveClass("hidden");
     rerender(<LibraryScreen {...p} query="gym" />);
     expect(wrap()).not.toHaveClass("hidden");
-    expect(screen.getByRole("button", { name: "Search" })).toHaveClass("hidden");
+    expect(screen.getByRole("button", { name: "Search" })).toHaveClass("invisible");
   });
 
   it("a query emptied from outside closes the field, while the focus is elsewhere", () => {
@@ -363,7 +361,7 @@ describe("LibraryScreen — the phone's field follows the query (fix round 1)", 
     expect(wrap()).not.toHaveClass("hidden");
     rerender(<LibraryScreen {...p} query="" />);
     expect(wrap()).toHaveClass("hidden");
-    expect(screen.getByRole("button", { name: "Search" })).not.toHaveClass("hidden");
+    expect(screen.getByRole("button", { name: "Search" })).not.toHaveClass("invisible");
   });
 
   it("a query emptied while the field has the focus (the last letter deleted) keeps it open", () => {
@@ -944,11 +942,11 @@ describe("LibraryScreen — a chat row that leaves hands the focus on (Task 6)",
 });
 
 describe("LibraryScreen — order", () => {
-  it("reads search, chips, then the rows (row, its gauge, its More)", () => {
+  it("reads the top bar's Search, the heading, chips, then the rows (row, its gauge, its More)", () => {
     renderLibrary({ renderRowMenu: (chat) => <button type="button">{`More: ${chat.title}`}</button> });
     const order = [
-      screen.getByRole("heading", { level: 1 }),
       screen.getByRole("button", { name: "Search" }),
+      screen.getByRole("heading", { level: 1 }),
       screen.getByRole("group", { name: "Filter" }),
       screen.getByRole("button", { name: "Hook formats, the $400 test" }),
       screen.getByRole("link", { name: "66% would stop to watch: open the result for Hook formats, the $400 test" }),

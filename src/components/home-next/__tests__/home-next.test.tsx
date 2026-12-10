@@ -278,17 +278,17 @@ describe("HomeNext", () => {
     expect(heading).not.toHaveAttribute("aria-busy");
   });
 
-  it("Home's top row carries the shell's opener", async () => {
-    // The face the drawer's frame publishes (the shell mounts it; here it is set as it would be).
+  it("Home's top bar carries the menu at its left and New chat at its right (owner 2026-12-10, the Claude app)", async () => {
     useShellStore.setState({ drawerOpen: false, accountFace: { picture: null, initials: "NL" } });
     onTestFinished(() => useShellStore.setState({ drawerOpen: false, accountFace: null }));
     renderHome();
     const opener = screen.getByRole("button", { name: "Open menu" });
-    expect(opener).toHaveTextContent("NL");
     expect(opener).toHaveAttribute("aria-expanded", "false");
-    // First in the phone's top row; no link to You is left on Home.
-    const slot = opener.closest('[data-part="opener"]')!;
-    expect(slot.parentElement!.firstElementChild).toBe(slot);
+    // First in the phone's top bar; New chat last; no link to You is left on Home.
+    const bar = opener.closest<HTMLElement>("[data-place-bar]")!;
+    const buttons = bar.querySelectorAll("button");
+    expect(buttons[0]).toBe(opener);
+    expect(buttons[buttons.length - 1]).toHaveAccessibleName("New chat");
     expect(screen.queryByRole("link", { name: "You" })).toBeNull();
     fireEvent.click(opener);
     expect(useShellStore.getState().drawerOpen).toBe(true);

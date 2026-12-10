@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { rowOf, titleOf } from "@/components/library-next/chat-row-data";
+import { GlassButton } from "@/components/shell/glass";
+import { ComposeIcon } from "@/components/shell/icons";
 import { MenuButton } from "@/components/shell/menu-button";
 import { useSideNavCollapse } from "@/components/shell/use-side-nav-collapse";
 import { useThreadActions } from "@/components/shell/use-thread-actions";
@@ -209,7 +211,16 @@ export function HomeNext({
     <HomeScreen
       greeting={profilePending ? null : greetingFor(now, firstNameOf(profile?.name))}
       remixes={remixes}
-      opener={<MenuButton variant="picture" />}
+      // The phone's top bar, the Claude app's (owner 2026-12-10): the menu at the left; New chat at the right on
+      // Home (on New chat itself there is nothing to start).
+      opener={<MenuButton variant="lines" />}
+      trailing={
+        mode === "chat" ? undefined : (
+          <GlassButton aria-label="New chat" onClick={actions.newThread}>
+            <ComposeIcon aria-hidden />
+          </GlassButton>
+        )
+      }
       field={field}
       activeSkill={activeSkill}
       slashOpen={slashOpen}

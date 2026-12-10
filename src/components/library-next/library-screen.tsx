@@ -5,10 +5,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { PlusIcon } from "@/components/shell/icons";
+import { GlassButton } from "@/components/shell/glass";
 import { PlaceBar } from "@/components/shell/place-bar";
+import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Chip } from "@/components/ui/chip";
-import { IconButton } from "@/components/ui/icon-button";
 import type { LibraryFilter } from "@/lib/library/library-view";
 import { POSTED_STRINGS } from "@/lib/posted/posted-words";
 import { cn } from "@/lib/utils";
@@ -486,28 +487,37 @@ export function LibraryScreen({
   }
 
   return (
-    <div data-testid="library-next" className="flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
-      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12">
-        {/* Phone: the header row sits where the band was, 44 tall, as the reference's `.lt`. */}
-        <header className="flex h-11 items-center gap-3 pl-1 max-md:mt-1.5 md:h-auto md:justify-between md:pb-[22px] md:pl-0 md:pt-11">
-          {/* The opener first; the phone's open search takes the whole row, so it steps aside. */}
-          {opener && (
-            <div data-part="opener" className={cn("flex shrink-0 md:hidden", open && "hidden")}>
-              {opener}
-            </div>
+    <div data-testid="library-next" className="flex w-full flex-1 flex-col">
+      {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu, the place's name, Search at the right. */}
+      <PlaceTopBar
+        leading={opener}
+        title="Library"
+        titleAs="div"
+        trailing={
+          <GlassButton ref={buttonRef} aria-label="Search" onClick={openSearch} className={cn(open && "invisible")}>
+            <SearchIcon />
+          </GlassButton>
+        }
+      />
+      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. */}
+      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-4 md:pb-12">
+        {/* Phone: the top bar names the place, so this row holds only the open search (the heading stays for
+            the outline, unseen); closed, the row is not drawn. */}
+        <header
+          className={cn(
+            "flex items-center gap-3 md:h-auto md:justify-between md:pb-[22px] md:pt-11",
+            open ? "h-11 max-md:mt-2" : "max-md:sr-only",
           )}
+        >
           {/* The global h1 tracking is unlayered and beats a utility: set inline. */}
           <h1
             ref={headingRef}
             tabIndex={-1}
-            className={cn("min-w-0 flex-1 text-3xl font-bold leading-[35px] text-foreground md:flex-none", open && "max-md:sr-only")}
+            className="min-w-0 flex-1 text-3xl font-bold leading-[35px] text-foreground max-md:sr-only md:flex-none"
             style={HEADING_STYLE}
           >
             Library
           </h1>
-          <IconButton ref={buttonRef} aria-label="Search" onClick={openSearch} className={cn("md:hidden", open && "hidden")}>
-            <SearchIcon />
-          </IconButton>
           {/* One field: the lens, the field, the cross. A 10 box, 320 wide on a desk, as Discover's search
               (owner 2026-12-04). The cross is a flex item, not placed absolutely: on touch `.tap-44` sets
               `position: relative` from unlayered CSS. */}
@@ -598,7 +608,7 @@ export function LibraryScreen({
         )}
       </div>
       {/* After the list, so a query for the header's chips ("Filter") finds the header's first. */}
-      <PlaceBar title="Library" anchor={chipsRef} opener={opener} onSearch={openSearch}>
+      <PlaceBar title="Library" anchor={chipsRef}>
         <div role="group" aria-label="Filter" className={CHIPS_ROW}>
           {FILTERS.map((f) => (
             <Chip key={f.id} selected={filter === f.id} onClick={() => onFilter(f.id)}>

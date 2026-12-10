@@ -347,7 +347,7 @@ export function AudienceNext({ read, locked = null }: { read: AudienceNextRead; 
         busy={busy === "default" ? null : busy}
         building={building}
         // A place's way into the drawer; a pushed page has the shell's Back there instead.
-        opener={read.pushed ? undefined : <MenuButton variant="picture" />}
+        opener={read.pushed ? undefined : <MenuButton variant="lines" />}
         locked={locked}
         menu={
           slotted && !locked ? (

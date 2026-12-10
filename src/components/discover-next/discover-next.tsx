@@ -315,7 +315,7 @@ export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverN
       tools={tools}
       fieldRef={fieldRef}
       headingRef={headingRef}
-      opener={<MenuButton variant="picture" />}
+      opener={<MenuButton variant="lines" />}
     >
       {onVideos && (
         <VideosPanel
@@ -358,5 +358,5 @@ export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverN
 /** The route's loading file under the new look: the screen's own outline, nothing sent. The opener
  *  is drawn here too, so the heading does not move when the page lands. */
 export function DiscoverNextLoading(): React.JSX.Element {
-  return <DiscoverScreen tab="videos" onTab={noop} query="" onQuery={noop} state="loading" opener={<MenuButton variant="picture" />} />;
+  return <DiscoverScreen tab="videos" onTab={noop} query="" onQuery={noop} state="loading" opener={<MenuButton variant="lines" />} />;
 }

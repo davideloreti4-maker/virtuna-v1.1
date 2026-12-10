@@ -159,7 +159,9 @@ export function HomePageLayout() {
         // Thread mode: the work column FLEXES to fill (it self-centers its content at 760 via its own
         // mx-auto), so the rail is pushed flush to the page's right edge (owner call — the rail
         // connects to the right side completely). Not justify-center, which left a symmetric gap.
-        threadMode ? "h-full flex-row" : nextHome ? "min-h-full flex-col" : "min-h-full flex-col items-center",
+        // New look, phone: Home is one screen that does not scroll (owner 2026-12-10), so the column is exactly
+        // <main>'s height there and Home fits itself into it.
+        threadMode ? "h-full flex-row" : nextHome ? "min-h-full flex-col max-md:h-full max-md:min-h-0" : "min-h-full flex-col items-center",
         // Arrival rail (≥xl): become the same row the thread uses, and take a DEFINITE height so
         // the full-height <aside> has something to fill. Under xl none of this applies and the
         // arrival keeps `min-h-full flex-col items-center` untouched — a hard height there once
@@ -205,7 +207,7 @@ export function HomePageLayout() {
           // New look: no rail, but a thread still fills the row (the composer centres its content).
           // Home fills the column too: it caps and centres its own content.
           nextHome
-            ? "flex-1"
+            ? "flex-1 max-md:min-h-0"
             : arrivalRail
               ? "max-w-[760px] xl:max-w-none xl:min-w-0 xl:min-h-0 xl:flex-1 xl:justify-center"
               : railMounted || (NEW_LOOK_ENABLED && threadMode)
@@ -214,7 +216,7 @@ export function HomePageLayout() {
         )}
       >
         <Composer
-          className={cn(threadMode && "flex-1 min-h-0", nextHome && "flex-1")}
+          className={cn(threadMode && "flex-1 min-h-0", nextHome && "flex-1 max-md:min-h-0")}
           onThreadChange={handleThreadChange}
           onEngagedChange={handleEngagedChange}
           onConversationChange={handleConversationChange}

@@ -889,17 +889,17 @@ describe("DiscoverNext — the drawer's opener on the phone", () => {
   beforeEach(() => useShellStore.setState({ drawerOpen: false, accountFace: { picture: null, initials: "NL" } }));
   afterEach(() => useShellStore.setState({ drawerOpen: false, accountFace: null }));
 
-  /** The heading's row holds the opener's slot first, then the h1. */
+  /** The phone's top bar (owner 2026-12-10, the Claude app's): the menu's glass button first, the place's name after
+   *  it; the page's own h1 after the bar, unseen on a phone. */
   function expectOpenerBeforeHeading() {
     const opener = screen.getByRole("button", { name: "Open menu" });
-    expect(opener).toHaveTextContent("NL");
     const slot = opener.closest<HTMLElement>('[data-part="opener"]')!;
-    expect(slot).toHaveClass("flex", "shrink-0", "md:hidden");
+    const bar = slot.closest<HTMLElement>("[data-place-bar]")!;
+    expect(bar).toHaveClass("md:hidden");
+    expect(bar).toHaveTextContent("Discover");
     const heading = screen.getByRole("heading", { level: 1, name: "Discover" });
-    const row = heading.parentElement!;
-    expect(row.firstElementChild).toBe(slot);
-    expect(slot.nextElementSibling).toBe(heading);
-    expect(row).toHaveClass("h-11", "gap-3");
+    expect(bar.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heading.parentElement).toHaveClass("max-md:sr-only");
     return opener;
   }
 

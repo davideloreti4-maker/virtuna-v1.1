@@ -242,7 +242,7 @@ export function DevHome({
           ) : null
         }
         // The drawer's opener with a face of its own: the preview has no account to publish one.
-        opener={<MenuButton variant="picture" face={{ picture: null, initials: start.noName ? "?" : "NL" }} />}
+        opener={<MenuButton variant="lines" />}
         activeSkill={homeSkillOf(tool)}
         onPickSkill={setTool}
         onClearSkill={() => setTool("chat")}

@@ -198,12 +198,11 @@ describe("AudienceNext — the drawer's opener on the phone", () => {
 
   it("/audience carries the opener; a pushed audience does not", async () => {
     show(readOf(OWN));
+    // The phone's top bar (owner 2026-12-10, the Claude app's): the menu's glass button first, the place's name.
     const opener = screen.getByRole("button", { name: "Open menu" });
-    expect(opener).toHaveTextContent("NL");
-    const slot = opener.closest<HTMLElement>('[data-part="opener"]')!;
-    expect(slot.parentElement!.tagName).toBe("HEADER");
-    expect(slot.parentElement!.firstElementChild).toBe(slot);
-    expect(slot.nextElementSibling).toBe(screen.getByRole("heading", { level: 1, name: S.title }));
+    const bar = opener.closest<HTMLElement>("[data-place-bar]")!;
+    expect(bar).toHaveTextContent(S.title);
+    expect(bar.compareDocumentPosition(screen.getByRole("heading", { level: 1, name: S.title })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(opener);
     expect(useShellStore.getState().drawerOpen).toBe(true);
     await settle();
@@ -796,8 +795,11 @@ describe("AudienceNext — the header", () => {
     show(readWith("own"));
     expect(document.querySelector("[data-audience-pill]")).toBeNull();
     expect(within(block("identity")!).getByRole("button", { name: moreLabel(OWN.name) })).toBeInTheDocument();
+    // The page's header holds no control; the phone's top bar the menu alone (owner 2026-12-10).
     const header = document.querySelector("header")!;
-    expect(within(header).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
+    expect(within(header).queryAllByRole("button")).toEqual([]);
+    const bar = document.querySelector<HTMLElement>("[data-place-bar]")!;
+    expect(within(bar).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     cleanup();
     show({ kind: "none", pushed: false });
     expect(document.querySelector("[data-audience-pill]")).toBeNull();
@@ -961,7 +963,8 @@ describe("AudienceNext — Read again", () => {
     expect(building()).toHaveAttribute("data-building", "running");
     expect(document.querySelector("[data-audience-body]")).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: S.title })).toBeInTheDocument();
-    expect(within(header()).queryAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
+    expect(within(header()).queryAllByRole("button")).toEqual([]);
+    expect(within(document.querySelector<HTMLElement>("[data-place-bar]")!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     expect(screen.queryByRole("button", { name: moreLabel(OWN.name) })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: S.building })).toHaveFocus();
     // The audience's own face, and whose videos the evidence names.
@@ -1005,7 +1008,8 @@ describe("AudienceNext — Read again", () => {
     expect(document.querySelector("[data-audience-body]")).toBeNull();
     expect(screen.queryByRole("button", { name: S.readAgain })).toBeNull();
     expect(screen.queryByRole("button", { name: moreLabel(OWN.name) })).toBeNull();
-    expect(within(header()).queryAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
+    expect(within(header()).queryAllByRole("button")).toEqual([]);
+    expect(within(document.querySelector<HTMLElement>("[data-place-bar]")!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     expect(leaving()).toBe(false);
 
     const fresh = readToday();
@@ -1016,7 +1020,8 @@ describe("AudienceNext — Read again", () => {
     expect(document.querySelector("[data-audience-body]")).not.toBeNull();
     expect(within(block("identity")!).queryByRole("button", { name: S.readAgain })).toBeNull();
     expect(within(block("identity")!).getByRole("button", { name: moreLabel(OWN.name) })).toHaveFocus();
-    expect(within(header()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
+    expect(within(header()).queryAllByRole("button")).toEqual([]);
+    expect(within(document.querySelector<HTMLElement>("[data-place-bar]")!).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Open menu"]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
     expect(router.push).not.toHaveBeenCalled();
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([CALIBRATE]);
