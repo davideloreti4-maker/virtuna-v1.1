@@ -4,12 +4,28 @@
  * nothing and says so in words the creator can be told, and a claimed call runs its tool tagged in the usage ledger
  * with the tool's name. An ok answer's ledger rows are marked delivered (they count on the creator's weekly meter), a
  * failed one's are not, and the turn's own rows are never touched. Faked only at the database: the service client's
- * rpc and the ledger's writer (`_setCostWriterForTest`); the claim, the dispatch, the scopes and the modules are real.
+ * rpc and table reads, and the ledger's writer (`_setCostWriterForTest`); the claim, the dispatch, the scopes and the
+ * modules are real.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpc = vi.fn();
-vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ rpc }) }));
+const from = vi.fn();
+vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ rpc, from }) }));
+
+/** A table read that answers `rows`, recording the filters it was given (select/eq/in/limit chain, then awaited). */
+function table(rows: unknown[]) {
+  const filters: unknown[][] = [];
+  const q = {
+    filters,
+    select: () => q,
+    eq: (...a: unknown[]) => (filters.push(["eq", ...a]), q),
+    in: (...a: unknown[]) => (filters.push(["in", ...a]), q),
+    limit: () => q,
+    then: (ok: (v: unknown) => unknown, fail?: (e: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok, fail),
+  };
+  return q;
+}
 
 import { createLiveToolRunner, runLiveTool, type LiveToolContext, type LiveToolResult } from "@/lib/tools/live-tools";
 import { _setCostWriterForTest, recordCost, type CostLedgerWriter, type CostRow } from "@/lib/billing/cost-ledger";
@@ -23,7 +39,12 @@ const ARGS = {
 } as const;
 const NAMES = ["read_video", "find_videos", "read_creator"] as const;
 
-beforeEach(() => rpc.mockReset());
+beforeEach(() => {
+  rpc.mockReset();
+  // The library holds no video unless a test says so: read_video's check is a miss and goes on to claim.
+  from.mockReset();
+  from.mockImplementation(() => table([]));
+});
 afterEach(() => {
   vi.restoreAllMocks();
   // Back to the shared setup's no-op writer, never the real database one.
@@ -49,10 +70,32 @@ describe("runLiveTool", () => {
     expect(await runLiveTool("find_videos", { ...ARGS.find_videos }, ctx)).toMatchObject({ ok: false, error: "live search is paused for today" });
   });
 
-  it("a claimed call reaches its tool module (not built yet in this task)", async () => {
+  it("a claimed call reaches its tool module (the two not built yet; read_video's live path is read-video.test.ts)", async () => {
     rpc.mockResolvedValue({ data: true, error: null });
-    for (const name of NAMES) expect(await runLiveTool(name, { ...ARGS[name] }, ctx)).toEqual({ ok: false, error: "not built yet" });
-    expect(rpc).toHaveBeenCalledTimes(3);
+    for (const name of ["find_videos", "read_creator"] as const) {
+      expect(await runLiveTool(name, { ...ARGS[name] }, ctx)).toEqual({ ok: false, error: "not built yet" });
+    }
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("a video the library already holds is answered from it: no cap slot, nothing resolved", async () => {
+    rpc.mockResolvedValue({ data: true, error: null });
+    const lookup = table([
+      { id: "row-1", creator_handle: "example_creator", views: 900_000, outlier_multiplier: "8.04", baseline_label: "vs followers", spoken_hook: "A hook", format: "talking-head", why_it_works: "A reason." },
+    ]);
+    const transcripts = table([{ id: "row-1", sections: [{ transcript_sentences: ["First line.", "Second line."] }, { transcript_sentences: [] }] }]);
+    from.mockReturnValueOnce(lookup).mockReturnValueOnce(transcripts);
+
+    const result = await runLiveTool("read_video", { ...ARGS.read_video }, ctx);
+
+    expect(result).toEqual({
+      ok: true,
+      result: { from: "library", handle: "example_creator", views: 900_000, multiplier: 8, baseline: "vs followers", hook: "A hook", format: "talking-head", why: "A reason.", beats: ["First line. Second line."] },
+    });
+    expect(from).toHaveBeenCalledWith("outlier_teardowns");
+    expect(lookup.filters).toEqual([["eq", "platform", "tiktok"], ["eq", "platform_video_id", "1"]]);
+    expect(transcripts.filters).toEqual([["in", "id", ["row-1"]]]);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("a call missing what the tool needs is refused by its check, and claims no slot", async () => {
