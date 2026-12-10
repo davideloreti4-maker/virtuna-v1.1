@@ -33,6 +33,11 @@ export const FUNNEL_EVENTS = [
   // the money
   "checkout_open",
   "checkout_paid",
+  // funnel v3 (2026-12-10): one step per screen, `{ step, flow: "v3", ...answers }`; never a handle or an email
+  "funnel_step",
+  // funnel v3: the webhook's trial grant, recorded by the server with the browser's session id (the paid count that
+  // does not depend on the page)
+  "trial_started",
   // identity now runs AFTER the money (design §0a ①)
   "reveal_shown", // the withheld fix, honored before anything is asked
   "otp_start",
