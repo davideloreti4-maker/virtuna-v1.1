@@ -2,7 +2,7 @@
 
 /**
  * HomeScreen — Home as drawn (spec 2026-11-23 §3, refined 2026-12-04: the field docked, the skill
- * chips above it, the money in the line under the greeting), rendered for real. Every value comes in
+ * chips above it; no line under the greeting since 2026-12-10), rendered for real. Every value comes in
  * as a prop, so nothing is stubbed; the field is a plain slot.
  */
 
@@ -13,7 +13,7 @@ import { useState } from "react";
 
 import { MenuButton } from "@/components/shell/menu-button";
 
-import { HomeScreen, type HomeMoney, type HomeRecentRow, type HomeScreenProps, type HomeSkillId } from "../home-screen";
+import { HomeScreen, type HomeRecentRow, type HomeScreenProps, type HomeSkillId } from "../home-screen";
 import { SKILL_STARTERS } from "../skill-chips";
 
 afterEach(() => {
@@ -91,10 +91,20 @@ describe("HomeScreen — greeting and field", () => {
     expect(dock).toContainElement(screen.getByTestId("slot"));
     // The Claude app's 8 at the phone's sides and foot (owner 2026-12-09); 16 and 24 from md up.
     expect(dock).toHaveClass("sticky", "bottom-0", "px-2", "pb-[8px]", "md:px-4", "md:pb-[24px]");
-    // No ground and no fade (owner 2026-12-09): the page passes under the field and stays seen around
-    // it, and a tap beside the field reaches the page; the field itself takes taps.
+    // No band behind it (owner 2026-12-09): the dock has no ground of its own, and a tap beside the field
+    // reaches the page; the field itself takes taps.
     expect(dock.className).not.toMatch(/\bbg-|before:/);
     expect(dock).toHaveClass("pointer-events-none");
+    // As the Claude app's (owner 2026-12-10, measured): nothing over the page above the field; on a phone
+    // the gap under it (the dock's 8, its width) shows the page faint and soft (`ScrollEdge`). A tap on
+    // the field focuses it without Safari panning the page (`data-keyboard-dock`).
+    const edge = dock.querySelector<HTMLElement>('[data-part="edge-bottom"]');
+    expect(edge).not.toBeNull();
+    expect(edge).toHaveClass("absolute", "-inset-x-2", "top-full", "h-2", "-z-10", "md:hidden", "pointer-events-none");
+    expect(edge!.parentElement).toContainElement(screen.getByTestId("slot"));
+    expect(edge!.parentElement).toHaveClass("relative");
+    expect(dock.className).not.toMatch(/\bpt-/);
+    expect(dock).toHaveAttribute("data-keyboard-dock");
     expect(screen.getByTestId("slot").parentElement).toHaveClass("pointer-events-auto");
     // The page above it grows, so the dock sits at the bottom of the screen when the page is short.
     const page = container.querySelector<HTMLElement>('[data-part="page"]')!;
@@ -481,16 +491,17 @@ describe("HomeScreen — the picture beside the greeting (owner 2026-12-09)", ()
     expect(screen.queryByText(/credits?$|% used/)).not.toBeInTheDocument();
   });
 
-  it("the line under the greeting starts under the greeting's text on a phone, not under the picture", () => {
-    renderHome({ face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia" } });
-    // px-1 + 36 + 12 (the picture and the row's gap) = the identity line's px-1 + 48.
-    expect(document.querySelector('[data-part="identity"]')).toHaveClass("max-md:ml-12");
+  it("on a phone the row sits 20 under the page's top, the picture's own distance from the side (owner 2026-12-10)", () => {
+    renderHome();
+    // px-4 on the page and px-1 on the row: the picture is 20 from the side; 20 from the top too.
+    const head = openerSlot().parentElement!;
+    expect(head).toHaveAttribute("data-part", "head");
+    expect(head).toHaveClass("mt-5", "px-1", "md:mt-0");
   });
 
-  it("without an opener the greeting keeps the whole width and the line is not indented", () => {
+  it("without an opener the greeting keeps the whole width", () => {
     renderHome({ opener: undefined, face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia" } });
     expect(screen.getByRole("heading", { level: 1 }).className).toContain("(100vw-40px)");
-    expect(document.querySelector('[data-part="identity"]')).not.toHaveClass("max-md:ml-12");
   });
 });
 
@@ -501,107 +512,25 @@ describe("HomeScreen — Recent is not stretched across a wide page (A9)", () =>
   });
 });
 
-describe("HomeScreen — the money, in the line under the greeting (owner 2026-12-04; data rules 18 and 24)", () => {
-  const shown = (amount: string | null): HomeMoney => ({ state: "shown", amount, goal: "$65k" });
-  const MONEY = shown("$0");
-  const LOADING: HomeMoney = { state: "loading" };
-  const FACE = { picture: null, initials: "NL", platform: "tiktok" as const, handle: "nia.cooks" };
-  const moneyLink = () => screen.getByRole("link", { name: "Money made: $0 of $65k" });
-  const identity = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="identity"]');
-
-  it("is one link to Earn, named Money made: $0 of $65k, reading '$0 of $65k earned' and a chevron; no rate", () => {
-    renderHome({ money: MONEY });
-    const link = moneyLink();
-    expect(link).toHaveAttribute("href", "/earn");
-    expect(link.textContent?.replace(/\u00a0/g, " ")).toBe("$0 of $65k earned");
-    expect(link.textContent).not.toMatch(/Earn |%/);
-    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden");
-    expect(within(link).queryAllByRole("link")).toHaveLength(0);
-  });
-
-  it("is no card any more: no surface, no 48-tall row", () => {
-    renderHome({ money: MONEY });
-    expect(moneyLink()).not.toHaveClass("bg-surface", "h-12", "rounded-2xl");
-  });
-
-  it("says the amount it is given, against the goal", () => {
-    renderHome({ money: shown("$1,240.50") });
-    const link = screen.getByRole("link", { name: "Money made: $1,240.50 of $65k" });
-    expect(within(link).getByText("$1,240.50")).toHaveClass("font-[560]", "text-foreground");
-  });
-
-  it("sits in the line under the greeting, after the handle, with a dot between", () => {
-    const { container } = render(<HomeScreen {...props({ money: MONEY, face: FACE })} />);
-    const line = identity(container)!;
-    // Right after the greeting's row (the picture and the greeting, owner 2026-12-09).
-    expect(screen.getByRole("heading", { level: 1 }).closest('[data-part="head"]')!.nextElementSibling).toBe(line);
-    expect(line).toHaveTextContent(/^@nia\.cooks·\$0.of \$65k earned$/);
-    const handle = line.querySelector('[data-part="handle"]')!;
-    expect(handle.compareDocumentPosition(moneyLink()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("no handle: the money alone in the line", () => {
-    const { container } = render(<HomeScreen {...props({ money: MONEY })} />);
-    const line = identity(container)!;
-    expect(line.querySelector('[data-part="handle"]')).toBeNull();
-    expect(line).toContainElement(moneyLink());
-    expect(line.textContent).not.toContain("·");
-  });
-
-  it("ink only: nothing coral or green in the line", () => {
-    const { container } = render(<HomeScreen {...props({ money: MONEY, face: FACE })} />);
-    const line = identity(container)!;
-    for (const el of [line, ...line.querySelectorAll("*")]) {
-      expect(el.getAttribute("class") ?? "").not.toMatch(/accent|coral|green|emerald|success/);
-    }
-  });
-
-  // Ruling 24c: an enrolled creator whose number could not be read is not told "$0".
-  it("with no amount (it could not be read): the goal alone; named Money made. Goal $65k", () => {
-    renderHome({ money: shown(null) });
-    const link = screen.getByRole("link", { name: "Money made. Goal $65k" });
-    expect(link).toHaveAttribute("href", "/earn");
-    expect(link).toHaveTextContent(/^Goal \$65k$/);
-    expect(link.textContent).not.toContain("$0");
-  });
-
-  it.each<[string, Partial<HomeScreenProps>]>([
-    ["loading", { money: LOADING }],
-    ["nothing passed", {}],
-    ["null", { money: null }],
-  ])("%s: no money in the line; the handle alone", (_name, over) => {
-    const { container } = render(<HomeScreen {...props({ ...over, face: FACE })} />);
-    expect(screen.queryByRole("link", { name: /^Money made/ })).toBeNull();
-    expect(identity(container)).toHaveTextContent(/^@nia\.cooks$/);
-  });
-
-  it("loading with no handle: no line at all", () => {
-    const { container } = render(<HomeScreen {...props({ money: LOADING })} />);
-    expect(identity(container)).toBeNull();
-  });
-
-  it("stays while a skill is armed", () => {
-    renderHome({ money: MONEY, activeSkill: "hooks" });
-    expect(moneyLink()).toBeInTheDocument();
-  });
-
-  it("has no axe violations: shown, with no amount, or loading", async () => {
-    for (const money of [MONEY, shown(null), LOADING]) {
-      const { container } = render(<HomeScreen {...props({ money, face: FACE, recent: [] })} />);
-      // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
-      expect(await axe(container)).toHaveNoViolations();
-      cleanup();
-    }
+describe("HomeScreen — no line under the greeting (owner 2026-12-10: \"remove the earned line\")", () => {
+  it("shows neither the handle nor what was earned under the greeting, and no link to Earn", () => {
+    const { container } = render(<HomeScreen {...props({ face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia.cooks" } })} />);
+    expect(container.querySelector('[data-part="identity"], [data-part="handle"], [data-part="money"]')).toBeNull();
+    expect(screen.queryByText(/earned/)).toBeNull();
+    expect(screen.queryByText("@nia.cooks")).toBeNull();
+    expect(container.querySelector('a[href="/earn"]')).toBeNull();
+    // The greeting's row is followed by the skills card.
+    const head = container.querySelector<HTMLElement>('[data-part="head"]')!;
+    expect(head.nextElementSibling).toContainElement(screen.getByRole("region", { name: "Skills" }));
   });
 });
 
 describe("HomeScreen — order", () => {
-  it("reads top row, greeting, money, the skills card, carousel, Recent, then the dock: the field", () => {
-    renderHome({ money: { state: "shown", amount: "$0", goal: "$65k" }, remixes: <div data-testid="carousel" /> });
+  it("reads top row, greeting, the skills card, carousel, Recent, then the dock: the field", () => {
+    renderHome({ remixes: <div data-testid="carousel" /> });
     const order = [
       screen.getByRole("button", { name: "Open menu" }),
       screen.getByRole("heading", { level: 1 }),
-      screen.getByRole("link", { name: "Money made: $0 of $65k" }),
       screen.getByRole("region", { name: "Skills" }),
       screen.getByTestId("carousel"),
       screen.getByRole("heading", { name: "Recent" }),
@@ -614,14 +543,12 @@ describe("HomeScreen — order", () => {
 });
 
 describe("HomeScreen — the creator's face (owner 2026-11-26)", () => {
-  it("draws the picture above the greeting with the platform's mark, and the handle with its logo", () => {
+  it("draws the picture above the greeting with the platform's mark (the handle no longer under it, owner 2026-12-10)", () => {
     const { container } = render(
       <HomeScreen {...props({ face: { picture: "https://example.test/nia.jpg", initials: "NL", platform: "tiktok", handle: "nia.cooks" } })} />,
     );
     expect(container.querySelector('[data-part="face"] [data-platform-badge="tiktok"]')).not.toBeNull();
-    const handle = container.querySelector('[data-part="handle"]') as HTMLElement;
-    expect(handle).toHaveTextContent("@nia.cooks");
-    expect(handle.querySelector('[data-platform-logo="tiktok"]')).not.toBeNull();
+    expect(container.querySelector('[data-part="handle"]')).toBeNull();
   });
 
   it("no face: nothing of it", () => {
@@ -632,11 +559,9 @@ describe("HomeScreen — the creator's face (owner 2026-11-26)", () => {
 });
 
 describe("HomeScreen — New chat (owner 2026-11-26: an empty chat, not Home; refined 2026-12-04)", () => {
-  const money: HomeMoney = { state: "shown", amount: "$0", goal: "$65k" };
-
   it("draws a heading, every skill by stage and the field; no greeting, money, carousel or Recent", () => {
     const { container } = render(
-      <HomeScreen {...props({ mode: "chat", money, remixes: <div data-testid="carousel" />, recentOnDesktop: true })} />,
+      <HomeScreen {...props({ mode: "chat", remixes: <div data-testid="carousel" />, recentOnDesktop: true })} />,
     );
     expect(screen.getByRole("heading", { level: 1, name: "What are we making?" })).toBeInTheDocument();
     expect(screen.queryByText("Good morning, Nia.")).toBeNull();

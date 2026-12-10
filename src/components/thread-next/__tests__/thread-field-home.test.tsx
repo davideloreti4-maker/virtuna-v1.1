@@ -12,7 +12,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
@@ -233,8 +233,10 @@ describe("ThreadField on Home: the card", () => {
       // Desktop: solid, claude.ai's ring and fall.
       expect(card).toHaveClass("bg-float", "rounded-3xl", "shadow-[var(--shadow-field)]");
       // Phone: glass (the token's fill, the inline blur), radius 26, the floating fall.
-      expect(card).toHaveClass("max-md:bg-glass", "max-md:rounded-[var(--radius-composer)]!", "max-md:shadow-[var(--shadow-field-float)]!");
-      expect(card.style.backdropFilter).toContain("blur(");
+      expect(card).toHaveClass("max-md:bg-glass-field", "max-md:rounded-[var(--radius-composer)]!", "max-md:shadow-[var(--shadow-field-float)]!");
+      // A light blur, as the Claude app's (owner 2026-12-10, calibrated in iOS Safari against its
+      // screenshots): the words under the field stay readable as shapes; no saturation.
+      expect(card.style.backdropFilter).toBe("blur(5px)");
       unmount();
     }
   });
@@ -243,6 +245,11 @@ describe("ThreadField on Home: the card", () => {
     renderField();
     expect(screen.getByRole("button", { name: "Add a video" }).className).toMatch(/max-md:rounded-full.*max-md:w-9|max-md:w-9.*max-md:rounded-full/);
     expect(screen.getByRole("button", { name: "Skills" })).toHaveClass("max-md:h-9", "max-md:rounded-full", "max-md:px-3.5");
+    // The app's controls are #404040 on its #303030 card (owner 2026-12-10, measured): the hover tint.
+    expect(screen.getByRole("button", { name: "Skills" })).toHaveClass("max-md:bg-hover");
+    expect(screen.getByRole("button", { name: "Add a video" })).toHaveClass("max-md:bg-hover");
+    // Its placeholder, #96958d on the card: the text at 55% on a phone.
+    expect(text()).toHaveClass("max-md:placeholder:text-foreground/55");
     expect(screen.getByRole("textbox").className).toContain("max-md:text-lead");
   });
 });
@@ -432,5 +439,68 @@ describe("field copy for Home", () => {
     ["explore", "Explore"],
   ] as const)("a skill's name in the field: %s is %s", (tool, label) => {
     expect(fieldSkillLabel(tool)).toBe(label);
+  });
+});
+
+describe("ThreadField — closed, as the Claude app's field with nothing in it (owner 2026-12-10)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const card = () => screen.getByTestId("thread-field");
+
+  it("at rest and empty it is closed: one row on a phone, + · the text · send, the pills only while open", () => {
+    renderField();
+    expect(card()).toHaveAttribute("data-collapsed");
+    // The closed look is the phone's only (every class `max-md:`): a row, a full pill 16 from the sides.
+    expect(card()).toHaveClass(
+      "max-md:data-[collapsed]:flex",
+      "max-md:data-[collapsed]:mx-2",
+      "max-md:data-[collapsed]:p-2",
+      "max-md:data-[collapsed]:rounded-full!",
+      "max-md:data-[collapsed]:[&_[data-open-only]]:hidden",
+    );
+    // Skills and the audience sit inside the parts a closed card hides; + and send do not.
+    expect(screen.getByRole("button", { name: "Skills" }).closest("[data-open-only]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Audience: @nia.tests" }).closest("[data-open-only]")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Add a video" }).closest("[data-open-only]")).toBeNull();
+    expect(card().querySelector('[data-part="field-send"]')!.closest("[data-open-only]")).toBeNull();
+  });
+
+  it("opens while anything in it has the focus, and closes a moment after the focus leaves", () => {
+    vi.useFakeTimers();
+    renderField();
+    act(() => text().focus());
+    expect(card()).not.toHaveAttribute("data-collapsed");
+    act(() => text().blur());
+    // Not at once: a tap on Skills takes the focus from the text first.
+    expect(card()).not.toHaveAttribute("data-collapsed");
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(card()).toHaveAttribute("data-collapsed");
+  });
+
+  it("a focus that comes back within the moment keeps it open", () => {
+    vi.useFakeTimers();
+    renderField();
+    act(() => text().focus());
+    act(() => text().blur());
+    act(() => screen.getByRole("button", { name: "Skills" }).focus());
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(card()).not.toHaveAttribute("data-collapsed");
+  });
+
+  it.each<[string, Partial<ThreadFieldProps>]>([
+    ["text in it", { value: "meal prep" }],
+    ["a picked skill", { tool: "hooks", bar: home({ picked: { label: "Hooks", price: 1 } }) }],
+    ["the skill menu open", { moreOpen: true }],
+    ["the audience sheet open", { bar: home({ audience: { label: "@nia.tests", open: true, onOpen: () => {} } }) }],
+    ["an error under it", { errors: ["Could not send"] }],
+  ])("stays open with %s", (_name, over) => {
+    renderField(over);
+    expect(card()).not.toHaveAttribute("data-collapsed");
   });
 });

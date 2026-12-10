@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { ToolId } from "@/components/app/home/composer-controls";
-import { HomeScreen, type HomeMoney, type HomeRecentRow } from "@/components/home-next/home-screen";
+import { HomeScreen, type HomeRecentRow } from "@/components/home-next/home-screen";
 import { homeSkillOf } from "@/components/home-next/skill-chips";
 import { MenuButton } from "@/components/shell/menu-button";
 import { AudienceSheet } from "@/components/thread-next/audience-sheet";
@@ -16,7 +16,6 @@ import {
 import type { Lens } from "@/components/thread-next/more-sheet";
 import { ThreadField } from "@/components/thread-next/thread-field";
 import type { Audience } from "@/lib/audience/audience-types";
-import { MONEY_GOAL_CENTS, moneyWord, shortMoneyWord } from "@/lib/earn/earn-words";
 import { RemixCarousel, type RemixDrop } from "@/components/home-next/remix-carousel";
 
 /**
@@ -26,11 +25,11 @@ import { RemixCarousel, type RemixDrop } from "@/components/home-next/remix-caro
  */
 
 /** The states the page can open in (`page.tsx` checks the name). */
-export type DevHomeState = "empty" | "chats" | "plain" | "picked" | "simulate" | "noname" | "unlimited" | "audience" | "money";
+export type DevHomeState = "empty" | "chats" | "plain" | "picked" | "simulate" | "noname" | "unlimited" | "audience";
 
 const STATES: Record<
   DevHomeState,
-  { tool?: ToolId; noName?: boolean; unlimited?: boolean; noChats?: boolean; plain?: boolean; sheet?: boolean; money?: boolean }
+  { tool?: ToolId; noName?: boolean; unlimited?: boolean; noChats?: boolean; plain?: boolean; sheet?: boolean }
 > = {
   empty: { noChats: true },
   chats: {},
@@ -40,16 +39,7 @@ const STATES: Record<
   noname: { noName: true },
   unlimited: { unlimited: true },
   audience: { sheet: true },
-  money: { money: true },
 };
-
-/** The "Money made" row of the state `money`, in Earn's own words (as `moneyOf` in `home-next.tsx`
- *  builds it): the amount from whole cents, none when the number could not be read. */
-const moneyRow = (earnedCents: number | null): HomeMoney => ({
-  state: "shown",
-  amount: earnedCents === null ? null : moneyWord(earnedCents),
-  goal: shortMoneyWord(MONEY_GOAL_CENTS),
-});
 
 /** A video frame, drawn: a figure at a desk with a camera, 9:16. */
 const FRAME =
@@ -201,13 +191,10 @@ const DROPS: RemixDrop[] = [
 export function DevHome({
   state,
   recentOnDesktop,
-  earnedCents,
   remixes = null,
 }: {
   state: DevHomeState;
   recentOnDesktop: boolean;
-  /** The state `money` only: what the row says, in whole cents; null for no amount. */
-  earnedCents: number | null;
   /** The remix carousel: its fixtures ("ready"), its ghosts ("warming"), or none (null). */
   remixes?: "ready" | "warming" | null;
 }) {
@@ -240,8 +227,6 @@ export function DevHome({
     <div className="flex min-h-full flex-col max-md:pt-[var(--mobile-nav-band)]">
       <HomeScreen
         greeting={start.noName ? "Good morning." : "Good morning, Nia."}
-        // Only the state `money` has the row; every other state is Home without it (no space kept).
-        money={start.money ? moneyRow(earnedCents) : null}
         // Remix shows its wait on the card a moment; nothing is seeded here.
         remixes={
           remixes ? (

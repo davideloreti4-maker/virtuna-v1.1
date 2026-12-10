@@ -14,16 +14,52 @@ function typingInto(el: Element | null): boolean {
 /** How much of the window the keyboard must take before it counts as up (the toolbar alone is less). */
 const KEYBOARD_MIN = 120;
 
+/** A finger that moved this far was scrolling, not tapping: the field is left to the browser. */
+const TAP_SLOP = 10;
+/** A touch held this long is a press (the text magnifier, a selection), not a tap. */
+const TAP_MAX_MS = 500;
+
+/** The marker on a docked field's place (the composer's dock): its text fields focus without the page moving. */
+export const KEYBOARD_DOCK = "data-keyboard-dock";
+
+/** iOS and iPadOS (which says it is a Mac, with a touch screen): the browsers that pan the page for their keyboard. */
+function isIOS(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+/** The docked text field a touch began on, if it is one that is not in focus yet and takes typing. */
+function dockedField(target: EventTarget | null): HTMLTextAreaElement | HTMLInputElement | null {
+  if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement)) return null;
+  if (!typingInto(target) || target.disabled || target.readOnly) return null;
+  if (!target.closest(`[${KEYBOARD_DOCK}]`) || document.activeElement === target) return null;
+  return target;
+}
+
 /**
  * The phone's keyboard, as the Claude app handles it (owner 2026-12-09: "make the composer sit above
  * the keyboard neatly like in the app"). iOS Safari does not resize the page for its keyboard: the
  * visual viewport shrinks and Safari scrolls the whole page up to show the field, so the header left
  * the screen and the field floated somewhere over the rest of the page (seen in the iOS 26.2
  * simulator). While a text field has the focus and the keyboard is up, this marks `<html>` with
- * `kb-open` and gives the visible part's height and offset as `--vv-h` and `--vv-top`. The app frame
- * (`[data-app-frame]`, globals.css) then takes exactly that part: the header stays at its top and
- * the docked field sits at its foot, just above the keyboard. Pinch zoom is left alone. Where the
+ * `kb-open` and gives the visible part's offset as `--vv-top` (the header follows a pan by it,
+ * globals.css) and what the keyboard covers as `--kb-inset` (round 4 below). Pinch zoom is left alone. Where the
  * browser resizes the page itself (Android Chrome) the gap never opens, so nothing changes there.
+ *
+ * Round 3 (owner 2026-12-10, "mobile in safari is still bugged out"; measured in the iOS 26.2
+ * simulator): Safari's pan is animated where the page cannot follow it. It scrolls the page at once
+ * but reports the visual viewport's offset only when its slide ends, about 300 ms later, so for that
+ * long the frame stood where the old numbers put it: the page slid up out of the screen and came back.
+ * A tap on a docked field (`data-keyboard-dock`, the composer's dock) therefore focuses it with
+ * `preventScroll` from the touch itself: Safari then brings the keyboard up without panning at all
+ * (offset and scroll stay 0). Any other field keeps Safari's own pan, which reveals it.
+ *
+ * Round 4 (owner 2026-12-10, his Claude app screenshots: "the keyboard is btw also see through"): the
+ * page goes on under the field, Safari's bars and the keyboard, as the app's chat does under its glass
+ * keyboard. So the frame keeps its height; `--kb-inset` says how much of the page's foot the keyboard
+ * and Safari's bars cover, the docked field rises by it (`[data-keyboard-dock]`, globals.css) and the
+ * scrolling content gets as much room at its end (`data-part="keyboard-room"`), so its last line can
+ * still come up above the field.
  */
 export function useKeyboardViewport(): void {
   useEffect(() => {
@@ -37,19 +73,23 @@ export function useKeyboardViewport(): void {
     let settling = false;
     const clear = () => {
       root.classList.remove("kb-open");
-      root.style.removeProperty("--vv-h");
       root.style.removeProperty("--vv-top");
+      root.style.removeProperty("--kb-inset");
     };
-    const apply = () => {
+    // `typing`: whether a text field has the focus; a focusout says so itself (what `activeElement` holds
+    // while focus leaves differs between browsers).
+    const apply = (typing = typingInto(document.activeElement)) => {
+      if (pending) cancelAnimationFrame(pending);
       pending = 0;
       // Against the layout viewport: iOS Safari shrinks `innerHeight` with the keyboard (it follows
       // the visual viewport there), so only the root's client height still says how tall the page is.
       const layout = document.documentElement.clientHeight || window.innerHeight;
-      const open = typingInto(document.activeElement) && vv.scale < 1.01 && layout - vv.height > KEYBOARD_MIN;
+      const open = typing && vv.scale < 1.01 && layout - vv.height > KEYBOARD_MIN;
       if (open) {
         settling = true;
-        root.style.setProperty("--vv-h", `${Math.round(vv.height)}px`);
         root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+        // The page's foot under the keyboard and Safari's bars (none of it when Safari panned the page).
+        root.style.setProperty("--kb-inset", `${Math.max(0, Math.round(layout - vv.height - vv.offsetTop))}px`);
         root.classList.add("kb-open");
         return;
       }
@@ -61,19 +101,68 @@ export function useKeyboardViewport(): void {
         else if (layout - vv.height <= KEYBOARD_MIN) settling = false;
       }
     };
-    // Once a frame: the keyboard's slide fires many resize and scroll events.
+    // Once a frame: a pan fires many scroll events.
     const schedule = () => {
-      if (!pending) pending = requestAnimationFrame(apply);
+      if (!pending) pending = requestAnimationFrame(() => apply());
     };
-    vv.addEventListener("resize", schedule);
+    // The resize comes as the keyboard starts to move, with its final height: at once, so the frame's
+    // foot starts moving with it and not a frame or more behind.
+    const applyNow = () => apply();
+    // Leaving the field (✓, a tap elsewhere) comes as the keyboard starts down, already a frame or two
+    // into its slide: at once too, unless the focus is only moving to another field (that one's focusin
+    // decides then, so the frame does not open and close in between).
+    const onFocusOut = (e: FocusEvent) => {
+      if (typingInto(e.relatedTarget as Element | null)) schedule();
+      else apply(false);
+    };
+    vv.addEventListener("resize", applyNow);
     vv.addEventListener("scroll", schedule);
     document.addEventListener("focusin", schedule);
-    document.addEventListener("focusout", schedule);
+    document.addEventListener("focusout", onFocusOut);
+
+    // The tap on a docked field (iOS only): the browser's own focus would pan the page.
+    let touch: { field: HTMLTextAreaElement | HTMLInputElement; x: number; y: number; at: number } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      const field = e.touches.length === 1 ? dockedField(e.target) : null;
+      const point = e.touches[0];
+      touch = field && point ? { field, x: point.clientX, y: point.clientY, at: e.timeStamp } : null;
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      const began = touch;
+      touch = null;
+      const point = e.changedTouches[0];
+      if (!began || !point || e.target !== began.field || dockedField(e.target) !== began.field) return;
+      if (Math.hypot(point.clientX - began.x, point.clientY - began.y) > TAP_SLOP) return;
+      if (e.timeStamp - began.at > TAP_MAX_MS) return;
+      // Instead of the browser's focus (and the click after it): the same field, the page left where it is.
+      e.preventDefault();
+      const field = began.field;
+      field.focus({ preventScroll: true });
+      // The browser would have put the caret under the finger; at the end of what is there is the
+      // nearest (a draft is continued, an empty field has only the one place).
+      const end = field.value.length;
+      try {
+        field.setSelectionRange(end, end);
+      } catch {
+        // An input type without a selection (email, number): the browser's place stays.
+      }
+    };
+    const ios = isIOS();
+    if (ios) {
+      document.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
+      // Not passive: the browser's focus is cancelled here.
+      document.addEventListener("touchend", onTouchEnd, { passive: false, capture: true });
+    }
+
     return () => {
-      vv.removeEventListener("resize", schedule);
+      vv.removeEventListener("resize", applyNow);
       vv.removeEventListener("scroll", schedule);
       document.removeEventListener("focusin", schedule);
-      document.removeEventListener("focusout", schedule);
+      document.removeEventListener("focusout", onFocusOut);
+      if (ios) {
+        document.removeEventListener("touchstart", onTouchStart, { capture: true });
+        document.removeEventListener("touchend", onTouchEnd, { capture: true });
+      }
       if (pending) cancelAnimationFrame(pending);
       clear();
     };

@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { useShellStore } from "@/stores/shell-store";
 import { useSidebarStore } from "@/stores/sidebar-store";
 import { DRAWER_WIDTH, Drawer } from "./drawer";
-import { GlassButton } from "./glass";
+import { EDGE_REACH, GlassButton, ScrollEdge } from "./glass";
 import { ComposeIcon } from "./icons";
 import { MenuButton } from "./menu-button";
 import { SIDE_NAV_RAIL, SIDE_NAV_WIDTH, backInHistory, backTarget, onPlaceScreen } from "./nav-config";
@@ -149,6 +149,20 @@ export function NextShell({ children }: { children: React.ReactNode }) {
             style={pushedAside ? { transform: `translateX(${DRAWER_WIDTH})` } : undefined}
           >
             {!onPlace && !ownHeader && (
+              // The page dims and blurs toward the top under the header, the Claude app's top scroll edge
+              // (owner 2026-12-10, measured): its own fixed layer just under the band, the band's height
+              // and the edge's reach below it (inside the band it would be cut at the band's foot, glass.tsx).
+              <ScrollEdge
+                side="top"
+                foot={`calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`}
+                className="fixed inset-x-0 top-0 md:hidden"
+                style={{
+                  height: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND + EDGE_REACH}px)`,
+                  zIndex: "calc(var(--z-sidebar) - 1)",
+                }}
+              />
+            )}
+            {!onPlace && !ownHeader && (
               // The band is exactly what <main> reserves (MOBILE_NAV_BAND below the safe area), from the
               // same constant, so the two cannot drift; the 44 row is centred in it. A column flex, not
               // a row: as a row item the header would shrink to its content and lose its width.
@@ -157,7 +171,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
               // its buttons and its title take taps).
               <div
                 data-part="band"
-                className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col justify-center px-4 md:hidden [&_button]:pointer-events-auto"
+                className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col justify-center px-5 md:hidden [&_button]:pointer-events-auto"
                 style={{
                   height: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`,
                   paddingTop: "env(safe-area-inset-top)",

@@ -152,6 +152,7 @@ import { anySheetOpen, subscribeOpenSheets } from "@/lib/thread-next/open-sheets
 import { TurnOpsContext, type TurnOps } from "@/lib/thread-next/turn-ops-context";
 import { chooseVersion, newestVersionOf, shownChoiceOf } from "@/lib/thread-next/turn-ops";
 import { cleanThreadTitle, isSimulationTurn } from "@/lib/threads/title";
+import { ScrollEdge } from "@/components/shell/glass";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import type { ThreadSummary } from "@/hooks/queries/use-threads";
 import { SkillPill, SkillsPanel } from "./v8/skills-panel";
@@ -6170,6 +6171,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             ) : (
               threadContent
             )}
+            {/* New look, phone: room at the thread's end for the keyboard (owner 2026-12-10): the page goes
+                on under the raised field and the keyboard, so the last line can still scroll up above the
+                field. Its height is what the keyboard covers (`--kb-inset`, use-keyboard-viewport), none
+                without it; it grows with the field's rise, and a thread at its end follows it there. */}
+            {NEW_LOOK_ENABLED ? (
+              <div aria-hidden data-part="keyboard-room" className="md:hidden" style={{ height: "var(--kb-inset, 0px)" }} />
+            ) : null}
           </div>
         </div>
 
@@ -6183,6 +6191,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         <div
           className={NEW_LOOK_ENABLED ? NEXT_DOCK : "pointer-events-none absolute inset-x-0 bottom-0 pb-4"}
           data-testid={NEW_LOOK_ENABLED ? "next-field-dock" : undefined}
+          // New look: a tap on the field brings the phone's keyboard up without Safari panning the page
+          // (use-keyboard-viewport, owner 2026-12-10).
+          data-keyboard-dock={NEW_LOOK_ENABLED ? "" : undefined}
           // New look: the dock reads the measured block too (the scroll region is a sibling).
           style={NEW_LOOK_ENABLED ? ({ "--field-reserve": `${nextFieldHeight}px` } as React.CSSProperties) : undefined}
         >
@@ -6196,6 +6207,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                 <JumpButton shown={hiddenBelow} onClick={goToLatest} />
               </div>
             ) : null}
+            {/* New look, phone: the gap under the field, as the Claude app's (owner 2026-12-10, measured):
+                the thread faint and soft there, never sharp; above the field it stays sharp. Placed
+                against the column's foot (the field's), the dock's width, the dock's 8 tall. */}
+            {NEW_LOOK_ENABLED ? <ScrollEdge side="bottom" className="absolute inset-x-0 top-full h-2 -z-10 md:hidden" /> : null}
             {/* The six quick actions live ABOVE the field, never below it (owner call 2026-07-24):
                 below, they read as results of a chat that hasn't happened. Only on the post-pick
                 empty chat — once real content lands, the thread is the offer. */}

@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useId } from "react";
-import Link from "next/link";
 
 import {
   ChatGauge,
@@ -13,10 +12,9 @@ import {
   type ChatTileData,
   type RowPosted,
 } from "@/components/library-next/chat-row";
-import { EARN } from "@/components/shell/nav-config";
-import { ChevronIcon } from "@/components/thread-next/field-icons";
 import { Avatar } from "@/components/ui/avatar";
-import { PlatformBadge, PlatformLogo, type PlatformId } from "@/components/brand/platform-logo";
+import { PlatformBadge, type PlatformId } from "@/components/brand/platform-logo";
+import { ScrollEdge } from "@/components/shell/glass";
 import { cn } from "@/lib/utils";
 
 import { SectionHead } from "./section-head";
@@ -32,7 +30,6 @@ export type { HomeSkillId } from "./skill-chips";
  *
  *   phone                                desktop (beside the sidebar)
  *   (opener) Good morning, Nia.          the face, then the greeting, centred (no opener: the sidebar)
- *            ♪ @nia · $0 of $65k earned ›  the same line, centred (the money part links to Earn)
  *   ┌ [1 Find | 2 Plan | 3 Post] ──────┐ the same card, in the field's 720
  *   │ ◎ Explore · what it does       ›  │
  *   │ ⟲ Remix · what it does         ›  │  a row arms its skill: the card becomes it
@@ -71,24 +68,8 @@ export interface HomeRecentRow {
   summary?: { tile: ChatTileData; line: string; gauge: NonNullable<ChatRowData["gauge"]> | null; posted?: RowPosted | null };
 }
 
-/** The row's label (ruling 18). */
-export const MONEY_MADE = "Money made";
-
-/**
- * What feeds the "Money made" row (ruling 24b). Not passed, or null: no row and no space, Home as it was
- * before the row.
- * - `loading`: not known yet; the row's space is kept, empty and silent.
- * - `shown`: the row. `amount` in money words ("$0"), or null when it could not be read (an enrolled
- *   creator is not told "$0" for that: the row then says the goal alone); `goal` is what it counts
- *   toward ("$65k"). Owner 2026-11-26: the amount and the goal sit at the right, "$0 / $65k", where
- *   the rate ("Earn 50%") was; the rate is Earn's to say.
- */
-export type HomeMoney = { state: "loading" } | { state: "shown"; amount: string | null; goal: string };
-
 export interface HomeScreenProps {
   greeting: string | null;                   // null: not known yet (the profile is loading); the line holds its place
-  /** "Money made" (see `HomeMoney`): not passed or null, no money in the line under the greeting. */
-  money?: HomeMoney | null;
   /** The remix carousel (`RemixCarousel`), drawn by the composer. Not given: nothing. */
   remixes?: React.ReactNode;
   /** The phone's way into the drawer (the creator's picture), first in the top row. Not given: none. */
@@ -111,7 +92,7 @@ export interface HomeScreenProps {
   editOpen?: boolean;                        // the editor is open to this account: the Edit chip
   /**
    * "home" (default): Home. "chat": the empty chat "New chat" opens (owner 2026-11-26): no greeting,
-   * no money, no carousel, no Recent; a heading, the chips and their starters, the field docked.
+   * no carousel, no Recent; a heading, the chips and their starters, the field docked.
    */
   mode?: "home" | "chat";
   /** The creator's connected account (owner 2026-11-26: their picture and name on Home). Null: none known. */
@@ -136,66 +117,6 @@ function FaceBlock({ face }: { face: HomeFace }) {
         {face.platform && <PlatformBadge platform={face.platform} size={20} className="absolute -bottom-0.5 -right-0.5" />}
       </span>
     </div>
-  );
-}
-
-/**
- * The line under the greeting: the connected account, then what it has earned toward the goal, as a
- * link to Earn (owner 2026-12-04: the "Money made" card folded into this line). Ink only: nothing
- * coral, nothing green. With neither, no line.
- */
-function IdentityLine({
-  face,
-  money,
-  className,
-}: {
-  face: HomeFace | null;
-  money: HomeMoney | null | undefined;
-  className?: string;
-}) {
-  const handle = face?.handle ?? null;
-  const shown = money?.state === "shown" ? money : null;
-  if (!handle && !shown) return null;
-  return (
-    <p
-      data-part="identity"
-      className={cn("mt-1.5 flex min-w-0 items-center gap-1.5 px-1 text-ui text-foreground-secondary md:justify-center", className)}
-    >
-      {handle && (
-        <span data-part="handle" className="flex min-w-0 items-center gap-1.5">
-          {face?.platform && <PlatformLogo platform={face.platform} size={14} />}
-          <span className="truncate">@{handle}</span>
-        </span>
-      )}
-      {handle && shown && (
-        <span aria-hidden className="text-foreground-muted">
-          ·
-        </span>
-      )}
-      {shown && <MoneyLink amount={shown.amount} goal={shown.goal} />}
-    </p>
-  );
-}
-
-/** What the creator has earned through us toward the goal, as a link to Earn ("$0 of $65k earned ›").
- *  With no amount (it could not be read, ruling 24c) the goal alone. */
-function MoneyLink({ amount, goal }: { amount: string | null; goal: string }) {
-  return (
-    <Link
-      href={EARN.href}
-      data-part="money"
-      aria-label={amount === null ? `${MONEY_MADE}. Goal ${goal}` : `${MONEY_MADE}: ${amount} of ${goal}`}
-      className="tap-44 inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap tabular-nums hover:text-foreground"
-    >
-      {amount !== null ? (
-        <>
-          <span className="font-[560] text-foreground">{amount}</span>&nbsp;of {goal} earned
-        </>
-      ) : (
-        <>Goal {goal}</>
-      )}
-      <ChevronIcon size={14} aria-hidden className="text-foreground-muted" />
-    </Link>
   );
 }
 
@@ -255,7 +176,6 @@ function RecentRow({ row, onOpen }: { row: HomeRecentRow; onOpen(id: string): vo
 
 export function HomeScreen({
   greeting,
-  money,
   remixes,
   opener,
   field,
@@ -307,10 +227,13 @@ export function HomeScreen({
             {/* Every skill by stage (owner 2026-12-05), in the starters' 560. */}
             {!slashOpen && guide("mt-8 max-w-[560px]")}
           </div>
-          {/* No ground (owner 2026-12-09): as Home's dock, the field alone, the Claude app's 8 at
-              the phone's sides and foot. */}
-          <div data-part="dock" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
-            <div className="pointer-events-auto">{field}</div>
+          {/* As Home's dock: the field alone, the Claude app's 8 at the phone's sides and foot, the
+              page faint and soft in the gap under it on a phone (`ScrollEdge`, owner 2026-12-10). */}
+          <div data-part="dock" data-keyboard-dock="" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
+            <div className="pointer-events-auto relative">
+              {field}
+              <ScrollEdge side="bottom" className="absolute -inset-x-2 top-full h-2 -z-10 md:hidden" />
+            </div>
           </div>
         </div>
       </div>
@@ -325,7 +248,10 @@ export function HomeScreen({
             not in a row of its own above it (owner 2026-12-09). */}
         <div data-part="page" className="flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)]">
           {face && <FaceBlock face={face} />}
-          <div data-part="head" className="mt-3 flex items-center gap-3 px-1 md:mt-0">
+          {/* On a phone 20 under the page's top, the picture's own distance from the side (16 + 4), owner
+              2026-12-10: "move the headline and profile pic a bit down so it matches the margin on the
+              sides". No line under the greeting any more (the same day: "remove the earned line"). */}
+          <div data-part="head" className="mt-5 flex items-center gap-3 px-1 md:mt-0">
             {/* Phone only: the picture opens the drawer, which carries You, Earn and Settings as the
                 sidebar does. */}
             {opener && (
@@ -348,8 +274,6 @@ export function HomeScreen({
               {greeting ?? "\u00A0"}
             </h1>
           </div>
-          {/* On a phone under the greeting's text, not under the picture. */}
-          <IdentityLine face={face} money={money} className={opener ? "max-md:ml-12" : undefined} />
 
           {/* Every skill, by stage, under the greeting, scrolling with the page; from md up in the
               field's 720. It stays while the "/" list is open: that opens over the field. */}
@@ -372,13 +296,23 @@ export function HomeScreen({
               </ul>
             </section>
           )}
+          {/* Phone: room at the page's end for the keyboard (owner 2026-12-10): the page goes on under the
+              raised field and the keyboard, so its last row can still scroll up above the field
+              (`--kb-inset`, use-keyboard-viewport; none without the keyboard). */}
+          <div aria-hidden data-part="keyboard-room" className="shrink-0 md:hidden" style={{ height: "var(--kb-inset, 0px)" }} />
         </div>
 
-        {/* The dock: the field alone, floating. No ground and no fade around it (owner 2026-12-09: the
-            band cut the carousel off): the page passes under the field and stays seen beside and
-            below it. Taps outside the field go through to the page. */}
-        <div data-part="dock" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
-          <div className="pointer-events-auto mx-auto mt-2 w-full max-w-[720px]">{field}</div>
+        {/* The dock: the field alone, floating. No band behind it (owner 2026-12-09: the band cut the
+            carousel off). As the Claude app's (owner 2026-12-10, measured on its screenshots): the
+            page stays sharp right up to the field, shows soft through the field's light glass, and
+            in the gap under the field on a phone only faint and soft, so no card shows sharp there
+            (`ScrollEdge`). Taps outside the field go through to the page. `data-keyboard-dock`: a tap
+            on the field brings the keyboard up without Safari panning the page (use-keyboard-viewport). */}
+        <div data-part="dock" data-keyboard-dock="" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
+          <div className="pointer-events-auto relative mx-auto mt-2 w-full max-w-[720px]">
+            {field}
+            <ScrollEdge side="bottom" className="absolute -inset-x-2 top-full h-2 -z-10 md:hidden" />
+          </div>
         </div>
       </div>
     </div>

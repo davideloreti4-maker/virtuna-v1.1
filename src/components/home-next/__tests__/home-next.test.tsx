@@ -14,10 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ToastProvider } from "@/components/ui/toast";
 import type { ThreadSummary } from "@/hooks/queries";
-import { earnKeys, useEarn } from "@/hooks/queries/use-earn";
 import { useArchiveThread } from "@/hooks/queries/use-threads";
-import type { EarnPage } from "@/lib/earn/earn";
-import { MONEY_GOAL_CENTS, shortMoneyWord } from "@/lib/earn/earn-words";
 import type { LibraryChat, LibraryPage, LibrarySummary } from "@/lib/library/library-page";
 import { queryKeys } from "@/lib/queries/query-keys";
 import { clearActiveThreadCookie, getActiveThreadCookie } from "@/lib/threads/active-thread-cookie";
@@ -347,17 +344,8 @@ describe("HomeNext", () => {
   });
 });
 
-describe("HomeNext — Money made (Earn, step C; rulings 18 and 24; in the line under the greeting since 2026-12-04)", () => {
-  /** What `GET /api/earn` answers, in turn (the last one again once the others are used): a page, a status, or an answer on its way. */
-  let earnAnswers: Array<EarnPage | number | Promise<EarnPage | number>>;
-  const PAGE: EarnPage = { link: "https://maven.example.test/?ref=K349Z4QP", code: "K349Z4QP", name: "Nia Carter", joined: 2, whop: null };
-  const withWhop = (earnedCents: number | null): EarnPage => ({
-    ...PAGE,
-    whop: { canEnrol: true, knownAccount: false, username: "nia.example", earnedCents },
-  });
-
+describe("HomeNext — no earned line (owner 2026-12-10: \"remove the earned line\")", () => {
   beforeEach(() => {
-    earnAnswers = [PAGE];
     stubMatchMedia();
     vi.stubGlobal(
       "fetch",
@@ -366,10 +354,7 @@ describe("HomeNext — Money made (Earn, step C; rulings 18 and 24; in the line 
         if (url.endsWith("/api/profile")) return json({ name: "Nia Long", avatar: null, email: "x" });
         if (url.endsWith("/api/threads/list")) return json({ threads: [] });
         if (url.startsWith("/api/threads/library")) return json({ chats: [], next: null });
-        if (url === "/api/earn") {
-          const answer = await (earnAnswers.length > 1 ? earnAnswers.shift()! : earnAnswers[0]!);
-          return typeof answer === "number" ? json({ error: "x" }, answer) : json(answer);
-        }
+        if (url === "/api/earn") return json({ link: "x", code: "x", name: "Nia", joined: 0, whop: null });
         return json({}, 404);
       }),
     );
@@ -383,181 +368,15 @@ describe("HomeNext — Money made (Earn, step C; rulings 18 and 24; in the line 
     vi.restoreAllMocks();
   });
 
-  const moneyPart = () => document.querySelector<HTMLElement>('[data-part="money"]');
-  const moneyLink = () => screen.queryByRole("link", { name: /^Money made/ });
-  const earnRequests = () => requested().filter((url) => url.startsWith("/api/earn"));
-  const settle = (ms = 50) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
-
-  it("says nothing while Earn has not answered, then lands in the line: $0 of $65k earned, a link to Earn", async () => {
-    let answer!: (page: EarnPage) => void;
-    earnAnswers = [new Promise<EarnPage>((resolve) => (answer = resolve))];
+  it("does not ask Earn and draws no line under the greeting", async () => {
     renderHomeNext();
-    await waitFor(() => expect(earnRequests()).toHaveLength(1));
-    expect(moneyPart()).toBeNull();
-    expect(moneyLink()).toBeNull();
-
-    await act(async () => answer(PAGE));
-    const link = await screen.findByRole("link", { name: "Money made: $0 of $65k" });
-    expect(link).toHaveAttribute("href", "/earn");
-    expect(link.textContent?.replace(/\u00a0/g, " ")).toBe("$0 of $65k earned");
-    expect(moneyPart()).toBe(link);
-  });
-
-  it("the goal is built from its constant: $65k (owner 2026-11-26), where the rate was", async () => {
-    renderHomeNext();
-    const link = await screen.findByRole("link", { name: `Money made: $0 of ${shortMoneyWord(MONEY_GOAL_CENTS)}` });
-    expect(shortMoneyWord(MONEY_GOAL_CENTS)).toBe("$65k");
-    expect(link.textContent).not.toMatch(/Earn|%/);
-  });
-
-  it.each([
-    [2450, "$24.50"],
-    [124_000, "$1,240"],
-    [124_050, "$1,240.50"],
-    [0, "$0"],
-  ])("with Whop's number (%i cents) the amount is %s", async (cents, words) => {
-    earnAnswers = [withWhop(cents)];
-    renderHomeNext();
-    const link = await screen.findByRole("link", { name: `Money made: ${words} of $65k` });
-    expect(within(link).getByText(words)).toBeInTheDocument();
-  });
-
-  // Ruling 24c: "could not be read" is not "nothing earned".
-  it("an enrolled creator whose number could not be read is not told $0: Money made and the goal, no amount", async () => {
-    earnAnswers = [withWhop(null)];
-    renderHomeNext();
-    const link = await screen.findByRole("link", { name: "Money made. Goal $65k" });
-    expect(link).toHaveAttribute("href", "/earn");
-    expect(link).toHaveTextContent(/^Goal \$65k$/);
-    expect(link.textContent).not.toContain("$0");
-    expect(screen.queryByRole("link", { name: /^Money made:/ })).toBeNull();
-  });
-
-  it.each<[string, EarnPage["whop"]]>([
-    ["the payment side was not read (whop null)", null],
-    ["not enrolled, the number null", { canEnrol: true, knownAccount: false, username: null, earnedCents: null }],
-    ["not enrolled, a paying customer who has not set up payouts", { canEnrol: true, knownAccount: true, username: null, earnedCents: null }],
-    ["not enrolled, payouts not available here", { canEnrol: false, knownAccount: false, username: null, earnedCents: null }],
-    ["enrolled, nothing earned yet (Whop says 0)", { canEnrol: true, knownAccount: true, username: "nia.example", earnedCents: 0 }],
-  ])("%s: the amount is zero dollars, which is true", async (_name, whop) => {
-    earnAnswers = [{ ...PAGE, whop }];
-    renderHomeNext();
-    const link = await screen.findByRole("link", { name: "Money made: $0 of $65k" });
-    expect(within(link).getByText("$0")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Money made. Goal $65k" })).toBeNull();
-  });
-
-  it("the number read later (the next read answers it) takes its place in the same row", async () => {
-    earnAnswers = [withWhop(null), withWhop(2450)];
-    const { qc } = renderHomeNext();
-    await screen.findByRole("link", { name: "Money made. Goal $65k" });
-    const part = moneyPart();
+    await screen.findByRole("heading", { level: 1, name: /Nia/ });
     await act(async () => {
-      await qc.invalidateQueries({ queryKey: earnKeys.page });
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    const link = await screen.findByRole("link", { name: "Money made: $24.50 of $65k" });
-    expect(moneyPart()).toBe(part);
-    expect(part!.contains(link)).toBe(true);
-  });
-
-  it.each([
-    [404, "a funnel visitor (or the flag off on the server)"],
-    [401, "signed out"],
-    [500, "a server error"],
-  ])("a %i (%s): one request, the space collapses, nothing is shown, no error", async (status) => {
-    earnAnswers = [status];
-    // As the app's client: queries retry three times by default (here a millisecond apart).
-    renderHomeNext({}, new QueryClient({ defaultOptions: { queries: { retry: 3, retryDelay: 1 } } }));
-    await waitFor(() => expect(earnRequests()).toHaveLength(1));
-    await waitFor(() => expect(moneyPart()).toBeNull());
-    await settle(100);
-    expect(earnRequests()).toHaveLength(1);
-    expect(moneyLink()).toBeNull();
-    expect(screen.queryByText("Money made")).toBeNull();
-    expect(screen.queryByText(/couldn't/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  // Review M3: Home unmounts and mounts with every chat opened and left.
-  it("a refused answer is not asked again when Home mounts again: no request, and no space kept even for a moment", async () => {
-    earnAnswers = [404];
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: 3, retryDelay: 1 } } });
-    renderHomeNext({}, qc);
-    await waitFor(() => expect(earnRequests()).toHaveLength(1));
-    await waitFor(() => expect(moneyPart()).toBeNull());
-    cleanup();
-
-    renderHomeNext({}, qc);
-    // From its first render: Home as it is without the money.
-    expect(moneyPart()).toBeNull();
-    await settle(100);
-    expect(earnRequests()).toHaveLength(1);
-    expect(moneyPart()).toBeNull();
-    expect(moneyLink()).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("a request that fails before any answer (fetch throws, as with no connection): nothing, no error", async () => {
-    const base = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
-      if (String(input) === "/api/earn") throw new TypeError("Failed to fetch");
-      return base(input, init);
-    });
-    renderHomeNext();
-    await waitFor(() => expect(moneyPart()).toBeNull());
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("starts one GET /api/earn and nothing else of Earn's", async () => {
-    renderHomeNext();
-    await screen.findByRole("link", { name: "Money made: $0 of $65k" });
-    await settle(100);
-    expect(earnRequests()).toEqual(["/api/earn"]);
-    const init = vi.mocked(fetch).mock.calls.find(([input]) => String(input) === "/api/earn")![1];
-    expect(init?.method ?? "GET").toBe("GET");
-    // Every other request is one Home made before the row.
-    expect(requested().filter((url) => url !== "/api/earn").every((url) => ["/api/profile", "/api/threads/list"].includes(url) || url.startsWith("/api/threads/library"))).toBe(true);
-  });
-
-  it("shares the one GET with every other reader of useEarn (the sidebar's, Earn's): the same key", async () => {
-    function OtherReader() {
-      const earn = useEarn();
-      return <p>{earn.data ? "other reader has it" : "other reader waits"}</p>;
-    }
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <OtherReader />
-      </QueryClientProvider>,
-    );
-    renderHomeNext({}, qc);
-    await screen.findByRole("link", { name: "Money made: $0 of $65k" });
-    await screen.findByText("other reader has it");
-    await settle();
-    expect(earnRequests()).toHaveLength(1);
-  });
-
-  it("an answer already in the cache (read by the sidebar or Earn moments ago) is shown at once, with no request", async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    qc.setQueryData(earnKeys.page, withWhop(5880));
-    renderHomeNext({}, qc);
-    expect(screen.getByRole("link", { name: "Money made: $58.80 of $65k" })).toBeInTheDocument();
-    await settle(100);
-    expect(earnRequests()).toEqual([]);
-  });
-
-  it("once it has answered, a later failed read keeps the row as it was (Home never shows an error for it)", async () => {
-    earnAnswers = [withWhop(2450), 500];
-    const { qc } = renderHomeNext();
-    await screen.findByRole("link", { name: "Money made: $24.50 of $65k" });
-    await act(async () => {
-      await qc.invalidateQueries({ queryKey: earnKeys.page });
-    });
-    await waitFor(() => expect(earnRequests()).toHaveLength(2));
-    await settle();
-    expect(screen.getByRole("link", { name: "Money made: $24.50 of $65k" })).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(requested().filter((url) => url.startsWith("/api/earn"))).toEqual([]);
+    expect(document.querySelector('[data-part="money"], [data-part="identity"]')).toBeNull();
+    expect(screen.queryByText(/earned/)).toBeNull();
   });
 });
 

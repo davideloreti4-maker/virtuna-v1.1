@@ -17,10 +17,6 @@ import { DevHome, type DevHomeState } from "./dev-home";
  * - picked: Hooks picked; simulate: Simulate picked
  * - noname: a profile without a name; unlimited: a plan without a balance
  * - audience: the audience sheet open
- * - money: the "Money made" row above the field (Earn, rulings 18 and 24), saying $0. With
- *   `&earned=124050` it says that many cents ($1,240.50: a long amount, for the narrow widths); with
- *   `&earned=none` no amount (an enrolled creator whose number could not be read). Every other state
- *   is Home without the row.
  * - recent=1: Recent shown on desktop too, as while the sidebar is the rail
  * - remixes=ready: the remix carousel above the field, from four fixture drops; remixes=warming: its
  *   ghost cards. Without it, no carousel (the composer's warm is not run here: nothing is spent).
@@ -31,12 +27,8 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 // Kept here, not imported from the client module: a server file gets a client module's values as
 // references, not as the array.
-const STATES: readonly DevHomeState[] = ["empty", "chats", "plain", "picked", "simulate", "noname", "unlimited", "audience", "money"];
+const STATES: readonly DevHomeState[] = ["empty", "chats", "plain", "picked", "simulate", "noname", "unlimited", "audience"];
 const isState = (value: string): value is DevHomeState => (STATES as readonly string[]).includes(value);
-
-/** `earned`: whole cents ("124050"), or "none" for no amount; anything else is nothing earned. */
-const centsOf = (value: string | undefined): number | null =>
-  value === "none" ? null : value !== undefined && /^\d{1,12}$/.test(value) ? Number(value) : 0;
 
 export default async function DevHomePage({ searchParams }: { searchParams: Promise<Params> }) {
   // Home's new screen exists in the new look only; with the flag off this page does not exist either.
@@ -52,7 +44,6 @@ export default async function DevHomePage({ searchParams }: { searchParams: Prom
       key={`${state}-${recentOnDesktop}-${remixes}`}
       state={state}
       recentOnDesktop={recentOnDesktop}
-      earnedCents={centsOf(one(params.earned))}
       remixes={remixes}
     />
   );

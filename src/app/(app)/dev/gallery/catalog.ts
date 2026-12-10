@@ -427,7 +427,7 @@ export interface PageGroup {
 }
 
 // Typed by each page's own state type, so a renamed state fails tsc; the drift guard checks none is missing.
-const HOME_STATES: readonly DevHomeState[] = ["empty", "chats", "plain", "picked", "simulate", "noname", "unlimited", "audience", "money"];
+const HOME_STATES: readonly DevHomeState[] = ["empty", "chats", "plain", "picked", "simulate", "noname", "unlimited", "audience"];
 const LIBRARY_STATES: readonly DevLibraryState[] = ["chats", "loading", "empty", "drafts", "simulated", "saved", "search", "error"];
 const DISCOVER_STATES: readonly (DevDiscoverState | DevVideoState | DevCollectionState | DevWatchlistState | DevPullState | DevCreatorState)[] = [
   "videos",
