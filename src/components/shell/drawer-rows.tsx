@@ -377,14 +377,14 @@ export function DrawerRows({ actions, account, choose }: DrawerRowsProps): React
       {/* The foot: the account's picture at the left, New chat at the right. New chat is the one ink
           action here, a pill as the Claude app's "New session" (owner 2026-12-09; phone only, so not the
           new look's `next:` pill the button guard refuses). 28 from the sides and the foot, the pill's words
-          15 medium beside a 13 plus, as the app's (measured 2026-12-10). */}
+          15 medium (`font-[560]`, 500 in dark) beside a 13 plus, as the app's (measured 2026-12-10). */}
       <div className="flex shrink-0 items-center justify-between gap-3 px-7 pt-2 pb-7">
         <AccountMenu account={account} choose={choose} />
         <button
           type="button"
           onClick={newChat}
           className={cn(
-            "flex h-12 shrink-0 items-center gap-2 rounded-full bg-action pr-[15px] pl-[9px] text-ui leading-[21px] font-[500] text-action-foreground",
+            "flex h-12 shrink-0 items-center gap-2 rounded-full bg-action pr-[15px] pl-[9px] text-ui leading-[21px] font-[560] text-action-foreground",
             "transition-[scale] duration-150 motion-safe:active:scale-[0.98]",
           )}
         >

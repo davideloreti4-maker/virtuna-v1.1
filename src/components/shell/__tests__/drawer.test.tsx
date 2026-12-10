@@ -273,7 +273,7 @@ describe("Drawer: opening and what it holds", () => {
     // The foot 28 from the sides and the foot; the pill's words 15 medium.
     const pill = rows.getByRole("button", { name: "New chat" });
     expect(classes(pill.parentElement!)).toEqual(expect.arrayContaining(["px-7", "pb-7"]));
-    expect(classes(pill)).toEqual(expect.arrayContaining(["text-ui", "font-[500]", "h-12"]));
+    expect(classes(pill)).toEqual(expect.arrayContaining(["text-ui", "font-[560]", "h-12"]));
   });
 
   it("draws the places as plain rows, the open chat lit, and New chat as the ink pill", async () => {
