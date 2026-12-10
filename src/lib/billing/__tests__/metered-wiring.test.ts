@@ -22,6 +22,7 @@ const METERED_ROUTES = [
   "account-read/route.ts",
   "analyze/route.ts",
   "audiences/calibrate/route.ts",
+  "builds/run/route.ts",
   "discover/route.ts",
   "tools/chat/route.ts",
   "tools/explore/route.ts",
