@@ -96,20 +96,26 @@ describe("funnel v3", () => {
     const res = await post({ planId: "starter", trial: true, funnel: "v3" });
     expect(res.status).toBe(200);
     expect(calls[0]!.body.redirect_url).toBe("https://attilalabs.com/home?funnel=paid");
-    expect(metadataOf(calls[0]!).supabase_email).toBeNull();
+    // No email: the key is left out, as the route always sent it (never `null`).
+    expect(metadataOf(calls[0]!)).not.toHaveProperty("supabase_email");
     expect(logged).toHaveBeenCalledWith(expect.stringContaining("[checkout] funnel lead read failed"), "down");
     expect(JSON.stringify(logged.mock.calls)).not.toContain("lead@b.co");
   });
 
-  it("no lead row (or a row without an email) sends no email, and the checkout goes on", async () => {
+  it("no lead row (or a row without an email) leaves the email key out, and the checkout goes on", async () => {
     const calls = mockWhopFetch();
     await post({ planId: "starter", trial: true, funnel: "v3" });
     leadRow = { email: null };
     await post({ planId: "starter", trial: true, funnel: "v3" });
-    expect(calls).toHaveLength(2);
+    user = { id: "u1", email: undefined, is_anonymous: true };
+    await post({ planId: "starter", trial: true, funnel: "v3" });
+    user = { id: "u1", email: "", is_anonymous: true };
+    await post({ planId: "starter", trial: true, funnel: "v3" });
+    expect(calls).toHaveLength(4);
     for (const c of calls) {
       expect(c.body.redirect_url).toBe("https://attilalabs.com/home?funnel=paid");
-      expect(metadataOf(c).supabase_email).toBeNull();
+      expect(metadataOf(c)).not.toHaveProperty("supabase_email");
+      expect(metadataOf(c).supabase_user_id).toBe("u1");
     }
   });
 
@@ -132,6 +138,7 @@ describe("funnel v3", () => {
   });
 
   it("outside v3 the lead is never read and every return is as before", async () => {
+    user = { id: "u1", email: undefined, is_anonymous: true };
     leadRow = { email: "lead@b.co" };
     const calls = mockWhopFetch();
     await post({ planId: "starter", trial: true, funnel: true });
@@ -144,7 +151,19 @@ describe("funnel v3", () => {
       "https://attilalabs.com/audience/new?funnel=paid",
       "https://attilalabs.com/settings?tab=billing&checkout=success",
     ]);
-    for (const c of calls) expect(metadataOf(c).supabase_email).toBeNull();
+    // The wire format is today's: an account without an email sends no `supabase_email` key.
+    for (const c of calls) expect(metadataOf(c)).not.toHaveProperty("supabase_email");
+    expect(leadReads).toEqual([]);
+  });
+
+  it("outside v3 the account's email goes out exactly as the account holds it", async () => {
+    const calls = mockWhopFetch();
+    user = { id: "u2", email: "own@b.co", is_anonymous: false };
+    await post({ planId: "starter", trial: true });
+    user = { id: "u1", email: "", is_anonymous: true };
+    await post({ planId: "starter", trial: true, funnel: true });
+    expect(metadataOf(calls[0]!).supabase_email).toBe("own@b.co");
+    expect(metadataOf(calls[1]!).supabase_email).toBe("");
     expect(leadReads).toEqual([]);
   });
 });

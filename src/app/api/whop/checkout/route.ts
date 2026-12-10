@@ -117,12 +117,13 @@ export async function POST(request: Request) {
     // Funnel v3 (spec 2026-12-10 part 1): Home's first run. A server literal; nothing from the request.
     const v3Return = funnel === "v3" ? FUNNEL_V3_RETURN_PATH : null;
     // The anonymous buyer has no email; the funnel's step 1 kept one. Whop charges the address locked in its form,
-    // which is the same one. A read failure never blocks a purchase.
-    let buyerEmail: string | null = user.email ?? null;
+    // which is the same one. A read failure never blocks a purchase. No email at all stays `undefined`, so
+    // JSON.stringify leaves the key out: the wire format Whop has always received (never `null`).
+    let buyerEmail: string | undefined = user.email;
     if (!buyerEmail && funnel === "v3") {
       const { data: lead, error: leadError } = await supabase.from("funnel_leads").select("email").eq("user_id", user.id).maybeSingle();
       if (leadError) console.error("[checkout] funnel lead read failed; no email in metadata", leadError.message);
-      buyerEmail = (lead as { email: string | null } | null)?.email ?? null;
+      buyerEmail = (lead as { email: string | null } | null)?.email || undefined;
     }
 
     // 5. Create the Whop checkout session.
