@@ -37,6 +37,8 @@ export interface AskAnswers {
    * stored row (and across the live turn folding into history, which mounts the panel again).
    */
   markSent?: (askId: string, record: AskRecord) => void;
+  /** The send was refused before anything was saved (the weekly meter): the panel can be answered again. */
+  unmarkSent?: (askId: string) => void;
 }
 
 export const AskAnswersContext = createContext<AskAnswers | null>(null);

@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
@@ -45,8 +45,8 @@ const panelTurn = { userTurn: "What should my first video be?", blocks: [ASK, md
 const PICKS = [{ q: 0, options: [1] }];
 
 type Props = Parameters<typeof PersistedThreadStream>[0];
-function draw(props: Props) {
-  const send = vi.fn<FollowupHandler>();
+function draw(props: Props, sendImpl?: FollowupHandler) {
+  const send = vi.fn<FollowupHandler>(sendImpl);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (p: Props) => (
     <QueryClientProvider client={qc}>
@@ -101,6 +101,21 @@ describe("the ask-back panel in a thread", () => {
     // The held send goes: its question is the live turn.
     redraw({ persistedTurns: [panelTurn], liveTurn: { userTurn: "Instagram", blocks: [], live: { skill: "chat", isStreaming: true } } });
     expect(panel()?.textContent).toBe("Platform: Instagram");
+  });
+
+  it("a send the meter refuses (held through the fold) leaves the panel answerable again", async () => {
+    let refuse!: () => void;
+    const outcome = new Promise<"refused">((resolve) => (refuse = () => resolve("refused")));
+    const live = { userTurn: "What should my first video be?", blocks: [md("One thing first."), ASK], live: { skill: "chat" as const, isStreaming: false } };
+    const { redraw } = draw({ persistedTurns: [], liveTurn: live }, () => outcome);
+    fireEvent.click(screen.getByRole("button", { name: "Instagram" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    // The fold: the panel drawn anew in history, answered from the thread's record.
+    redraw({ persistedTurns: [panelTurn] });
+    expect(panel()?.dataset.state).toBe("answered");
+    await act(async () => refuse());
+    expect(panel()?.dataset.state).toBe("open");
+    expect(screen.getByRole("button", { name: "Submit" })).toBeTruthy();
   });
 
   it("answered in a reloaded thread: one quiet line, the chips under the last answer", () => {

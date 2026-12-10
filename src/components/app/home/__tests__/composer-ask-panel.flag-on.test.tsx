@@ -148,6 +148,16 @@ const askingThread = () => ({
   simSeals: {},
 });
 const panel = () => document.querySelector<HTMLElement>('[data-part="ask-panel"]');
+/** The weekly meter's refusal, as the chat route answers it before anything is saved. */
+const METER_WALL = {
+  error: "credit_quota_exceeded",
+  message: "You've used this week's usage. It resets on Monday.",
+  tier: "starter",
+  inTrial: false,
+  reason: "allowance",
+  percentUsed: 100,
+  resetsAt: "2026-12-14T00:00:00.000Z",
+};
 
 describe("the composer and an ask-back panel", () => {
   it("opens with the panel open; Submit sends the label as the ask and the picks as `answer`", async () => {
@@ -167,5 +177,28 @@ describe("the composer and an ask-back panel", () => {
     await waitFor(() => expect(panel()?.dataset.state).toBe("answered"));
     expect(panel()?.textContent).toBe("Platform: Instagram");
     expect(threadText()).toContain("Instagram");
+  });
+
+  it("a send the meter refuses: the sent question goes, the panel can be answered and sent again", async () => {
+    threadFixture = askingThread();
+    let refuse = true;
+    streams["/api/tools/chat"] = (signal) =>
+      refuse ? ({ ok: false, status: 402, json: async () => METER_WALL } as unknown as Response) : sse(signal, [], false);
+    await renderComposer();
+    await waitFor(() => expect(panel()?.dataset.state).toBe("open"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Instagram" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(requests("/api/tools/chat").length).toBe(1));
+    await waitFor(() => expect(panel()?.dataset.state).toBe("open"));
+    expect(threadText()).not.toContain("Platform: Instagram");
+    // The sent question is gone: the thread holds its one question again.
+    expect(screen.getAllByRole("heading", { name: "You" })).toHaveLength(1);
+
+    refuse = false;
+    fireEvent.click(screen.getByRole("button", { name: "Instagram" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(requests("/api/tools/chat").length).toBe(2));
+    expect(bodyOf(requests("/api/tools/chat")[1]!)).toMatchObject({ ask: "Instagram", answer: { askId: ASK_ID } });
   });
 });

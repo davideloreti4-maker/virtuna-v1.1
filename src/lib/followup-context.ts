@@ -38,13 +38,17 @@ import type { AskAnswerProps } from '@/lib/tools/blocks';
  *
  * `opts.answer` is an ask-back panel's answer (Part 2, `AskPanel`): `prompt` is its visible text (the picked label,
  * or a line per question), and the answer names the panel and its picks. The composer sends it as the chat body's
- * `answer`; the route reads it against the STORED panel and keeps it on the question row.
+ * `answer`; the route reads it against the STORED panel and keeps it on the question row. That send reports how it
+ * ended: `"refused"` when the weekly meter refused it before anything was saved, so the panel can be answered again.
  */
 export type FollowupHandler = (
   prompt: string,
   skill?: string,
   opts?: { cards?: string[]; anchor?: string; resumeOf?: string; answer?: AskAnswerProps },
-) => void;
+) => void | Promise<FollowupOutcome>;
+
+/** How a follow-up's send ended, when the caller has something to undo (`useChatStream`'s start outcome). */
+export type FollowupOutcome = 'refused' | undefined;
 
 export const FollowupContext = createContext<FollowupHandler | undefined>(undefined);
 

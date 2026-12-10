@@ -23,7 +23,8 @@ import { CheckIcon } from "./answer-icons";
  *     picks and moves on to the next question (on the last it arms Submit). Multi: rows toggle with a check.
  *     Skip (local: the panel says "Skipped", the field takes the cursor, nothing is saved) and Submit (once every
  *     question has a pick or typed text; "Next" while a later question still has none). Keys: 1 to 4 pick (the
- *     next number opens Other), Enter does the primary, Escape skips.
+ *     next number opens Other), Enter does the primary, Escape skips (in the Other field it closes that field).
+ *     The keys work once the panel has the cursor: it takes it as it opens only when nothing else has it.
  *   - answered: one quiet line per question, `<header>: <answer>`.
  *   - neither (a newer message came instead): the question in one quiet line, "Not answered".
  * Submit sends the visible text (`visibleText`) through the thread's one send (`useFollowupHandler`) with the
@@ -102,6 +103,10 @@ export function AskPanel({ block }: { block: AskUserBlock }) {
         setSent(r);
         answers?.markSent?.(askId, r);
       }}
+      onRefused={() => {
+        setSent(null);
+        answers?.unmarkSent?.(askId);
+      }}
       onSkip={() => setSkipped(true)}
     />
   );
@@ -115,21 +120,23 @@ function focusComposer() {
   field?.focus();
 }
 
-/** May the panel take the cursor as it opens? Not from a field holding words, nor from another control. */
+/** May the panel take the cursor as it opens? Only when nothing has it: never from the thread's field or any other
+ *  control, empty or not (typed keys would land in the panel: "1" and Enter would send an answer). */
 function mayTakeFocus(): boolean {
   const el = document.activeElement;
-  if (!el || el === document.body) return true;
-  if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value.trim() === "";
-  return false;
+  return !el || el === document.body;
 }
 
 function OpenPanel({
   block,
   onSent,
+  onRefused,
   onSkip,
 }: {
   block: AskUserBlock;
   onSent: (record: AskRecord) => void;
+  /** The send was refused before anything was saved (the weekly meter): answerable again. */
+  onRefused: () => void;
   onSkip: () => void;
 }) {
   const send = useFollowupHandler();
@@ -152,8 +159,7 @@ function OpenPanel({
   const primaryLabel = several && !ready ? "Next" : "Submit";
   const primaryOn = ready ? !!send : several && hasAnswer(draft);
 
-  // Opened: in view above the field, and the cursor on the question so the keys work (not taken from words
-  // being typed elsewhere).
+  // Opened: in view above the field; the cursor on the question only when nothing has it (`mayTakeFocus`).
   useEffect(() => {
     const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     cardRef.current?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
@@ -202,7 +208,9 @@ function OpenPanel({
     });
     const text = visibleText(block, picks);
     onSent({ text, picks });
-    send(text, undefined, { answer: { askId, picks } });
+    void Promise.resolve(send(text, undefined, { answer: { askId, picks } })).then((outcome) => {
+      if (outcome === "refused") onRefused();
+    });
   };
 
   const primary = () => {
@@ -227,8 +235,8 @@ function OpenPanel({
     const inOther = target === otherRef.current;
     if (e.key === "Escape") {
       e.preventDefault();
-      // In an empty Other field, Escape closes the field; anywhere else it skips.
-      if (inOther && !draft.other?.trim()) {
+      // In the Other field, Escape closes that field (the panel and its other picks stay); anywhere else it skips.
+      if (inOther) {
         setDraft({ ...draft, other: null });
         focusNext.current = "group";
       } else skip();

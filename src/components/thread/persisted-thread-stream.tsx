@@ -27,7 +27,8 @@
  * Ask-back panels (Part 2): the stream provides the thread's answers (`AskAnswersContext`), read off the turns it
  * holds and the live one (`askRowsOf`): which panels a question row answers, and the one still open (the newest,
  * with no question after it; the live turn's own while it is the last turn). An answer the creator has just sent
- * counts as answered here (`markSent`) until the reload brings its row. The turn holding the open panel takes
+ * counts as answered here (`markSent`) until the reload brings its row, or until the weekly meter refuses it
+ * (`unmarkSent`: nothing was saved, the panel can be answered again). The turn holding the open panel takes
  * no next-step chips: the panel is the next step.
  */
 
@@ -136,13 +137,23 @@ export function PersistedThreadStream({
     (askId: string, record: AskRecord) => setSent((m) => new Map(m).set(askId, record)),
     [],
   );
+  const unmarkSent = useCallback(
+    (askId: string) =>
+      setSent((m) => {
+        if (!m.has(askId)) return m;
+        const next = new Map(m);
+        next.delete(askId);
+        return next;
+      }),
+    [],
+  );
   const asks = useMemo<AskAnswers>(() => {
     const rows = askRowsOf(persistedTurns, liveTurn ?? null, !!tail);
     // A stored answer wins over the one sent from here: it is what the route kept.
     const answered = new Map([...sent, ...answeredAsks(rows)]);
     const open = latestOpenAskId(rows);
-    return { answered, openAskId: open !== null && answered.has(open) ? null : open, markSent };
-  }, [persistedTurns, liveTurn, tail, sent, markSent]);
+    return { answered, openAskId: open !== null && answered.has(open) ? null : open, markSent, unmarkSent };
+  }, [persistedTurns, liveTurn, tail, sent, markSent, unmarkSent]);
 
   if (persistedTurns.length === 0 && !liveTurn && !tail) return null;
 

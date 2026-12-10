@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
 import { AskAnswersContext, type AskAnswers } from "@/lib/thread-next/ask-answers";
@@ -70,8 +70,8 @@ const THREE: AskUserBlock = {
   },
 };
 
-function draw(block: AskUserBlock, answers: Partial<AskAnswers> = {}) {
-  const send = vi.fn<FollowupHandler>();
+function draw(block: AskUserBlock, answers: Partial<AskAnswers> = {}, sendImpl?: FollowupHandler) {
+  const send = vi.fn<FollowupHandler>(sendImpl);
   const value: AskAnswers = { answered: new Map(), openAskId: block.props.askId, ...answers };
   render(
     <FollowupContext.Provider value={send}>
@@ -198,6 +198,69 @@ describe("AskPanel, open", () => {
     fireEvent.click(option("Both"));
     fireEvent.click(submit());
     expect(markSent).toHaveBeenCalledWith(ASK_ID, { text: "Both", picks: [{ q: 0, options: [2] }] });
+  });
+});
+
+describe("AskPanel, fix round 1", () => {
+  it("never takes focus from the thread field: typing 1 then Enter there sends no answer", () => {
+    const field = document.createElement("textarea");
+    document.body.appendChild(field);
+    field.focus();
+    try {
+      const send = draw(ONE);
+      expect(document.activeElement).toBe(field);
+      // The creator types where the cursor is.
+      fireEvent.keyDown(document.activeElement!, { key: "1" });
+      fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+      expect(send).not.toHaveBeenCalled();
+      expect(option("TikTok").getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      field.remove();
+    }
+  });
+
+  it("takes focus as it opens only when nothing has it", () => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    draw(ONE);
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Which platform are these for?" }));
+  });
+
+  it("Escape in the Other field closes the field only: the panel and its other picks stay", () => {
+    draw(THREE);
+    fireEvent.click(option("Instagram"));
+    fireEvent.click(option("Short"));
+    fireEvent.click(option("Other"));
+    const field = screen.getByRole("textbox", { name: "Other answer" });
+    fireEvent.change(field, { target: { value: "about a minute" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Other answer" })).toBeNull();
+    expect(panel().dataset.state).toBe("open");
+    expect(option("Short").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "1 Platform" }));
+    expect(option("Instagram").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("a send the meter refuses leaves the panel answerable again", async () => {
+    const unmarkSent = vi.fn();
+    const send = draw(ONE, { markSent: vi.fn(), unmarkSent }, () => Promise.resolve("refused" as const));
+    fireEvent.click(option("Instagram"));
+    fireEvent.click(submit());
+    expect(send).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(unmarkSent).toHaveBeenCalledWith(ASK_ID);
+    expect(panel().dataset.state).toBe("open");
+    // And it can be sent again.
+    fireEvent.click(option("Instagram"));
+    fireEvent.click(submit());
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("a send that went through keeps the panel answered", async () => {
+    draw(ONE, {}, () => Promise.resolve(undefined));
+    fireEvent.click(option("Instagram"));
+    fireEvent.click(submit());
+    await act(async () => {});
+    expect(panel().dataset.state).toBe("answered");
   });
 });
 

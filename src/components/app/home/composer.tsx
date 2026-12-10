@@ -178,7 +178,7 @@ import type { Audience } from "@/lib/audience/audience-types";
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
 import { useIdeasStream } from "@/hooks/queries/use-ideas-stream";
 import { useHooksStream } from "@/hooks/queries/use-hooks-stream";
-import { useChatStream } from "@/hooks/queries/use-chat-stream";
+import { useChatStream, type ChatStartOutcome } from "@/hooks/queries/use-chat-stream";
 import { PersistedThreadStream, type LiveTurn } from "@/components/thread/persisted-thread-stream";
 import { useActiveRun } from "@/components/app/home/use-active-run";
 import type { ChatTurnKind } from "@/lib/tools/chat-followups";
@@ -2760,7 +2760,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   //
   // `opts.answer` is an ask-back panel's answer (Part 2, `AskPanel`): `prompt` is its visible text, drawn as the
   // sent bubble, and the answer goes as the chat body's `answer` (no skill, no rider: the route reads what an
-  // option runs from the stored panel). Held like a chip while the last answer's stream is still open.
+  // option runs from the stored panel). Held like a chip while the last answer's stream is still open. It resolves
+  // to the start's outcome: on `"refused"` (the weekly meter, before anything was saved; the wall is up) the
+  // question on screen goes back to what it was, as a typed send's does, and the panel is answerable again.
   const sendChatFollowup = useCallback(
     (prompt: string, skill?: string, opts?: Parameters<FollowupHandler>[2]) => {
       const t = prompt.trim();
@@ -2776,13 +2778,21 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       }
       const answer = opts?.answer;
       if (answer) {
-        sendOrHold(() => {
-          showSentTurn();
-          setLastUserTurn(t);
-          chat.reset();
-          void chat.start(t, platform, undefined, { answer });
+        return new Promise<ChatStartOutcome>((resolve) => {
+          sendOrHold(() => {
+            const turnBefore = lastUserTurnRef.current;
+            showSentTurn();
+            setLastUserTurn(t);
+            chat.reset();
+            void chat.start(t, platform, undefined, { answer }).then((outcome) => {
+              if (outcome === "refused") {
+                setLastUserTurn((cur) => (cur === t ? turnBefore : cur));
+                releaseSend();
+              }
+              resolve(outcome);
+            });
+          });
         });
-        return;
       }
       // New look: held while the last answer's stream is still open (`sendOrHold`, as a card's script).
       sendOrHold(() => {
@@ -2805,7 +2815,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         );
       });
     },
-    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn],
+    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn, releaseSend],
   );
 
   // ── Try again, Edit and the version arrows (spec 2026-12-07-chat-regenerate-edit §6.3–§6.6) ──
