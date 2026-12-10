@@ -17,6 +17,7 @@ import { createLogger } from "@/lib/logger";
 
 import { progressAfter, progressOfRow, progressWriter, type BuildProgress } from "./build-progress";
 import { BUILD_MAX_ATTEMPTS, type AudienceBuildRow, type BuildStatus } from "./builds";
+import { setLastAudience } from "./last-audience";
 import { readLead } from "./lead";
 import { sendReadyMails } from "./ready-mail";
 import { recordStep } from "./server-steps";
@@ -150,10 +151,7 @@ async function finishBuild(
   if (outcome.kind === "done") {
     if (!(await settleDone({ status: "done", step: 3, audience_id: outcome.audience.id, finished_at: at, error: null }))) return "superseded";
     // The audience new chats use, as the guided build makes it in the browser (spec deviation 8).
-    const { error } = await db
-      .from("user_settings")
-      .upsert({ user_id: row.user_id, last_audience_id: outcome.audience.id }, { onConflict: "user_id" });
-    if (error) log.warn("last audience not set", { buildId: row.id, error: error.message });
+    await setLastAudience(db, row.user_id, outcome.audience.id);
     const started = Date.parse(row.started_at ?? row.created_at);
     await recordStep(db, row.user_id, session, "build_ready", {
       kind: row.kind,

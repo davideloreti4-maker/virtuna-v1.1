@@ -1,14 +1,17 @@
 /**
  * build-recovery.ts — the 15-minute cron's part in the build (spec part 2, "Recovered by part 1's 15-minute cron"):
- * a running build whose heartbeat is older than 6 minutes is taken back (queued once more while an attempt is
- * left, else failed: `recover_stale_audience_builds`), and a queued build nobody started within 2 minutes of its
- * last queue is started (`kickBuild`). Re-queued rows are started in the same run.
+ * a running build whose heartbeat is older than 6 minutes is taken back (`recover_stale_audience_builds`: done when
+ * it already saved its audience, else queued once more while an attempt is left, else failed), and a queued build
+ * nobody started within 2 minutes of its last queue is started (`kickBuild`). Re-queued rows are started in the same
+ * run; a done one gets what the runner's own done gives it (`build_ready`, the audience new chats use), and its ready
+ * mail comes from the ready-mail job right after this one.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { kickBuild } from "./build-queue";
 import { BUILD_QUEUED_GRACE_MS, BUILD_STALE_MS, type AudienceBuildRow } from "./builds";
 import type { CronJob } from "./cron-jobs";
+import { setLastAudience } from "./last-audience";
 import { readLead } from "./lead";
 import { recordStep } from "./server-steps";
 
@@ -31,7 +34,14 @@ export const buildRecoveryJob: CronJob = {
         continue;
       }
       const lead = await readLead(db, b.user_id).catch(() => null);
-      await recordStep(db, b.user_id, lead?.funnel_session_id ?? null, "build_failed", { kind: b.kind, reason: "stalled" });
+      const session = lead?.funnel_session_id ?? null;
+      if (b.status === "done") {
+        // Stalled after it saved its audience (in the run's best-effort tail or its last write): finished, not failed.
+        if (b.audience_id) await setLastAudience(db, b.user_id, b.audience_id);
+        await recordStep(db, b.user_id, session, "build_ready", { kind: b.kind, recovered: true });
+        continue;
+      }
+      await recordStep(db, b.user_id, session, "build_failed", { kind: b.kind, reason: "stalled" });
     }
 
     const { data: queued, error: queuedError } = await db

@@ -13,13 +13,18 @@ const NOW = new Date("2026-12-10T12:00:00Z");
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
 const b = (id: string, over: Row): Row => ({ id, user_id: `u-${id}`, kind: "account", platform: "tiktok", handle: "sierra", goal: "grow", attempts: 1, error: null, ...over });
 
-/** The migration's recover function, row by row. */
+/** The migration's recover function, row by row: one that saved its audience is done, others queued or failed. */
 const recover = (args: Row, tables: Map<string, Row[]>) =>
   (tables.get("audience_builds") ?? [])
     .filter((r) => r.status === "running" && Date.parse(String(r.heartbeat_at)) < Date.parse(String(args.p_stale_before)))
     .map((r) => {
-      const again = Number(r.attempts) < 2;
-      Object.assign(r, { status: again ? "queued" : "failed", error: "stalled", heartbeat_at: NOW.toISOString(), finished_at: again ? null : NOW.toISOString() });
+      const at = NOW.toISOString();
+      if (r.audience_id != null) {
+        Object.assign(r, { status: "done", step: 3, error: null, heartbeat_at: at, finished_at: at });
+      } else {
+        const again = Number(r.attempts) < 2;
+        Object.assign(r, { status: again ? "queued" : "failed", error: "stalled", heartbeat_at: at, finished_at: again ? null : at });
+      }
       return { ...r };
     });
 
@@ -50,6 +55,36 @@ describe("buildRecoveryJob", () => {
     expect(rows.alive).toMatchObject({ status: "running" });
     expect(kicked()).toEqual(["stalled-1"]);
     expect(db.rows("funnel_events")).toEqual([expect.objectContaining({ user_id: "u-stalled-2", payload: expect.objectContaining({ step: "build_failed", reason: "stalled" }) })]);
+  });
+
+  it("a build that stalled after saving its audience is done: build_ready, not build_failed, the audience new chats use, no kick", async () => {
+    const db = fakeDb(
+      {
+        audience_builds: [b("saved", { status: "running", heartbeat_at: ago(7), attempts: 1, step: 2, audience_id: "aud-1" })],
+        funnel_leads: [{ user_id: "u-saved", funnel_session_id: "sess-2" }],
+      },
+      { rpc: { recover_stale_audience_builds: recover } },
+    );
+    // Neither a start nor a failure (the count is kicks the runner took + builds this run failed).
+    expect(await buildRecoveryJob.run(db.client, NOW)).toBe(0);
+    expect(db.rows("audience_builds")[0]).toMatchObject({ status: "done", step: 3, error: null, attempts: 1, finished_at: NOW.toISOString() });
+    expect(kicked()).toEqual([]);
+    expect(db.rows("funnel_events")).toEqual([
+      expect.objectContaining({ user_id: "u-saved", session_id: "sess-2", payload: { kind: "account", recovered: true, step: "build_ready", flow: "v3" } }),
+    ]);
+    expect(db.rows("user_settings")).toEqual([expect.objectContaining({ user_id: "u-saved", last_audience_id: "aud-1" })]);
+  });
+
+  it("a done build's last-audience write that fails is logged; its build_ready is still recorded", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const db = fakeDb(
+      { audience_builds: [b("saved", { status: "running", heartbeat_at: ago(7), attempts: 1, audience_id: "aud-1" })] },
+      { rpc: { recover_stale_audience_builds: recover }, failOn: { user_settings: { message: "permission denied" } } },
+    );
+    expect(await buildRecoveryJob.run(db.client, NOW)).toBe(0);
+    expect(db.rows("funnel_events")).toEqual([expect.objectContaining({ payload: expect.objectContaining({ step: "build_ready" }) })]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/last audience not set.*permission denied/));
+    warn.mockRestore();
   });
 
   it("starts a queued build nobody started for 2 minutes; leaves a fresh one to its own kick", async () => {
