@@ -61,6 +61,10 @@ const TOPIC_IN_QUESTION_CAP = 60;
 
 const MAKE: Record<GeneratorRoute, string> = { ideas: "Make ideas", hooks: "Make hooks", script: "Write a script" };
 const NOUN: Record<GeneratorRoute, string> = { ideas: "Ideas", hooks: "Hooks", script: "A script" };
+/** What a pack of each skill's cards is called in a rewrite panel ("Rewrite these 3 hooks"). */
+const PACK_NOUN: Record<GeneratorRoute, string> = { ideas: "ideas", hooks: "hooks", script: "script lines" };
+
+type PanelOption = RouterPanel["options"][number];
 
 /** Cut at a word boundary and add "…" when longer than `cap`. */
 export function clip(text: string, cap: number): string {
@@ -89,35 +93,61 @@ function runIntent(skill: GeneratorRoute, args: SkillToolArgs): RouterIntent {
   return {
     kind: "run",
     skill,
-    topic: args.topic ?? args.anchor ?? "",
+    // A rewrite of the pack with no topic runs on its first line, never on "".
+    topic: args.topic || args.anchor || args.cards?.[0] || "",
     ...(args.anchor ? { anchor: args.anchor } : {}),
     ...(args.count ? { count: args.count } : {}),
     ...(args.cards ? { cards: args.cards } : {}),
   };
 }
 
+function justAnswer(rawAsk: string): PanelOption {
+  return { label: "Just answer", description: "Answer in the chat. Nothing runs.", intent: { kind: "chat", ask: rawAsk } };
+}
+
 function confirmPanel(skill: GeneratorRoute, args: SkillToolArgs, rawAsk: string): RouterPanel {
-  const topic = clip(args.topic ?? args.anchor ?? "", TOPIC_IN_QUESTION_CAP);
+  const subject = args.topic || args.anchor;
+  // A rewrite of the pack with no topic: the panel names the pack, never an empty topic.
+  if (!subject && args.cards?.length) {
+    const n = args.cards.length;
+    return {
+      question: `Rewrite these ${n} ${PACK_NOUN[skill]}, or just answer?`,
+      header: "Next step",
+      options: [
+        { label: "Rewrite them", description: `Rewrites the ${n} on screen.`, intent: runIntent(skill, args) },
+        justAnswer(rawAsk),
+      ],
+      other: { kind: "route" },
+    };
+  }
+  const topic = clip(subject ?? "", TOPIC_IN_QUESTION_CAP);
   return {
     question: `${MAKE[skill]} about “${topic}”, or just answer?`,
     header: "Next step",
     options: [
       { label: MAKE[skill], description: clip(`Runs on “${topic}”.`, DESCRIPTION_CAP), intent: runIntent(skill, args) },
-      { label: "Just answer", description: "Answer in the chat. Nothing runs.", intent: { kind: "chat", ask: rawAsk } },
+      justAnswer(rawAsk),
     ],
     other: { kind: "route" },
   };
 }
 
-function pickCardPanel(skill: GeneratorRoute, cards: CardOnScreen[]): RouterPanel {
+/** Each line once, at most 3 cards, then "Just answer": a misrouted question is never left with only paid choices. */
+function pickCardPanel(skill: GeneratorRoute, cards: CardOnScreen[], rawAsk: string): RouterPanel {
+  const unique = cards.filter((c, i) => cards.findIndex((o) => o.line === c.line) === i);
   return {
     question: `${NOUN[skill]} for which one?`,
     header: "Pick one",
-    options: cards.slice(0, MAX_OPTIONS).map((c) => ({
-      label: clip(c.line, LABEL_CAP),
-      description: clip(c.line, DESCRIPTION_CAP),
-      intent: { kind: "run", skill, topic: c.line, ...(skill !== "ideas" ? { anchor: c.line } : {}) },
-    })),
+    options: [
+      ...unique.slice(0, MAX_OPTIONS - 1).map(
+        (c): PanelOption => ({
+          label: clip(c.line, LABEL_CAP),
+          description: clip(c.line, DESCRIPTION_CAP),
+          intent: { kind: "run", skill, topic: c.line, ...(skill !== "ideas" ? { anchor: c.line } : {}) },
+        }),
+      ),
+      justAnswer(rawAsk),
+    ],
     other: { kind: "topic", skill },
   };
 }
@@ -128,14 +158,15 @@ function nichePanel(skill: GeneratorRoute, niche: string, rawAsk: string): Route
     header: "Topic",
     options: [
       { label: clip(niche, LABEL_CAP), description: "Your niche, from your profile.", intent: { kind: "run", skill, topic: niche } },
-      { label: "Just answer", description: "Answer in the chat. Nothing runs.", intent: { kind: "chat", ask: rawAsk } },
+      justAnswer(rawAsk),
     ],
     other: { kind: "topic", skill },
   };
 }
 
 export function decideRoute(d: DecideInput): Decision {
-  // Rule 1: a skill the creator already chose runs; the router only supplied its topic and count.
+  // Rule 1: a skill the creator already chose runs. The router only fills what the choice did not carry: its
+  // topic and count, and its anchor and rewrite pack when no armed anchor or armed cards came with the skill.
   if (d.armed) return { kind: "run", skill: d.armed, args: argsFor(d.armed, d), alsoAnswer: false };
 
   const r = d.route;
@@ -169,7 +200,7 @@ export function decideRoute(d: DecideInput): Decision {
   if (!missing && r.confidence >= RUN_AT) return { kind: "run", skill, args, alsoAnswer: r.also_answer };
   // Rule 3.
   if (!missing) return { kind: "ask", panel: confirmPanel(skill, args, d.rawAsk) };
-  if (d.cards.length >= 2) return { kind: "ask", panel: pickCardPanel(skill, d.cards) };
+  if (d.cards.length >= 2) return { kind: "ask", panel: pickCardPanel(skill, d.cards, d.rawAsk) };
   if (d.niche) return { kind: "ask", panel: nichePanel(skill, d.niche, d.rawAsk) };
   return { kind: "chat" };
 }

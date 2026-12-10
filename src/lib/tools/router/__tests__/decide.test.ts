@@ -47,8 +47,37 @@ describe("decideRoute", () => {
     expect(d.panel.options.map((o) => o.intent)).toEqual([
       { kind: "run", skill: "hooks", topic: "Cook once, eat all week", anchor: "Cook once, eat all week" },
       { kind: "run", skill: "hooks", topic: "The 3 dollar lunch", anchor: "The 3 dollar lunch" },
+      { kind: "chat", ask: "5 hooks about meal prep" },
     ]);
+    expect(d.panel.options.at(-1)!.label).toBe("Just answer");
     expect(d.panel.other).toEqual({ kind: "topic", skill: "hooks" });
+  });
+  it("the pick panel offers each line once, at most 3 cards, then Just answer", () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ id: `c${i + 1}`, line: `Idea ${i + 1}`, kind: "idea" as const }));
+    const capped = decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: many }));
+    expect(capped.kind === "ask" && capped.panel.options.map((o) => o.label)).toEqual(["Idea 1", "Idea 2", "Idea 3", "Just answer"]);
+    const dupes = [...cards, { id: "c3", line: "Cook once, eat all week", kind: "idea" as const }];
+    const deduped = decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: dupes }));
+    expect(deduped.kind === "ask" && deduped.panel.options.map((o) => o.label)).toEqual([
+      "Cook once, eat all week", "The 3 dollar lunch", "Just answer",
+    ]);
+  });
+  it("a rewrite of the pack with no topic names the pack, never an empty topic", () => {
+    const d = decideRoute(base({ route: route({ topic: null, rewrite: true, confidence: 0.6 }), cards }));
+    expect(d.kind).toBe("ask");
+    if (d.kind !== "ask") return;
+    expect(d.panel.question).toBe("Rewrite these 2 hooks, or just answer?");
+    expect(d.panel.options[0]).toEqual({
+      label: "Rewrite them",
+      description: "Rewrites the 2 on screen.",
+      intent: { kind: "run", skill: "hooks", topic: "Cook once, eat all week", cards: ["Cook once, eat all week", "The 3 dollar lunch"] },
+    });
+    expect(d.panel.options[1]!.intent).toEqual({ kind: "chat", ask: "5 hooks about meal prep" });
+    expect(JSON.stringify(d.panel)).not.toContain("“”");
+    const script = decideRoute(base({ route: route({ route: "script", topic: null, rewrite: true, confidence: 0.6 }), cards }));
+    expect(script.kind === "ask" && script.panel.question).toBe("Rewrite these 2 script lines, or just answer?");
+    const ideas = decideRoute(base({ route: route({ route: "ideas", topic: null, rewrite: true, confidence: 0.6 }), cards }));
+    expect(ideas.kind === "ask" && ideas.panel.question).toBe("Rewrite these 2 ideas, or just answer?");
   });
   it("uses the only card on screen as the anchor", () => {
     const d = decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: [cards[0]!] }));
@@ -85,7 +114,7 @@ describe("decideRoute", () => {
     const d = decideRoute(base({ route: route({ route: "script", count: 3 }) }));
     expect(d.kind === "run" && "count" in d.args).toBe(false);
   });
-  it("an armed skill always wins, reading only topic and count from the router", () => {
+  it("an armed skill always wins; the router only fills its topic, count, and an anchor or pack the choice did not carry", () => {
     const d = decideRoute(base({ armed: "script", route: route({ route: "chat", topic: "gym myths", confidence: 0.1 }) }));
     expect(d).toEqual({ kind: "run", skill: "script", args: { topic: "gym myths" }, alsoAnswer: false });
   });
@@ -115,7 +144,9 @@ describe("decideRoute", () => {
     const panels = [
       decideRoute(base({ route: route({ confidence: 0.6 }) })),
       decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: [...cards, ...cards, ...cards] })),
+      decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: Array.from({ length: 6 }, (_, i) => ({ id: `c${i + 1}`, line: `Card ${i + 1} ${"y".repeat(60)}`, kind: "hook" as const })) })),
       decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), niche: "x".repeat(80) })),
+      decideRoute(base({ route: route({ topic: null, rewrite: true, confidence: 0.6 }), cards })),
     ];
     for (const d of panels) {
       expect(d.kind).toBe("ask");
