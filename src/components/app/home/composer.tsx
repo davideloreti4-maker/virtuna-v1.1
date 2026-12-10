@@ -92,6 +92,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOnline } from "@/hooks/use-online";
 import { useTurnChoice } from "@/hooks/use-turn-choice";
 import { createClient } from "@/lib/supabase/client";
+import { FIRST_RUN_WORDS } from "@/lib/funnel-v3/first-run-words";
 import { firstRunHoldOn, holdLinkForFirstRun, holdUploadForFirstRun } from "@/lib/funnel-v3/held-test";
 import {
   ComposerControls,
@@ -3193,6 +3194,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       }
       if (file !== null) setFile(null);
       else setUrl("");
+      // The field clears: say where the Test went.
+      toast({ variant: "default", title: FIRST_RUN_WORDS.toast.held });
       return;
     }
 
@@ -3653,7 +3656,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setSubmitting(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool, file, editOpen, testBrief, isValidVideoLink, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice]);
+  }, [activeTool, file, editOpen, testBrief, isValidVideoLink, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice, toast]);
 
   // ── Seam 4 — the launch-seed inlet (THE-CONTRACT.md §3) ────────────────────────
   // A surface (the start page's embedded composer) hands a composed intent off as a
@@ -4145,6 +4148,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       if (firstRunHoldOn()) {
         const held = file ? await holdUploadForFirstRun(file, platform) : holdLinkForFirstRun(url);
         if (!held) setSubmitError(ERROR_UPLOAD_FAILED);
+        // In a chat thread the video would otherwise just go: say it waits.
+        else toast({ variant: "default", title: FIRST_RUN_WORDS.toast.held });
         return;
       }
 
@@ -4213,7 +4218,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         setSubmitting(false);
       }
     },
-    [ensureThreadForSend, stream, setLastUserTurn, platform],
+    [ensureThreadForSend, stream, setLastUserTurn, platform, toast],
   );
 
   // ── The funnel-return inlet (ONBOARDING-FUNNEL-DESIGN.md §0b②) ─────────────

@@ -78,6 +78,7 @@ import { IDEAS_4, MEAL_PREP_HOOKS, population } from "@/components/thread-next/_
 import { useShellStore } from "@/stores/shell-store";
 import { forgetRunVideos, runVideoOf } from "@/lib/result/run-video";
 import { settleClock } from "@/components/thread-next/answer-sheet";
+import { FIRST_RUN_WORDS } from "@/lib/funnel-v3/first-run-words";
 import { clearHeld, readHeld, setFirstRunHold } from "@/lib/funnel-v3/held-test";
 
 // ── the network ──────────────────────────────────────────────────────────────
@@ -4293,6 +4294,8 @@ describe("funnel v3's first run: a Test from the field waits for the buyer's aud
     expect(requests("/api/analyze")).toHaveLength(0);
     expect(requests("/api/threads/new")).toHaveLength(0);
     expect(text().value).toBe("");
+    // The field clears, and the app's toast says where the Test went.
+    expect(await screen.findByText(FIRST_RUN_WORDS.toast.held)).toBeInTheDocument();
   });
 
   // Home on a new chat (the pointer is the sentinel): a held Test makes no chat, which a send's
@@ -4332,6 +4335,7 @@ describe("funnel v3's first run: a Test from the field waits for the buyer's aud
       expect(readHeld()).toEqual({ kind: "upload", storagePath: path, platform: "instagram" });
       await waitFor(() => expect(screen.queryByTestId("field-video")).toBeNull());
       expect(requests("/api/analyze")).toHaveLength(0);
+      expect(await screen.findByText(FIRST_RUN_WORDS.toast.held)).toBeInTheDocument();
     } finally {
       window.localStorage.removeItem("maven:v8:platform-lens");
     }
@@ -4347,6 +4351,7 @@ describe("funnel v3's first run: a Test from the field waits for the buyer's aud
     expect(readHeld()).toBeNull();
     expect(screen.getByTestId("field-video")).toBeInTheDocument();
     expect(requests("/api/analyze")).toHaveLength(0);
+    expect(screen.queryByText(FIRST_RUN_WORDS.toast.held)).toBeNull();
   });
 
   it("a video brought through the door is held the same way: no chat, no turn, no /api/analyze", async () => {
@@ -4355,6 +4360,8 @@ describe("funnel v3's first run: a Test from the field waits for the buyer's aud
     fireEvent.click(screen.getByRole("button", { name: "Bring a file" }));
     await waitFor(() => expect(readHeld()).toMatchObject({ kind: "upload", platform: "tiktok" }));
     expect(upload.mock.calls[0]![0]).toBe("videos");
+    // In a chat thread the video does not just disappear: the toast says it waits.
+    expect(await screen.findByText(FIRST_RUN_WORDS.toast.held)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Bring a link" }));
     await waitFor(() => expect(readHeld()).toEqual({ kind: "link", url: "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==" }));
     expect(requests("/api/analyze")).toHaveLength(0);
