@@ -69,8 +69,14 @@ export const V3_WORDS = {
   },
 } as const;
 
-/** The locked screen's button and line: the trial's, or the plan's when the prepared checkout refused the trial. */
+/**
+ * The locked screen's button and line: the trial's, or the plan's when the prepared checkout refused the trial.
+ * The refused line is the checkout modal's own denied sentence (`checkout-modal.tsx`), so both places say the same.
+ */
 export function lockedPrice(plan: Plan, trialApplied: boolean): { button: string; line: string } {
   if (trialApplied) return { button: V3_WORDS.locked.button, line: `${TRIAL.days}-day trial, then ${plan.price}${plan.priceSuffix}. Cancel anytime.` };
-  return { button: `Get ${plan.name} for ${plan.price}${plan.priceSuffix}`, line: `Your account has used its ${TRIAL.price} trial. Cancel anytime.` };
+  return {
+    button: `Get ${plan.name} for ${plan.price}${plan.priceSuffix}`,
+    line: `Your account has already used its ${TRIAL.price} trial — ${plan.name} is ${plan.price}${plan.priceSuffix}.`,
+  };
 }
