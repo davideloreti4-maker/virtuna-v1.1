@@ -9,12 +9,13 @@
  * excepted). Pure module: no imports, so any file, client or server, may use it.
  *
  * Groups: `words` = text creators read; `utility` = shapes words or structure, scores nothing;
- * `groupA` = scores nothing, moves to the three in Part 1a-ii; `groupB` = feeds a number creators see,
- * moves only with an owner-approved sample (spec §3.3). LEGACY models may only sit on groupA/groupB
- * roles, and only until their move.
+ * `groupA` = scores nothing, on the three since Part 1a-ii (two held back); `groupB` = feeds a number
+ * creators see, moves only with an owner-approved sample (spec §3.3). LEGACY models may only sit on groupB
+ * roles and on the Group A roles held back in Part 1a-ii (HELD_BACK in roles.test.ts), and only until
+ * their move.
  *
  * Override one role for a rollback: QWEN_ROLE_<ROLE>=<model> (dots become underscores, upper case),
- * e.g. QWEN_ROLE_CHAT_ANONYMOUS=qwen3.8-flash. The value is trimmed; only allowed models are honoured,
+ * e.g. QWEN_ROLE_CHAT_ANALYZE=qwen3.7-flash. The value is trimmed; only allowed models are honoured,
  * and any other value warns once and falls back to the registry's model. Full policy: docs/MODEL-POLICY.md.
  */
 
@@ -29,7 +30,7 @@ export const EMBEDDING_MODEL = "text-embedding-v3";
 /** Instagram audio for the audience watch, until the 5-reel test against MODEL.omni (spec §3.3). */
 export const ASR_MODEL = "qwen3-asr-flash";
 
-/** Still running until their move (Part 1a-ii / Group B samples). NEVER add a model here. */
+/** Still running until their move (Group B samples, Part 1b; the two Group A roles held back in Part 1a-ii; a Group A role may be overridden back to one for a rollback). NEVER add a model here. */
 export const LEGACY = {
   flash37: "qwen3.7-flash",
   omni35: "qwen3.5-omni-flash",
@@ -58,19 +59,21 @@ export const ROLES = {
   write: { model: MODEL.max, group: "words", where: "qwen/creative.ts creative(): hooks, ideas, script, remix writing" },
   // ── utility (already on the three) ──────────────────────────────────────────────────────────────
   utility: { model: MODEL.flash, group: "utility", where: "distill-query, fold-thread-summary, remix/decode, the closing line in api/tools/{hooks,ideas,script,refine}" },
-  // ── group A: moves in Part 1a-ii ────────────────────────────────────────────────────────────────
-  "chat.fallback": { model: LEGACY.flash37, group: "groupA", where: "chat with creative chat off; chat-runner.ts; the default model in skill-dispatch.ts and corpus-tool.ts loops" },
+  // ── group A: scores nothing; on qwen3.8-flash since Part 1a-ii (2026-12-10), thinking off; two held back ──
+  "chat.fallback": { model: MODEL.flash, group: "groupA", where: "persona and meet chat (chat-runner.ts, live); chat with creative chat off; the default model in skill-dispatch.ts and corpus-tool.ts loops" },
+  // held on qwen3.7-flash (Part 1a-ii): the artefact guard blanked 11 holes in qwen3.8-flash's 5 answers vs 1 on qwen3.7-flash, owner's call; docs/engine/GROUP-A-MOVE-REPORT.md
   "chat.anonymous": { model: LEGACY.flash37, group: "groupA", where: "a /go visitor's chat turn (gate: scripts/live-chat-anon.mjs 6/6 refused, 0 leaked)" },
-  "chat.analyze": { model: LEGACY.flash37, group: "groupA", where: "api/analyze/[id]/chat/route.ts" },
-  "write.fallback": { model: LEGACY.flash37, group: "groupA", where: "hooks/ideas/script runners and remix/adapt.ts when their creative tool is off" },
-  "remix.revise": { model: LEGACY.flash37, group: "groupA", where: "engine/remix/revise.ts when the remix creative tool is off (creative() sends the write role when on)" },
-  "grounding.adapt": { model: LEGACY.flash37, group: "groupA", where: "grounding/adapt.ts when the skill's creative tool is off (creative() sends the write role when on)" },
+  "chat.analyze": { model: MODEL.flash, group: "groupA", where: "api/analyze/[id]/chat/route.ts" },
+  "write.fallback": { model: MODEL.flash, group: "groupA", where: "hooks/ideas/script runners and remix/adapt.ts when their creative tool is off" },
+  "remix.revise": { model: MODEL.flash, group: "groupA", where: "engine/remix/revise.ts when the remix creative tool is off (creative() sends the write role when on)" },
+  "grounding.adapt": { model: MODEL.flash, group: "groupA", where: "grounding/adapt.ts when the skill's creative tool is off (creative() sends the write role when on)" },
+  // held on qwen3.7-flash (Part 1a-ii): qwen3.8-flash paraphrased the connective words in 3/3 hook templates, until Part 3's lock maps; docs/engine/GROUP-A-MOVE-REPORT.md
   "grounding.extract": { model: LEGACY.flash37, group: "groupA", where: "grounding/extract.ts (the request) and grounding/orchestrator.ts (the row's model label)" },
-  "judge.checkable": { model: LEGACY.flash37, group: "groupA", where: "tools/runners/checkable-judge.ts" },
-  pillars: { model: LEGACY.flash37, group: "groupA", where: "content-pillars/cluster.ts" },
-  "edit.agent": { model: LEGACY.flash37, group: "groupA", where: "edit/agent/model.ts, edit/agent/loop.ts, api/edit/agent-calls.ts" },
-  "decode.live": { model: LEGACY.flash37, group: "groupA", where: "decode/live-decode.ts" },
-  intelligence: { model: LEGACY.flash37, group: "groupA", where: "ai/strategy-analysis.ts, ai/viral-explainer.ts (competitor intelligence); ai/intelligence-service.ts (the cache row's model label)" },
+  "judge.checkable": { model: MODEL.flash, group: "groupA", where: "tools/runners/checkable-judge.ts" },
+  pillars: { model: MODEL.flash, group: "groupA", where: "content-pillars/cluster.ts" },
+  "edit.agent": { model: MODEL.flash, group: "groupA", where: "edit/agent/model.ts, edit/agent/loop.ts, api/edit/agent-calls.ts" },
+  "decode.live": { model: MODEL.flash, group: "groupA", where: "decode/live-decode.ts (no caller in src/ on 2026-12-10; scripts/verify-apify-first.ts only)" },
+  intelligence: { model: MODEL.flash, group: "groupA", where: "ai/strategy-analysis.ts, ai/viral-explainer.ts (competitor intelligence); ai/intelligence-service.ts (the cache row's model label)" },
   // ── group B: feeds a number creators see; moves only with an owner-approved sample ──────────────
   apollo: { model: LEGACY.flash37, group: "groupB", where: "engine/apollo-judge.ts; aggregator.ts label" },
   fold: { model: LEGACY.flash37, group: "groupB", where: "engine/wave3/fold.ts" },

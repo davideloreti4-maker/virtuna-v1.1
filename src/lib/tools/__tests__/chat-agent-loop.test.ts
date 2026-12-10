@@ -212,6 +212,24 @@ describe("runChatAgentStream [tools]", () => {
     expect(off.mock.calls[0]![4]).toEqual({ includeRowIds: false });
   });
 
+  it("asks the corpus for no row ids on a sealed grounded turn with composed cards on (no emit_card to use them)", async () => {
+    const corpus = vi.fn(async (..._args: unknown[]) => ({
+      content: JSON.stringify({ count: 1, results: [{ id: "tear-1", creator: "@x" }] }),
+      examples: [],
+      record: { round: 1, query: "budgeting", axis: "topical" as const, rows: 1 },
+    }));
+    const stream = mockStream([
+      [toolName(0, "s1", "search_corpus"), toolArgs(0, '{"query": "budgeting"}')],
+      [textChunk("ok")],
+    ]);
+    await runChatAgentStream(
+      baseInput({ grounding: true, composedCards: true }),
+      DEPS(stream, { sealedVisitor: true, skills: [], executeCorpus: corpus as never }),
+    );
+    expect(corpus).toHaveBeenCalledTimes(1);
+    expect(corpus.mock.calls[0]![4]).toEqual({ includeRowIds: false });
+  });
+
   it("runs MULTIPLE search_corpus calls in one round CONCURRENTLY, results in call order", async () => {
     // The streaming spike observed four corpus calls emitted in a single round. Each is an embed + an
     // RPC (~10s), so serialising them cost the sum before a token could resume streaming. They are
@@ -1872,6 +1890,78 @@ describe("a resume that withheld every generator is not an unpaid visitor", () =
       expect(called.res.toolCalls[0]!.note).toBe("unknown skill");
       expect(called.toolResults).toContain("Making that needs a plan.");
     }
+  });
+});
+
+/**
+ * Measured live 2026-12-10 (scripts/live-chat-anon.mjs): with composed cards on, an anonymous /go visitor
+ * was offered the free `emit_card`, and qwen3.8-flash composed 5 hook cards and a script card for them
+ * (qwen3.7-flash, one hook card). The artefact guard reads streamed prose; a card is a block, so it walked
+ * past. A turn the guard covers gets no `emit_card`: not bound, not named, and a call to it renders nothing.
+ */
+describe("sealed visitor: no composed cards", () => {
+  const BRIEF = {
+    cards: [
+      {
+        recipe: "brief",
+        deliverable: { kind: "claim", text: "Ship it ugly." },
+        body: [{ kind: "bullets", items: ["Post before it is ready."] }],
+      },
+    ],
+  };
+
+  const runAs = async (over: Partial<ChatAgentStreamDeps>, rounds: StreamChunk[][]) => {
+    const seen: Array<{ tools: Array<{ function: { name: string } }>; messages: Array<{ role: string; content?: string | null }> }> = [];
+    const inner = mockStream(rounds);
+    const stream = ((params: never) => {
+      seen.push(JSON.parse(JSON.stringify(params)));
+      return (inner as (p: never) => unknown)(params);
+    }) as unknown as StreamingChatComplete;
+    const onBlock = vi.fn();
+    const billing = mkBilling();
+    const res = await runChatAgentStream(baseInput({ composedCards: true, onBlock }), DEPS(stream, { skills: [], billing, ...over }));
+    const toolNames = seen.map((p) => p.tools.map((t) => t.function.name));
+    const system = seen[0]!.messages[0]!.content ?? "";
+    return { res, onBlock, billing, toolNames, system };
+  };
+
+  it("a sealed visitor is not offered emit_card, and the directive does not name it", async () => {
+    // Keyed on WHO the visitor is: a free generator bound for them (a future free tier) changes nothing.
+    for (const skills of [[], [mkSkill("free_thing", { paid: false })]]) {
+      const { toolNames, system } = await runAs({ sealedVisitor: true, skills }, [[textChunk("ok")]]);
+      expect(toolNames[0]).not.toContain("emit_card");
+      expect(system).not.toContain("emit_card");
+    }
+  });
+
+  it("a sealed visitor's emit_card call anyway renders nothing, spends nothing, and the turn ends in words", async () => {
+    const { res, onBlock, billing, toolNames } = await runAs({ sealedVisitor: true }, [
+      [toolName(0, "c1", "emit_card"), toolArgs(0, JSON.stringify(BRIEF))],
+      [textChunk("That needs a plan.")],
+    ]);
+    expect(onBlock).not.toHaveBeenCalled();
+    expect(res.uiBlocks).toHaveLength(0);
+    expect(res.skillRuns).toHaveLength(0);
+    // Answered as a tool this account does not have, never rendered and never billed.
+    expect(res.toolCalls[0]).toMatchObject({ name: "emit_card", ran: false, note: "unknown skill" });
+    expect(billing.gate).not.toHaveBeenCalled();
+    expect(billing.bill).not.toHaveBeenCalled();
+    // Not offered on the round after the call either.
+    expect(toolNames).toHaveLength(2);
+    for (const names of toolNames) expect(names).not.toContain("emit_card");
+    expect(res.text).toBe("That needs a plan.");
+  });
+
+  it("a paying creator is still offered emit_card, and the directive names it", async () => {
+    const { toolNames, system } = await runAs({ sealedVisitor: false, skills: [mkSkill("generate_hooks")] }, [[textChunk("ok")]]);
+    expect(toolNames[0]).toContain("emit_card");
+    expect(system).toContain("emit_card");
+  });
+
+  it("a paying creator's resume with every generator withheld is still offered emit_card", async () => {
+    const { toolNames, system } = await runAs({ sealedVisitor: false, generatorsWithheld: true }, [[textChunk("ok")]]);
+    expect(toolNames[0]).toContain("emit_card");
+    expect(system).toContain("emit_card");
   });
 });
 

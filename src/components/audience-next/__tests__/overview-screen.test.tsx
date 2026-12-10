@@ -25,9 +25,33 @@ describe("OverviewScreen", () => {
   it("the title, Compare, one link per audience to its page", () => {
     show([MINE, LEO]);
     expect(screen.getByRole("heading", { level: 1, name: "Audience" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Compare" })).toHaveAttribute("href", "/audience/compare");
+    // Compare twice: the desk's in the title row, the phone's in the top bar (each hidden at the other width).
+    const compares = screen.getAllByRole("link", { name: "Compare" });
+    expect(compares).toHaveLength(2);
+    for (const link of compares) expect(link).toHaveAttribute("href", "/audience/compare");
     expect(screen.getByRole("link", { name: "@nia.tests" })).toHaveAttribute("href", `/audience/${MINE.id}`);
     expect(screen.getByRole("link", { name: "@leo.makes" })).toHaveAttribute("href", `/audience/${LEO.id}`);
+  });
+
+  it("phone: the Claude top bar (menu, the place's name, Compare); the row's heading stays unseen, its actions a desk's", () => {
+    show([MINE, LEO]);
+    const bar = document.querySelector<HTMLElement>("[data-place-bar]")!;
+    expect(bar).toHaveClass("md:hidden");
+    expect(within(bar).getByRole("button", { name: "Open menu" })).toBeInTheDocument();
+    expect(bar.textContent).toContain("Audience");
+    expect(within(bar).getByRole("link", { name: "Compare" })).toHaveAttribute("href", "/audience/compare");
+    // The bar's band lets taps through except on its controls: the link takes them itself.
+    expect(within(bar).getByRole("link", { name: "Compare" })).toHaveClass("pointer-events-auto");
+    const header = document.querySelector("header")!;
+    expect(header).toHaveClass("max-md:sr-only");
+    expect(within(header).getByRole("link", { name: "Compare" }).parentElement).toHaveClass("max-md:hidden");
+    // No picture opener any more: the bar's menu button is the one opener.
+    expect(document.querySelectorAll('[data-part="opener"]')).toHaveLength(1);
+  });
+
+  it("phone: no audience with groups, the bar has no Compare", () => {
+    show([EMPTY], null);
+    expect(within(document.querySelector<HTMLElement>("[data-place-bar]")!).queryByRole("link")).toBeNull();
   });
 
   it("a card says the read: name, age, platform line, the summary, the first interests", () => {

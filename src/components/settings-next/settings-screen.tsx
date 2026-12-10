@@ -2,12 +2,24 @@
 
 import * as React from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { SignOut } from "@phosphor-icons/react";
+import { EnvelopeSimple, SignOut, Trash } from "@phosphor-icons/react";
 
 import { usePushedTitle } from "@/components/result/use-pushed-title";
 import { Card } from "@/components/ui/card";
 import { ReadingColumn } from "@/components/shell/reading-column";
-import { PRESSABLE, RowButton } from "@/components/you-next/row-parts";
+import {
+  LIST_CARD,
+  ONE_LINE,
+  PRESSABLE,
+  ROW_LABEL,
+  ROW_TRAIL,
+  ROW_VALUE,
+  RowButton,
+  RowGlyph,
+  RowList,
+  SECTION_HEADING,
+  TWO_LINE,
+} from "@/components/you-next/row-parts";
 import type { PaidPlanId } from "@/lib/pricing";
 import type { ThemeChoice } from "@/lib/theme/theme";
 import { cn } from "@/lib/utils";
@@ -68,10 +80,6 @@ type RowId = OpenRow | "delete";
 
 /** The global `h1` tracking is unlayered and beats a utility: inline (as You's heading). */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
-/** You's section label: 15 at 640, 18 above, 8 below. */
-const SECTION_HEADING = "mb-2 mt-[18px] text-ui font-[640] text-foreground";
-/** You's card of rows: 24 radius, 18 at the sides, 4 above and below; rows split by hairlines. */
-const LIST_CARD = "px-[18px] py-1";
 const FOOT_LINK = "underline underline-offset-2 transition-colors duration-150 hover:text-foreground";
 
 export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
@@ -147,13 +155,13 @@ export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
 
         <section aria-labelledby={planId}>
           {/* The first label: 18 under the heading from 768 (8 there, 10 here), as You's first block. */}
-          <h2 id={planId} className={cn(SECTION_HEADING, "mt-2.5")}>
+          <h2 id={planId} className={cn(SECTION_HEADING, "mt-2.5 max-md:mt-0")}>
             {PLAN_LABEL}
           </h2>
           <PlanCard plan={plan} manageHref={manageHref} onStartPlan={props.onStartPlan} />
         </section>
 
-        <Card className={cn("mt-[18px]", LIST_CARD)}>
+        <Card className={cn("mt-[18px] max-md:mt-4", LIST_CARD)}>
           <AppearanceRow
             theme={theme}
             open={open === "appearance"}
@@ -172,15 +180,20 @@ export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
             {ACCOUNT_LABEL}
           </h2>
           <Card className={LIST_CARD}>
-            <ul className="divide-y divide-border">
+            {/* A phone: each row leads with the app's glyph and its hairline starts at its words. */}
+            <RowList glyphs>
               {account.email && (
-                <li className="flex min-h-16 flex-col justify-center py-3.5">
-                  <p className="text-title font-[640] text-foreground">{EMAIL}</p>
-                  <p className="mt-0.5 text-ui text-foreground-secondary [overflow-wrap:anywhere]">{emailLine(account.email, account.google)}</p>
-                </li>
+                <div className={cn("flex items-center gap-3", TWO_LINE)}>
+                  <RowGlyph>
+                    <EnvelopeSimple />
+                  </RowGlyph>
+                  <div className="min-w-0 flex-1">
+                    <p className={ROW_LABEL}>{EMAIL}</p>
+                    <p className={cn("mt-0.5 [overflow-wrap:anywhere]", ROW_VALUE)}>{emailLine(account.email, account.google)}</p>
+                  </div>
+                </div>
               )}
-              <li>
-                <PasswordRow
+              <PasswordRow
                   open={open === "password"}
                   saved={passwordSaved}
                   busy={saving}
@@ -190,20 +203,21 @@ export function SettingsScreen(props: SettingsScreenProps): React.JSX.Element {
                   onCancel={cancel("password")}
                   buttonRef={refFor("password")}
                 />
-              </li>
-              <li>
-                <button type="button" onClick={props.onLogOut} className={cn("flex min-h-16 w-[calc(100%+16px)] items-center gap-3 py-3.5 text-left", PRESSABLE)}>
-                  <span className="flex-1 text-title font-[640] text-foreground">{LOG_OUT}</span>
-                  <SignOut size={18} aria-hidden className="shrink-0 text-foreground-muted" />
-                </button>
-              </li>
-            </ul>
+              <button type="button" onClick={props.onLogOut} className={cn("flex w-[calc(100%+16px)] items-center gap-3 text-left", ONE_LINE, PRESSABLE)}>
+                <RowGlyph>
+                  <SignOut />
+                </RowGlyph>
+                <span className={cn("flex-1", ROW_LABEL)}>{LOG_OUT}</span>
+                {/* A desk: the glyph trails the words; a phone's leads them. */}
+                <SignOut size={18} aria-hidden className={cn(ROW_TRAIL, "max-md:hidden")} />
+              </button>
+            </RowList>
           </Card>
         </section>
 
         {/* Set apart: 28 above. */}
         <Card className={cn("mt-7", LIST_CARD)}>
-          <RowButton label={DELETE_ACCOUNT} value={DELETE_ROW_LINE} onOpen={() => setDeleteOpen(true)} buttonRef={refFor("delete")} />
+          <RowButton label={DELETE_ACCOUNT} value={DELETE_ROW_LINE} onOpen={() => setDeleteOpen(true)} buttonRef={refFor("delete")} glyph={<Trash />} />
         </Card>
 
         <p className="mt-5 text-meta text-foreground-muted">

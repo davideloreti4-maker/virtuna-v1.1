@@ -473,7 +473,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
   // ── (2b) Parse optional personaGrounding (P9 / LIVE-03, D-03) ────────────────
   // The "Ask them why →" chat-with-persona drawer POSTs this. Validated + length-capped
   // server-side (WARNING-5 — independent of the client). archetype must be a known enum.
-  const personaGrounding = parsePersonaGrounding(body.personaGrounding);
+  // A sealed (anonymous /go) visitor's turn always takes the guarded agent loop: persona and meet chat
+  // need an audience, which a visitor does not have, and the persona pipeline has no artefact guard.
+  const personaGrounding = isSealedVisitor(user) ? null : parsePersonaGrounding(body.personaGrounding);
 
   // "Retry the rest" (spec §4.5) names the cut-off turn it continues. Open chat only: persona and meet
   // requests ignore it (they never write a cut-off turn). A resume keeps its chip and Stage B riders

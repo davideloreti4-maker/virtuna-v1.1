@@ -1,8 +1,8 @@
 /**
  * vtt.ts — turn TikTok's FREE native subtitle track into plain speech text.
  *
- * Why this exists: `qwen3.7-flash` is sighted but DEAF (see engine/qwen/client.ts), so the spoken
- * hook — usually the whole hook in short-form — cannot reach it as audio. TikTok publishes a free
+ * Why this exists: built when the decode ran `qwen3.7-flash`, which is sighted but DEAF, so the spoken
+ * hook — usually the whole hook in short-form — could not reach it as audio. TikTok publishes a free
  * WEBVTT track for many videos (`downloadSubtitlesOptions: "DOWNLOAD_SUBTITLES"`, no AI charge),
  * which `remapClockworksVideo` already stores as `VideoData.subtitleUrl` but nothing ever read.
  * Measured 2026-08-10: 71% of real videos carry one, and 12/12 of those parsed cleanly.
