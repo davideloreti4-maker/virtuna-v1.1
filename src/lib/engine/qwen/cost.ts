@@ -23,7 +23,7 @@ const PRICING: Record<string, { input: number; output: number }> = {
   // list, 2026-11-25 (pricing page, Qwen Flash table, and the model page
   // https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash): FLAT $0.15 / $0.47 per M for
   // any input up to 1M, unlike qwen3.7-flash's bands below. Not adopted on 2026-11-25; the default
-  // of QWEN_UTILITY_MODEL (qwen/models.ts) since 2026-12-07.
+  // of the `utility` role (qwen/roles.ts) since 2026-12-07.
   "qwen3.8-flash":      { input: 0.15 / 1_000_000, output: 0.47 / 1_000_000 },
   "qwen3.6-plus":       { input: 0.40 / 1_000_000, output: 2.40 / 1_000_000 },
   // qwen3.7-plus (Apollo, 2026-06-11): current promo rate (limited-time 20% off:

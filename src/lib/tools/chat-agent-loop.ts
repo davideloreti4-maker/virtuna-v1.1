@@ -42,7 +42,8 @@ import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebT
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
 import { CARD_LINE_CAP, MAX_CARDS, webSourcesBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
-import { CREATIVE_THINKING_BUDGET, QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
+import { CREATIVE_THINKING_BUDGET, creativeOn } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
 import { stripLeakedReasoning, capRunawayProse } from "@/lib/tools/reasoning-leak";
 import { withChatVoice } from "@/lib/tools/chat-voice";
@@ -1150,7 +1151,7 @@ export async function runChatAgentStream(
     const client = require("@/lib/engine/qwen/client");
     // The big model for a turn that can make things, when `chat` is on (creative.ts); a turn that can only
     // refuse (`unbound`) keeps its own cheap model.
-    model = model ?? (unbound ? client.QWEN_UNBOUND_CHAT_MODEL : creativeOn("chat") ? QWEN_CREATIVE_MODEL : client.QWEN_REASONING_MODEL);
+    model = model ?? (unbound ? roleModel("chat.anonymous") : creativeOn("chat") ? roleModel("chat") : roleModel("chat.fallback"));
     seed = seed ?? client.QWEN_SEED;
   }
   // The web tools: only for a turn that can make things, and only when `web` is on (creative.ts).
@@ -1391,7 +1392,7 @@ export async function runChatAgentStream(
        */
       enable_thinking: thinking,
       // On the big model, thinking is capped as the writing calls' is (creative.ts).
-      ...(model === QWEN_CREATIVE_MODEL && thinking ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
+      ...(model === roleModel("chat") && thinking ? { thinking_budget: CREATIVE_THINKING_BUDGET } : {}),
     }, deps.signal ? { signal: deps.signal } : undefined);
 
     // Accumulate the round: text streams straight through; tool-call fragments accumulate by index.

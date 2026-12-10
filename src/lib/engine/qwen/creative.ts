@@ -3,7 +3,7 @@
  * `docs/superpowers/specs/2026-11-30-qwen-unlock-design.md`, U1 + U5).
  *
  * A writing call's params go through `creative(tool, params)`. For a tool that is on, the model becomes
- * `QWEN_CREATIVE_MODEL` with thinking on and capped at `CREATIVE_THINKING_BUDGET` tokens, the answer
+ * `roleModel("write")` (roles.ts) with thinking on and capped at `CREATIVE_THINKING_BUDGET` tokens, the answer
  * ceiling becomes `CREATIVE_MAX_TOKENS`, and `temperature` and `seed` are dropped: they are the scoring
  * calls' determinism levers (`client.ts`), and the writing calls were measured without them. For a tool
  * that is off, the params come back untouched, so each tool can go back to `qwen3.7-flash` alone.
@@ -19,6 +19,7 @@
  * Kept apart from `client.ts` on purpose: dozens of tests mock that module whole.
  */
 import type OpenAI from "openai";
+import { roleModel } from "./roles";
 
 /**
  * `chat` moves the chat's own replies and tool choices (chat-agent-loop.ts, which keeps its own thinking rule);
@@ -27,7 +28,6 @@ import type OpenAI from "openai";
 export const CREATIVE_TOOLS = ["hooks", "script", "ideas", "remix", "chat", "web"] as const;
 export type CreativeTool = (typeof CREATIVE_TOOLS)[number];
 
-export const QWEN_CREATIVE_MODEL = process.env.QWEN_CREATIVE_MODEL ?? "qwen4-max";
 export const CREATIVE_THINKING_BUDGET = 1500;
 export const CREATIVE_MAX_TOKENS = 32_000;
 
@@ -48,7 +48,7 @@ export function creative(tool: CreativeTool, params: QwenParams): QwenParams {
   const { temperature: _temperature, seed: _seed, ...rest } = params;
   return {
     ...rest,
-    model: QWEN_CREATIVE_MODEL,
+    model: roleModel("write"),
     enable_thinking: true,
     thinking_budget: CREATIVE_THINKING_BUDGET,
     max_tokens: CREATIVE_MAX_TOKENS,

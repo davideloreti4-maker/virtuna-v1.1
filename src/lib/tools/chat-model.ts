@@ -5,13 +5,14 @@
  * boundary (turn durability plan, Task 6). Same rule as the loop's fallback (`chat-agent-loop.ts`):
  * a turn that can only refuse keeps its own cheap model; otherwise the big model when `chat` is on.
  */
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED, QWEN_UNBOUND_CHAT_MODEL } from "@/lib/engine/qwen/client";
-import { QWEN_CREATIVE_MODEL, creativeOn } from "@/lib/engine/qwen/creative";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { creativeOn } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import type { StreamChunk, StreamingChatComplete } from "@/lib/tools/chat-agent-loop";
 
 /** `unbound`: the turn binds no generator (a sealed visitor), so it can only refuse. */
 export function chatModel(unbound: boolean): string {
-  return unbound ? QWEN_UNBOUND_CHAT_MODEL : creativeOn("chat") ? QWEN_CREATIVE_MODEL : QWEN_REASONING_MODEL;
+  return unbound ? roleModel("chat.anonymous") : creativeOn("chat") ? roleModel("chat") : roleModel("chat.fallback");
 }
 
 export const CHAT_SEED = QWEN_SEED;

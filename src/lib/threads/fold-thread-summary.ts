@@ -12,7 +12,7 @@
  */
 import { createServiceClient } from "@/lib/supabase/service";
 import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
-import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { createLogger } from "@/lib/logger";
 import { loadMessages, type HydratedMessage } from "@/lib/threads/messages";
 import { resolveVersions } from "@/lib/threads/turn-versions";
@@ -58,7 +58,7 @@ export type FoldResult =
 const defaultComplete: FoldComplete = async (system, user, signal) => {
   const completion = await getQwenClient().chat.completions.create(
     {
-      model: QWEN_UTILITY_MODEL,
+      model: roleModel("utility"),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
@@ -66,7 +66,7 @@ const defaultComplete: FoldComplete = async (system, user, signal) => {
       temperature: 0.2,
       seed: QWEN_SEED,
       max_tokens: 1_200,
-      enable_thinking: false, // DashScope extension: qwen3.8-flash thinks when the field is missing (models.ts)
+      enable_thinking: false, // DashScope extension: qwen3.8-flash thinks when the field is missing (roles.ts)
     } as never,
     { signal },
   );
@@ -76,7 +76,7 @@ const defaultComplete: FoldComplete = async (system, user, signal) => {
   };
   // How the call ended ("length" = cut at max_tokens) and what it cost, for the live sample (spec §10.2).
   log.info("thread summary: model answered", {
-    model: QWEN_UTILITY_MODEL,
+    model: roleModel("utility"),
     finishReason: choices?.[0]?.finish_reason ?? null,
     promptTokens: usage?.prompt_tokens ?? null,
     completionTokens: usage?.completion_tokens ?? null,
@@ -142,7 +142,7 @@ export async function foldThreadSummary(threadId: string, deps: FoldDeps = {}): 
       folded_rows: k,
       through_row_id: path[k - 1]!.id,
       summary,
-      model: QWEN_UTILITY_MODEL,
+      model: roleModel("utility"),
     });
     log.info("thread summary: folded", { threadId, from: coverage, foldedRows: k, chars: summary.length });
     return { status: "folded", foldedRows: k };

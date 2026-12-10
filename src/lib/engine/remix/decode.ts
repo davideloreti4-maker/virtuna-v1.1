@@ -11,7 +11,7 @@
  *   D-07: third-person, no advice verbs (prompt contract)
  *   D-10: DecodeResult is variants.remix.decode payload shape; overall_score null on rows
  *
- * Model: QWEN_DECODE_MODEL (env-overridable, defaults to QWEN_UTILITY_MODEL, qwen3.8-flash)
+ * Model: roleModel("utility") (roles.ts, qwen3.8-flash; override QWEN_ROLE_UTILITY)
  * Retry: single retry on Zod/parse failure (stage11 pattern)
  * Sentry: S7 pattern on final failure
  * Cost: calculateCost telemetry (Qwen pricing)
@@ -20,7 +20,7 @@ import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
 import { calculateCost } from "@/lib/engine/qwen/cost";
 import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
-import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { DecodeResultZodSchema, BEAT_IDS } from "./decode-types";
 import { DECODE_SYSTEM_PROMPT, buildDecodeContext } from "./decode-prompts";
@@ -30,8 +30,8 @@ import type { OmniAnalysisOutput } from "@/lib/engine/qwen/omni-analysis";
 
 const log = createLogger({ module: "engine.remix.decode" });
 
-// Env-overridable model — defaults to QWEN_UTILITY_MODEL (qwen3.8-flash): decode scores nothing a creator sees
-const QWEN_DECODE_MODEL = process.env.QWEN_DECODE_MODEL ?? QWEN_UTILITY_MODEL;
+// The utility role (roles.ts, qwen3.8-flash): decode scores nothing a creator sees
+const decodeModel = (): string => roleModel("utility");
 
 // 90s fail-fast. The original 45s assumed "smaller context than stage11 ⇒ faster",
 // but that assumption was never exercised live (the omni→structural cast bug crashed
@@ -116,7 +116,7 @@ export async function runDecode(
   omni: OmniStructuralInput,
 ): Promise<DecodeResult | null> {
   const ai    = getQwenClient();
-  const model = QWEN_DECODE_MODEL;
+  const model = decodeModel();
   let costCents = 0;
 
   let attempt   = 0;

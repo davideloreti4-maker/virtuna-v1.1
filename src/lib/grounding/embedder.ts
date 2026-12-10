@@ -16,10 +16,10 @@
 
 import type OpenAI from "openai";
 import { getQwenClient } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 
-/** DashScope text-embedding model (env-overridable; v3 supports 768-dim output). */
-export const GROUNDING_EMBEDDING_MODEL =
-  process.env.QWEN_EMBEDDING_MODEL ?? "text-embedding-v3";
+/** DashScope text-embedding model, the registry's `embedding` role (roles.ts; v3 supports 768-dim output). */
+const embeddingModel = (): string => roleModel("embedding");
 /** Must match the migration's extensions.vector(768) columns + HNSW indexes. */
 export const GROUNDING_EMBEDDING_DIM = 768;
 /** DashScope caps text-embedding batch input at 10 strings per request. */
@@ -79,7 +79,7 @@ export async function embedTexts(
   const results = await Promise.all(
     chunks.map((chunk) =>
       client.embeddings.create({
-        model: GROUNDING_EMBEDDING_MODEL,
+        model: embeddingModel(),
         input: chunk,
         dimensions: GROUNDING_EMBEDDING_DIM,
         encoding_format: "float",

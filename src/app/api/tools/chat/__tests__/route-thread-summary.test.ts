@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { db, foldRequests, kept, lastRequest, order, post, readAll, script, scriptFold, seedTurn, settle, stateOf, textRound } from "./turn-harness";
-import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { pathKey } from "@/lib/threads/thread-summary";
 import { resolveVersions } from "@/lib/threads/turn-versions";
 
@@ -43,7 +43,7 @@ describe("the rolling summary in the chat route", () => {
     for (const field of ['"finishReason":"stop"', '"promptTokens":1000', '"completionTokens":100']) expect(answered[0]).toContain(field);
 
     expect(foldRequests()).toHaveLength(1);
-    expect(foldRequests()[0]).toMatchObject({ model: QWEN_UTILITY_MODEL, enable_thinking: false });
+    expect(foldRequests()[0]).toMatchObject({ model: roleModel("utility"), enable_thinking: false });
     const input = JSON.stringify(foldRequests()[0]!.messages);
     expect(input).toContain("question 0");
     expect(input).not.toContain("question 16");

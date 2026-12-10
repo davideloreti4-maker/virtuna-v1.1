@@ -8,7 +8,7 @@
  * returns the input unchanged — retrieval never blocks on the distiller.
  */
 import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
-import { QWEN_UTILITY_MODEL } from "@/lib/engine/qwen/models";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 
 /** Queries at or under this length are already search-shaped — no LLM call. */
@@ -54,7 +54,7 @@ async function defaultComplete(system: string, user: string): Promise<string> {
   const ai = getQwenClient();
   const completion = await ai.chat.completions.create(
     {
-      model: QWEN_UTILITY_MODEL,
+      model: roleModel("utility"),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
