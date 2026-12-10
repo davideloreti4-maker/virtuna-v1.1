@@ -55,7 +55,7 @@ describe("trialReminderJob", () => {
     const { client, rpc, reads } = db([{ user_id: U, trial_ends_at: "2026-12-11T09:00:00Z", virtuna_tier: "starter", email: "a@b.co" }]);
     sendMail.mockResolvedValue({ sent: true, id: "1" });
     expect(await trialReminderJob.run(client, NOW)).toBe(1);
-    expect(rpc).toHaveBeenCalledWith("claim_trial_reminders", { p_now: NOW.toISOString(), p_limit: 50 });
+    expect(rpc).toHaveBeenCalledWith("claim_trial_reminders", { p_now: NOW.toISOString(), p_limit: 10 });
     expect(reads).toEqual(["user_subscriptions.whop_membership_id"]);
     expect(fetchWhopMembership).toHaveBeenCalledWith("mem_1", expect.any(Function));
     const mail = sendMail.mock.calls[0]![0];

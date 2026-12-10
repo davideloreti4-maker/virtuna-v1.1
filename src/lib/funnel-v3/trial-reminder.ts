@@ -13,6 +13,9 @@ type Due = { user_id: string; trial_ends_at: string; virtuna_tier: string; email
 
 /** One Whop read may not eat the run's 60 s: a slow answer counts as unreachable. */
 const WHOP_TIMEOUT_MS = 3_000;
+/** Rows one run claims: each can take a 3 s Whop read and a send, and a claimed row is stamped before it is sent, so
+ *  a run that passes the route's 60 s loses the rest. 10 stays well inside it; the cron comes back every 15 minutes. */
+const BATCH = 10;
 const whopFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(WHOP_TIMEOUT_MS) });
 
 /**
@@ -47,7 +50,7 @@ export const trialReminderJob: CronJob = {
   name: "trial_reminder",
   async run(db: SupabaseClient, now: Date): Promise<number> {
     if (!mailConfigured()) return 0;
-    const { data, error } = await db.rpc("claim_trial_reminders", { p_now: now.toISOString(), p_limit: 50 });
+    const { data, error } = await db.rpc("claim_trial_reminders", { p_now: now.toISOString(), p_limit: BATCH });
     if (error) throw new Error(`claim_trial_reminders: ${error.message}`);
     let sent = 0;
     for (const due of (data ?? []) as Due[]) {
