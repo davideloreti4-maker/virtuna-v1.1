@@ -45,7 +45,10 @@ describe("FIRST_RUN_WORDS", () => {
     expect(W.toast.trial).toBe("Trial started · $1 paid");
     expect(W.toast.ready).toBe("Your simulated audience is ready");
     expect(W.toast.result).toBe("Your first result is in");
-    expect(W.sheet.background).toBe("It keeps building in the background, even if you close Attila. We'll email you when it's ready.");
+    // The spec's one line, in two keys: the mail promise is said only to a buyer with an address (first-run-state).
+    expect(W.sheet.background).toBe("It keeps building in the background, even if you close Attila.");
+    expect(W.sheet.mailWhenReady).toBe("We'll email you when it's ready.");
+    expect(`${W.sheet.background} ${W.sheet.mailWhenReady}`).toBe("It keeps building in the background, even if you close Attila. We'll email you when it's ready.");
     expect(W.niche.placeholder).toBe("e.g. busy parents who meal-prep");
     expect(W.confirm.line).toBe("Confirm your email to keep your account");
     expect(W.mail.built("sierra")).toBe("1,000 simulated viewers, built from @sierra's videos.");

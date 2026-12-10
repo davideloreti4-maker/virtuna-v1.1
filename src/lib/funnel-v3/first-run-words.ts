@@ -77,7 +77,9 @@ export const FIRST_RUN_WORDS = {
     ready: "Your audience is ready",
     viewers: "1,000",
     viewersWord: "simulated viewers",
-    background: "It keeps building in the background, even if you close Attila. We'll email you when it's ready.",
+    /** The spec's background line is these two sentences; the second only for a buyer with an address to mail. */
+    background: "It keeps building in the background, even if you close Attila.",
+    mailWhenReady: "We'll email you when it's ready.",
     playing: "Your latest post is playing to them now.",
     /** Not in the spec: a buyer without an account, audience ready, no video yet. */
     readyNoAccount: "Add your first video on Home to play it to them.",

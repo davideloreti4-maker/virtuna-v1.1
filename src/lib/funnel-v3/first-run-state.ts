@@ -185,6 +185,8 @@ export interface SheetView {
  * The build sheet. `local` (this tab's knowledge) says whether the first Test plays the latest post or a video of
  * theirs while it runs: the read names the subject only once the result is in.
  *
+ * While it builds, the line promises the ready mail only to a buyer with an address to send it to (`email.address`).
+ *
  * When nothing builds (no build yet: before the plan lands or before a niche is given; a thin build; a failed one not
  * retried, which gets no retry and no mail) the sheet makes no promise (`stopped`): the status line is its title, then
  * the close button only; no ring, no steps.
@@ -202,7 +204,9 @@ export function sheetOf(fr: FirstRunData, local: FirstRunLocal): SheetView {
   const line = stopped
     ? statusOf(fr).text
     : !ready
-      ? W.sheet.background
+      ? fr.email.address
+        ? `${W.sheet.background} ${W.sheet.mailWhenReady}`
+        : W.sheet.background
       : result
         ? W.sheet.resultIn
         : testFailed(fr, local)

@@ -23,6 +23,8 @@ const BUILD: FirstRunBuild = {
   id: "b1", kind: "account", status: "running", step: 0, videosRead: 0, avatarUrl: null, displayName: null, coverUrl: null,
   audienceId: null, handle: "sierra", retrying: false,
 };
+/** The spec's background line, whole: what a buyer with an address reads while the audience builds. */
+const BACKGROUND_WITH_MAIL = "It keeps building in the background, even if you close Attila. We'll email you when it's ready.";
 const fr = (over: Partial<FirstRunData> = {}, build: Partial<FirstRunBuild> | null = {}, test: Partial<FirstRunTest> = {}): FirstRunData => ({
   plan: true, goal: "grow", platform: "tiktok", handle: "sierra", noAccount: false,
   build: build === null ? null : { ...BUILD, ...build }, test: { ...TEST, ...test },
@@ -127,9 +129,15 @@ describe("the build sheet", () => {
         { name: CALIBRATION_PLAN[1], at: "now" },
         { name: CALIBRATION_PLAN[2], at: "next" },
       ],
-      line: W.sheet.background, button: { label: "Look around", action: "close" },
+      line: BACKGROUND_WITH_MAIL, button: { label: "Look around", action: "close" },
       evidence: { count: 12, covers: ["https://cdn.example/c.jpg"] },
     });
+  });
+  it("building, with no address to mail (no lead email): the first sentence only, no mail promised", () => {
+    const noMail = { address: null, confirmed: false, pending: false };
+    expect(sheetOf(fr({ email: noMail }, { step: 1 }), NO_LOCAL).line).toBe("It keeps building in the background, even if you close Attila.");
+    expect(sheetOf(fr({ email: noMail }, { status: "queued", retrying: true }), NO_LOCAL).line).toBe(W.sheet.background);
+    expect(sheetOf(fr({ email: { address: "a@b.co", confirmed: true, pending: false } }, { step: 1 }), NO_LOCAL).line).toBe(BACKGROUND_WITH_MAIL);
   });
   it("ready: playing now / Done; result in: See your first result", () => {
     expect(sheetOf(fr({}, { status: "done", step: 3 }, { status: "running", subject: "latest" }), NO_LOCAL)).toMatchObject({ title: "Your audience is ready", line: W.sheet.playing, button: { label: "Done", action: "close" } });
@@ -170,7 +178,7 @@ describe("the build sheet when nothing builds: the status line, no promise, the 
 
   it("a failed build that is not retried: on our side; one that is retried still builds in the background", () => {
     expect(sheetOf(fr({}, { status: "failed" }), NO_LOCAL)).toMatchObject({ line: W.status.failed, button: DONE });
-    expect(sheetOf(fr({}, { status: "queued", retrying: true }), NO_LOCAL)).toMatchObject({ line: W.sheet.background, button: { label: W.sheet.lookAround, action: "close" } });
+    expect(sheetOf(fr({}, { status: "queued", retrying: true }), NO_LOCAL)).toMatchObject({ line: BACKGROUND_WITH_MAIL, button: { label: W.sheet.lookAround, action: "close" } });
   });
 
   it("stopped exactly when nothing builds; then the status line is the title (no promise of a build)", () => {
