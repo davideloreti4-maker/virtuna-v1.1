@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
+import { PHONE_BAND } from "@/components/shell/band";
 import { useIsMobileHydrated } from "@/hooks/useIsMobile";
 import type { VideoModel } from "@/lib/result/types";
 import { withFrames } from "@/lib/result/with-frames";
@@ -27,12 +27,13 @@ const PANEL_VIEWS: Record<PanelId, (props: { model: VideoModel }) => React.React
 
 /**
  * Where a score link stops the tabs: on a phone 12 under the pinned compact player (measured
- * 2026-12-07 at 390 wide: its bottom edge stands 181 below the top), on desktop 32 under the top.
+ * 2026-12-07 at 390 wide: its bottom edge stood 181 below the top; 192 since the band's room above its
+ * buttons, 2026-12-10), on desktop 32 under the top.
  */
-const TABS_SCROLL_MARGIN = "scroll-mt-[193px] md:scroll-mt-8";
+const TABS_SCROLL_MARGIN = "scroll-mt-[204px] md:scroll-mt-8";
 
 /** The line the first card has scrolled past when it is gone under the header. */
-const PIN_LINE_PX = MOBILE_NAV_BAND + PHONE_TOP_PX;
+const PIN_LINE_PX = PHONE_BAND + PHONE_TOP_PX;
 
 /** True once the element has scrolled up under the header (the scroll container is <main>). */
 function useScrolledPast(ref: React.RefObject<HTMLElement | null>): boolean {
@@ -90,7 +91,7 @@ function PhoneResult({ model, tabs, panel, after, onOpen }: Parts) {
         // behind it (and the 9px above it) hides the content scrolling under it, as a header would.
         <div
           className="fixed inset-x-0 z-[var(--z-sticky)] bg-background px-4"
-          style={{ top: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`, paddingTop: PHONE_TOP_PX }}
+          style={{ top: `calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`, paddingTop: PHONE_TOP_PX }}
         >
           <CompactPlayer model={model} />
         </div>

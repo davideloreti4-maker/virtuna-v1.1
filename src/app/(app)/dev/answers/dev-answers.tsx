@@ -831,9 +831,9 @@ export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; sk
 
   return (
     <div className="min-h-full bg-background">
-      {/* The drawing's thread starts 110 from the top on a phone (under the 46 band <main> keeps)
+      {/* The drawing's thread starts 110 from the top on a phone (under the 57 band <main> keeps, `PHONE_BAND`)
           and 90 on a desk; the column is the drawing's (16 gutters on a phone, 720 on a desk). */}
-      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-4 pb-16 pt-16 md:px-0 md:pt-[90px]">
+      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-4 pb-16 pt-[53px] md:px-0 md:pt-[90px]">
         <DevAnswerTurn state={state} frames={frames} startedAt={startedAt} />
       </div>
       {sheetOf(state)}

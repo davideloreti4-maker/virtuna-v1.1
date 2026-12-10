@@ -35,7 +35,7 @@ export const PHONE_LINE_FALLBACK = 333;
 export const WIDE_LINE_FALLBACK = 540;
 /**
  * The phone's column: 16 at the sides; the first card 9 into <main> (main reserves the header's band,
- * 46, and the 40 header sits centred in it, so the card lands 12 under the header, as in the mock).
+ * `PHONE_BAND`, the 44 header 1 above its foot, so the card lands 10 under the header).
  */
 export const PHONE_COLUMN = "px-4 pt-[9px] pb-[calc(env(safe-area-inset-bottom)+40px)]";
 /** The column's top, in px: where the pinned player sits under the header band. */

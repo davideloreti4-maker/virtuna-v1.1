@@ -27,6 +27,8 @@ import type { CSSProperties } from "react";
 
 import { useOnline } from "@/hooks/use-online";
 import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
+import { PHONE_BAND } from "@/components/shell/band";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 
 export function OfflineNotice() {
   const online = useOnline();
@@ -39,7 +41,8 @@ export function OfflineNotice() {
       className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+var(--offline-notice-top))] z-50 border-b border-white/[0.06] px-4 py-2 text-center text-sm md:top-0"
       style={
         {
-          "--offline-notice-top": `${MOBILE_NAV_BAND}px`,
+          // Under the top band of the shell it is in: the new look's has room above its bar (`PHONE_BAND`).
+          "--offline-notice-top": `${NEW_LOOK_ENABLED ? PHONE_BAND : MOBILE_NAV_BAND}px`,
           background: "var(--color-chrome)",
           color: "var(--color-cream-secondary)",
         } as CSSProperties

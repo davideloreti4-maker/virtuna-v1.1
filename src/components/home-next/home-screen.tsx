@@ -143,10 +143,13 @@ const HOME_DOCK_ROOM = "max-md:pb-[72px]";
 /** The carousel's card width on the phone's Home: what the room left under the card allows (the card is 2 by 3;
  *  92 = the section's head, its row's padding and the card's Remix under it), 120 to 152 (its width elsewhere). With
  *  less room than a 120 card needs (180 tall + 92 around it: a small phone) the carousel is not drawn rather than cut
- *  under the field (`CAROUSEL_TIGHT`, on the carousel's own box: a query on the room it sits in). */
+ *  under the field (`CAROUSEL_TIGHT`, on the carousel's own box: a query on the room it sits in). The room grows to
+ *  320 at most, what a 152 card needs (a cap, not a basis: from 0, so it never squeezes the card above it): on a
+ *  tall phone the page centres what it holds in what is left (owner 2026-12-10, the card and the carousel sat high
+ *  over a gap above the field). */
 const CAROUSEL_TIGHT = "[@container_home-room_(max-height:271.98px)]:hidden";
 const CAROUSEL_FIT =
-  "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)]";
+  "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:max-h-[320px] max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)]";
 
 /** The tile of a row whose summary is not in yet: the plain chat mark. */
 const PLAIN_TILE: ChatTileData = { lead: "chat", frame: null, still: null };
@@ -273,7 +276,7 @@ export function HomeScreen({
             the bottom of the screen when the page is shorter than it. On a phone it starts in the band
             the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
             not in a row of its own above it (owner 2026-12-09). */}
-        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:[overflow-y:clip]", HOME_DOCK_ROOM)}>
+        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", HOME_DOCK_ROOM)}>
           {face && <FaceBlock face={face} />}
           {/* On a phone 16 under the top bar. No line under the greeting (owner 2026-12-10: "remove the earned
               line"). */}

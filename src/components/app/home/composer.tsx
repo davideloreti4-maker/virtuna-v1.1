@@ -67,6 +67,7 @@ import { HORIZONTAL_ENABLED } from "@/lib/flags/horizontal";
 import { AMBIENT_V2_ENABLED } from "@/lib/flags/ambient-v2";
 import { AmbientOverviewSheet } from "@/components/audience-lens/v2/AmbientOverviewSheet";
 import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
+import { PHONE_BAND } from "@/components/shell/band";
 import { isSealedSimSeal, type WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import { queryKeys } from "@/lib/queries/query-keys";
 import {
@@ -6027,8 +6028,9 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           )}
           style={
             {
-              "--nav-mt": `-${MOBILE_NAV_BAND}px`,
-              "--nav-pt": `${MOBILE_NAV_BAND}px`,
+              // The band <main> keeps: the new look's has room above its bar's buttons (`PHONE_BAND`).
+              "--nav-mt": `-${NEW_LOOK_ENABLED ? PHONE_BAND : MOBILE_NAV_BAND}px`,
+              "--nav-pt": `${NEW_LOOK_ENABLED ? PHONE_BAND : MOBILE_NAV_BAND}px`,
               ...(NEW_LOOK_ENABLED
                 ? { "--field-reserve": `${nextFieldHeight}px` }
                 : null),

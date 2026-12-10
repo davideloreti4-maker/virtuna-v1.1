@@ -525,12 +525,14 @@ describe("HomeScreen — one screen on a phone (owner 2026-12-10: \"users should
     expect(container.querySelector('[data-part="dock"]')).toHaveClass("max-md:absolute", "max-md:inset-x-0", "max-md:bottom-0");
   });
 
-  it("the carousel takes the room left, its cards sized to it", () => {
-    render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
+  it("the carousel takes the room left, up to what its widest cards need; the page centres the rest", () => {
+    const { container } = render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
     const tight = screen.getByTestId("carousel").parentElement!;
     expect(tight.className).toContain("(max-height:271.98px)]:hidden");
     const room = tight.parentElement!;
-    expect(room).toHaveClass("max-md:flex-1", "max-md:min-h-0", "max-md:[container-type:size]");
+    // 320: the room a 152 card needs (152 × 3 / 2 + 92 around it). A tall phone's slack is shared above and below.
+    expect(room).toHaveClass("max-md:flex-1", "max-md:max-h-[320px]", "max-md:min-h-0", "max-md:[container-type:size]");
+    expect(container.querySelector('[data-part="page"]')).toHaveClass("max-md:justify-center");
     expect(room.className).toContain("[--remix-card-w:clamp(120px,");
     expect(room).toHaveClass("max-md:[container-name:home-room]");
   });

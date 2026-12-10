@@ -3,8 +3,9 @@
 import * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
 import { cn } from "@/lib/utils";
+
+import { PHONE_BAND } from "./band";
 
 /**
  * A place's bar on a phone (owner ruling 2026-12-05, mobile review of Discover and Library): the
@@ -98,7 +99,7 @@ export function PlaceBar({ title, anchor, children }: PlaceBarProps): React.JSX.
     // out from behind it and, while away, never shows above it.
     <div
       className="pointer-events-none fixed inset-x-0 z-[calc(var(--z-sidebar)-1)] overflow-hidden pb-4 md:hidden"
-      style={{ top: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)` }}
+      style={{ top: `calc(env(safe-area-inset-top) + ${PHONE_BAND}px)` }}
     >
       <div
         data-part="place-bar"

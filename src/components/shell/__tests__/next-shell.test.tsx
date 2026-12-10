@@ -41,6 +41,7 @@ vi.mock('@/components/app/auth-guard', () => ({
   AuthGuard: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+import { BAR_ROOM, PHONE_BAND } from '../band';
 import { NextShell } from '../next-shell';
 import { SIDE_NAV_CHOICE_KEY } from '../nav-config';
 
@@ -944,9 +945,12 @@ describe('NextShell — the header floats over the page (Claude app, 2026-12-09)
     renderShell();
     const main = screen.getByRole('main');
     expect(classes(main)).toContain('pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))]');
-    expect(main.style.getPropertyValue('--mobile-nav-band')).toBe('46px');
-    // The header's 44 row fits inside the band's 46 (the band's own height, `calc(env(…) + 46px)`, is
-    // dropped by happy-dom's style parser; the browser captures measure it).
+    // The new look's band (owner 2026-12-10: "the button is to close to top"): 12 above the 44 row, 1 under it.
+    expect(PHONE_BAND).toBe(57);
+    expect(main.style.getPropertyValue('--mobile-nav-band')).toBe(`${PHONE_BAND}px`);
+    expect(main.style.getPropertyValue('--bar-room')).toBe(`${BAR_ROOM}px`);
+    // The header's 44 row (the band's own height and padding, `calc(env(…) + …)`, are dropped by happy-dom's
+    // style parser; the browser captures measure them).
     expect(classes(pushedHeader())).toContain('h-11');
   });
 

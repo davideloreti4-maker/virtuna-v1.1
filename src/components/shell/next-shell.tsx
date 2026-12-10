@@ -8,7 +8,6 @@ import { useCommandItems } from "@/components/app/use-command-items";
 import { GuideBuildProvider } from "@/components/guide/guide-build-provider";
 import { GuideLayer } from "@/components/guide/guide-layer";
 import { CommandPalette } from "@/components/primitives/CommandPalette";
-import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
 import { useIsMobileHydrated } from "@/hooks/useIsMobile";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useKeyboardViewport } from "@/lib/shell/use-keyboard-viewport";
@@ -16,6 +15,7 @@ import { useThemeSync } from "@/lib/theme/use-theme";
 import { cn } from "@/lib/utils";
 import { useShellStore } from "@/stores/shell-store";
 import { useSidebarStore } from "@/stores/sidebar-store";
+import { BAR_ROOM, PHONE_BAND } from "./band";
 import { DRAWER_WIDTH, Drawer } from "./drawer";
 import { EDGE_REACH, GlassButton, ScrollEdge } from "./glass";
 import { ComposeIcon } from "./icons";
@@ -36,8 +36,9 @@ import { useThreadTitle } from "./use-thread-title";
  * the menu that opens the drawer in Back's place.
  *
  * Legacy pages still render inside this frame until their own build part replaces them. They
- * were laid out against the legacy phone top band (`--mobile-nav-band`, which the composer
- * cancels with a negative margin), so <main> keeps that band exactly; the Back header sits in it.
+ * are laid out against the phone's top band through `--mobile-nav-band` (which the composer
+ * cancels with a negative margin), so <main> sets it to the new look's band (`PHONE_BAND`, with room
+ * above the bar's buttons: owner 2026-12-10) and every page follows; the Back header sits in it.
  *
  * The phone, as the Claude app (owner 2026-12-09): the header is three pieces of glass with nothing
  * behind them, so the screen scrolls under it (at rest it still starts below the band); and the menu
@@ -173,30 +174,30 @@ export function NextShell({ children }: { children: React.ReactNode }) {
               // Under a place's top bar too (`PlaceTopBar`, since the same day). Only while the page is scrolled.
               <ScrollEdge
                 side="top"
-                foot={`calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`}
+                foot={`calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`}
                 className={cn(
                   "fixed inset-x-0 top-0 md:hidden motion-safe:transition-opacity motion-safe:duration-200",
                   scrolled ? "opacity-100" : "opacity-0",
                 )}
                 style={{
-                  height: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND + EDGE_REACH}px)`,
+                  height: `calc(env(safe-area-inset-top) + ${PHONE_BAND + EDGE_REACH}px)`,
                   zIndex: "calc(var(--z-sidebar) - 1)",
                 }}
               />
             )}
             {!onPlace && !ownHeader && (
-              // The band is exactly what <main> reserves (MOBILE_NAV_BAND below the safe area), from the
-              // same constant, so the two cannot drift; the 44 row is centred in it. A column flex, not
-              // a row: as a row item the header would shrink to its content and lose its width.
+              // The band is exactly what <main> reserves (PHONE_BAND below the safe area), from the
+              // same constant, so the two cannot drift; the 44 row stands BAR_ROOM under its top. A column
+              // flex, not a row: as a row item the header would shrink to its content and lose its width.
               // Nothing is drawn behind the header (owner 2026-12-09, the Claude app's header): the
               // screen scrolls under its glass, and a tap between its parts reaches the screen (only
               // its buttons and its title take taps).
               <div
                 data-part="band"
-                className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col justify-center px-5 md:hidden [&_button]:pointer-events-auto"
+                className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col px-5 md:hidden [&_button]:pointer-events-auto"
                 style={{
-                  height: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`,
-                  paddingTop: "env(safe-area-inset-top)",
+                  height: `calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`,
+                  paddingTop: `calc(env(safe-area-inset-top) + ${BAR_ROOM}px)`,
                 }}
               >
                 <PushedHeader
@@ -238,7 +239,9 @@ export function NextShell({ children }: { children: React.ReactNode }) {
               style={
                 {
                   marginLeft: `${offset}px`,
-                  "--mobile-nav-band": `${MOBILE_NAV_BAND}px`,
+                  "--mobile-nav-band": `${PHONE_BAND}px`,
+                  // The room above the band's row, for a screen that draws its own row in the band (the editor).
+                  "--bar-room": `${BAR_ROOM}px`,
                   transition: reducedMotion ? undefined : "margin-left 150ms var(--ease-out-cubic)",
                 } as React.CSSProperties
               }
