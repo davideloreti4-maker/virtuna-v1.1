@@ -29,7 +29,8 @@ export type RouterComplete = (params: Record<string, unknown>, signal: AbortSign
 
 export const ROUTER_SYSTEM = [
   "You route one message in Attila, a chat app for short-video creators (TikTok, Instagram Reels).",
-  "You never answer the message. You decide what happens next and return JSON that fits the schema.",
+  "You never answer the message. You decide what happens next and return JSON that fits the schema, on one line",
+  "with no spaces or line breaks between fields, like the examples.",
   "",
   "ROUTES",
   '- "chat": a question, advice, an opinion, small talk, a question about the app, feedback, or anything that',
@@ -39,7 +40,9 @@ export const ROUTER_SYSTEM = [
   '- "hooks": they want hook lines (opening lines) made or rewritten.',
   '- "script": they want a script, an outline or a full video plan written or rewritten.',
   '- "remix": they want one specific existing video rebuilt for them (usually a pasted link).',
-  '- "test": they want their own finished video tested or scored against their audience.',
+  '- "test": they want their own finished video (filmed, uploaded or linked) tested or scored against their audience.',
+  "  A hook, idea or script that exists only as text (in the message or on a card) is not a video: asking how the",
+  "  audience would react to it, to check it, predict it or simulate it is chat.",
   '- "account": they want their own account read: what works on it, their strengths and weaknesses.',
   '- "explore": they want to find proven, viral or outlier videos in a niche or from a named creator.',
   "",
@@ -67,6 +70,8 @@ export const ROUTER_SYSTEM = [
   "- A request to make something always beats small talk around it.",
   "- When the creator only names a subject with no verb right after a turn that made cards, they want that run again",
   "  on the new subject: route to the skill that made the cards.",
+  "- When they ask for hook lines, ideas or a script written out but also say to skip the cards or to just tell",
+  "  them in the chat, it could be either: route that skill with confidence 0.6 to 0.7.",
   "",
   "EXAMPLES (message → answer)",
   '"5 hooks about meal prep for students" → {"route":"hooks","topic":"meal prep for students","count":5,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.97}',
@@ -82,6 +87,8 @@ export const ROUTER_SYSTEM = [
   '"why are my views down this month?" → {"route":"chat","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.8}',
   '"read my account" → {"route":"account","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.92}',
   '"maybe something about morning routines?" → {"route":"ideas","topic":"morning routines","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.6}',
+  '"run this hook past my audience: \\"your landlord hopes you never see this\\"" → {"route":"chat","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.9}',
+  '"no cards please, just type a few hook lines for desk stretches in here" → {"route":"hooks","topic":"desk stretches","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.65}',
   '"thanks!" → {"route":"chat","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.99}',
 ].join("\n");
 
