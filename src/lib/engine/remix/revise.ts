@@ -16,8 +16,9 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
 import { creative } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { z } from "zod";
 import { AdaptedBeatZodSchema, trimToCap } from "./adapt";
@@ -173,7 +174,7 @@ export async function reviseBeats(input: ReviseInput): Promise<AdaptedBeat[] | n
   try {
     const completion = await ai.chat.completions.create(
       creative("remix", {
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("remix.revise"),
         messages: [
           { role: "system", content: REVISE_SYSTEM_PROMPT },
           { role: "user", content: buildReviseUserContent({ ...input, targets: promptTargets }) },

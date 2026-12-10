@@ -3,8 +3,8 @@
  * `../vision`).
  *
  * `readImageWithVision` validates a screenshot `File`, base64-encodes it into a
- * `data:image/...;base64,` URL, and reads it with `QWEN_REASONING_MODEL`
- * (qwen3.7-plus — vision-capable; NEVER `QWEN_OMNI_MODEL`, D-04). The request is a
+ * `data:image/...;base64,` URL, and reads it with the `stimulus.vision` role
+ * (vision-capable; NEVER the omni model, D-04). The request is a
  * multimodal user-content array: an `{type:"image_url", image_url:{url}}` item
  * (the data URL) followed by a trailing `{type:"text"}` instruction item. The model
  * output is stripped → `JSON.parse` → Zod-validated into the returned read.
@@ -17,7 +17,7 @@
  *
  * EXPECTED-RED: `../vision` does not exist until its Wave-2 implementation plan.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 
 vi.mock("@/lib/logger", () => ({
@@ -35,7 +35,7 @@ vi.mock("@sentry/nextjs", () => ({
 
 const { mockCreate } = vi.hoisted(() => ({ mockCreate: vi.fn() }));
 
-// Partial-mock: keep the real model constants (QWEN_REASONING_MODEL etc.) and only
+// Partial-mock: keep the real client constants (QWEN_SEED etc.) and only
 // swap getQwenClient for a fake whose completions.create is observable.
 vi.mock("../../qwen/client", async (importActual) => {
   const actual = await importActual<typeof import("../../qwen/client")>();
@@ -72,7 +72,7 @@ const REAL_DASHSCOPE_KEY =
 process.env.DASHSCOPE_API_KEY = process.env.DASHSCOPE_API_KEY ?? "test-key";
 
 import { readImageWithVision } from "../vision";
-import { QWEN_REASONING_MODEL, QWEN_OMNI_MODEL } from "../../qwen/client";
+import { roleModel } from "../../qwen/roles";
 
 // A canned JSON read the (stub) vision module strips → parses → Zod-validates.
 const CANNED_READ = JSON.stringify({ read: "A screenshot of a tweet about cats." });
@@ -89,11 +89,19 @@ beforeEach(() => {
 });
 
 describe("IN-03 / V5: readImageWithVision request shape", () => {
-  it("calls QWEN_REASONING_MODEL — NEVER QWEN_OMNI_MODEL (D-04)", async () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("calls the stimulus.vision role's model — NEVER the omni model (D-04)", async () => {
     await readImageWithVision(makePngFile());
     const params = mockCreate.mock.calls[0]![0];
-    expect(params.model).toBe(QWEN_REASONING_MODEL);
-    expect(params.model).not.toBe(QWEN_OMNI_MODEL);
+    expect(params.model).toBe(roleModel("stimulus.vision"));
+    expect(params.model).not.toBe(roleModel("omni.video"));
+  });
+
+  it("reads the role at call time (QWEN_ROLE_STIMULUS_VISION moves it)", async () => {
+    vi.stubEnv("QWEN_ROLE_STIMULUS_VISION", "qwen3.8-flash");
+    await readImageWithVision(makePngFile());
+    expect(mockCreate.mock.calls[0]![0].model).toBe("qwen3.8-flash");
   });
 
   it("builds a user-content array: base64 data-URL image_url item + trailing text item", async () => {
@@ -157,7 +165,7 @@ const SMALL_PNG_B64 =
 
 describe("A2 (gated live): qwen3.7-plus accepts a base64 data: image URL", () => {
   liveIt(
-    "sends a real base64 PNG to QWEN_REASONING_MODEL and gets a parseable read",
+    "sends a real base64 PNG to the stimulus.vision role's model and gets a parseable read",
     async () => {
       const { default: OpenAI } = await import("openai");
       const ai = new OpenAI({
@@ -166,7 +174,7 @@ describe("A2 (gated live): qwen3.7-plus accepts a base64 data: image URL", () =>
           "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
       });
       const params = {
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("stimulus.vision"),
         messages: [
           {
             role: "user" as const,

@@ -33,6 +33,8 @@ export interface CostEntry {
   inputTokens?: number | null;
   outputTokens?: number | null;
   audioInputTokens?: number | null;
+  /** Input tokens served from the provider's context cache. */
+  cachedInputTokens?: number | null;
   usd: number;
   estimated: boolean;
 }
@@ -48,6 +50,7 @@ export interface CostRow {
   input_tokens: number | null;
   output_tokens: number | null;
   audio_input_tokens: number | null;
+  cached_input_tokens: number | null;
   usd: number;
   estimated: boolean;
   delivered: boolean;
@@ -76,6 +79,7 @@ export function buildCostRow(entry: CostEntry, tag: UsageTag): CostRow {
     input_tokens: entry.inputTokens ?? null,
     output_tokens: entry.outputTokens ?? null,
     audio_input_tokens: entry.audioInputTokens ?? null,
+    cached_input_tokens: entry.cachedInputTokens ?? null,
     // numeric(12,6): round here so the stored value is the value we computed with.
     usd: Math.max(0, Math.round(entry.usd * 1_000_000) / 1_000_000),
     estimated: entry.estimated,
@@ -166,6 +170,7 @@ export function recordQwenUsage(model: string, usage: QwenUsage | null | undefin
     inputTokens: cost.inputTokens,
     outputTokens: cost.outputTokens,
     audioInputTokens: cost.audioInputTokens,
+    cachedInputTokens: cost.cachedInputTokens,
     usd: cost.usd,
     estimated: cost.estimated,
   });

@@ -63,6 +63,7 @@ describe("cost ledger", () => {
       input_tokens: 100,
       output_tokens: 10,
       audio_input_tokens: null,
+      cached_input_tokens: null,
       usd: 0.000195,
       estimated: false,
       delivered: false,
@@ -164,5 +165,21 @@ describe("cost ledger", () => {
     });
     await expect(writer.insert(buildCostRow(call, OUTSIDE))).resolves.toBeUndefined();
     await expect(writer.markDelivered("r", "read")).resolves.toBeUndefined();
+  });
+
+  it("carries cached input tokens onto the row", () => {
+    const row = buildCostRow(
+      { provider: "qwen", model: "qwen4-max", inputTokens: 10, outputTokens: 2, cachedInputTokens: 7, usd: 0.001, estimated: false },
+      { userId: null, action: "chat", requestId: null, delivered: false },
+    );
+    expect(row.cached_input_tokens).toBe(7);
+  });
+
+  it("writes null cached input tokens when the entry has none (an Apify row)", () => {
+    const row = buildCostRow(
+      { provider: "apify", model: "actor", usd: 0.1, estimated: false },
+      { userId: null, action: "explore_scrape", requestId: null, delivered: false },
+    );
+    expect(row.cached_input_tokens).toBeNull();
   });
 });

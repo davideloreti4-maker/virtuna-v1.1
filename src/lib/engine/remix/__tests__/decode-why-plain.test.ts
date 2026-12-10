@@ -18,7 +18,6 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn(), captureMessage: vi
 const mockCreate = vi.fn();
 vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(() => ({ chat: { completions: { create: mockCreate } } })),
-  QWEN_REASONING_MODEL: "qwen3.6-plus",
   QWEN_SEED: 7,
 }));
 vi.mock("@/lib/engine/qwen/cost", () => ({ calculateCost: vi.fn(() => 0.001) }));

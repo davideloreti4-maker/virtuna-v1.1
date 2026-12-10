@@ -5,26 +5,34 @@
  * video → Max, everything else → Flash. No mocks, no model call — a pure function.
  *
  * NOTE: omni-**flash** (the model name) ≠ SIM-1-**Flash** (the tier). The READ after
- * either tier is text, so both map to `QWEN_REASONING_MODEL`; a person-video is heard
+ * either tier is text, so both map to the `sim1.read` role; a person-video is heard
  * upstream by the omni watch (profile-bake.ts), never by this map's model.
  *
  * Runner: `node ./node_modules/vitest/vitest.mjs run` (NEVER npm test / npx vitest).
  *
  * EXPECTED-RED: `../tier` does not exist until its Wave-1 implementation plan.
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 
-import { resolveSim1Tier, SIM1_MODEL_BY_TIER } from "../tier";
-import { QWEN_OMNI_MODEL, QWEN_REASONING_MODEL } from "../../qwen/client";
+import { resolveSim1Tier, sim1ModelForTier } from "../tier";
+import { roleModel } from "../../qwen/roles";
 
-describe("SIM1_MODEL_BY_TIER — the text READ's model", () => {
-  it("max → the reasoning model, never omni (the READ is text; the watch heard the video)", () => {
-    expect(SIM1_MODEL_BY_TIER.max).toBe(QWEN_REASONING_MODEL);
-    expect(SIM1_MODEL_BY_TIER.max).not.toBe(QWEN_OMNI_MODEL);
+describe("sim1ModelForTier — the text READ's model", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("max → the sim1.read role, never omni (the READ is text; the watch heard the video)", () => {
+    expect(sim1ModelForTier("max")).toBe(roleModel("sim1.read"));
+    expect(sim1ModelForTier("max")).not.toBe(roleModel("omni.video"));
   });
 
-  it("flash → the reasoning model", () => {
-    expect(SIM1_MODEL_BY_TIER.flash).toBe(QWEN_REASONING_MODEL);
+  it("flash → the sim1.read role", () => {
+    expect(sim1ModelForTier("flash")).toBe(roleModel("sim1.read"));
+  });
+
+  it("reads the role at call time on both tiers (QWEN_ROLE_SIM1_READ moves them)", () => {
+    vi.stubEnv("QWEN_ROLE_SIM1_READ", "qwen3.8-flash");
+    expect(sim1ModelForTier("max")).toBe("qwen3.8-flash");
+    expect(sim1ModelForTier("flash")).toBe("qwen3.8-flash");
   });
 });
 

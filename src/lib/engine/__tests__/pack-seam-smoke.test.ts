@@ -69,11 +69,7 @@ vi.mock("@/lib/cache", () => ({
 // Mocks — LLM-touching scorer dependencies (offline determinism, A3)
 // =====================================================
 
-vi.mock("../gemini", () => ({
-  GEMINI_MODEL: "gemini-test",
-}));
-
-vi.mock("../deepseek", () => ({
+vi.mock("../apollo-judge", () => ({
   DEEPSEEK_MODEL: "deepseek-test",
   // isCircuitOpen=true short-circuits Stage 11 (the only network call inside the
   // aggregator). Stage 10 is deterministic TS and runs regardless.

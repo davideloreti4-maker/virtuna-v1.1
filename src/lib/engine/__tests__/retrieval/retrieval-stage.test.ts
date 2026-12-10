@@ -34,27 +34,14 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
-// Mock embedder — vi.hoisted() pattern lets us reference these from inside vi.mock factories,
-// which are themselves hoisted to the top of the file.
-const { mockEmbedQuery, mockBuildSubjectText, mockMatchCorpus, mockMatchScraped } =
+// vi.hoisted() lets the pgvector-client mock factory (hoisted itself) reference these. The query
+// embedder is passed to runBenchmarkRetrieval as an input; buildSubjectText runs for real.
+const { mockEmbedQuery, mockMatchCorpus, mockMatchScraped } =
   vi.hoisted(() => ({
     mockEmbedQuery: vi.fn(),
-    mockBuildSubjectText: vi.fn(
-      (input: {
-        primary_slug: string | null;
-        creator_handle: string | null;
-        caption: string | null;
-        hashtags: string[] | null;
-      }) => `mock-subject:${input.primary_slug ?? ""}`,
-    ),
     mockMatchCorpus: vi.fn(),
     mockMatchScraped: vi.fn(),
   }));
-
-vi.mock("@/lib/engine/retrieval/embedder", () => ({
-  buildSubjectText: mockBuildSubjectText,
-  embedQuery: mockEmbedQuery,
-}));
 
 vi.mock("@/lib/engine/retrieval/pgvector-client", () => ({
   matchTrainingCorpus: mockMatchCorpus,
@@ -228,6 +215,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(result.evidence).toHaveLength(5);
@@ -272,6 +260,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(result.evidence).toHaveLength(5);
@@ -297,6 +286,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(result.evidence).toEqual([]);
@@ -325,6 +315,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(result.evidence).toHaveLength(5);
@@ -357,6 +348,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("tech-gadgets"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     // Evidence preserved for transparency
@@ -375,6 +367,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result(null),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(result.evidence).toEqual([]);
@@ -388,7 +381,7 @@ describe("runBenchmarkRetrieval", () => {
   // Test 7 — embedder throws → graceful empty
   // -------------------------------------------------------
   it("Test 7: embedder throws → outer catch returns graceful empty + stage_end ok:false", async () => {
-    mockEmbedQuery.mockRejectedValueOnce(new Error("Gemini API down"));
+    mockEmbedQuery.mockRejectedValueOnce(new Error("embedder down"));
 
     const events: StageEvent[] = [];
     const result = await runBenchmarkRetrieval({
@@ -396,6 +389,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
       onEvent: (e) => events.push(e),
     });
 
@@ -408,7 +402,7 @@ describe("runBenchmarkRetrieval", () => {
     expect(end).toBeDefined();
     if (end && end.type === "stage_end") {
       expect(end.ok).toBe(false);
-      expect(end.warning).toMatch(/Gemini API down/);
+      expect(end.warning).toMatch(/embedder down/);
     }
   });
 
@@ -424,6 +418,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     // Per-tier try/catch swallows the RPC error → 0 collected → score=null
@@ -475,6 +470,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(result.score).not.toBeNull();
@@ -494,6 +490,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
       onEvent: (e) => events.push(e),
     });
 
@@ -532,6 +529,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("beauty"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(result.evidence).toHaveLength(1);
@@ -551,6 +549,7 @@ describe("runBenchmarkRetrieval", () => {
       creatorContext: makeCreatorContext(),
       wave0Result: makeWave0Result("education"),
       supabase: fakeSupabase,
+      embedQuery: mockEmbedQuery,
     });
 
     expect(mockMatchCorpus).toHaveBeenCalledWith(

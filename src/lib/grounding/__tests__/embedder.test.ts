@@ -5,8 +5,8 @@ import {
   embedTexts,
   embedQueryText,
   GROUNDING_EMBEDDING_DIM,
-  GROUNDING_EMBEDDING_MODEL,
 } from "../embedder";
+import { roleModel } from "@/lib/engine/qwen/roles";
 
 // ─── buildTeardownEmbeddingText — the §13 formula SSOT ───────────────────────
 describe("buildTeardownEmbeddingText", () => {
@@ -65,7 +65,7 @@ describe("embedTexts", () => {
 
     expect(create).toHaveBeenCalledTimes(2);
     expect(create.mock.calls[0]![0]).toMatchObject({
-      model: GROUNDING_EMBEDDING_MODEL,
+      model: roleModel("embedding"),
       dimensions: GROUNDING_EMBEDDING_DIM,
     });
     expect((create.mock.calls[0]![0] as { input: string[] }).input).toHaveLength(10);

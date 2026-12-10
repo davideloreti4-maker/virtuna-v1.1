@@ -6,7 +6,7 @@
  *         GET returns ordered messages.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Mocks (before imports)
@@ -111,7 +111,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
       },
     },
   })),
-  QWEN_REASONING_MODEL: "qwen3.6-plus",
 }));
 
 // Mock seed-context (returns a short string for speed)
@@ -126,7 +125,6 @@ vi.mock("@/lib/chat/seed-context", () => ({
 
 import { GET, POST } from "../route";
 import { buildChatSystemContext } from "@/lib/chat/seed-context";
-import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -168,6 +166,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockInsert.mockResolvedValue({ error: null });
   supabaseMockImpl = createSupabaseMock();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("GET /api/analyze/[id]/chat", () => {
@@ -269,7 +271,10 @@ describe("POST /api/analyze/[id]/chat", () => {
     expect(body.error).toMatch(/cap/i);
   });
 
-  it("happy path: inserts user turn, calls Qwen with stream:true + QWEN_REASONING_MODEL + system message, inserts assistant turn", async () => {
+  it("happy path: inserts user turn, calls Qwen with stream:true + the chat.analyze role's model + system message, inserts assistant turn", async () => {
+    // An override only the chat.analyze role reads: every Group A role defaults to the same id, so
+    // only a distinct one proves the route asks for its own role.
+    vi.stubEnv("QWEN_ROLE_CHAT_ANALYZE", "qwen3.8-flash");
     mockGetUser.mockResolvedValue({ data: { user: TEST_USER } });
     mockCreate.mockResolvedValue(fakeStream(["Hello ", "world"]));
 
@@ -288,7 +293,7 @@ describe("POST /api/analyze/[id]/chat", () => {
     // Qwen called with stream:true and correct model
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: QWEN_REASONING_MODEL,
+        model: "qwen3.8-flash",
         stream: true,
         messages: expect.arrayContaining([
           expect.objectContaining({ role: "system", content: "You are Apollo expert." }),

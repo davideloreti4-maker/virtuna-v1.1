@@ -16,7 +16,7 @@
  *
  * HARD ISOLATION (Pitfall 1 / bundle hygiene):
  *   Imports ONLY:
- *     - getQwenClient / QWEN_SEED / QWEN_REASONING_MODEL from ../qwen/client
+ *     - getQwenClient / QWEN_SEED from ../qwen/client, roleModel from ../qwen/roles
  *     - stripModelOutput from ../utils/strip
  *     - PredictPanelResultSchema / coercePredictResponse / PredictPanelResult / LEANS
  *       from ./predict-schema
@@ -34,7 +34,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { getQwenClient, QWEN_SEED, QWEN_REASONING_MODEL } from "../qwen/client";
+import { getQwenClient, QWEN_SEED } from "../qwen/client";
+import { roleModel } from "../qwen/roles";
 import { stripModelOutput } from "../utils/strip";
 import {
   PredictPanelResultSchema,
@@ -44,11 +45,11 @@ import {
 import type { PredictPanelResult } from "./predict-schema";
 import type OpenAI from "openai";
 
-// ─── Model resolution (FLASH_MODEL env seam — mirrors run-flash-text-mode) ────────
+// ─── Model resolution (the `text.read` role — mirrors run-flash-text-mode) ─────────
 // "sim1-flash" is the PRODUCT label (a text-only call), NOT the model id. The model is
 // the deaf-but-sighted reasoning model (qwen3.7-flash) — the audio Wave-0 sensor model
 // is NEVER routed here (Pitfall 1: an analyst panel reasons over text, it has no audio).
-const FLASH_MODEL = process.env.FLASH_MODEL ?? QWEN_REASONING_MODEL;
+const flashModel = () => roleModel("text.read");
 
 // ─── Timeout (verbatim from run-flash-text-mode PER_CALL_TIMEOUT_MS) ──────────────
 const PER_CALL_TIMEOUT_MS = 60_000;
@@ -256,7 +257,7 @@ export async function runPredictPanel(
   const systemPrompt = buildPredictSystemPrompt(panel, audienceRepaint);
 
   const callParams = {
-    model: FLASH_MODEL,
+    model: flashModel(),
     messages: [
       {
         role: "system" as const,

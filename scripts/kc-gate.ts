@@ -59,7 +59,9 @@ const { APOLLO_SYSTEM_PROMPT } = require("../src/lib/engine/apollo-core");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { assembleBundle } = require("../src/lib/kc/assembler");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { getQwenClient, QWEN_SEED, QWEN_REASONING_MODEL } = require("../src/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { runFlashTextMode } = require("../src/lib/engine/flash/run-flash-text-mode");
 
@@ -88,7 +90,7 @@ interface ShuffledPromptResult {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const GATE_MODEL = process.env.GATE_MODEL ?? QWEN_REASONING_MODEL;
+const GATE_MODEL = process.env.GATE_MODEL ?? roleModel("write.fallback");
 
 const PER_CALL_TIMEOUT_MS = 300_000; // 5 min — qwen3.7-plus reasoning + ~7.4k-token KC system prompt can be slow
 

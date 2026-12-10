@@ -17,7 +17,7 @@
  *   - Server-side ask length cap (independent of client)
  *   - Platform normalised to allowed enum
  *   - insertMessage re-validates blocks at write boundary (D-14)
- *   - Qwen-only (getQwenClient / QWEN_REASONING_MODEL — inside chat-runner)
+ *   - Qwen-only (getQwenClient + roleModel from qwen/roles.ts — inside chat-runner)
  *   - Rate-limit deferred to v2 (auth + ask-cap are v1 boundary)
  *
  * SSE STREAM:

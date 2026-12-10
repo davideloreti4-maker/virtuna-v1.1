@@ -5,7 +5,7 @@
  * the RETIRED omni-plus/omni-flash variants at 4000 tokens), this exercises the ACTUAL
  * shipped path after R1′ Part A:
  *   - one omni-flash Wave 0 read (the shared sensor input)
- *   - the real exported runFold(...) → FOLD_MODEL=qwen3.7-plus, sighted/deaf, max_tokens 8000,
+ *   - the real exported runFold(...) → role `fold` (roles.ts), sighted/deaf, max_tokens 8000,
  *     enable_thinking:false, independence directive, 2×45s bounded retry with the
  *     temperature-perturbing diversity nudge (FOLD_DIVERSITY_RETRY_TEMP=0.7).
  *
@@ -38,7 +38,7 @@ const { runFold, computeAvgCurveRange, DIVERSITY_FLOOR } = require("../src/lib/e
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { selectPersonaSlots } = require("../src/lib/engine/wave3/persona-registry");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { QWEN_REASONING_MODEL } = require("../src/lib/engine/qwen/client");
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 
 const videoPath = process.argv[2] || `${process.env.HOME}/Downloads/TikTok Video Downloader.mp4`;
 const FOLD_CEILING_MS = 90_000; // PER_CALL_TIMEOUT_MS hard ceiling (2×45s attempts)
@@ -55,7 +55,7 @@ const num = (x: unknown) => (typeof x === "number" ? x : 0);
 async function main() {
   console.log(`\n████ R1′ FOLD LIVE VALIDATION ████`);
   console.log(`  video : ${basename(videoPath)}`);
-  console.log(`  fold  : runFold() · model=${process.env.FOLD_MODEL ?? QWEN_REASONING_MODEL} · ceiling=${FOLD_CEILING_MS / 1000}s\n`);
+  console.log(`  fold  : runFold() · model=${roleModel("fold")} · ceiling=${FOLD_CEILING_MS / 1000}s\n`);
 
   const supabase = createServiceClient();
   const bytes = toMp4(videoPath);

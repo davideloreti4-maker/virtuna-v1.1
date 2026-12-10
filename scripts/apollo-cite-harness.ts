@@ -37,7 +37,7 @@ const { createServiceClient } = require("../src/lib/supabase/service");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { analyzeVideoWithOmni } = require("../src/lib/engine/qwen/omni-analysis");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { reasonWithDeepSeek, buildDeepSeekUserMessage } = require("../src/lib/engine/deepseek");
+const { reasonWithDeepSeek, buildDeepSeekUserMessage } = require("../src/lib/engine/apollo-judge");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { APOLLO_SYSTEM_PROMPT } = require("../src/lib/engine/apollo-core");
 

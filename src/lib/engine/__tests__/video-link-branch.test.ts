@@ -59,7 +59,7 @@ vi.mock("@/lib/supabase/service", () => {
 });
 
 import { runPredictionPipeline } from "../pipeline";
-import { resetCircuitBreaker } from "../deepseek";
+import { resetCircuitBreaker } from "../apollo-judge";
 import { OmniAnalysisZodSchema } from "../qwen/schemas";
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import type { Audience } from "@/lib/audience/audience-types";

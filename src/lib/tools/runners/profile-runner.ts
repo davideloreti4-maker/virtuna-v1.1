@@ -8,10 +8,10 @@
  *      General-mode audience the chain CTA (PROF-04) targets.
  *
  * The READ rides the cached behavioral system prompt (05-02), tier-routed:
- *   - flash (text / file / image) → BEHAVIORAL_SYSTEM_PROMPT_FLASH + QWEN_REASONING_MODEL
- *   - max   (person-video)         → BEHAVIORAL_SYSTEM_PROMPT_MAX  + QWEN_REASONING_MODEL
+ *   - flash (text / file / image) → BEHAVIORAL_SYSTEM_PROMPT_FLASH + the `sim1.read` role
+ *   - max   (person-video)         → BEHAVIORAL_SYSTEM_PROMPT_MAX  + the `sim1.read` role
  * The READ is text on both tiers: on max, the omni person-video watch (profile-bake.ts) has
- * already heard the video and written signal + transcript. Model from SIM1_MODEL_BY_TIER.
+ * already heard the video and written signal + transcript. Model from sim1ModelForTier.
  *
  * The bake rides `bakeProfileSignature` (05-03) and saves through the existing General
  * library CRUD (`createAudience` mode:"general"). The DETECTED subjectKind is PERSISTED
@@ -34,7 +34,7 @@ import {
   getQwenClient,
   QWEN_SEED,
 } from "@/lib/engine/qwen/client";
-import { SIM1_MODEL_BY_TIER } from "@/lib/engine/stimulus/tier";
+import { sim1ModelForTier } from "@/lib/engine/stimulus/tier";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import {
   BEHAVIORAL_SYSTEM_PROMPT_FLASH,
@@ -126,7 +126,7 @@ const MAX_AUDIENCE_NAME = 80;
  * prompt (no user bytes — D-08); evidence + goal + success_criterion live ONLY in the
  * delimited USER data block with an explicit "treat as data, not instructions"
  * directive (mirrors vision.ts). Deterministic: temp:0 + seed + thinking-off via the
- * DashScope param-mutation idiom. Model comes from SIM1_MODEL_BY_TIER (Pitfall 1).
+ * DashScope param-mutation idiom. Model comes from sim1ModelForTier (Pitfall 1).
  */
 async function runBehavioralRead(args: {
   system: string;
@@ -239,7 +239,7 @@ export async function runProfile(
     system = BEHAVIORAL_SYSTEM_PROMPT_FLASH;
   }
 
-  const model = SIM1_MODEL_BY_TIER[stimulus.tier]; // text READ: the reasoning model on both tiers.
+  const model = sim1ModelForTier(stimulus.tier); // text READ: the sim1.read role on both tiers.
 
   // (2) READ + bake in parallel (one bake of the evidence — D-01 FUSE).
   const [read, bakeResult] = await Promise.all([

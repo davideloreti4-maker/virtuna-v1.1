@@ -489,8 +489,6 @@ async function main() {
   const requiredVars = [
     "NEXT_PUBLIC_SUPABASE_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
-    "GEMINI_API_KEY",
-    "DEEPSEEK_API_KEY",
   ];
   const missingVars = requiredVars.filter((v) => !process.env[v]);
   if (missingVars.length > 0) {

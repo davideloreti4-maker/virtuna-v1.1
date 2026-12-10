@@ -5,7 +5,7 @@ import {
   type HookDecomposition,
   type CtaSegmentResult,
   type BodySegmentResult,
-} from "./gemini/schemas";
+} from "./video-analysis-schemas";
 import type { EmotionArcPoint } from "./qwen/schemas";
 import type { OptimalPostWindow } from "./optimal-post";
 import { ARCHETYPES } from "./wave3/persona-registry";
@@ -897,7 +897,7 @@ export type ApolloDimension = z.infer<typeof ApolloDimensionSchema>;
 
 /**
  * Apollo rewrite — one per directional variant (2–3 total, D-08).
- * `original` MUST equal the verbatim hook line (R2 verify); TS backstop in deepseek.ts enforces.
+ * `original` MUST equal the verbatim hook line (R2 verify); TS backstop in apollo-judge.ts enforces.
  * `lever_fixed` MUST be a DIFFERENT §2 lever per rewrite (D-08).
  */
 export const ApolloRewriteSchema = z.object({
@@ -922,7 +922,7 @@ export const DeepSeekResponseSchema = z.object({
   confidence: z.enum(["high", "medium", "low"]), // already present (D-06)
   // ── Apollo §4 extension (Plan 03-02) — additive, no removal ──
   dimensions: z.array(ApolloDimensionSchema).length(6),      // exactly 6 §4 rubric dimensions (D-06)
-  // F26 (2026-06-11): the LLM no longer emits composite_score (it was discarded — deepseek.ts
+  // F26 (2026-06-11): the LLM no longer emits composite_score (it was discarded — apollo-judge.ts
   // overwrites it with the deterministic rubric-sum of the 6 dimension scores). .optional() so the
   // LLM's omission validates; reasonWithDeepSeek ALWAYS sets it from the rubric-sum post-parse.
   composite_score: z.number().min(0).max(100).optional(),    // Apollo composite 0–100 (rubric-sum, set post-parse)

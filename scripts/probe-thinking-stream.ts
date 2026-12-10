@@ -23,12 +23,13 @@ const tsconfig = JSON.parse(readFileSync(resolve(__dirname, "../tsconfig.json"),
 register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.paths });
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { roleModel } = require("@/lib/engine/qwen/roles");
 
 async function rawPass() {
-  console.log(`── 1. RAW stream · ${QWEN_REASONING_MODEL} · enable_thinking: true`);
+  console.log(`── 1. RAW stream · ${roleModel("chat.fallback")} · enable_thinking: true`);
   const stream = await getQwenClient().chat.completions.create({
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("chat.fallback"),
     messages: [{ role: "user", content: "Name one reason a founder's failure story outperforms a tips video. One sentence." }],
     temperature: 0.3,
     seed: QWEN_SEED,

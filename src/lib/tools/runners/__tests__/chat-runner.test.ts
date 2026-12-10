@@ -33,7 +33,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: () => ({
     chat: { completions: { create: createMock } },
   }),
-  QWEN_REASONING_MODEL: "qwen3.7-plus",
 }));
 
 // ─── Mock assembleBundle — record its input, return a deterministic string ─────

@@ -58,7 +58,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
       },
     },
   })),
-  QWEN_REASONING_MODEL: "qwen-test-model",
 }));
 
 vi.mock("@/lib/kc/compiled", () => ({

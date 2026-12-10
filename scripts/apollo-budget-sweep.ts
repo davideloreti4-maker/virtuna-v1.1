@@ -20,7 +20,7 @@ register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.pa
 
 import { createClient } from "@supabase/supabase-js";
 import { analyzeVideoWithOmni } from "../src/lib/engine/qwen/omni-analysis";
-import { reasonWithDeepSeek } from "../src/lib/engine/deepseek";
+import { reasonWithDeepSeek } from "../src/lib/engine/apollo-judge";
 import type { AnalysisInput } from "../src/lib/engine/types";
 
 const VIDEO_PATH = process.argv[2] ?? "/Users/davideloreti/Downloads/TikTok Video Downloader.mp4";

@@ -13,8 +13,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(),
   QWEN_SEED: 7,
-  QWEN_REASONING_MODEL: "qwen3.7-plus",
-  QWEN_FAST_MODEL: "qwen3.6-flash",
 }));
 
 import { getQwenClient } from "@/lib/engine/qwen/client";

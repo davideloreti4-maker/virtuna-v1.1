@@ -9,7 +9,8 @@ const log = createLogger({ module: "engine.qwen.cost" });
 // Alibaba Cloud Model Studio's pricing page: https://www.alibabacloud.com/help/en/model-studio/model-pricing
 // (our endpoint, dashscope-intl, is that region). The other rows predate that check.
 // ⚠️ This table holds ONE input and ONE output rate per model. It cannot hold a price per input
-// modality (omni bills audio input at a different rate), and it ignores the cache-hit discount.
+// modality (omni bills audio input at a different rate).
+// `usageToUsd` prices cache hits (CACHED_INPUT_RATE); `calculateCost` does not.
 const PRICING: Record<string, { input: number; output: number }> = {
   "qwen3.5-omni-plus":  { input: 0.00 / 1_000_000, output: 0.00 / 1_000_000 }, // preview: free
   // list, 2026-11-25: input $0.40/M for text, image and video, but $3.00/M for AUDIO, which this
@@ -17,12 +18,12 @@ const PRICING: Record<string, { input: number; output: number }> = {
   // only output we ask for; text + audio output is $11.90/M). Was $0.10 / $0.40 until 2026-11-25.
   "qwen3.5-omni-flash": { input: 0.40 / 1_000_000, output: 2.20 / 1_000_000 },
   // list, 2026-11-25 (pricing page, Qwen Omni table): one input price for every modality, $0.15/M
-  // (cache hit $0.016/M, not modelled); output $0.47/M. Not used by default.
+  // (cache hit $0.016/M, in CACHED_INPUT_RATE); output $0.47/M. Not used by default.
   "qwen3.8-omni-flash": { input: 0.15 / 1_000_000, output: 0.47 / 1_000_000 },
   // list, 2026-11-25 (pricing page, Qwen Flash table, and the model page
   // https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash): FLAT $0.15 / $0.47 per M for
   // any input up to 1M, unlike qwen3.7-flash's bands below. Not adopted on 2026-11-25; the default
-  // of QWEN_UTILITY_MODEL (qwen/models.ts) since 2026-12-07.
+  // of the `utility` role (qwen/roles.ts) since 2026-12-07.
   "qwen3.8-flash":      { input: 0.15 / 1_000_000, output: 0.47 / 1_000_000 },
   "qwen3.6-plus":       { input: 0.40 / 1_000_000, output: 2.40 / 1_000_000 },
   // qwen3.7-plus (Apollo, 2026-06-11): current promo rate (limited-time 20% off:
@@ -71,16 +72,28 @@ const AUDIO_INPUT_RATE: Record<string, number> = {
   "qwen3.5-omni-flash": 3.0 / 1_000_000,
 };
 
+/**
+ * Input rates on an implicit context-cache HIT ($/token), per model. Source: docs/engine/QWEN-CAPABILITIES.md
+ * ("Cache-hit prices", read 2026-12-10 from the provider's International pages: the price page for
+ * qwen3.8-omni-flash, the model page for qwen3.8-flash). A model with no published rate is absent, qwen4-max
+ * included (its hit price is console-only): its cached tokens are billed at the full input rate, never at a
+ * guessed discount.
+ */
+const CACHED_INPUT_RATE: Record<string, number> = {
+  "qwen3.8-omni-flash": 0.016 / 1_000_000,
+  "qwen3.8-flash":      0.016 / 1_000_000,
+};
+
 /** The rates for one call: the band its input falls in, else the flat row; undefined when unknown. */
 function ratesFor(model: string, inputTokens: number): { input: number; output: number } | undefined {
   return TIERED_PRICING[model]?.find((t) => inputTokens <= t.maxInputTokens) ?? PRICING[model];
 }
 
-/** The `usage` object DashScope returns (OpenAI shape, plus the modality split on omni calls). */
+/** The `usage` object DashScope returns (OpenAI shape, plus the modality split and cache hits). */
 export interface QwenUsage {
   prompt_tokens?: number | null;
   completion_tokens?: number | null;
-  prompt_tokens_details?: { audio_tokens?: number | null } | null;
+  prompt_tokens_details?: { audio_tokens?: number | null; cached_tokens?: number | null } | null;
 }
 
 export interface UsageCost {
@@ -88,6 +101,8 @@ export interface UsageCost {
   inputTokens: number;
   outputTokens: number;
   audioInputTokens: number;
+  /** Input tokens DashScope served from its context cache (billed at the hit rate when published). */
+  cachedInputTokens: number;
   /** True when the tokens or the model's rate were guessed rather than reported. */
   estimated: boolean;
 }
@@ -102,12 +117,17 @@ export function usageToUsd(model: string, usage: QwenUsage | null | undefined): 
   const inputTokens = usage?.prompt_tokens ?? FALLBACK_INPUT_TOKENS;
   const outputTokens = usage?.completion_tokens ?? FALLBACK_OUTPUT_TOKENS;
   const audioInputTokens = Math.min(usage?.prompt_tokens_details?.audio_tokens ?? 0, inputTokens);
+  const cachedInputTokens = Math.min(usage?.prompt_tokens_details?.cached_tokens ?? 0, inputTokens - audioInputTokens);
   const known = ratesFor(model, inputTokens);
   const rates = known ?? PRICING["qwen3.6-flash"]!;
   const audioRate = AUDIO_INPUT_RATE[model] ?? rates.input;
+  const cachedRate = CACHED_INPUT_RATE[model] ?? rates.input;
   const usd =
-    (inputTokens - audioInputTokens) * rates.input + audioInputTokens * audioRate + outputTokens * rates.output;
-  return { usd, inputTokens, outputTokens, audioInputTokens, estimated: !reported || !known };
+    (inputTokens - audioInputTokens - cachedInputTokens) * rates.input +
+    cachedInputTokens * cachedRate +
+    audioInputTokens * audioRate +
+    outputTokens * rates.output;
+  return { usd, inputTokens, outputTokens, audioInputTokens, cachedInputTokens, estimated: !reported || !known };
 }
 
 export function calculateCost(

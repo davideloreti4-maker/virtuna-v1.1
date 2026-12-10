@@ -28,7 +28,8 @@ const tsconfig = JSON.parse(readFileSync(resolve(__dirname, "../tsconfig.json"),
 register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.paths });
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("@/lib/engine/qwen/client");
+const { roleModel } = require("@/lib/engine/qwen/roles");
 const { retrieveCachedExamples } = require("@/lib/grounding/retrieve");
 
 const PLATFORM = "tiktok";
@@ -160,7 +161,7 @@ async function runAgent(task: string): Promise<AgentResult> {
     let completion: any;
     try {
       completion = await ai.chat.completions.create({
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("chat.fallback"),
         messages,
         tools: [SEARCH_TOOL],
         tool_choice: "auto",
@@ -247,7 +248,7 @@ function report(r: AgentResult): void {
 
 async function main(): Promise<void> {
   console.log("SPIKE: corpus function-calling (pull model)");
-  console.log(`model=${QWEN_REASONING_MODEL}  tool_choice=auto  cases=${CASES.length}`);
+  console.log(`model=${roleModel("chat.fallback")}  tool_choice=auto  cases=${CASES.length}`);
   const results: AgentResult[] = [];
   for (const task of CASES) {
     results.push(await runAgent(task));

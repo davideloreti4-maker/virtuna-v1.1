@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CREATIVE_MAX_TOKENS, CREATIVE_THINKING_BUDGET, CREATIVE_TOOLS, QWEN_CREATIVE_MODEL, creative, creativeOn, type QwenParams } from "../creative";
+import { CREATIVE_MAX_TOKENS, CREATIVE_THINKING_BUDGET, CREATIVE_TOOLS, creative, creativeOn, type QwenParams } from "../creative";
+import { roleModel } from "../roles";
 
 const flash: QwenParams = {
   model: "qwen3.7-flash",
@@ -16,14 +17,14 @@ afterEach(() => vi.unstubAllEnvs());
 describe("creative", () => {
   it("moves a tool that is on to the big model: thinking on and capped, a long ceiling, no greedy sampling", () => {
     expect(creative("hooks", flash)).toEqual({
-      model: QWEN_CREATIVE_MODEL,
+      model: roleModel("write"),
       messages: flash.messages,
       response_format: { type: "json_object" },
       enable_thinking: true,
       thinking_budget: CREATIVE_THINKING_BUDGET,
       max_tokens: CREATIVE_MAX_TOKENS,
     });
-    expect([QWEN_CREATIVE_MODEL, CREATIVE_THINKING_BUDGET, CREATIVE_MAX_TOKENS]).toEqual(["qwen4-max", 1500, 32000]);
+    expect([roleModel("write"), CREATIVE_THINKING_BUDGET, CREATIVE_MAX_TOKENS]).toEqual(["qwen4-max", 1500, 32000]);
   });
 
   it("leaves the input as it was", () => {

@@ -27,7 +27,9 @@ const { createServiceClient } = require("../src/lib/supabase/service");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { analyzeVideoWithOmni } = require("../src/lib/engine/qwen/omni-analysis");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+const { getQwenClient, QWEN_SEED } = require("../src/lib/engine/qwen/client");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { roleModel } = require("../src/lib/engine/qwen/roles");
 
 const videoPaths = process.argv.slice(2);
 if (videoPaths.length === 0) {
@@ -94,7 +96,7 @@ async function runOne(supabase: any, ai: any, core: string, videoPath: string) {
   console.log("\n  [smoke] Apollo reasoner (core) …");
   const t1 = Date.now();
   const completion = await ai.chat.completions.create({
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("apollo"),
     messages: [
       { role: "system", content: `${core}\n\n---\n\n${APOLLO_INSTRUCTION}` },
       { role: "user", content: `SENSOR SIGNALS (JSON):\n\n${JSON.stringify(signalBundle, null, 2)}` },

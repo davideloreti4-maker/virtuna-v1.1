@@ -30,7 +30,7 @@ import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
 import type { ScrapingProvider, VideoData } from "@/lib/scraping/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RankedOutlier } from "@/lib/discover/outlier-compute";
-import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { getCorpusClient, upsertOutlierTeardown } from "./corpus";
 import { buildTeardownEmbeddingText, embedTexts } from "./embedder";
 import { selectCandidates, accountMultiplier, passesOutlierGate, meetsLibraryBar } from "./outlier-gate";
@@ -378,7 +378,7 @@ export async function gatherAndExtract(
       embedding: embeddings.get(i) ?? null,
       extractionTier: t.hookSource === "native_transcript" ? "transcript" : "caption",
       extractionVersion: `v${FACET_VOCAB_VERSION}`,
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("grounding.extract"),
       status: "extracted",
     });
 

@@ -48,8 +48,9 @@
  *              is arc completeness/order, not words.
  */
 
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
 import { creative } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import {
   buildCorpusBlock,
@@ -399,7 +400,7 @@ async function defaultComplete(system: string, user: string, skill: GroundingSki
   // The skill's own switch (creative.ts): this brief is part of what the skill writes.
   const completion = await ai.chat.completions.create(
     creative(skill, {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("grounding.adapt"),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },

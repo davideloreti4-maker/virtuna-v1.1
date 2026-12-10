@@ -57,11 +57,7 @@ vi.mock("../calibration", () => ({
   applyPlattScaling: vi.fn((score: number, _params: unknown) => score),
 }));
 
-vi.mock("../gemini", () => ({
-  GEMINI_MODEL: "gemini-test",
-}));
-
-vi.mock("../deepseek", () => ({
+vi.mock("../apollo-judge", () => ({
   DEEPSEEK_MODEL: "deepseek-test",
   isCircuitOpen: vi.fn(() => true),
 }));

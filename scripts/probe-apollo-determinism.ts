@@ -45,7 +45,7 @@ const tsconfig = JSON.parse(readFileSync(resolve(__dirname, "../tsconfig.json"),
 register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.paths });
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { reasonWithDeepSeek } = require("../src/lib/engine/deepseek");
+const { reasonWithDeepSeek } = require("../src/lib/engine/apollo-judge");
 
 const argv = process.argv.slice(2);
 const runsArg = argv.indexOf("--runs");

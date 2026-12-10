@@ -1,5 +1,5 @@
 /**
- * transcribeAudio — one speech-to-text call on DashScope (`QWEN_ASR_MODEL`, default qwen3-asr-flash).
+ * transcribeAudio — one speech-to-text call on DashScope (the registry's `asr` role, qwen3-asr-flash).
  *
  * Why it exists: the bake's watch model is deaf, and a TikTok post's speech reaches it as TEXT from TikTok's
  * free native subtitles. Instagram publishes none, so an Instagram reel's audio track is transcribed here and the
@@ -12,9 +12,10 @@
  */
 import { recordCost } from "@/lib/billing/cost-ledger";
 import { createLogger } from "@/lib/logger";
-import { DASHSCOPE_ENDPOINT, QWEN_ASR_MODEL } from "./client";
+import { DASHSCOPE_ENDPOINT } from "./client";
+import { roleModel } from "./roles";
 
-const log = createLogger({ module: "qwen-asr" });
+const log = createLogger({ module: "engine.qwen.transcribe" });
 
 /** Reels longer than this are not transcribed (the flash ASR model is for short audio). */
 export const MAX_ASR_SECONDS = 180;
@@ -34,6 +35,7 @@ export async function transcribeAudio(
   if (!url.startsWith("https://")) return null;
   const apiKey = process.env.DASHSCOPE_API_KEY;
   if (!apiKey) return null;
+  const model = roleModel("asr"); // one read: the request, its ledger row and its log name the same model
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ASR_TIMEOUT_MS);
   const onAbort = () => controller.abort();
@@ -43,7 +45,7 @@ export async function transcribeAudio(
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: QWEN_ASR_MODEL,
+        model,
         messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: url } }] }],
         stream: false,
       }),
@@ -61,13 +63,13 @@ export async function transcribeAudio(
     const seconds = typeof rawSeconds === "number" ? rawSeconds : null;
     // A raw fetch, not the metered client: its cost is written to the usage ledger here, for every answered
     // call, an empty transcript included (a silent or music-only reel is still billed its seconds).
-    recordCost({ provider: "qwen", model: QWEN_ASR_MODEL, usd: seconds === null ? 0 : seconds * USD_PER_SECOND, estimated: seconds === null });
+    recordCost({ provider: "qwen", model, usd: seconds === null ? 0 : seconds * USD_PER_SECOND, estimated: seconds === null });
     const message = json.choices?.[0]?.message;
     const text = typeof message?.content === "string" ? message.content.trim() : "";
     if (!text) return null;
     const rawLanguage = message?.annotations?.[0]?.language;
     const language = typeof rawLanguage === "string" ? rawLanguage : null;
-    log.info("asr ok", { model: QWEN_ASR_MODEL, seconds, cost_cents: seconds === null ? null : seconds * USD_PER_SECOND * 100 });
+    log.info("asr ok", { model, seconds, cost_cents: seconds === null ? null : seconds * USD_PER_SECOND * 100 });
     return { text, language, seconds };
   } catch (err) {
     log.warn("asr threw", { error: err instanceof Error ? err.message : String(err) });

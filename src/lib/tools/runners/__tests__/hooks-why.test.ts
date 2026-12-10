@@ -13,8 +13,6 @@ import type { GatherCorpusResult } from "@/lib/grounding/gather-for-run";
 vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(),
   QWEN_SEED: 7,
-  QWEN_REASONING_MODEL: "qwen3.7-plus",
-  QWEN_FAST_MODEL: "qwen3.6-flash",
 }));
 
 vi.mock("@/lib/grounding/gather-for-run", () => ({

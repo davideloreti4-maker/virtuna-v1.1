@@ -22,7 +22,7 @@
  * Assumption A1): `grounding` / `reactionFrame` / `populations` / `calibration`
  * are populated by REFERENCE this phase (declarative descriptors). They are read
  * live by the pipeline only in Plan 03 — do NOT thread the pack into
- * `pipeline.ts` / `deepseek.ts` here. Threading would break ~60 existing test
+ * `pipeline.ts` / `apollo-judge.ts` here. Threading would break ~60 existing test
  * callers and breach D-08's reviewable-diff bar. This phase defines the contract;
  * it does not wire it.
  * ─────────────────────────────────────────────────────────────────────────────

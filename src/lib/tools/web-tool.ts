@@ -16,7 +16,7 @@
  */
 import { recordQwenUsage } from "@/lib/billing/cost-ledger";
 import type { QwenUsage } from "@/lib/engine/qwen/cost";
-import { QWEN_CREATIVE_MODEL } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { createLogger } from "@/lib/logger";
 import { MAX_WEB_SOURCES, MAX_WEB_SOURCE_URL, webPathKey, webSourceKey, type WebSource } from "@/lib/tools/web-sources";
 
@@ -94,7 +94,7 @@ export function webRequest(name: WebToolName, args: Record<string, unknown>): { 
   const question = text(args.question);
   if (name === "web_search") {
     if (!question) return { error: "no question to look up" };
-    return { body: { model: QWEN_CREATIVE_MODEL, input: `${INSTRUCTION}\n\nQuestion: ${question}`, tools: [{ type: "web_search" }], ...NO_THINKING } };
+    return { body: { model: roleModel("web"), input: `${INSTRUCTION}\n\nQuestion: ${question}`, tools: [{ type: "web_search" }], ...NO_THINKING } };
   }
   const url = text(args.url);
   let parsed: URL;
@@ -106,7 +106,7 @@ export function webRequest(name: WebToolName, args: Record<string, unknown>): { 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return { error: "only http and https links can be read" };
   return {
     body: {
-      model: QWEN_CREATIVE_MODEL,
+      model: roleModel("web"),
       input: `${INSTRUCTION}\n\nRead this page: ${parsed.href}\nQuestion: ${question || "What does it say? The main points."}`,
       tools: [{ type: "web_search" }, { type: "web_extractor" }],
       ...NO_THINKING,
@@ -219,14 +219,23 @@ export function sourcesOf(reply: unknown, givenPage?: string): WebSource[] {
 
 /**
  * A Responses reply's `usage` in chat-completions terms, for the usage ledger; undefined when it has none. A
- * field that is not a number is missing (the ledger then writes the call `estimated`).
+ * field that is not a number is missing (the ledger then writes the call `estimated`). Cache hits
+ * (`input_tokens_details.cached_tokens`) carry over as `prompt_tokens_details.cached_tokens`.
  */
 function usageOf(reply: unknown): QwenUsage | undefined {
   const usage = (reply as { usage?: unknown } | null)?.usage;
   if (!usage || typeof usage !== "object") return undefined;
-  const { input_tokens, output_tokens } = usage as { input_tokens?: unknown; output_tokens?: unknown };
+  const { input_tokens, output_tokens, input_tokens_details } = usage as {
+    input_tokens?: unknown;
+    output_tokens?: unknown;
+    input_tokens_details?: { cached_tokens?: unknown } | null;
+  };
   const count = (v: unknown) => (typeof v === "number" ? v : undefined);
-  return { prompt_tokens: count(input_tokens), completion_tokens: count(output_tokens) };
+  return {
+    prompt_tokens: count(input_tokens),
+    completion_tokens: count(output_tokens),
+    prompt_tokens_details: { cached_tokens: count(input_tokens_details?.cached_tokens) },
+  };
 }
 
 export async function runWebTool(
@@ -256,7 +265,7 @@ export async function runWebTool(
     const reply: unknown = await res.json().catch(() => null);
     // A raw fetch, not the metered client: billed whether or not it answered, so written here. Tokens only:
     // DashScope's per-search fee, if any, is not modelled.
-    recordQwenUsage(QWEN_CREATIVE_MODEL, usageOf(reply));
+    recordQwenUsage(roleModel("web"), usageOf(reply));
     const answer = answerOf(reply);
     if (!answer) return failed("the web lookup came back empty");
     return { ok: true, answer: answer.slice(0, MAX_ANSWER_CHARS), sources: sourcesOf(reply, name === "read_page" ? text(args.url) : undefined) };

@@ -11,8 +11,8 @@
  *     // sealed but no population → INERT. A click does nothing, and nothing is logged.
  *
  * There is NO retry anywhere in that path, which is exactly the shape of the CALIBRATE failure
- * (`defaultSynthesize` was single-shot too). `CHAR_MODEL` defaults to `QWEN_REASONING_MODEL`,
- * which moved plus → flash on 2026-08-04.
+ * (`defaultSynthesize` was single-shot too). It runs on the `characterize` role (roles.ts), which
+ * moved plus → flash on 2026-08-04.
  *
  * Two distinct failure modes, and the second is the nastier one:
  *   1. THROW — call/parse/schema failure. Swallowed by the `.catch`.
@@ -35,6 +35,8 @@ register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.pa
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createServiceClient } = require("../src/lib/supabase/service");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { MODEL, ROLES, roleEnvKey } = require("../src/lib/engine/qwen/roles");
 
 const argv = process.argv.slice(2);
 const runsIdx = argv.indexOf("--runs");
@@ -48,7 +50,9 @@ const HOOKS = [
   "Save this if you want to avoid the three fatal flaws that kill 90% of new ventures.",
 ];
 
-const MODELS = ["qwen3.7-flash", "qwen3.7-plus"];
+/** The role's model today against the flash it moves to. A QWEN_ROLE_* override is honoured only for an
+ * allowed model (roles.ts), so a retired model such as qwen3.7-plus can no longer be put under test. */
+const MODELS: string[] = [ROLES.characterize.model, MODEL.flash];
 
 async function main() {
   const supabase = createServiceClient();
@@ -70,7 +74,7 @@ async function main() {
   const summary: Record<string, { ok: number; total: number; oov: number }> = {};
 
   for (const model of MODELS) {
-    process.env.FLASH_MODEL = model;
+    process.env[roleEnvKey("characterize")] = model;
     delete require.cache[require.resolve("../src/lib/audience/characterize-content")];
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { characterizeContent } = require("../src/lib/audience/characterize-content");

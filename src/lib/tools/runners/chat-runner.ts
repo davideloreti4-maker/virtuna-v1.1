@@ -14,7 +14,7 @@
  *      with zero schema change. MODE_ROLES.chat = niche/audience/never/sells/about/platform
  *      (D-07 tight slice; no voice, no film).
  *
- *   3. STREAM: getQwenClient().chat.completions.create({ model: QWEN_REASONING_MODEL,
+ *   3. STREAM: getQwenClient().chat.completions.create({ model: roleModel("chat.fallback"),
  *      messages: [{role:"system", content: KC_CHAT_SYSTEM_PROMPT}, {role:"user", content:…}],
  *      stream: true, temperature: 0.3 }). Yields token deltas via async generator.
  *
@@ -23,7 +23,8 @@
  * ISOLATION: imports ONLY from its declared dependency surface.
  *   - assembler.ts (assembleBundle, AssemblerInput, ProfileRow)
  *   - compiled.ts (KC_CHAT_SYSTEM_PROMPT)
- *   - qwen/client.ts (getQwenClient, QWEN_REASONING_MODEL)
+ *   - qwen/client.ts (getQwenClient)
+ *   - qwen/roles.ts (roleModel)
  *
  * Qwen-only constraint (THREAD-03 / STATE Hard Constraints). No engine scoring core.
  */
@@ -33,7 +34,8 @@ import type { AssemblerInput } from "@/lib/kc/assembler";
 import { KC_CHAT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { VIEWER_VOICE_RULE, withChatVoice } from "@/lib/tools/chat-voice";
 import { createDashGuard } from "@/lib/tools/plain-dashes";
-import { getQwenClient, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { getQwenClient } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { buildAudienceGroundingLine } from "@/lib/audience/audience-grounding";
 import { resolveAudienceWeights } from "@/lib/audience/resolve-audience-weights";
 import type { Audience } from "@/lib/audience/audience-types";
@@ -375,7 +377,7 @@ export async function runChatPipeline(
   try {
     const ai = getQwenClient();
     const chatParams = {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("chat.fallback"),
       messages: [
         { role: "system" as const, content: systemContent },
         { role: "user" as const, content: userMessage },

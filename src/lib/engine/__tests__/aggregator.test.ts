@@ -41,11 +41,7 @@ vi.mock("@/lib/cache", () => ({
 // ml mock removed (Plan 02, R9): predictWithML/featureVectorToMLInput calls gone from aggregator.ts.
 // ml.ts moves to _dormant/ in Plan 05. No aggregator test imports from ../ml after this point.
 
-vi.mock("../gemini", () => ({
-  GEMINI_MODEL: "gemini-test",
-}));
-
-vi.mock("../deepseek", () => ({
+vi.mock("../apollo-judge", () => ({
   DEEPSEEK_MODEL: "deepseek-test",
   // isCircuitOpen=true short-circuits Stage 11 (which makes the network call). Stage 10
   // is now deterministic TS (no LLM, ignores the breaker) and always runs.

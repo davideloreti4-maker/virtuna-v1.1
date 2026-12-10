@@ -45,7 +45,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(() => ({
     chat: { completions: { create: mockCreate } },
   })),
-  QWEN_REASONING_MODEL: "qwen3.6-plus",
   QWEN_SEED: 7,
 }));
 

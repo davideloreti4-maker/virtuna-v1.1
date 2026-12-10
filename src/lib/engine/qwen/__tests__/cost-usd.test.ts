@@ -58,3 +58,58 @@ describe("usageToUsd", () => {
     expect(c).toMatchObject({ usd: 0, estimated: false });
   });
 });
+
+describe("usageToUsd — cached input", () => {
+  it("bills cached input tokens at the model's cache-hit rate when one is published", () => {
+    const c = usageToUsd("qwen3.8-omni-flash", {
+      prompt_tokens: 10_000,
+      completion_tokens: 500,
+      prompt_tokens_details: { cached_tokens: 8_000 },
+    });
+    expect(c.cachedInputTokens).toBe(8_000);
+    expect(c.usd).toBeCloseTo((2_000 * 0.15 + 8_000 * 0.016 + 500 * 0.47) / M, 12);
+  });
+
+  it("bills qwen3.8-flash cached input at its published $0.016/M hit rate (QWEN-CAPABILITIES.md)", () => {
+    const c = usageToUsd("qwen3.8-flash", {
+      prompt_tokens: 10_000,
+      completion_tokens: 500,
+      prompt_tokens_details: { cached_tokens: 8_000 },
+    });
+    expect(c.cachedInputTokens).toBe(8_000);
+    expect(c.usd).toBeCloseTo((2_000 * 0.15 + 8_000 * 0.016 + 500 * 0.47) / M, 12);
+  });
+
+  it("bills qwen4-max cached input at the full input rate: its hit price is not published", () => {
+    const c = usageToUsd("qwen4-max", {
+      prompt_tokens: 2_806,
+      completion_tokens: 34,
+      prompt_tokens_details: { cached_tokens: 2_560 },
+    });
+    expect(c.cachedInputTokens).toBe(2_560);
+    expect(c.usd).toBeCloseTo((2_806 * 1.5 + 34 * 4.5) / M, 12);
+  });
+
+  it("bills cached tokens at the full input rate when no cache-hit rate is known", () => {
+    const c = usageToUsd("qwen3.7-flash", {
+      prompt_tokens: 10_000,
+      completion_tokens: 100,
+      prompt_tokens_details: { cached_tokens: 6_000 },
+    });
+    expect(c.cachedInputTokens).toBe(6_000);
+    expect(c.usd).toBeCloseTo((10_000 * 0.03 + 100 * 0.13) / M, 12);
+  });
+
+  it("never counts more cached tokens than non-audio input", () => {
+    const c = usageToUsd("qwen3.8-omni-flash", {
+      prompt_tokens: 1_000,
+      completion_tokens: 0,
+      prompt_tokens_details: { cached_tokens: 5_000, audio_tokens: 400 },
+    });
+    expect(c.cachedInputTokens).toBe(600);
+  });
+
+  it("reports zero cached tokens when the usage carries none", () => {
+    expect(usageToUsd("qwen4-max", { prompt_tokens: 100, completion_tokens: 10 }).cachedInputTokens).toBe(0);
+  });
+});

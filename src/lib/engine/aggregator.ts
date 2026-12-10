@@ -22,11 +22,12 @@ import type { EmotionArcPoint } from "./qwen/schemas";
 import type { HookDecomposition } from "./types";
 import type { PipelineResult } from "./pipeline";
 import type { StageEventCallback } from "./events";
-import { QWEN_OMNI_MODEL as GEMINI_MODEL } from "./qwen/client";
-// Apollo's persisted model label must reflect the Apollo model (QWEN_APOLLO_MODEL),
-// not the shared reasoning constant — they diverged 2026-06-11, and diverged AGAIN 2026-08-04 when the shared
-// constant moved to qwen3.7-flash and Apollo stayed on qwen3.7-plus.
-import { QWEN_APOLLO_MODEL as DEEPSEEK_MODEL } from "./qwen/client";
+// The persisted model labels: `deepseek_model` records the Apollo judge's role (`apollo`);
+// `gemini_model` records the `omni.video` role, which is the read's model only in omni mode: a
+// text-mode read runs `pipeline.read` and a split-mode read runs `split.video` + `split.audio`, so
+// for those the label is not accurate (a limitation that predates the registry). The stored field
+// names `gemini_model` / `deepseek_model` stay as they are.
+import { roleModel } from "./qwen/roles";
 // ml.ts call removed (Plan 02, R9): ml predict + feature-vector-to-ml-input no longer called here.
 // ml.ts moves to _dormant/ in Plan 05. SCORE_WEIGHT_KEYS ml key retained until Plan 04 blend cut.
 // Phase 1 (R1.9, Plan 06 T3 B4) — anti-virality gating helper. Wires
@@ -716,7 +717,7 @@ export async function aggregateScores(
 
   // Phase 2 (Quick 260528-nqx) — hook_decomposition pluck from Gemini analysis.
   // Wave 1 hook-segment analysis emits this on geminiResult.analysis per the
-  // GeminiVideoAnalysisSchema (gemini/schemas.ts:85). pipeline.ts:874 already
+  // GeminiVideoAnalysisSchema (video-analysis-schemas.ts). pipeline.ts:874 already
   // reads .watermark_detected off the same field; we now surface the full
   // decomposition into PredictionResult so HookDecompNode renders real data
   // instead of falling back to COPY.HOOK_DECOMP_UNAVAILABLE. Non-fatal:
@@ -1287,8 +1288,8 @@ export async function aggregateScores(
     latency_ms: pipelineResult.total_duration_ms,
     cost_cents,
     engine_version: ENGINE_VERSION,
-    gemini_model: GEMINI_MODEL,
-    deepseek_model: deepseekResult ? DEEPSEEK_MODEL : null,
+    gemini_model: roleModel("omni.video"),
+    deepseek_model: deepseekResult ? roleModel("apollo") : null,
     input_mode: pipelineResult.payload.input_mode,
     has_video: hasVideo,
     signal_availability: availability, // Phase 3 — provenance surfaced for route to persist

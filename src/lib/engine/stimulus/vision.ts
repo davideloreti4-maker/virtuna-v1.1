@@ -4,12 +4,12 @@
  *
  * `readImageWithVision` validates a screenshot `File`, base64-encodes it into an
  * in-memory `data:image/...;base64,` URL, and reads it into text with
- * `QWEN_REASONING_MODEL` (qwen3.7-flash — vision-capable). It is a pure ASSEMBLY of
+ * the registry's `stimulus.vision` role (qwen3.7-flash — vision-capable). It is a pure ASSEMBLY of
  * three patterns already live in the engine — NO new dependency, NO new client
  * wrapper:
  *   1. the `{type:"image_url", image_url:{url}}` content item + trailing
  *      `{type:"text"}` item (wave3/persona-prompts-pass2.ts),
- *   2. the `QWEN_REASONING_MODEL` + `response_format:json_object` +
+ *   2. the reasoning model + `response_format:json_object` +
  *      `@ts-expect-error` seed/thinking-off param mutation (pipeline.ts),
  *   3. the strip → `JSON.parse` → Zod sequence (qwen/omni-analysis.ts).
  *
@@ -41,9 +41,9 @@ import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
 import {
   getQwenClient,
-  QWEN_REASONING_MODEL,
   QWEN_SEED,
 } from "../qwen/client";
+import { roleModel } from "../qwen/roles";
 import { stripModelOutput } from "../utils/strip";
 
 const log = createLogger({ module: "engine.stimulus.vision" });
@@ -104,7 +104,7 @@ function validateImage(file: File): void {
  *
  * Validates the image (caps before encode), frames it as an in-memory base64
  * `data:` URL, sends it as the first item of a USER content array (image_url +
- * trailing text instruction), reads with `QWEN_REASONING_MODEL` (never omni), and
+ * trailing text instruction), reads with the `stimulus.vision` role (never omni), and
  * strips → parses → Zod-validates the model output into the returned read string.
  *
  * @throws if the MIME/size is rejected, the model call fails, or the output fails
@@ -123,7 +123,7 @@ export async function readImageWithVision(file: File): Promise<string> {
   //    USER content array; the system prompt carries no image bytes (T-04-03-03).
   const ai = getQwenClient();
   const params = {
-    model: QWEN_REASONING_MODEL, // sighted reasoning model — NEVER the omni audio model (Pitfall 1 / D-04 / T-04-03-05)
+    model: roleModel("stimulus.vision"), // sighted reasoning model — NEVER the omni audio model (Pitfall 1 / D-04 / T-04-03-05)
     messages: [
       { role: "system", content: STIMULUS_VISION_SYSTEM_PROMPT },
       {

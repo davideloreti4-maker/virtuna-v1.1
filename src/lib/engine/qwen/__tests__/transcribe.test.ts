@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { _setCostWriterForTest, type CostRow } from "@/lib/billing/cost-ledger";
-import { QWEN_ASR_MODEL } from "../client";
+import { roleModel } from "../roles";
 import { transcribeAudio, MAX_ASR_SECONDS } from "../transcribe";
 
 const AUDIO = "https://scontent-fra3-1.cdninstagram.com/o1/v/t2/f2/m78/DgkqUK1xkF0.m4a?oe=6B18B1F4";
@@ -82,7 +82,7 @@ describe("transcribeAudio", () => {
     await vi.waitFor(() => expect(rows).toHaveLength(1));
     expect(rows[0]).toMatchObject({
       provider: "qwen",
-      model: QWEN_ASR_MODEL,
+      model: roleModel("asr"),
       usd: expect.closeTo(12 * 0.000035, 9),
       estimated: false,
       input_tokens: null,
@@ -95,7 +95,7 @@ describe("transcribeAudio", () => {
     stubFetch(() => new Response(JSON.stringify({ ...LIVE_BODY, usage: { prompt_tokens: 329 } }), { status: 200 }));
     expect(await transcribeAudio(AUDIO)).toMatchObject({ seconds: null });
     await vi.waitFor(() => expect(rows).toHaveLength(1));
-    expect(rows[0]).toMatchObject({ provider: "qwen", model: QWEN_ASR_MODEL, usd: 0, estimated: true });
+    expect(rows[0]).toMatchObject({ provider: "qwen", model: roleModel("asr"), usd: 0, estimated: true });
   });
 
   it("writes a billed reply with an empty transcript (a silent or music-only reel), and still returns null", async () => {
@@ -103,7 +103,7 @@ describe("transcribeAudio", () => {
     stubFetch(() => new Response(JSON.stringify({ choices: [{ message: { content: "  " } }], usage: { seconds: 5 } }), { status: 200 }));
     expect(await transcribeAudio(AUDIO)).toBeNull();
     await vi.waitFor(() => expect(rows).toHaveLength(1));
-    expect(rows[0]).toMatchObject({ provider: "qwen", model: QWEN_ASR_MODEL, usd: expect.closeTo(5 * 0.000035, 9), estimated: false });
+    expect(rows[0]).toMatchObject({ provider: "qwen", model: roleModel("asr"), usd: expect.closeTo(5 * 0.000035, 9), estimated: false });
   });
 
   it("writes nothing for a call the provider refused", async () => {

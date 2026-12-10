@@ -12,13 +12,14 @@
  * Model I/O is INDEX-BASED (posts presented as [0]…[n], the model returns indices) so
  * it can't hallucinate/typo the long TikTok post ids — we map indices → ids in code.
  *
- * Uses QWEN_REASONING_MODEL (the platform's text model) via the shared DashScope client,
- * temp 0 + fixed seed for reproducibility, mirroring the deepseek.ts JSON convention.
+ * Uses roleModel("pillars") (roles.ts) via the shared DashScope client,
+ * temp 0 + fixed seed for reproducibility, mirroring the apollo-judge.ts JSON convention.
  */
 
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { createLogger } from "@/lib/logger";
 import {
@@ -70,7 +71,7 @@ async function callModelJSON<T>(prompt: string, schema: z.ZodType<T>): Promise<T
     try {
       const completion = await ai.chat.completions.create(
         {
-          model: QWEN_REASONING_MODEL,
+          model: roleModel("pillars"),
           messages: [{ role: "user", content: finalPrompt }],
           response_format: { type: "json_object" },
           temperature: 0,

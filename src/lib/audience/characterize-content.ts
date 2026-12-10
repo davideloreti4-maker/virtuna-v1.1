@@ -13,11 +13,12 @@
  */
 
 import { z } from "zod";
-import { getQwenClient, QWEN_SEED, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import type { ContentVector } from "./population";
 
-const CHAR_MODEL = process.env.FLASH_MODEL ?? QWEN_REASONING_MODEL;
+const charModel = () => roleModel("characterize");
 const PER_CALL_TIMEOUT_MS = 30_000;
 
 const CHAR_SYSTEM = `You score a short-form video HOOK on fixed axes so an audience model can react to it.
@@ -58,7 +59,7 @@ export async function characterizeContent(
   const ai = getQwenClient();
 
   const callParams = {
-    model: CHAR_MODEL,
+    model: charModel(),
     messages: [
       { role: "system" as const, content: CHAR_SYSTEM },
       {

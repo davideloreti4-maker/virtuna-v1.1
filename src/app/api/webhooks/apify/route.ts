@@ -3,8 +3,6 @@ import { timingSafeEqual } from "node:crypto";
 import { ApifyClient } from "apify-client";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createLogger } from "@/lib/logger";
-import { buildSubjectText, embedBatch } from "@/lib/engine/corpus/embedder";
-import { serializeVector } from "@/lib/supabase/pgvector";
 import { rehostCovers } from "@/lib/scraping/rehost-cover";
 
 /**
@@ -155,10 +153,10 @@ export async function POST(request: Request) {
                 ? ((item.diggCount ?? 0) + (item.commentCount ?? 0) + (item.shareCount ?? 0)) /
                   (item.playCount ?? 1)
                 : null,
-            // supabase-js types vector(768) as `string | null` on the wire (pgvector
-            // literal "[0.1,0.2,...]"); the generated Database type for scraped_videos
-            // expects this serialized form, so we stringify the number[] from embedBatch
-            // before upsert. PostgREST + pgvector parse this format correctly.
+            // No corpus embedder runs here: rows are written with embedding=null (the
+            // old Gemini embed step was a stub that always threw and landed in a
+            // null-embedding catch; removed 2026-12-10). supabase-js types vector(768)
+            // as `string | null` on the wire.
             embedding: null as string | null,
           };
         });
@@ -180,66 +178,22 @@ export async function POST(request: Request) {
         r.metadata.cover_url = rehosted[j] ?? r.metadata.cover_url ?? null;
       });
 
-      // D-08 Path 2: auto-embed scraped_videos before upsert.
-      // BENCH-05 additive-only: embedder failure logs a warning and falls back to
-      // embedding=null. The webhook still upserts the row; the embed-corpus.ts CLI
-      // catches up null embeddings later. NEVER block the scrape on embedder failure.
-      //
-      // KNOWN ISSUE (WR-05, deferred to Phase 10+ hardening):
-      // When the SAME platform_video_id is re-scraped (e.g., weekly hashtag re-runs),
-      // the upsert with `ignoreDuplicates: false` OVERWRITES all columns — including
-      // `embedding`. If embedBatch fails on the re-scrape (rate-limited), the previously
-      // populated embedding is regressed to NULL. The proper fix is a SQL trigger:
-      //   CREATE TRIGGER preserve_embedding BEFORE UPDATE ON scraped_videos
-      //   FOR EACH ROW WHEN (NEW.embedding IS NULL AND OLD.embedding IS NOT NULL)
-      //   EXECUTE FUNCTION ... SET NEW.embedding = OLD.embedding;
-      // Held until Phase 10+ because it changes upsert semantics across all writers
-      // and warrants its own migration + test coverage. Operator mitigation today:
-      // the embed-corpus.ts CLI in default `IS NULL` mode re-embeds regressed rows
-      // on the next scheduled run.
-      let recordsWithEmbeddings = records;
-      const BATCH_EMBED = 50;
-      const withEmbeddings: typeof records = [];
-      for (let k = 0; k < records.length; k += BATCH_EMBED) {
-        const slice = records.slice(k, k + BATCH_EMBED);
-        const texts = slice.map((r) =>
-          buildSubjectText({
-            primary_slug: r.primary_niche,
-            creator_handle: r.creator_handle ?? r.author,
-            caption: r.description ?? null,
-            hashtags: r.hashtags,
-          }),
-        );
-        try {
-          const { vectors } = await embedBatch(texts);
-          const merged = slice.map((row, j) => ({
-            ...row,
-            embedding: serializeVector(vectors[j]),
-          }));
-          withEmbeddings.push(...merged);
-        } catch (err) {
-          log.warn("Embedding batch failed in apify webhook; inserting with embedding=null", {
-            offset: i + k,
-            error: err instanceof Error ? err.message : String(err),
-          });
-          const nulled = slice.map((row) => ({ ...row, embedding: null as string | null }));
-          withEmbeddings.push(...nulled);
-        }
-      }
-      recordsWithEmbeddings = withEmbeddings;
-
+      // KNOWN ISSUE (WR-05): a re-scraped platform_video_id is upserted with
+      // `ignoreDuplicates: false`, which overwrites every column, `embedding` included,
+      // so a stored embedding goes back to NULL. Fix when a corpus embedder returns: a
+      // BEFORE UPDATE trigger that keeps OLD.embedding when NEW.embedding IS NULL.
       const { error } = await supabase
         .from("scraped_videos")
-        .upsert(recordsWithEmbeddings, {
+        .upsert(records, {
           onConflict: "platform,platform_video_id",
           ignoreDuplicates: false,
         });
 
       if (error) {
         log.error("Batch upsert error", { offset: i, error: error.message });
-        errorCount += recordsWithEmbeddings.length;
+        errorCount += records.length;
       } else {
-        upsertedCount += recordsWithEmbeddings.length;
+        upsertedCount += records.length;
       }
     }
 

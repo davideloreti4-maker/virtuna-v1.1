@@ -110,7 +110,7 @@ function band(value: number | null | undefined, passMin: number, warnMin: number
   return "fail";
 }
 
-/** Lower value is better (e.g. cognitive_load — polarity inverted per gemini/schemas.ts). */
+/** Lower value is better (e.g. cognitive_load — polarity inverted per video-analysis-schemas.ts). */
 function bandInverted(
   value: number | null | undefined,
   passMax: number,

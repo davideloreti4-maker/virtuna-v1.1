@@ -1,5 +1,6 @@
 /**
- * Unit tests for deepseek.ts — circuit breaker state transitions and Zod response validation.
+ * Unit tests for apollo-judge.ts (was deepseek.ts) — circuit breaker state transitions and Zod
+ * response validation.
  */
 
 // Mock all external dependencies BEFORE importing the module under test
@@ -49,8 +50,7 @@ vi.mock("@google/genai", () => {
     GoogleGenAI: class MockGoogleGenAI {
       models = { generateContent: mockGeminiGenerateContent };
     },
-    // Phase 5: `Type` is imported at module load by ./gemini/schemas.ts (via types.ts).
-    // Tests that hoist this mock must expose the enum even when they don't use it.
+    // Inert since the schemas stopped importing `Type`; nothing imports @google/genai now.
     Type: {
       OBJECT: "OBJECT",
       ARRAY: "ARRAY",
@@ -114,7 +114,7 @@ process.env.DEEPSEEK_API_KEY = "test-key";
 process.env.DASHSCOPE_API_KEY = "test-key";
 process.env.GEMINI_API_KEY = "test-key";
 
-import { isCircuitOpen, resetCircuitBreaker, reasonWithDeepSeek, buildDeepSeekUserMessage } from "../deepseek";
+import { isCircuitOpen, resetCircuitBreaker, reasonWithDeepSeek, buildDeepSeekUserMessage } from "../apollo-judge";
 import { DeepSeekResponseSchema } from "../types";
 import { APOLLO_SYSTEM_PROMPT } from "../apollo-core";
 import {

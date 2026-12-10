@@ -101,7 +101,7 @@ async function main() {
 async function wordsRun(out: string) {
   const { styleOfWords } = await import("../src/lib/edit/style/words");
   const { calculateCost } = await import("../src/lib/engine/qwen/cost");
-  const { QWEN_REASONING_MODEL } = await import("../src/lib/engine/qwen/client");
+  const { roleModel } = await import("../src/lib/engine/qwen/roles");
   mkdirSync(out, { recursive: true });
   const results = [];
   for (const [i, words] of PHRASES.entries()) {
@@ -115,8 +115,8 @@ async function wordsRun(out: string) {
       error = thrown instanceof Error ? thrown.message : String(thrown);
     }
     const tokens = answers.reduce((sum, one) => ({ input: sum.input + one.usage.input, output: sum.output + one.usage.output }), { input: 0, output: 0 });
-    const cents = answers.reduce((sum, one) => sum + calculateCost(QWEN_REASONING_MODEL, { prompt_tokens: one.usage.input, completion_tokens: one.usage.output }), 0);
-    const result = { n: i + 1, words, model: QWEN_REASONING_MODEL, rounds: answers.length, ms: Date.now() - started, tokens, cents: Math.round(cents * 10_000) / 10_000, say: made?.say ?? null, error, answers, style: made?.style ?? null };
+    const cents = answers.reduce((sum, one) => sum + calculateCost(roleModel("edit.agent"), { prompt_tokens: one.usage.input, completion_tokens: one.usage.output }), 0);
+    const result = { n: i + 1, words, model: roleModel("edit.agent"), rounds: answers.length, ms: Date.now() - started, tokens, cents: Math.round(cents * 10_000) / 10_000, say: made?.say ?? null, error, answers, style: made?.style ?? null };
     results.push(result);
     console.log(JSON.stringify({ n: result.n, words, rounds: result.rounds, ms: result.ms, cents: result.cents, answer: answers.at(-1)?.text ?? null, error }));
   }
@@ -141,7 +141,7 @@ async function cutsRun(mode: "presets" | "words-cut", user: string, takeId: stri
   const { analysisOf } = await import("../src/lib/edit/analysis");
   const { layout } = await import("../src/lib/edit/derive");
   const { PRESETS } = await import("../src/lib/edit/style/presets");
-  const { QWEN_REASONING_MODEL } = await import("../src/lib/engine/qwen/client");
+  const { roleModel } = await import("../src/lib/engine/qwen/roles");
   const { withRenderer } = await import("./edit-render");
 
   const masked = (text: string) => text.replaceAll(user, "<user>").replaceAll(takeId, "<take>");
@@ -177,7 +177,7 @@ async function cutsRun(mode: "presets" | "words-cut", user: string, takeId: stri
         drawn.push([...frames]);
         return got;
       };
-      say({ cut: name, model: QWEN_REASONING_MODEL, takeMs: asset.kind === "video" ? asset.ms : null, style });
+      say({ cut: name, model: roleModel("edit.agent"), takeMs: asset.kind === "video" ? asset.ms : null, style });
       const result = await firstCut({ asset, analysis, user, deadlineMs: Date.now() + AGENT_LIMITS.firstCutMs, style }, { ask, stills });
       const frames = layout(result.edit).frames;
       const errors = result.findings.filter((finding) => finding.severity === "error");
@@ -214,7 +214,7 @@ async function cutsRun(mode: "presets" | "words-cut", user: string, takeId: stri
       }
 
       writeFileSync(join(out, `${name}.json`), masked(JSON.stringify({
-        name, style, model: QWEN_REASONING_MODEL, ms: result.ms, cents, tokens: result.tokens, choices: result.choices, say: result.say,
+        name, style, model: roleModel("edit.agent"), ms: result.ms, cents, tokens: result.tokens, choices: result.choices, say: result.say,
         ops: result.ops, findings: result.findings, errorsLeft: errors, rounds: result.rounds, match: result.match, film: { frames, seconds: frames / 30 },
         rendered, sheet: { frames: picked, across: SHEET.across }, boundaries, stills: drawn, answers, edit: result.edit,
       }, null, 1)));

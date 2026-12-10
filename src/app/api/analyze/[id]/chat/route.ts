@@ -14,7 +14,8 @@
  */
 
 import { createClient } from "@/lib/supabase/server";
-import { getQwenClient, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { getQwenClient } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { buildChatSystemContext, VALID_SCOPES } from "@/lib/chat/seed-context";
 import type { AnalysisRow, ChatScope } from "@/lib/chat/seed-context";
 
@@ -208,7 +209,7 @@ export async function POST(
       try {
         const qwen = getQwenClient();
         const chatParams = {
-          model: QWEN_REASONING_MODEL,
+          model: roleModel("chat.analyze"),
           messages,
           stream: true as const,
           temperature: 0.3,

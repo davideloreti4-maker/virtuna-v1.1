@@ -14,8 +14,9 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
 import { creative } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { z } from "zod";
 import { KNOWLEDGE_CORE } from "@/lib/engine/apollo-core";
@@ -484,7 +485,7 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
     try {
       // Retry nudge goes on the USER message (not system) to preserve the byte-stable
       // ADAPT_SYSTEM_PROMPT prefix for DashScope cache hits on retries (T-03-08).
-      // Aligns with decode.ts:67 and deepseek.ts:471 patterns.
+      // Aligns with decode.ts:67 and apollo-judge.ts patterns.
       const extraInstruction = missingScriptRetry
         ? "\nIMPORTANT: Your previous response omitted the \"script\" array. A TIMED BEAT MAP was supplied, so EVERY concept MUST include \"script\" with exactly one entry per beat, in order. Return the full JSON object with it."
         : attempt > 0
@@ -493,11 +494,10 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
 
       const completion = await ai.chat.completions.create(
         creative("remix", {
-          // Same constant as pass2.ts and pipeline.ts. It DEFAULTS to qwen3.7-flash and is
-          // env-overridable — the "qwen3.6-plus" this comment used to name has not been the
-          // default since 2026-06-06. Which model actually runs decides how much the
-          // determinism finding below transfers, so do not re-hardcode a name here.
-          model:           QWEN_REASONING_MODEL,
+          // The write.fallback role (roles.ts), used when the remix creative tool is off;
+          // creative() swaps in the write role when it is on. Which model actually runs decides
+          // how much the determinism finding below transfers, so do not re-hardcode a name here.
+          model:           roleModel("write.fallback"),
           messages: [
             { role: "system", content: ADAPT_SYSTEM_PROMPT },
             { role: "user",   content: buildAdaptUserContent(input) + extraInstruction },
@@ -512,7 +512,7 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
           seed:            QWEN_SEED, // 7
           // Bound generation: ADAPT_SYSTEM_PROMPT now carries the full KNOWLEDGE_CORE
           // (Plan 03-03), so without these the reasoning model emits unbounded CoT and
-          // times out (>90s) — the same failure fixed for deepseek.ts at the 03-04
+          // times out (>90s) — the same failure fixed for apollo-judge.ts at the 03-04
           // checkpoint. Mirrors decode.ts (1200); 3 concepts fit comfortably.
           //
           // A SHOOT SHEET DOES NOT. 3 concepts x MAX_BEATS(8) entries x ~65 tokens per entry is

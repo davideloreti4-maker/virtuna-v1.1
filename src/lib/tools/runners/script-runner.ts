@@ -30,7 +30,8 @@
  * ISOLATION: imports ONLY from its declared dependency surface.
  *   - assembler.ts (assembleBundle)
  *   - compiled.ts (KC_SCRIPT_SYSTEM_PROMPT)
- *   - qwen/client.ts (getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED)
+ *   - qwen/client.ts (getQwenClient, QWEN_SEED)
+ *   - qwen/roles.ts (roleModel: write.fallback, the model when script is off)
  *   - qwen/creative.ts (creative: the big model when script is on)
  *   - flash/run-flash-text-mode.ts (runFlashTextMode)
  *   - flash/flash-aggregate.ts (aggregateFlash)
@@ -40,8 +41,9 @@
 import { assembleBundle } from "@/lib/kc/assembler";
 import type { AssemblerInput } from "@/lib/kc/assembler";
 import { KC_SCRIPT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
 import { creative } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 // New Qwen call system (2026-07-22): the persona SIM is GONE from the generation path (fan-out from
 // hooks-runner). bandFromStops turns the single gen call's self-estimated OPENER /10 into the
 // projected band, sharing the SIM's 6/3 calibration SSOT. runFlashTextMode / aggregateFlash /
@@ -414,7 +416,7 @@ async function generateScriptStructured(
   try {
     const res = await ai.chat.completions.create(
       creative("script", {
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("write.fallback"),
         messages: [
           { role: "system", content: KC_SCRIPT_SYSTEM_PROMPT + outputContract },
           { role: "user", content: userMessage },

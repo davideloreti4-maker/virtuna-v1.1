@@ -33,7 +33,8 @@ register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.pa
 import { ApifyScrapingProvider } from "../src/lib/scraping/apify-provider";
 import { rankOutliers } from "../src/lib/discover/outlier-compute";
 import { assembleBundle } from "../src/lib/kc/assembler";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "../src/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "../src/lib/engine/qwen/client";
+import { roleModel } from "../src/lib/engine/qwen/roles";
 import type { VideoData } from "../src/lib/scraping/types";
 import type { RankedOutlier } from "../src/lib/discover/outlier-compute";
 
@@ -112,7 +113,7 @@ async function extractTeardowns(
 
   const res = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("grounding.extract"),
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
@@ -145,7 +146,7 @@ async function generateHooks(userMessage: string): Promise<Hook[]> {
   const ai = getQwenClient();
   const res = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("write.fallback"),
       messages: [
         // Spike uses a compact craft system prompt (the real runner uses KC_HOOKS_SYSTEM_PROMPT;
         // held constant across cold+grounded so it never confounds the comparison).

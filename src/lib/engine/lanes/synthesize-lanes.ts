@@ -23,7 +23,8 @@
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
 import { createLogger } from "@/lib/logger";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { KNOWLEDGE_CORE } from "@/lib/engine/apollo-core";
 import type { Lane } from "./lane-types";
@@ -137,7 +138,7 @@ export async function synthesizeLanes(
 
       const completion = await ai.chat.completions.create(
         {
-          model: QWEN_REASONING_MODEL,
+          model: roleModel("lanes"),
           messages: [
             { role: "system", content: LANE_SYSTEM_PROMPT },
             { role: "user", content: buildLaneUserContent(answer) + extraInstruction },

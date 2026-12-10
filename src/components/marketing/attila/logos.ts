@@ -7,8 +7,7 @@
  * joins the wall as kind "model" in the pull request that makes the code call it.
  * A cell that is not `live` is drawn only in a preview build, as an open slot (proof-data.ts PROOF_PREVIEW).
  *
- * Gemini: the code calls it (embeddings, and model ids in the engine), but docs/ENV.md lists its key as dead. It is
- * live here on the owner's word (2026-12-06) that it is in use; drop it if the key is not set in production.
+ * Gemini: removed 2026-12-10, when the dead Gemini code was deleted (engine program Part 1a); no code calls it.
  */
 export type LogoCell = {
   name: string;
@@ -24,7 +23,6 @@ export const LOGOS: readonly LogoCell[] = [
   { name: "Instagram", kind: "platform", live: true },
   { name: "YouTube", kind: "platform", live: true },
   { name: "Qwen", kind: "model", live: true, evidence: /["'`]qwen\d[\w.-]*["'`]/ },
-  { name: "Gemini", kind: "model", live: true, evidence: /["'`]gemini-[\w.-]+["'`]/ },
   // the company, as the footer's © line names it (owner 2026-12-06: Attila Labs, not Numen Machines)
   { name: "Attila Labs", kind: "company", live: true },
 ];

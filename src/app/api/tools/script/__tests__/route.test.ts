@@ -54,7 +54,6 @@ vi.mock("@/lib/kc/kc-stamp", () => ({
 
 vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(),
-  QWEN_REASONING_MODEL: "qwen3.7-plus",
 }));
 
 vi.mock("@/lib/kc/compiled", () => ({

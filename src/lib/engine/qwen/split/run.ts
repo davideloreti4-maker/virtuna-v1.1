@@ -29,7 +29,8 @@
 import * as Sentry from "@sentry/nextjs";
 import type { z } from "zod";
 import { createLogger } from "@/lib/logger";
-import { getQwenClient, QWEN_OMNI_MODEL, QWEN_REASONING_MODEL, QWEN_SEED } from "../client";
+import { getQwenClient, QWEN_SEED } from "../client";
+import { roleModel } from "../roles";
 import { calculateCost } from "../cost";
 import { OmniAnalysisZodSchema } from "../schemas";
 import type { OmniAnalysisResult } from "../schemas";
@@ -173,7 +174,7 @@ export interface SplitOptions {
 function runVideoLeg(videoUrl: string, opts: SplitOptions) {
   return callLeg<VideoLegResult>({
     label: "video",
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("split.video"),
     systemPrompt: buildVideoLegSystemPrompt(opts.platform),
     userContent: [
       { type: "video_url", video_url: { url: videoUrl } },
@@ -188,7 +189,7 @@ function runVideoLeg(videoUrl: string, opts: SplitOptions) {
 function runAudioLeg(audioUrl: string, opts: SplitOptions, initialHint = "") {
   return callLeg<AudioLegResult>({
     label: "audio",
-    model: QWEN_OMNI_MODEL,
+    model: roleModel("split.audio"),
     systemPrompt: buildAudioLegSystemPrompt(opts.platform),
     userContent: [
       // The shape the spike proved on qwen3.5-omni-flash: `input_audio` carrying a signed URL.
@@ -205,7 +206,7 @@ function runAudioLeg(audioUrl: string, opts: SplitOptions, initialHint = "") {
 function runCoherence(video: VideoLegResult, audio: AudioLegResult, platform: VideoPlatform | undefined) {
   return callLeg({
     label: "coherence",
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("split.video"),
     systemPrompt: coherenceSystemPrompt(platform),
     userContent: buildCoherenceUserMessage(renderVisualSummary(video), renderAudioSummary(audio)),
     schema: CoherenceZodSchema,

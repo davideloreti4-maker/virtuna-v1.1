@@ -8,6 +8,8 @@ config({ path: resolve(__dirname, "../.env.local") });
 
 import OpenAI from "openai";
 
+import { roleModel } from "../src/lib/engine/qwen/roles";
+
 const ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 const API_KEY  = process.env.DASHSCOPE_API_KEY;
 
@@ -18,10 +20,11 @@ if (!API_KEY) {
 
 const ai = new OpenAI({ apiKey: API_KEY, baseURL: ENDPOINT });
 
+// Models come from the registry by role; QWEN_ROLE_<ROLE> overrides one (allowed models only).
 const SLOTS = [
-  { name: "omni-plus",   model: process.env.QWEN_OMNI_MODEL      ?? "qwen3.5-omni-plus" },
-  { name: "reasoning",   model: process.env.QWEN_REASONING_MODEL  ?? "qwen3.6-plus" },
-  { name: "fast",        model: process.env.QWEN_FAST_MODEL       ?? "qwen3.6-flash" },
+  { name: "omni",        model: roleModel("omni.video") },
+  { name: "reasoning",   model: roleModel("chat.fallback") },
+  { name: "utility",     model: roleModel("utility") },
 ];
 
 async function testSlot(name: string, model: string): Promise<boolean> {
