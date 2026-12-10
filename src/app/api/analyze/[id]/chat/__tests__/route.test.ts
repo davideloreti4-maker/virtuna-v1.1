@@ -111,7 +111,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
       },
     },
   })),
-  QWEN_REASONING_MODEL: "qwen3.6-plus",
 }));
 
 // Mock seed-context (returns a short string for speed)

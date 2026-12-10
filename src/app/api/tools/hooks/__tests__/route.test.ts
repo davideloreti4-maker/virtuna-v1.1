@@ -60,7 +60,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(() => ({
     chat: { completions: { create: vi.fn().mockRejectedValue(new Error("no qwen in test")) } },
   })),
-  QWEN_REASONING_MODEL: "qwen-test",
   QWEN_SEED: 42,
 }));
 

@@ -34,8 +34,6 @@ import { resolveAudienceWeights } from "@/lib/audience/resolve-audience-weights"
 vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(),
   QWEN_SEED: 7,
-  QWEN_REASONING_MODEL: "qwen3.7-plus",
-  QWEN_FAST_MODEL: "qwen3.6-flash",
 }));
 
 // Both exports mocked: hooks/remix use the batched fn; script keeps the N=1 fn.

@@ -23,7 +23,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(() => {
     throw new Error("no model in tests");
   }),
-  QWEN_REASONING_MODEL: "qwen-test",
 }));
 vi.mock("@/lib/kc/kc-stamp", () => ({ kcStamp: vi.fn(() => ({ kcGenVersion: "gen.1.0.0" })) }));
 

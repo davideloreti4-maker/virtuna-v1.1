@@ -36,9 +36,9 @@ export type StimulusKind = "text" | "file_text" | "image" | "video";
 
 /**
  * The resolved SIM-1 tier (D-03). `flash` = text / file / image; `max` = a person-video,
- * whose audio is heard once by the omni person-video watch (`QWEN_OMNI_MODEL`,
+ * whose audio is heard once by the omni person-video watch (role `omni.video`,
  * audience/profile-bake.ts). The profile READ after it is text on both tiers and runs on
- * `QWEN_REASONING_MODEL` (see tier.ts).
+ * role `sim1.read` (see tier.ts).
  * NOTE: omni-**flash** the model name ≠ SIM-1-**Flash** the tier (see tier.ts).
  */
 export type Sim1Tier = "flash" | "max";

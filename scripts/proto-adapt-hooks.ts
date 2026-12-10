@@ -21,7 +21,8 @@
  * Exported for the A/B harness (scripts/ab-grounding-remix.ts). Prod untouched.
  */
 
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { retrieveCachedExamples } from "@/lib/grounding/retrieve";
 import type { RetrievedExample } from "@/lib/grounding/types";
@@ -141,7 +142,7 @@ export async function remixHooks(input: RemixHookInput): Promise<RemixHooksResul
 
   const ai = getQwenClient();
   const completion = await ai.chat.completions.create({
-    model: QWEN_REASONING_MODEL,
+    model: roleModel("grounding.adapt"),
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: buildUserContent(input, exemplars) },

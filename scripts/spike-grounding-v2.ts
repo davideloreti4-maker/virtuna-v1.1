@@ -33,7 +33,8 @@ register({ baseUrl: resolve(__dirname, ".."), paths: tsconfig.compilerOptions.pa
 import { ApifyScrapingProvider } from "../src/lib/scraping/apify-provider";
 import { rankOutliers } from "../src/lib/discover/outlier-compute";
 import { assembleBundle } from "../src/lib/kc/assembler";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "../src/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "../src/lib/engine/qwen/client";
+import { roleModel } from "../src/lib/engine/qwen/roles";
 import type { ProfileRow } from "../src/lib/kc/profile-role-map";
 import type { VideoData } from "../src/lib/scraping/types";
 import type { RankedOutlier } from "../src/lib/discover/outlier-compute";
@@ -112,7 +113,7 @@ async function extractTeardowns(
     .join("\n\n");
   const res = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("grounding.extract"),
       messages: [
         {
           role: "system",
@@ -165,7 +166,7 @@ async function generateHooks(userMessage: string, grounded: boolean): Promise<Ho
   const ai = getQwenClient();
   const res = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("write.fallback"),
       messages: [
         { role: "system", content: SYSTEM_HOOKS + contract(grounded) },
         { role: "user", content: userMessage },
@@ -187,7 +188,7 @@ async function watchVisualOutlier(provider: ApifyScrapingProvider, video: VideoD
   const ai = getQwenClient();
   const res = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL, // §9 Tier-2a target: plus is "sighted/deaf" (watches, no audio)
+      model: roleModel("grounding.extract"), // §9 Tier-2a target: plus is "sighted/deaf" (watches, no audio)
       messages: [
         {
           role: "user",

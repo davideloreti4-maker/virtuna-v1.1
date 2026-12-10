@@ -23,7 +23,6 @@ vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(() => {
     throw new Error("no model in tests");
   }),
-  QWEN_REASONING_MODEL: "qwen-test",
 }));
 
 import { createClient } from "@/lib/supabase/server";

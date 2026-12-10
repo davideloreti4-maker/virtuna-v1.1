@@ -27,8 +27,6 @@ vi.mock("@/lib/threads/threads", () => ({
 vi.mock("@/lib/engine/qwen/client", () => ({
   getQwenClient: vi.fn(),
   QWEN_SEED: 7,
-  QWEN_REASONING_MODEL: "qwen-test",
-  QWEN_FAST_MODEL: "qwen-test-fast",
 }));
 vi.mock("@/lib/engine/flash/run-flash-text-mode", () => ({ runFlashTextMode: vi.fn(), runFlashTextModeBatch: vi.fn() }));
 vi.mock("@/lib/audience/characterize-content", () => ({ characterizeContent: vi.fn() }));

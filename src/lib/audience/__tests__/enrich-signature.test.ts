@@ -245,7 +245,7 @@ describe("enrichSignature", () => {
     expect(sig.provenance.videos_analyzed).toBe(12);
   });
 
-  // ── The watcher is SIGHTED BUT DEAF (QWEN_WATCH_MODEL, 2026-08-05) ──────────────
+  // ── The watcher is SIGHTED BUT DEAF (role audience.watch, 2026-08-05) ───────────
   //
   // These pin the ORDERING, which is the part that is easy to break and impossible to see: the
   // subtitle fetch has to complete BEFORE the watch, or the watch gets no speech at all and the
