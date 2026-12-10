@@ -11,12 +11,15 @@ import { readPickedPlan } from "@/lib/paywall/picked-plan";
 import type { PaidPlanId } from "@/lib/pricing";
 
 type State = "idle" | "pending" | "ready" | "failed";
+/** Where a session that already pays goes when the checkout route refuses it a second plan (409). */
+const PAYING_HOME = "/home";
 export type PreparedCheckout = { id: string; trialApplied: boolean; planId: PaidPlanId };
 
 /**
  * What runs behind the pre-pay screens (spec part 1, "Prepared behind the screens"): the anonymous session (a tap
  * starts it; ~3 s measured), the lead writes (queued until the session exists, sent in order), and the Whop checkout
- * session (once per visit, on the locked screen). Nothing here runs on page load.
+ * session (once per visit, on the locked screen; a session that already pays is sent to Home instead). Nothing here
+ * runs on page load.
  *
  * The session's user owns the answers kept in this browser: when it resolves, they are tagged with that user, and
  * answers kept for another user (a shared browser) are dropped. `onAnswers` gets what is kept then, so the flow shows
@@ -99,6 +102,13 @@ export function usePrepared(_answers: FunnelV3Answers, onAnswers?: (answers: Fun
             body: JSON.stringify({ planId, trial: true, funnel: "v3" }),
           }).catch(() => null)
         : null;
+      if (res?.status === 409) {
+        // `already_paying`: this session pays (Back from Home after paying, or another tab paid). No second plan: Home,
+        // in this page's place in the history. The page is leaving, so the preparation never settles and no screen
+        // draws the failed sentence meanwhile.
+        window.location.replace(PAYING_HOME);
+        return new Promise<never>(() => {});
+      }
       const data = res?.ok ? ((await res.json().catch(() => null)) as { checkoutConfigId?: unknown; trialApplied?: unknown } | null) : null;
       if (!current()) return null;
       if (typeof data?.checkoutConfigId !== "string" || !data.checkoutConfigId) {

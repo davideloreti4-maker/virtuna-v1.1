@@ -188,7 +188,9 @@ function Body({ member: _member }: { member: boolean }) {
       ) : null}
       {step === "locked" ? <LockedScreen answers={answers} prepared={prepared} notice={notice} onBuild={() => go("locked", "email")} /> : null}
       {/* The checkout over the locked screen. Each step is pushed, so the browser's Back walks the sheet back; closing
-          it pushes the locked screen alone, and Back reopens the sheet. Paid: Whop may send the tab first. */}
+          it pushes the locked screen alone, and Back reopens the sheet. Paid: Whop may send the tab first; otherwise
+          Home replaces /start in the history, so Back never lands on the checkout again (the page also sends a paying
+          session to Home, and the checkout route refuses it a second plan). */}
       {step === "locked" && pay ? (
         <CheckoutSheet
           pay={pay}
@@ -201,7 +203,7 @@ function Body({ member: _member }: { member: boolean }) {
           }}
           onCard={() => go("locked", "email")}
           onClose={() => go("locked")}
-          onPaid={() => window.location.assign(FUNNEL_V3_RETURN_PATH)}
+          onPaid={() => window.location.replace(FUNNEL_V3_RETURN_PATH)}
         />
       ) : null}
     </div>

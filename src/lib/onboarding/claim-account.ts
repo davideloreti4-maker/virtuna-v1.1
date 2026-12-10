@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 
+import { writeOnboardingStamp } from "./onboarding-stamp";
+
 /**
  * Claiming the room — identity linking onto the SAME anonymous user
  * (ONBOARDING-FUNNEL-DESIGN.md §0b② last line: "their email identity is linked onto the
@@ -44,17 +46,9 @@ export async function stampOnboardingComplete(
     } = await supabase.auth.getUser();
     if (!user) return;
 
-    // Upsert, not update: no trigger mints `creator_profiles` rows, and an anonymous
-    // visitor has never touched /welcome — RLS admits both the INSERT and the UPDATE
-    // (`user_id = auth.uid()`), and `user_id` is UNIQUE.
-    const { error } = await supabase.from("creator_profiles").upsert(
-      {
-        user_id: user.id,
-        onboarding_step: "completed",
-        onboarding_completed_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
+    // An anonymous visitor has never touched /welcome: the stamp's upsert (onboarding-stamp.ts) makes the row, and RLS
+    // admits both the INSERT and the UPDATE (`user_id = auth.uid()`).
+    const { error } = await writeOnboardingStamp(supabase, user.id);
     if (error) {
       console.error("[claim] onboarding stamp failed — continuing to link", error);
     }

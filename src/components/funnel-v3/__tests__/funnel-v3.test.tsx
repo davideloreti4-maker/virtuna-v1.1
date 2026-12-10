@@ -14,7 +14,7 @@ const prepared = vi.hoisted(() => ({
   prepareCheckout: vi.fn(async () => null),
   renewCheckout: vi.fn(async () => null),
   session: "idle",
-  checkout: null,
+  checkout: null as { id: string; trialApplied: boolean; planId: "starter" } | null,
   retry: vi.fn(),
   /** What the flow hands the hook for the answers kept when the session resolves (Task 13). */
   onAnswers: undefined as ((answers: FunnelV3Answers) => void) | undefined,
@@ -27,6 +27,12 @@ vi.mock("../use-prepared", () => ({
 }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+// Whop's form (third party): its props are recorded, so a test can say it paid.
+const whop = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("@/components/checkout/whop-checkout", async (o) => ({
+  ...(await o<object>()),
+  WhopCheckout: (p: Record<string, unknown>) => (whop.push(p), <div data-testid="whop" />),
+}));
 
 import { CSS } from "@/app/__tests__/next-look-css";
 import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
@@ -40,6 +46,8 @@ const bar = () => screen.getByRole("progressbar");
 
 beforeEach(() => {
   prepared.session = "idle";
+  prepared.checkout = null;
+  whop.length = 0;
   localStorage.clear();
   window.history.replaceState(null, "", "/start");
   __resetFunnel();
@@ -237,6 +245,24 @@ describe("FunnelV3", () => {
     render(<FunnelV3 member={false} />);
     expect(screen.getByRole("dialog", { name: "How your trial works" })).toBeTruthy();
     expect(window.location.search).toBe("?step=locked&pay=email");
+  });
+
+  // Final review: with `location.assign`, Back from Home reloaded /start?step=locked&pay=card and a second checkout was
+  // prepared. Home replaces /start in the history instead.
+  it("paid: Home's first run replaces /start in the history; the email leaves this browser", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", noAccount: true, email: "ana@example.com" }));
+    window.history.replaceState(null, "", "/start?step=locked&pay=card");
+    prepared.checkout = { id: "ch_1", trialApplied: true, planId: "starter" };
+    render(<FunnelV3 member={false} />);
+    expect(whop.at(-1)).toMatchObject({ sessionId: "ch_1", buyerEmail: "ana@example.com" });
+    const replace = vi.fn();
+    const assign = vi.fn();
+    const location = vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, replace, assign } as Location);
+    act(() => (whop.at(-1)!.onPaid as () => void)());
+    location.mockRestore();
+    expect(replace).toHaveBeenCalledWith("/home?funnel=paid");
+    expect(assign).not.toHaveBeenCalled();
+    expect(kept()).toEqual({ goal: "grow", noAccount: true });
   });
 
   it("the locked screen with no failed payment says nothing over its button", () => {

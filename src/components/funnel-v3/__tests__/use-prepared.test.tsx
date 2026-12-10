@@ -80,6 +80,30 @@ describe("usePrepared", () => {
     await act(async () => void (await result.current.prepareCheckout()));
     expect(result.current.checkout?.id).toBe("ch_1");
   });
+  // Final review: Back from Home after paying reloads the locked screen; the checkout route answers 409 to a caller
+  // who already pays, and the visitor is taken to Home in this page's place (Back does not come here again).
+  it("a caller who already pays (409): Home replaces this page, and nothing is said as failed", async () => {
+    ensureAnonymousSession.mockResolvedValue({ ok: true, userId: USER_A, created: false });
+    fetchMock.mockResolvedValue(Response.json({ error: "already_paying" }, { status: 409 }));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const replace = vi.fn();
+    const location = vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, replace } as Location);
+    const { result } = renderHook(() => usePrepared({}));
+    let settled = false;
+    await act(async () => {
+      void result.current.prepareCheckout().then(() => (settled = true));
+    });
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/home"));
+    location.mockRestore();
+    // The page is leaving: the preparation never settles, so neither screen draws the failed sentence meanwhile.
+    await act(async () => {});
+    expect(settled).toBe(false);
+    expect(result.current.checkoutState).toBe("pending");
+    expect(result.current.checkout).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   it("a failed session is said, and retry asks again", async () => {
     ensureAnonymousSession.mockResolvedValueOnce({ ok: false, error: "x" }).mockResolvedValueOnce({ ok: true, userId: "u1", created: true });
     const { result } = renderHook(() => usePrepared({}));

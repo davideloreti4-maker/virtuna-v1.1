@@ -1,12 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { recordServerEvent } from "@/lib/analytics/server-event";
+import { stampOnboardingOnce } from "@/lib/onboarding/onboarding-stamp";
 
 import { readLead } from "./lead";
 
 /**
  * A $1 trial was granted (the Whop webhook, after its upsert, once per membership). For a v3 buyer: the lead is paid
- * (no abandoned mail), Whop's buyer email is the lead's (step 2 locked it), which turns on the plan move, and the
+ * (no abandoned mail), the buyer's onboarding is stamped (the middleware sends a signed-in user without it from /home
+ * to /start, which sends a paying one back: a loop; an anonymous buyer is exempt from that gate, and the stamp is
+ * true for them too), Whop's buyer email is the lead's (step 2 locked it), which turns on the plan move, and the
  * server records `trial_started`. Part 2 queues the build here. Never throws: the grant already stands.
  *
  * A write the database refuses is logged and the next step still runs: each is independent of the others.
@@ -22,6 +25,7 @@ export async function onTrialStarted(db: SupabaseClient, userId: string, now: Da
       .eq("user_id", userId)
       .is("paid_at", null);
     if (paid.error) console.error("[funnel-v3] onTrialStarted: paid_at not stamped", paid.error.message);
+    await stampOnboardingOnce(db, userId, "[funnel-v3] onTrialStarted:");
     if (lead.email) {
       const email = await db
         .from("user_subscriptions")

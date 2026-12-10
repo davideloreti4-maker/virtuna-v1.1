@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveWhopPlanId, WHOP_TRIAL_PLAN_IDS } from "@/lib/whop/config";
 import { isPaidPlanId } from "@/lib/pricing";
 import { hasUsedTrial } from "@/lib/billing/trial-eligibility";
+import { payingRow } from "@/lib/billing/free-build";
 import { checkoutReferrer, recordAttributed, type SubscriptionRead } from "@/lib/earn/referrer-of";
 import { whopBaseUrl, whopSettings } from "@/lib/earn/whop-affiliates";
 import { funnelReturnPath } from "@/lib/funnel-next/whop-return";
@@ -83,6 +84,19 @@ export async function POST(request: Request) {
           .maybeSingle();
         return { data: data as Record<string, unknown> | null, error };
       })());
+    // Funnel v3: a caller who already pays is never sold a second plan (Back from Home after paying reloads the locked
+    // screen, which prepares a checkout). The flow takes the 409 to Home. Fail-open on a read error, as below.
+    if (funnel === "v3") {
+      try {
+        const { data, error } = await readSubscription();
+        if (!error && payingRow(data, new Date())) {
+          return NextResponse.json({ error: "already_paying" }, { status: 409 });
+        }
+      } catch (err) {
+        console.error("[checkout] paying read failed — allowing the checkout", err);
+      }
+    }
+
     let effectiveTrial = trial === true;
     let trialDenied = false;
     if (effectiveTrial) {

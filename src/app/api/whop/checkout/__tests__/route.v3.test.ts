@@ -15,6 +15,9 @@ const TRIAL_STARTER = "plan_trial_starter";
 let user: { id: string; email: string | null | undefined; is_anonymous: boolean } = { id: "u1", email: null, is_anonymous: true };
 let leadRow: { email: string | null } | null = null;
 let leadError: { message: string } | null = null;
+// The caller's `user_subscriptions` row (none by default) and the read's error.
+let subRow: Record<string, unknown> | null = null;
+let subError: { message: string } | null = null;
 // Every `funnel_leads` read's calls, so a test sees the read is the caller's own row and nothing else.
 const leadReads: unknown[][][] = [];
 
@@ -28,7 +31,11 @@ vi.mock("@/lib/supabase/server", () => ({
         select: vi.fn((...a: unknown[]) => (calls.push(["select", ...a]), chain)),
         eq: vi.fn((...a: unknown[]) => (calls.push(["eq", ...a]), chain)),
         maybeSingle: vi.fn(async () =>
-          table === "funnel_leads" ? { data: leadError ? null : leadRow, error: leadError } : { data: null, error: null },
+          table === "funnel_leads"
+            ? { data: leadError ? null : leadRow, error: leadError }
+            : table === "user_subscriptions"
+              ? { data: subError ? null : subRow, error: subError }
+              : { data: null, error: null },
         ),
       };
       return chain;
@@ -66,6 +73,8 @@ beforeEach(() => {
   user = { id: "u1", email: null, is_anonymous: true };
   leadRow = null;
   leadError = null;
+  subRow = null;
+  subError = null;
   leadReads.length = 0;
 });
 afterEach(() => {
@@ -154,6 +163,58 @@ describe("funnel v3", () => {
     // The wire format is today's: an account without an email sends no `supabase_email` key.
     for (const c of calls) expect(metadataOf(c)).not.toHaveProperty("supabase_email");
     expect(leadReads).toEqual([]);
+  });
+
+  // Final review: Back from Home after paying reloaded the locked screen, and a second checkout was prepared.
+  describe("a caller who already pays", () => {
+    const TRIALING = () => ({
+      virtuna_tier: "free",
+      trial_started_at: new Date(Date.now() - 3_600_000).toISOString(),
+      trial_ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+
+    it("is answered 409 already_paying under v3, and Whop is never asked", async () => {
+      const calls = mockWhopFetch();
+      for (const row of [{ virtuna_tier: "starter", status: "active" }, TRIALING()]) {
+        subRow = row;
+        const res = await post({ planId: "starter", trial: true, funnel: "v3" });
+        expect(res.status).toBe(409);
+        expect(await res.json()).toEqual({ error: "already_paying" });
+      }
+      // A member too (not only the anonymous buyer), and without asking for the trial.
+      user = { id: "u2", email: "own@b.co", is_anonymous: false };
+      subRow = { virtuna_tier: "pro" };
+      expect((await post({ planId: "starter", funnel: "v3" })).status).toBe(409);
+      expect(calls).toEqual([]);
+    });
+
+    it("a row that does not pay (free, an ended trial) checks out as before", async () => {
+      const calls = mockWhopFetch();
+      subRow = { virtuna_tier: "free" };
+      expect((await post({ planId: "starter", trial: true, funnel: "v3" })).status).toBe(200);
+      subRow = { virtuna_tier: "free", trial_started_at: "2026-11-01T00:00:00Z", trial_ends_at: "2026-11-04T00:00:00Z" };
+      expect((await post({ planId: "starter", trial: true, funnel: "v3" })).status).toBe(200);
+      expect(calls).toHaveLength(2);
+    });
+
+    it("a failed read never blocks a purchase", async () => {
+      subRow = { virtuna_tier: "starter" };
+      subError = { message: "down" };
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const calls = mockWhopFetch();
+      expect((await post({ planId: "starter", trial: true, funnel: "v3" })).status).toBe(200);
+      expect(calls).toHaveLength(1);
+    });
+
+    it("outside v3 a paying account still checks out (an upgrade from Settings)", async () => {
+      user = { id: "u2", email: "own@b.co", is_anonymous: false };
+      subRow = { virtuna_tier: "starter", status: "active" };
+      const calls = mockWhopFetch();
+      expect((await post({ planId: "starter" })).status).toBe(200);
+      expect((await post({ planId: "starter", funnel: true })).status).toBe(200);
+      expect((await post({ planId: "starter", funnel: "v2" })).status).toBe(200);
+      expect(calls).toHaveLength(3);
+    });
   });
 
   it("outside v3 the account's email goes out exactly as the account holds it", async () => {
