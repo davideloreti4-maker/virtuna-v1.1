@@ -4,24 +4,25 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { useReturnFocus } from "@/components/thread-next/use-return-focus";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 import { useWide } from "./use-wide";
 
 /**
  * The shell of Discover's one-field sheets (Remix on a video's page; Follow and a pulled video use it
- * too): the app's own, as "Posted it?" has it (`posted-next/posted-sheet.tsx`). On a phone the `Sheet`
- * part as a bottom sheet with its handle; from 768 a centred Radix dialog. Presentational: what it holds
- * is the caller's.
+ * too, and Settings' plans and delete): on a phone the `Sheet` part as the Claude app's sheet (owner
+ * 2026-12-10: its grabber, its ✕ and the title in its bar, `PhoneSheetBar`); from 768 a centred Radix
+ * dialog. Presentational: what it holds is the caller's.
  *
  * - The width is read from the store `matchMedia` keeps, so a sheet that mounts open on a desk is the
  *   dialog from its first commit (the shared `useMediaQuery` answers false until after mount).
- * - The focus goes to the first control on open, or to `initialFocus`; on close it returns to what
- *   opened it (a plain button, not a Radix trigger), and when that has left the page, to `returnFocus`.
- * - `busy`: Escape, the scrim and the handle do not close it (an answer must have a sheet to land in).
- * - A hidden Close for a screen reader on a touch screen (no Escape key there; the handle is hidden from
- *   it and the scrim is not a control), shown when the keyboard reaches it.
+ * - The focus goes to the first control on open (on a phone the content's, not the bar's ✕), or to
+ *   `initialFocus`; on close it returns to what opened it (a plain button, not a Radix trigger), and when
+ *   that has left the page, to `returnFocus`.
+ * - `busy`: Escape, the scrim, the handle and the ✕ do not close it (an answer must have a sheet to land in).
+ * - From 768 a hidden Close for a screen reader on a touch screen (no Escape key there; the scrim is not a
+ *   control), shown when the keyboard reaches it. A phone's sheet has its ✕.
  */
 export interface SheetShellProps {
   open: boolean;
@@ -36,9 +37,13 @@ export interface SheetShellProps {
 }
 
 
-// Three lines at most: a pulled video's title is its caption, which can run to a paragraph and would push
-// the video and its actions out of the sheet. Cut on screen only; the dialog is still named by all of it.
+// Three lines at most (a phone's bar: two): a pulled video's title is its caption, which can run to a paragraph
+// and would push the video and its actions out of the sheet. Cut on screen only; the dialog is still named by
+// all of it.
 const TITLE = "line-clamp-3 break-words text-subhead font-[640] tracking-[-0.018em] text-foreground";
+
+/** What can take the focus, for the phone's first control. */
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** "Close", out of sight until the keyboard reaches it. */
 const CLOSE =
@@ -55,7 +60,9 @@ export function SheetShell({ open, onOpenChange, title, busy = false, returnFocu
   const focus = {
     onOpenAutoFocus: (event: Event) => {
       sheetFocus.onOpenAutoFocus();
-      const target = initialFocus?.();
+      // A phone's sheet starts with its bar's ✕: the first control is the content's.
+      const content = wide ? null : (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(`[data-slot="sheet-body"] ${FOCUSABLE}`);
+      const target = initialFocus?.() ?? content;
       if (!target) return;
       event.preventDefault();
       target.focus();
@@ -95,11 +102,11 @@ export function SheetShell({ open, onOpenChange, title, busy = false, returnFocu
         showCloseButton={false}
         {...focus}
         onHandleDismiss={() => change(false)}
-        className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-0"
+        bar={<PhoneSheetBar title={title} />}
+        // The content starts 26 under the bar, whatever its first part's own top margin.
+        bodyClassName="[&>:first-child]:mt-0"
       >
-        <SheetTitle className={cn(TITLE, "mt-1")}>{title}</SheetTitle>
         {children}
-        <SheetClose className={CLOSE}>Close</SheetClose>
       </SheetContent>
     </Sheet>
   );
