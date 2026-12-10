@@ -27,9 +27,9 @@ vi.mock("@/lib/audience/calibration", () => ({
 }));
 
 vi.mock("@/lib/audience/audience-repo", () => ({
-  createAudience: vi.fn(),
-  updateAudience: vi.fn(),
-  listAudiences: vi.fn(),
+  createAudienceAs: vi.fn(),
+  updateAudienceAs: vi.fn(),
+  listAudiencesOf: vi.fn(),
   setAudienceAvatar: vi.fn(),
 }));
 
@@ -52,7 +52,7 @@ vi.mock("@/lib/connected-accounts/connected-accounts-repo", () => ({
 
 import { createClient } from "@/lib/supabase/server";
 import { calibrateFromScrape } from "@/lib/audience/calibration";
-import { createAudience, updateAudience, listAudiences } from "@/lib/audience/audience-repo";
+import { createAudienceAs, updateAudienceAs, listAudiencesOf } from "@/lib/audience/audience-repo";
 import { upsertAccountSnapshot } from "@/lib/account-metrics/account-metrics-repo";
 import { upsertAccountPosts } from "@/lib/account-metrics/account-posts-repo";
 import { clusterPillarsForAccount } from "@/lib/content-pillars/cluster";
@@ -63,9 +63,9 @@ import {
 
 const mockCreateClient = createClient as ReturnType<typeof vi.fn>;
 const mockCalibrate = calibrateFromScrape as ReturnType<typeof vi.fn>;
-const mockCreateAudience = createAudience as ReturnType<typeof vi.fn>;
-const mockUpdateAudience = updateAudience as ReturnType<typeof vi.fn>;
-const mockListAudiences = listAudiences as ReturnType<typeof vi.fn>;
+const mockCreateAudience = createAudienceAs as ReturnType<typeof vi.fn>;
+const mockUpdateAudience = updateAudienceAs as ReturnType<typeof vi.fn>;
+const mockListAudiences = listAudiencesOf as ReturnType<typeof vi.fn>;
 const mockUpsertSnapshot = upsertAccountSnapshot as ReturnType<typeof vi.fn>;
 const mockUpsertPosts = upsertAccountPosts as ReturnType<typeof vi.fn>;
 const mockCluster = clusterPillarsForAccount as ReturnType<typeof vi.fn>;
@@ -374,7 +374,7 @@ describe("POST /api/audiences/calibrate — success path (SSE)", () => {
 
     expect(frames.map((f) => f.event)).toContain("done");
     expect(mockUpdateAudience).toHaveBeenCalledTimes(1);
-    expect(mockUpdateAudience.mock.calls[0]![1]).toBe("aud-existing");
+    expect(mockUpdateAudience.mock.calls[0]![2]).toBe("aud-existing");
     expect(mockCreateAudience).not.toHaveBeenCalled();
   });
 
