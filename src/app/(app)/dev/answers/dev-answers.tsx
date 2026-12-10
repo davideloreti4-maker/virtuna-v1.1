@@ -384,8 +384,35 @@ const WT_FRAMES: readonly (readonly [number, RunStep[]])[] = [0, 1, 2, 3, 4, 5].
 /** How long p11c's read takes, so its two ghost rows can be seen. */
 const BEATS_READ_MS = 900;
 
-/** p11c's read: the fixed answer, after a moment; nothing is fetched. */
-const readFixedBeats = () => new Promise<unknown>((resolve) => setTimeout(() => resolve(BLUEPRINT_ANSWER), BEATS_READ_MS));
+/**
+ * p11c's read as a real one answers (design pass 2026-12-10): the fixture's two scripts, the original's
+ * beats WITH what was said in them (the shared fixture's are silent) and a still per beat, so the sheet
+ * shows their beat beside yours. The stills are the landing's covers, served by this site.
+ */
+const ORIGINAL_SAID: readonly { spoken: string | null; on_screen_text: string | null }[] = [
+  { spoken: "Jake, if you scroll past this, I’m eating your leftover pizza.", on_screen_text: null },
+  { spoken: "Three ingredients. One pan. Ten minutes.", on_screen_text: "3 ingredients" },
+  { spoken: null, on_screen_text: "Wait for it…" },
+  { spoken: "And that’s dinner for the whole week.", on_screen_text: null },
+  { spoken: "Your move, Jake.", on_screen_text: null },
+];
+const BLUEPRINT_ANSWER_SEEN = {
+  ...BLUEPRINT_ANSWER,
+  blueprint: {
+    ...BLUEPRINT_ANSWER.blueprint,
+    beats: BLUEPRINT_ANSWER.blueprint.beats.map((beat, i) => ({ ...beat, ...ORIGINAL_SAID[i] })),
+  },
+  frames: { 0: "/landing/c8.webp", 1: "/landing/c2.webp", 2: "/landing/c4.webp", 3: "/landing/c5.webp", 4: "/landing/c7.webp" },
+};
+
+/** p11c's card: REMIX_FILMED with a cover this site serves (the fixture's is not), so the card reads as a real one. */
+const REMIX_FILMED_SEEN = {
+  ...REMIX_FILMED,
+  props: { ...REMIX_FILMED.props, proof: REMIX_FILMED.props.proof ? { ...REMIX_FILMED.props.proof, coverUrl: "/landing/c8.webp" } : null },
+};
+
+/** p11c's read: the answer above, after a moment; nothing is fetched. */
+const readFixedBeats = () => new Promise<unknown>((resolve) => setTimeout(() => resolve(BLUEPRINT_ANSWER_SEEN), BEATS_READ_MS));
 
 /** How long `wl` waits before its pack lands. */
 const LANDING_AFTER_MS = 2_500;
@@ -428,7 +455,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p12":
     case "p6i":
       return packTurn("4 ideas for next week", "idea", ideaRows(), null, "ideas");
-    // One proven video per run (spec 2026-12-07 §2.1): the strip on top, the header on its shape, the
+    // One proven video per run (spec 2026-12-07 §2.1): the header, the strip under it (design pass 2026-12-10), the
     // status slot through its states. s6, p6r and p6f open a sheet over the same pack.
     case "s3":
     case "s6":
@@ -522,7 +549,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p11d":
       return {
         ask: "Remix @creator_one’s video",
-        answer: <RemixAnswer items={[state === "p11c" ? REMIX_FILMED : REMIX_DECODED]} hookOf={emptyHook} onScript={noop} loadBeats={readFixedBeats} />,
+        answer: <RemixAnswer items={[state === "p11c" ? REMIX_FILMED_SEEN : REMIX_DECODED]} hookOf={emptyHook} onScript={noop} loadBeats={readFixedBeats} />,
         chips: "remix",
       };
     // The remix hook's test in the script's slot (owner 2026-12-08, Q4), past p11's pill: waiting, testing, the

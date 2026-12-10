@@ -20,10 +20,12 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
  * The hook pack and the idea pack — the overview (skills UI, spec 2026-12-07 §2.1; owner 2026-12-07:
  * "not up to standard of a billion dollar company").
  *
- * - The source strip first (`SourceStrip`), when the run was built on one proven video (`source`, read by
- *   `runSourceOf`: every item on the same row). Then the header: "5 hooks on its shape" / "4 ideas in its
- *   format" (`packHeader`); an old pack with no run source says the count alone. It never swaps for the
- *   numbers' meaning and names no scale: each number says it.
+ * - The header first, as every skill card opens (the script's "Script", the remix's "Remix"; design pass
+ *   2026-12-10): "5 hooks" / "4 ideas" in the ink (`packHeader`). It never swaps for the numbers' meaning and
+ *   names no scale: each number says it. Then the source strip (`SourceStrip`), when the run was built on one
+ *   proven video (`source`, read by `runSourceOf`: every item on the same row), and the rows under it with no
+ *   hairline over the first (the strip's own box ends it). It used to be the strip first and "5 hooks on its
+ *   shape" after it, the one card that opened on something other than its name.
  * - Rows, numbered (the line under the pack and "Script hook 3" name rows by number): the number, the
  *   text (a hook's line; an idea's title and its grey line; on an old pack a hook's own video under its
  *   line, `rowProofOf`, never under a strip), and the status slot (`TestStatus`): the Test pill, Waiting,
@@ -84,11 +86,9 @@ export interface PackQueue {
   total: number;
 }
 
-/** The pack's header: the rows counted and, on a pack built on one video, what they are of it. */
-export function packHeader(kind: "hook" | "idea", count: number, shared: boolean): string {
-  const noun = `${count} ${kind}${count === 1 ? "" : "s"}`;
-  if (!shared) return noun;
-  return kind === "hook" ? `${noun} on its shape` : `${noun} in its format`;
+/** The pack's header: the rows counted, "5 hooks", "1 idea". */
+export function packHeader(kind: "hook" | "idea", count: number): string {
+  return `${count} ${kind}${count === 1 ? "" : "s"}`;
 }
 
 /**
@@ -269,7 +269,7 @@ export function PackAnswer({
   rows: PackRow[];
   /** Non-null while a queue runs: the progress line replaces the primary. */
   queue: PackQueue | null;
-  /** The run's one proven video (`runSourceOf`): the strip on top, the header "on its shape", no row lines. */
+  /** The run's one proven video (`runSourceOf`): the strip under the header, no hook's own video on a row. */
   source?: HookProof | null;
   /** A row's Test: the thread's one queue. */
   onSimulate?: (key: string) => void;
@@ -349,9 +349,9 @@ export function PackAnswer({
 
   return (
     <AnswerCard>
-      {source && <SourceStrip proof={source} className="mt-2.5" />}
-      <CardHeader left={packHeader(kind, rows.length, !!source)} />
-      <ol className="m-0 list-none p-0">
+      <CardHeader left={<b className="block text-reading font-[640] leading-[21px] text-foreground">{packHeader(kind, rows.length)}</b>} />
+      {source && <SourceStrip proof={source} className="mb-1" />}
+      <ol className={cn("m-0 list-none p-0", source && "[&>li:first-child]:border-t-0")}>
         {rows.map((row, i) => {
           const waiting = row.state.kind === "waiting";
           const proof = proofs[i] ?? null;

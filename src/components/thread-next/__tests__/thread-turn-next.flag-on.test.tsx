@@ -408,19 +408,21 @@ describe("a hook's row shows the video it is built on", () => {
 });
 
 describe("a pack built on one video (spec 2026-12-07 §2.1)", () => {
-  it("the strip once, on top; '3 hooks on its shape'; no row carries a line of its own", () => {
+  it("the strip once, under the header '3 hooks'; no row carries a line of its own", () => {
     renderTurn({ userTurn: ASK, blocks: [runHeader("hooks"), ...ONE_SOURCE_HOOKS] });
     const strips = screen.getAllByRole("button", { name: "Built on @mealprep.daily" });
     expect(strips).toHaveLength(1);
-    expect(screen.getByText("3 hooks on its shape")).toBeInTheDocument();
+    const card = strips[0]!.closest<HTMLElement>('[data-answer="card"]')!;
+    expect(within(card).getByText("3 hooks").compareDocumentPosition(strips[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
     expect(strips[0]!.compareDocumentPosition(screen.getAllByRole("listitem")[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("ideas on one video: '4 ideas in its format'", () => {
+  it("ideas on one video: '4 ideas', then the strip", () => {
     renderTurn({ userTurn: "4 ideas", blocks: [runHeader("ideas"), ...ONE_SOURCE_IDEAS] });
-    expect(screen.getByText("4 ideas in its format")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Built on @mealprep.daily" })).toHaveLength(1);
+    const strips = screen.getAllByRole("button", { name: "Built on @mealprep.daily" });
+    expect(strips).toHaveLength(1);
+    expect(within(strips[0]!.closest<HTMLElement>('[data-answer="card"]')!).getByText("4 ideas")).toBeInTheDocument();
   });
 
   it("one item on another video breaks the run: no strip, the plain count", () => {
@@ -486,7 +488,7 @@ describe("the script", () => {
     fireEvent.click(screen.getByRole("button", { name: "How to film it" }));
     const dialog = await screen.findByRole("dialog", { name: "How to film it" });
     expect(dialog.querySelectorAll('[data-sheet="film-beat"]')).toHaveLength(3);
-    expect(dialog.querySelectorAll('[data-sheet="film-plan"]')).toHaveLength(4);
+    expect(dialog.querySelectorAll('[data-sheet="film-plan"] [data-fact="plan"]')).toHaveLength(4);
   });
 
   it("the opening simulates as a script, and its number is looked up by the same text", async () => {
@@ -1626,7 +1628,8 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     const group = first.container.querySelector("[data-thread-landing]")!;
     expect(group).not.toBeNull();
     expect(landedOf(group)).toBe("0ms");
-    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("4");
+    // The source 0, the headline 1, the slot 2, the button 3 (the format line lands with the source).
+    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("3");
     first.unmount();
 
     const now = Date.now();

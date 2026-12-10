@@ -137,7 +137,8 @@ describe("/dev/answers states", () => {
 
   it("p16c: one video, one reading: the remix card and the comparison both say '154K views'", () => {
     render(<DevAnswers state="p16c" skin="dark" frames={null} />);
-    expect(screen.getByRole("link", { name: "Watch the original: @lacapture, 154K views. Opens in a new tab" })).toBeInTheDocument();
+    // The remix card's original is the run's source strip (design pass 2026-12-10): it opens the video in the app.
+    expect(screen.getByRole("button", { name: "Built on @lacapture" })).toHaveAccessibleDescription(/^154K views\b/);
     expect(screen.getByRole("link", { name: "@lacapture, 154K views. Opens the video in a new tab" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "@ethantianyiqi, 100×+ their followers · 26.2M views. Opens the video in a new tab" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/2\.4×|2594|\b0 views/);
@@ -233,8 +234,9 @@ describe("/dev/answers: depth", () => {
     const button = screen.getByRole("button", { name: "How to film it" });
     fireEvent.click(button);
     const dialog = await screen.findByRole("dialog", { name: "How to film it" });
-    expect([...dialog.querySelectorAll('[data-sheet="film-beat"] h3')].map((h) => h.textContent)).toEqual(["Hook", "Turn", "Call to action"]);
-    expect([...dialog.querySelectorAll('[data-sheet="film-plan"] h3')].map((h) => h.textContent)).toEqual(["Shots", "Text on screen", "Setup", "Edit"]);
+    expect([...dialog.querySelectorAll("section[data-sheet] h3")].map((h) => h.textContent)).toEqual(["Beat by beat", "The shoot"]);
+    expect([...dialog.querySelectorAll('[data-sheet="film-beat"] h4')].map((h) => h.textContent)).toEqual(["Hook", "Turn", "Call to action"]);
+    expect([...dialog.querySelectorAll('[data-sheet="film-plan"] dt')].map((dt) => dt.textContent)).toEqual(["Shots", "On screen", "Setup", "Edit"]);
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.activeElement).toBe(button);
@@ -245,7 +247,8 @@ describe("/dev/answers: depth", () => {
     fireEvent.click(screen.getByRole("button", { name: "How to film it" }));
     const dialog = await screen.findByRole("dialog", { name: "How to film it" });
     expect(dialog.querySelectorAll('[data-sheet="film-beat"]')).toHaveLength(0);
-    expect([...dialog.querySelectorAll('[data-sheet="film-plan"] h3')].map((h) => h.textContent)).toEqual(["Shots", "Text on screen", "Setup"]);
+    expect([...dialog.querySelectorAll("section[data-sheet] h3")].map((h) => h.textContent)).toEqual(["The shoot"]);
+    expect([...dialog.querySelectorAll('[data-sheet="film-plan"] dt')].map((dt) => dt.textContent)).toEqual(["Shots", "On screen", "Setup"]);
   });
 });
 
@@ -260,15 +263,34 @@ describe("/dev/answers: a remix's How to film it", () => {
     vi.stubGlobal("fetch", fetchSpy);
     try {
       render(<DevAnswers state="p11c" skin="light" frames={null} />);
+      // The card's original, with a cover this site serves, and the format under its stats.
+      const strip = screen.getByRole("button", { name: "Built on @creator_one" });
+      expect(strip.querySelector('[data-part="cover"] img')).toHaveAttribute("src", "/landing/c8.webp");
+      expect(strip.querySelector('[data-part="format"]')).toHaveTextContent(/^Format: A dare, then The reveal, then The recipe$/);
       const button = screen.getByRole("button", { name: "How to film it" });
       fireEvent.click(button);
       const dialog = await screen.findByRole("dialog", { name: "How to film it" });
-      expect(kinds(dialog)).toEqual(["film-why", "ghost", "ghost", "film-plan", "film-plan", "film-plan", "film-plan"]);
-      // Its decode is as long as a real run's: folded, one "More".
+      expect(kinds(dialog)).toEqual(["film-why", "film-beats", "ghost", "ghost", "film-plan"]);
+      // The why opens on the original's strip; its decode is as long as a real run's: folded, one "More".
+      expect(within(dialog.querySelector<HTMLElement>('[data-sheet="film-why"]')!).getByRole("button", { name: "Built on @creator_one" })).toBeInTheDocument();
       expect(within(dialog).getAllByRole("button", { name: "More" })).toHaveLength(1);
       await waitFor(() => expect(dialog.querySelector("[aria-busy]")).toBeNull(), { timeout: 5000 });
-      expect([...dialog.querySelectorAll('[data-sheet="film-remix-beat"] h3')].map((h) => h.textContent)).toEqual(["Hook", "Setup", "Turn", "Close"]);
-      expect(kinds(dialog).slice(-4)).toEqual(["film-plan", "film-plan", "film-plan", "film-plan"]);
+      const beats = [...dialog.querySelectorAll<HTMLElement>('[data-sheet="film-remix-beat"]')];
+      expect(beats.map((b) => b.querySelector("h4")?.textContent)).toEqual(["Hook", "Setup", "Turn", "Close"]);
+      // The read as a real one answers: their line beside yours, a still from the original at each beat.
+      expect(beats.map((b) => b.querySelector('[data-fact="theirs"]')?.textContent)).toEqual([
+        "“Jake, if you scroll past this, I’m eating your leftover pizza.”",
+        "“Three ingredients. One pan. Ten minutes.”",
+        "“Wait for it…”",
+        "“Your move, Jake.”",
+      ]);
+      expect(beats.map((b) => b.querySelector('[data-part="beat-frame"] img')?.getAttribute("src"))).toEqual([
+        "/landing/c8.webp",
+        "/landing/c2.webp",
+        "/landing/c4.webp",
+        "/landing/c7.webp",
+      ]);
+      expect(kinds(dialog).at(-1)).toBe("film-plan");
       fireEvent.keyDown(dialog, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(document.activeElement).toBe(button);
@@ -610,10 +632,10 @@ describe("/dev/answers: Attila's pick", () => {
 describe("/dev/answers: one proven video per run", () => {
   const strip = () => screen.getByRole("button", { name: "Built on @mealprep.daily" });
 
-  it("s3: the strip on top, '3 hooks on its shape', a Test pill on each row, no row line", () => {
+  it("s3: '3 hooks', the strip under it, a Test pill on each row, no row line", () => {
     render(<DevAnswers state="s3" skin="dark" frames={null} />);
     expect(strip()).toBeInTheDocument();
-    expect(screen.getByText("3 hooks on its shape")).toBeInTheDocument();
+    expect(screen.getByText("3 hooks")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
     expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).toBeInTheDocument();
@@ -642,9 +664,9 @@ describe("/dev/answers: one proven video per run", () => {
     expect(screen.getByRole("button", { name: "Test the rest" })).toBeInTheDocument();
   });
 
-  it("s12: four ideas in its format", () => {
+  it("s12: four ideas on one video's format: '4 ideas', the strip under it", () => {
     render(<DevAnswers state="s12" skin="dark" frames={null} />);
-    expect(screen.getByText("4 ideas in its format")).toBeInTheDocument();
+    expect(screen.getByText("4 ideas")).toBeInTheDocument();
     expect(strip()).toBeInTheDocument();
   });
 

@@ -132,7 +132,7 @@ describe("ComposedAnswer, one video one reading (D4)", () => {
     return row?.textContent?.slice(`@${handle}`.length) ?? null;
   };
 
-  it("a 2.4x video reads the same on the remix card's source row and on a composed receipt in one thread", () => {
+  it("a 2.4x video reads the same on the remix card's source strip and on a composed receipt in one thread", () => {
     const video = proof({ handle: "lacapture", videoUrl: "/clips/lac", multiplier: 2.4, baselineLabel: "vs their usual views", views: 154_000 });
     render(
       <div>
@@ -140,8 +140,9 @@ describe("ComposedAnswer, one video one reading (D4)", () => {
         <ComposedAnswer block={composedComparison({ receipts: { "row-a": video } })} />
       </div>,
     );
-    const source = document.querySelector<HTMLElement>('[data-part="source-link"]')!;
+    const source = screen.getByRole("button", { name: "Built on @lacapture" });
     expect(source).toHaveTextContent("@lacapture154K views");
+    expect(source).toHaveAccessibleDescription(/^154K views\b/);
     expect(receiptLine("lacapture")).toBe("154K views");
     expect(parts("composed-proof")[0]).toHaveAccessibleName("@lacapture, 154K views. Opens the video in a new tab");
     expect(document.body.textContent).not.toMatch(/2\.4×/);

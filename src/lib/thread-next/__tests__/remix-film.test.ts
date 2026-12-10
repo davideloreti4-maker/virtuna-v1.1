@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { filmNotesOf, filmPlanOf } from "@/lib/thread-next/film-notes";
 import { remixBeatsOf, remixFilmOf } from "@/lib/thread-next/remix-film";
-import { BLUEPRINT_ANSWER, REMIX_DECODED, REMIX_FILMED, remix, script } from "@/components/thread-next/__tests__/fixtures/answers";
+import { BLUEPRINT_ANSWER, BLUEPRINT_ANSWER_SAID, REMIX_DECODED, REMIX_FILMED, remix, script } from "@/components/thread-next/__tests__/fixtures/answers";
 
 const DECODE = REMIX_FILMED.props.sourceDecode!;
 const PLAN = REMIX_FILMED.props.production!;
@@ -15,7 +15,10 @@ const answerWith = (adapted: Record<string, unknown>, original: Record<string, u
     beats: [{ index: 0, role: "hook", t_start: 0, t_end: 3, ...original }],
   },
 });
-const notesOf = (adapted: Record<string, unknown>) => remixBeatsOf(answerWith(adapted), 0)[0]?.notes ?? null;
+/** The one row a read with one adapted beat gives (undefined: none). */
+const rowOf = (adapted: Record<string, unknown>, original: Record<string, unknown> = {}) => remixBeatsOf(answerWith(adapted, original), 0)[0];
+/** The row of a beat matched to no original: the shot alone, nothing named, nothing of theirs. */
+const ORPHAN = { name: null, span: null, theirs: null, say: null, shot: "X.", onScreen: null, repair: null, frame: null };
 
 describe("remixFilmOf: what is known before a read", () => {
   it("a decode and a plan: the why row (the pattern, the turn under it), the plan's rows, the blueprint and its variant", () => {
@@ -81,22 +84,41 @@ describe("remixFilmOf: what is known before a read", () => {
 });
 
 describe("remixBeatsOf: the beat rows from a read", () => {
-  it("variant 1: a row per beat with something in it, named by the original's role, its span, the words, one paragraph", () => {
+  it("variant 1: a row per beat with something in it, named by the original's role, its span, then yours part by part", () => {
     expect(remixBeatsOf(BLUEPRINT_ANSWER, 1)).toEqual([
       {
         name: "Hook",
         span: "0 to 3 s",
+        theirs: null,
         say: "Sam, if you skip this, I’m eating your last ramen.",
-        notes: "Phone at arm’s length, walking into the kitchen. On screen: Day 1 of 5.",
+        shot: "Phone at arm’s length, walking into the kitchen.",
+        onScreen: "Day 1 of 5",
+        repair: null,
+        frame: null,
       },
       {
         name: "Setup",
         span: "3 to 9 s",
+        theirs: null,
         say: "Four dollars. One pot. Twenty minutes.",
-        notes: "Top-down on the counter, ingredients in a row. On screen: $4. Cut a second earlier than the original, its middle drags.",
+        shot: "Top-down on the counter, ingredients in a row.",
+        onScreen: "$4",
+        repair: "Cut a second earlier than the original, its middle drags.",
+        frame: null,
       },
-      { name: "Turn", span: "9 to 14 s", say: null, notes: "Lift the lid on the steam." },
-      { name: "Close", span: "20 to 24 s", say: "Your move, Sam.", notes: null },
+      { name: "Turn", span: "9 to 14 s", theirs: null, say: null, shot: "Lift the lid on the steam.", onScreen: null, repair: null, frame: null },
+      { name: "Close", span: "20 to 24 s", theirs: null, say: "Your move, Sam.", shot: null, onScreen: null, repair: null, frame: null },
+    ]);
+  });
+
+  it("a read with the original's words and stills: theirs and the still beside each of yours", () => {
+    expect(remixBeatsOf(BLUEPRINT_ANSWER_SAID, 1).map((r) => [r.name, r.theirs, r.frame])).toEqual([
+      ["Hook", "Jake, if you scroll past this, I’m eating your leftover pizza.", "/frames/bp-fixture-01/0.jpg"],
+      // Their words win over their text on screen.
+      ["Setup", "Three ingredients. One pan. Ten minutes.", "/frames/bp-fixture-01/1.jpg"],
+      // No words: their text on screen; no still cut there: none.
+      ["Turn", "Wait for it…", null],
+      ["Close", "Your move, Jake.", "/frames/bp-fixture-01/4.jpg"],
     ]);
   });
 
@@ -107,36 +129,100 @@ describe("remixBeatsOf: the beat rows from a read", () => {
     ]);
   });
 
-  it("the paragraph: the shot only; the shot and what is on screen; all three", () => {
-    expect(notesOf({ shot: "close on the pot" })).toBe("Close on the pot.");
-    expect(notesOf({ shot: "close on the pot", on_screen_text: "$4" })).toBe("Close on the pot. On screen: $4.");
-    expect(notesOf({ shot: "close on the pot", on_screen_text: "$4", repair: "hold it a beat longer" })).toBe(
-      "Close on the pot. On screen: $4. Hold it a beat longer.",
-    );
-    expect(notesOf({ on_screen_text: "$4" })).toBe("On screen: $4.");
-    expect(notesOf({ repair: "say the price first" })).toBe("Say the price first.");
+  it("each part on its own: the shot and the fix as sentences, the text on screen as written", () => {
+    expect(rowOf({ shot: "close on the pot" })).toMatchObject({ shot: "Close on the pot.", onScreen: null, repair: null });
+    expect(rowOf({ shot: "close on the pot", on_screen_text: "$4" })).toMatchObject({ shot: "Close on the pot.", onScreen: "$4", repair: null });
+    expect(rowOf({ shot: "close on the pot", on_screen_text: "$4", repair: "hold it a beat longer" })).toMatchObject({
+      shot: "Close on the pot.",
+      onScreen: "$4",
+      repair: "Hold it a beat longer.",
+    });
+    expect(rowOf({ on_screen_text: "$4" })).toMatchObject({ shot: null, onScreen: "$4", repair: null });
+    expect(rowOf({ repair: "say the price first" })).toMatchObject({ shot: null, onScreen: null, repair: "Say the price first." });
+  });
+
+  // The sheet quotes it: it is never capitalised or given a stop, only trimmed.
+  it("the text on screen is trimmed, never turned into a sentence", () => {
+    expect(rowOf({ on_screen_text: "  day 1 of 5  " })?.onScreen).toBe("day 1 of 5");
+    expect(rowOf({ on_screen_text: "wait for it" })?.onScreen).toBe("wait for it");
   });
 
   it("a piece that already ends with its own stop gets no second one", () => {
-    expect(notesOf({ shot: "Close on the pot.", on_screen_text: "Day one?", repair: "Hold it!" })).toBe("Close on the pot. On screen: Day one? Hold it!");
-    expect(notesOf({ shot: "Say “go.”", on_screen_text: "Wait…" })).toBe("Say “go.” On screen: Wait…");
+    expect(rowOf({ shot: "Close on the pot.", on_screen_text: "Day one?", repair: "Hold it!" })).toMatchObject({
+      shot: "Close on the pot.",
+      onScreen: "Day one?",
+      repair: "Hold it!",
+    });
+    expect(rowOf({ shot: "Say “go.”", on_screen_text: "Wait…" })).toMatchObject({ shot: "Say “go.”", onScreen: "Wait…" });
   });
 
   // Fix round 2 (review M2): a piece that ends on a comma, a semicolon, a colon or a dash loses it first.
-  it("a piece ending in a comma, a semicolon, a colon or a dash loses that mark before its full stop", () => {
-    expect(notesOf({ shot: "Hold it,", on_screen_text: "$4;", repair: "say the price:" })).toBe("Hold it. On screen: $4. Say the price.");
-    expect(notesOf({ shot: "Close on the pot -", repair: "cut early –" })).toBe("Close on the pot. Cut early.");
-    expect(notesOf({ shot: " - ", repair: "Cut early" })).toBe("Cut early.");
-    expect(notesOf({ shot: "Close on the pot", on_screen_text: " - " })).toBe("Close on the pot.");
+  it("a piece ending in a comma, a semicolon, a colon or a dash loses that mark (and only the shot and the fix take a full stop)", () => {
+    expect(rowOf({ shot: "Hold it,", on_screen_text: "$4;", repair: "say the price:" })).toMatchObject({ shot: "Hold it.", onScreen: "$4", repair: "Say the price." });
+    expect(rowOf({ shot: "Close on the pot -", repair: "cut early –" })).toMatchObject({ shot: "Close on the pot.", repair: "Cut early." });
+    expect(rowOf({ shot: " - ", repair: "Cut early" })).toMatchObject({ shot: null, repair: "Cut early." });
+    expect(rowOf({ shot: "Close on the pot", on_screen_text: " - " })).toMatchObject({ shot: "Close on the pot.", onScreen: null });
+    expect(rowOf({ on_screen_text: "Day 1 —" })?.onScreen).toBe("Day 1");
   });
 
   it("the words trimmed; none: no words", () => {
-    expect(remixBeatsOf(answerWith({ spoken: "  Hi there.  ", shot: "x" }), 0)[0]?.say).toBe("Hi there.");
-    expect(remixBeatsOf(answerWith({ spoken: "   ", shot: "x" }), 0)[0]?.say).toBeNull();
+    expect(rowOf({ spoken: "  Hi there.  ", shot: "x" })?.say).toBe("Hi there.");
+    expect(rowOf({ spoken: "   ", shot: "x" })?.say).toBeNull();
   });
 
-  it("a beat with neither words nor a paragraph has no row", () => {
+  it("a beat with nothing to say, shoot, show or fix has no row; any one of them makes one", () => {
     expect(remixBeatsOf(answerWith({ spoken: " ", on_screen_text: " ", shot: " ", repair: " " }), 0)).toEqual([]);
+    expect(remixBeatsOf(answerWith({ shot: " - ", on_screen_text: ";", repair: "," }), 0)).toEqual([]);
+    expect(rowOf({ spoken: "Hi." })).toMatchObject({ say: "Hi.", shot: null, onScreen: null, repair: null });
+    expect(rowOf({ on_screen_text: "Day 1" })).toMatchObject({ say: null, onScreen: "Day 1" });
+    expect(rowOf({ repair: "cut early" })).toMatchObject({ say: null, repair: "Cut early." });
+  });
+
+  it("theirs: the original's words trimmed, else its text on screen (its trailing mark dropped), else none", () => {
+    const theirsOf = (original: Record<string, unknown>) => rowOf({ shot: "x" }, original)?.theirs;
+    expect(theirsOf({ spoken: "  Jake, look.  ", on_screen_text: "LOOK" })).toBe("Jake, look.");
+    expect(theirsOf({ spoken: "   ", on_screen_text: " 3 ingredients: " })).toBe("3 ingredients");
+    expect(theirsOf({ spoken: null, on_screen_text: "Wait for it…" })).toBe("Wait for it…");
+    expect(theirsOf({ spoken: 5, on_screen_text: null })).toBeNull();
+    expect(theirsOf({ spoken: null, on_screen_text: " - " })).toBeNull();
+    expect(theirsOf({})).toBeNull();
+    // Not matched to an original: nothing of theirs.
+    expect(remixBeatsOf(answerWith({ index: 7, shot: "x" }, { spoken: "Jake, look." }), 0)[0]?.theirs).toBeNull();
+  });
+
+  it("the still: the original beat's, an https address or a path on this site, trimmed", () => {
+    const frameOf = (frames: unknown, adapted: Record<string, unknown> = {}) => remixBeatsOf({ ...answerWith({ shot: "x", ...adapted }), frames }, 0)[0]?.frame;
+    expect(frameOf({ "0": "https://cdn.example.com/frames/0.jpg?sig=a" })).toBe("https://cdn.example.com/frames/0.jpg?sig=a");
+    expect(frameOf({ 0: "/landing/c8.webp" })).toBe("/landing/c8.webp");
+    expect(frameOf({ "0": "  /frames/0.jpg  " })).toBe("/frames/0.jpg");
+    // Another beat's still is not this one's.
+    expect(frameOf({ "1": "/frames/1.jpg" })).toBeNull();
+    // No original beat for it: no still.
+    expect(frameOf({ "0": "/frames/0.jpg", "7": "/frames/7.jpg" }, { index: 7 })).toBeNull();
+  });
+
+  it("a still at any other address is none: http, another site's '//', a script, data, a bare word, a blank, not a string", () => {
+    const frameOf = (frame: unknown) => remixBeatsOf({ ...answerWith({ shot: "x" }), frames: { "0": frame } }, 0)[0]?.frame;
+    for (const broken of [
+      "http://cdn.example.com/frames/0.jpg",
+      "//cdn.example.com/frames/0.jpg",
+      "javascript:alert(1)",
+      "data:image/png;base64,AAAA",
+      "frames/0.jpg",
+      "/",
+      "  ",
+      "",
+      42,
+      null,
+      { url: "/frames/0.jpg" },
+    ]) {
+      expect(frameOf(broken), JSON.stringify(broken)).toBeNull();
+    }
+    // Frames that are not a map of stills: none, and the row is still read.
+    for (const frames of [null, "x", ["/frames/0.jpg"], 3]) {
+      const row = remixBeatsOf({ ...answerWith({ shot: "x" }), frames }, 0)[0];
+      expect(row).toMatchObject({ shot: "X.", frame: null });
+    }
   });
 
   it("the span: whole seconds, rounded; none when either end is missing or the end comes first", () => {
@@ -165,17 +251,17 @@ describe("remixBeatsOf: the beat rows from a read", () => {
     expect(nameOf("reveal")).toBe("Reveal");
     expect(nameOf(undefined)).toBeNull();
     const orphan = remixBeatsOf(answerWith({ index: 7, shot: "x" }), 0);
-    expect(orphan).toEqual([{ name: null, span: null, say: null, notes: "X." }]);
+    expect(orphan).toEqual([ORPHAN]);
   });
 
   // Fix round 2 (review M3): an adapted beat is matched to an original only when both indexes are numbers.
-  it("no index on either side is no match: the row has no name and no span", () => {
+  it("no index on either side is no match: the row has no name, no span, nothing of theirs and no still", () => {
     const unindexed = (adaptedIndex: unknown, originalIndex: unknown) =>
-      remixBeatsOf(answerWith({ index: adaptedIndex, shot: "x" }, { index: originalIndex }), 0)[0];
-    expect(unindexed(undefined, undefined)).toEqual({ name: null, span: null, say: null, notes: "X." });
-    expect(unindexed(null, null)).toEqual({ name: null, span: null, say: null, notes: "X." });
-    expect(unindexed("0", "0")).toEqual({ name: null, span: null, say: null, notes: "X." });
-    expect(unindexed(0, 0)).toMatchObject({ name: "Hook", span: "0 to 3 s" });
+      remixBeatsOf({ ...answerWith({ index: adaptedIndex, shot: "x" }, { index: originalIndex, spoken: "Theirs." }), frames: { "0": "/frames/0.jpg" } }, 0)[0];
+    expect(unindexed(undefined, undefined)).toEqual(ORPHAN);
+    expect(unindexed(null, null)).toEqual(ORPHAN);
+    expect(unindexed("0", "0")).toEqual(ORPHAN);
+    expect(unindexed(0, 0)).toMatchObject({ name: "Hook", span: "0 to 3 s", theirs: "Theirs.", frame: "/frames/0.jpg" });
   });
 
   it("no rows: a timing that could not be read, no beats for the variant, a variant past the end, no original beats", () => {

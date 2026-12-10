@@ -4,6 +4,9 @@ import { useFollowupHandler } from '@/lib/followup-context';
 import { CUT_OFF_LINE } from '@/lib/net/run-failure';
 import { useResumeSent } from '@/lib/thread-next/resumes-sent';
 
+import { Chip } from '@/components/ui/chip';
+
+import { RetryIcon } from './answer-icons';
 import { useOncePerBurst } from './use-once-per-burst';
 
 /**
@@ -39,22 +42,19 @@ export function TurnStatusLine({
 
 /**
  * The cut-off line itself, shared by the saved turn (`TurnStatusLine`) and the live run the route has
- * just cut off (the turn's own Retry, `ThreadTurnNext`), so the two read the same. Its button is the
- * turn's quiet action, as Copy under an answer is (`TurnActions`): the muted ink, no fill until
- * hovered.
+ * just cut off (the turn's own Retry, `ThreadTurnNext`), so the two read the same. Its button is a chip with
+ * the retry mark (design pass 2026-12-10): as the muted words with no fill until hovered it read as more of
+ * the sentence on a touch screen, which has no hover, and this is the one way on from a cut-off answer.
  */
 export function CutOffLine({ onRetry }: { onRetry?: () => void }) {
   return (
-    <div className="flex items-center gap-3 text-body text-foreground-muted">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body text-foreground-muted">
       <span>{CUT_OFF_LINE}</span>
       {onRetry ? (
-        <button
-          type="button"
-          className="rounded-lg px-2 py-1 text-foreground-muted transition-colors duration-150 hover:bg-hover hover:text-foreground"
-          onClick={onRetry}
-        >
+        <Chip surface="card" onClick={onRetry} className="gap-1.5 text-foreground">
+          <RetryIcon size={15} aria-hidden className="shrink-0" />
           Retry the rest
-        </button>
+        </Chip>
       ) : null}
     </div>
   );

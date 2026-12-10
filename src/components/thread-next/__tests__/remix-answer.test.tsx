@@ -1,12 +1,13 @@
 /** @vitest-environment happy-dom */
 
 /**
- * RemixAnswer — the remix card (spec §4.4), rendered for real from the drawing's sample
- * (`REMIX_CAMERA`). Steps come from the real `formatSteps`; several remixes are one card with a
- * pager.
+ * RemixAnswer — the remix card (spec §4.4; design pass 2026-12-10), rendered for real from the
+ * drawing's sample (`REMIX_CAMERA`). The original is the run's source strip (`SourceStrip`, real, with
+ * its in-app preview); the format line comes from the real `formatSteps`; several remixes are one card
+ * with a pager. The one stand-in is the clipboard (an I/O edge).
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { useState } from "react";
@@ -16,12 +17,27 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 import { sourceStatsOf } from "@/lib/thread-next/run-source";
 
 import type { GaugeState } from "../answer-gauge";
+import { settleClock } from "../answer-sheet";
 import { RemixAnswer } from "../remix-answer";
-import { BLUEPRINT_ANSWER, REMIX_CAMERA, REMIX_DECODED, REMIX_FILMED, proof, remix } from "./fixtures/answers";
+import { BLUEPRINT_ANSWER, BLUEPRINT_ANSWER_SAID, REMIX_CAMERA, REMIX_COVER_ONLY, REMIX_DECODED, REMIX_FILMED, proof, remix } from "./fixtures/answers";
 
-afterEach(cleanup);
+// A sheet takes no click in its first moment (its own test is in answer-sheet.test.tsx); here its clock
+// jumps a second at every read, so a press at once counts.
+beforeEach(() => {
+  let tick = 0;
+  settleClock.now = () => (tick += 1000);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  settleClock.now = () => performance.now();
+});
 
 const empty = (): { state: GaugeState } => ({ state: { kind: "empty" } });
+/** The source strip: one button named after the original's handle. */
+const strip = (handle = "lacapture") => screen.getByRole("button", { name: `Built on @${handle}` });
+/** The borrowed format's line as a screen reader would read it, its hidden words included. */
+const formatLine = () => document.querySelector<HTMLElement>('[data-part="format"]');
 
 const THREE = [
   remix("The $5 lunch that got me through finals", { proof: proof({ handle: "dij.arc", views: 21000 }) }),
@@ -33,10 +49,38 @@ const THREE = [
 ];
 
 describe("RemixAnswer — one remix", () => {
-  it("the source row: '@handle' and '{multiplier}× {basis} · {views} views'", () => {
+  it("the source strip: '@handle' and '{multiplier}× {basis} · {views} views'", () => {
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
-    expect(screen.getByText("@lacapture")).toBeInTheDocument();
-    expect(screen.getByText("10× their average · 154K views")).toBeInTheDocument();
+    expect(within(strip()).getByText("@lacapture")).toBeInTheDocument();
+    expect(within(strip()).getByText("10× their average · 154K views")).toBeInTheDocument();
+  });
+
+  // Design pass 2026-12-10: the original is the run's source strip, as on the hook pack and the script.
+  it("the original: ONE button named 'Built on @handle', its stats as its description; it opens the video in the app, it is no link", () => {
+    render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
+    expect(strip()).toHaveAttribute("data-part", "source-strip");
+    expect(strip()).toHaveAttribute("aria-haspopup", "dialog");
+    expect(strip()).toHaveAccessibleDescription(/^10× their average · 154K views/);
+    expect(screen.queryByRole("link")).toBeNull();
+    fireEvent.click(strip());
+    expect(screen.getByRole("dialog", { name: "Video by @lacapture" })).toBeInTheDocument();
+  });
+
+  it("the header: 'Remix', and at its right Copy hook then the page's Save, above the original; nothing under the buttons", () => {
+    render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} onScript={() => {}} save={() => <button type="button" aria-label="Save" />} />);
+    const actions = document.querySelector<HTMLElement>('[data-part="hook-actions"]')!;
+    expect(within(actions).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Copy hook", "Save"]);
+    const header = actions.parentElement!.parentElement!;
+    expect(header.firstElementChild).toHaveTextContent(/^Remix$/);
+    expect(header.compareDocumentPosition(strip()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(actions.compareDocumentPosition(screen.getByRole("button", { name: /^Script it/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("no Save given: Copy hook alone in the header", () => {
+    render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
+    const actions = document.querySelector<HTMLElement>('[data-part="hook-actions"]')!;
+    expect(within(actions).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Copy hook"]);
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   // Fix round 1 (3): the stored `baselineLabel` is never printed (the runners write "vs their usual
@@ -77,7 +121,7 @@ describe("RemixAnswer — one remix", () => {
     expect(screen.queryByText(/×/)).toBeNull();
   });
 
-  it("the adapted hook in quotes, its slot named after it, the steps numbered", () => {
+  it("the adapted hook in quotes, its slot named after it, the format under the original's stats", () => {
     const onSimulate = vi.fn();
     const hookOf = vi.fn(() => ({ state: { kind: "empty" } as GaugeState, onSimulate }));
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={hookOf} />);
@@ -88,27 +132,68 @@ describe("RemixAnswer — one remix", () => {
     expect(slot).not.toHaveTextContent(/credit/i);
     fireEvent.click(slot);
     expect(onSimulate).toHaveBeenCalledTimes(1);
-    const steps = within(screen.getByRole("list")).getAllByRole("listitem");
-    expect(steps.map((s) => s.textContent)).toEqual(["1Visual Hook", "2Concept", "3Tools", "4Footage"]);
+    expect(strip().contains(formatLine())).toBe(true);
+    expect(formatLine()).toHaveTextContent(/^Format: Visual Hook, then Concept, then Tools, then Footage$/);
   });
 
-  it("short step names sit in two columns as drawn; a long one makes it one column on a phone, two from md", () => {
-    const hookOf = () => ({ state: { kind: "empty" } as GaugeState });
-    const { unmount } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={hookOf} />);
-    const short = document.querySelector('[data-part="steps"]')!.className.split(/\s+/);
-    expect(short).toContain("grid-cols-2");
-    expect(short).not.toContain("grid-cols-1");
-    unmount();
+  it("the format: one line of its steps, a chevron after each but the last; 'Format: ' and ', then ' for a screen reader only", () => {
+    render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
+    const line = formatLine()!;
+    const steps = [...line.children].filter((el) => !el.classList.contains("sr-only"));
+    expect(steps.map((step) => step.firstElementChild!.textContent)).toEqual(["Visual Hook", "Concept", "Tools", "Footage"]);
+    expect(steps.map((step) => step.querySelectorAll('svg[aria-hidden="true"]').length)).toEqual([1, 1, 1, 0]);
+    expect([...line.querySelectorAll(".sr-only")].map((el) => el.textContent)).toEqual(["Format: ", ", then ", ", then ", ", then "]);
+    // The numbered grid is gone: no list of steps.
+    expect(screen.queryByRole("list")).toBeNull();
+  });
 
-    render(
-      <RemixAnswer
-        items={[remix("Turn any photo into a movie", { formatBorrowed: "Visual Hook → Concept Definition → Tools Required → Footage Preparation" })]}
-        hookOf={hookOf}
-      />,
+  // The strip is ONE button named "Built on @handle": a screen reader reads a button by its name and its
+  // description, never what is drawn inside it. The format line's hidden words ("Format: ", ", then ")
+  // are written for a screen reader, so the strip's description has to carry them for it to hear them.
+  it("the format reaches a screen reader with the strip: the strip's description carries it, after the stats", () => {
+    render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
+    const described = strip().getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id));
+    expect(described.map((el) => el?.contains(formatLine()) ?? false)).toEqual([false, true]);
+    // The text as computed here: happy-dom pads the chevron (an inline svg) with spaces a browser does not.
+    expect(strip()).toHaveAccessibleDescription(/^10× their average · 154K views Format: Visual Hook\s*, then Concept\s*, then Tools\s*, then Footage$/);
+  });
+
+  // The strip quotes the original's own opening when it has one (as on the hook pack and the script), so
+  // the format leaves the strip; it is never lost: it takes its line under the slot.
+  it("an original with its own spoken opening: the strip quotes it, and the format sits under the slot", () => {
+    const { container } = render(
+      <RemixAnswer items={[remix("A hook", { proof: proof({ handle: "a", views: 1000, spokenHook: "Stop meal prepping on Sundays." }) })]} hookOf={empty} />,
     );
-    const long = document.querySelector('[data-part="steps"]')!.className.split(/\s+/);
-    expect(long).toEqual(expect.arrayContaining(["grid-cols-1", "md:grid-cols-2"]));
-    expect(long).not.toContain("grid-cols-2");
+    expect(strip("a")).toHaveAccessibleDescription("1K views “Stop meal prepping on Sundays.”");
+    expect(strip("a").contains(formatLine())).toBe(false);
+    expect(formatLine()).toHaveTextContent(/^Format: Talking head, then Demo, then Payoff$/);
+    const slot = container.querySelector('[data-part="hook-test"]')!;
+    expect(slot.compareDocumentPosition(formatLine()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("no receipt but a cover: the plain row, its cover and 'Original video', the format under it; no strip, no invented handle", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_COVER_ONLY]} hookOf={empty} />);
+    expect(screen.queryByRole("button", { name: /^Built on/ })).toBeNull();
+    expect(container.querySelector('[data-part="cover"] img')).toHaveAttribute("src", "/covers/c9.jpg");
+    expect(screen.queryByText(/^@/)).toBeNull();
+    expect(formatLine()).toHaveTextContent(/^Format: Talking head, then Demo, then Payoff$/);
+    expect(screen.getByText("Original video").parentElement!.contains(formatLine())).toBe(true);
+  });
+
+  it("no original at all: the format under the slot, on a line of its own; nothing borrowed: no format line", () => {
+    const { container, unmount } = render(<RemixAnswer items={[remix("Plain")]} hookOf={empty} onScript={() => {}} />);
+    expect(container.querySelector('[data-part="cover"]')).toBeNull();
+    expect(formatLine()).toHaveTextContent(/^Format: Talking head, then Demo, then Payoff$/);
+    const slot = container.querySelector('[data-part="hook-test"]')!;
+    expect(slot.compareDocumentPosition(formatLine()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(formatLine()!.compareDocumentPosition(screen.getByRole("button", { name: /^Script it/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+    render(<RemixAnswer items={[remix("Plain", { formatBorrowed: "" })]} hookOf={empty} />);
+    expect(formatLine()).toBeNull();
+    cleanup();
+    render(<RemixAnswer items={[remix("A", { formatBorrowed: "", proof: proof({ handle: "a", views: 1000 }) })]} hookOf={empty} />);
+    expect(strip("a")).toBeInTheDocument();
+    expect(formatLine()).toBeNull();
   });
 
   it("the hook simulated: its number and 'would stop to watch'", () => {
@@ -127,18 +212,17 @@ describe("RemixAnswer — one remix", () => {
     expect(onScript).toHaveBeenCalledWith(REMIX_CAMERA.props.adaptedHook);
   });
 
-  it("the cover: the proof's, else the card's; a cover that fails leaves a plain tile", () => {
+  it("the cover: the receipt's, else the card's, in the strip; a cover that fails leaves a plain tile", () => {
     const { container, unmount } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
-    const img = container.querySelector<HTMLImageElement>('[data-part="cover"] img');
+    const img = strip().querySelector<HTMLImageElement>('[data-part="cover"] img');
     expect(img).toHaveAttribute("src", "/covers/c9.jpg");
     fireEvent.error(img!);
     expect(container.querySelector('[data-part="cover"] img')).toBeNull();
-    expect(container.querySelector('[data-part="cover"]')).toBeInTheDocument();
+    expect(strip().querySelector('[data-part="cover"]')).toBeInTheDocument();
     unmount();
-
-    const own = remix("A hook", { coverUrl: "/covers/own.jpg", proof: proof({ handle: "dij.arc", views: 900 }) });
-    const second = render(<RemixAnswer items={[own]} hookOf={empty} />);
-    expect(second.container.querySelector('[data-part="cover"] img')).toHaveAttribute("src", "/covers/own.jpg");
+    // An older block: the receipt without a cover, the card's own beside it.
+    render(<RemixAnswer items={[remix("A", { coverUrl: "/covers/c3.jpg", proof: proof({ handle: "a", views: 1000 }) })]} hookOf={empty} />);
+    expect(strip("a").querySelector('[data-part="cover"] img')).toHaveAttribute("src", "/covers/c3.jpg");
   });
 
   it("one remix has no pager", () => {
@@ -357,15 +441,12 @@ describe("RemixAnswer — several remixes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("region", { name: "Remix 2 of 3" })).toBeInTheDocument();
     expect(screen.getByText("“Nobody tells you the cheapest protein is in the freezer aisle”")).toBeInTheDocument();
-    expect(screen.getByText("@nia.tests")).toBeInTheDocument();
+    expect(within(strip("nia.tests")).getByText("@nia.tests")).toBeInTheDocument();
     // The stored basis said "usual"; the card never prints it (spec §3.3): it reads "their average".
     expect(screen.getByText("3× their average · 1.2M views")).toBeInTheDocument();
     expect(screen.queryByText(/usual/)).toBeNull();
-    expect(within(screen.getByRole("list")).getAllByRole("listitem").map((s) => s.textContent)).toEqual([
-      "1Cold open",
-      "2List",
-      "3Payoff",
-    ]);
+    expect(strip("nia.tests").contains(formatLine())).toBe(true);
+    expect(formatLine()).toHaveTextContent(/^Format: Cold open, then List, then Payoff$/);
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("region", { name: "Remix 3 of 3" })).toBeInTheDocument();
@@ -373,6 +454,18 @@ describe("RemixAnswer — several remixes", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     expect(screen.getByRole("region", { name: "Remix 2 of 3" })).toBeInTheDocument();
+  });
+
+  it("the header follows the page: Copy hook takes the page's hook, Save is the page's", () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const save = vi.fn((_item: unknown, index: number) => <button type="button" aria-label="Save" data-page={index} />);
+    render(<RemixAnswer items={THREE} hookOf={empty} save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy hook" }));
+    expect(writeText).toHaveBeenCalledWith(THREE[1]!.props.adaptedHook);
+    expect(save).toHaveBeenLastCalledWith(THREE[1], 1);
+    expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("data-page", "1");
   });
 
   it("'Script it' and the slot follow the current page", () => {
@@ -416,26 +509,37 @@ describe("RemixAnswer — several remixes", () => {
   });
 });
 
-// Thread feel §4.3: inside a landing the source row, the headline, the slot, the steps and the button
-// come in in that order.
+// Thread feel §4.3: inside a landing the source (with its format), the headline, the slot and the button
+// come in in that order; the header is there at once.
 describe("RemixAnswer — its places in a landing", () => {
   const iOf = (el: Element | null) => (el as HTMLElement | null)?.style.getPropertyValue("--i") ?? null;
   const headline = () => screen.getByText(/fake a \$10M camera move/);
 
-  it("source 0, headline 1, slot 2, steps 3, button 4", () => {
+  it("source 0 (its format with it), headline 1, slot 2, button 3; the header takes no place", () => {
     const { container } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} onScript={() => {}} />);
     expect(container.querySelector('[data-answer="card"]')).not.toHaveClass("land");
-    expect(iOf(container.querySelector('[data-part="cover"]')!.closest(".land"))).toBe("0");
+    expect(screen.getByRole("button", { name: "Copy hook" }).closest(".land")).toBeNull();
+    expect(iOf(strip().closest(".land"))).toBe("0");
+    expect(formatLine()!.closest(".land")).toBe(strip().closest(".land"));
     expect(iOf(headline().closest(".land"))).toBe("1");
     expect(iOf(screen.getByRole("button", { name: /^Test the hook: / }).closest(".land"))).toBe("2");
-    expect(iOf(container.querySelector('[data-part="steps"]')!.closest(".land"))).toBe("3");
-    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("4");
+    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("3");
   });
 
-  it("without a source row or steps the rest move up", () => {
-    render(<RemixAnswer items={[remix("A hook with nothing borrowed", { formatBorrowed: "" })]} hookOf={empty} onScript={() => {}} />);
+  it("a cover-only row takes the source's place too", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_COVER_ONLY]} hookOf={empty} onScript={() => {}} />);
+    expect(iOf(container.querySelector('[data-part="cover"]')!.closest(".land"))).toBe("0");
+    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("3");
+  });
+
+  it("without a source the rest move up, and the format lands with the slot", () => {
+    const { unmount } = render(<RemixAnswer items={[remix("A hook with nothing borrowed", { formatBorrowed: "" })]} hookOf={empty} onScript={() => {}} />);
     expect(iOf(screen.getByText(/A hook with nothing borrowed/).closest(".land"))).toBe("0");
     expect(iOf(screen.getByRole("button", { name: /^Test the hook: / }).closest(".land"))).toBe("1");
+    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("2");
+    unmount();
+    render(<RemixAnswer items={[remix("A hook with a format")]} hookOf={empty} onScript={() => {}} />);
+    expect(iOf(formatLine()!.closest(".land"))).toBe("1");
     expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("2");
   });
 
@@ -448,8 +552,8 @@ describe("RemixAnswer — its places in a landing", () => {
 
   it("several remixes: the pager after the button", () => {
     render(<RemixAnswer items={THREE} hookOf={empty} onScript={() => {}} />);
-    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("4");
-    expect(iOf(screen.getByRole("button", { name: "Next" }).closest(".land"))).toBe("5");
+    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("3");
+    expect(iOf(screen.getByRole("button", { name: "Next" }).closest(".land"))).toBe("4");
   });
 });
 
@@ -461,7 +565,9 @@ describe("RemixAnswer — How to film it", () => {
   const dialog = () => screen.findByRole("dialog", { name: "How to film it" });
   const kinds = (d: HTMLElement) =>
     [...d.querySelectorAll<HTMLElement>("[data-sheet^='film-'], [data-part='film-ghost']")].map((r) => r.getAttribute("data-sheet") ?? "ghost");
-  const beatNames = (d: HTMLElement) => [...d.querySelectorAll('[data-sheet="film-remix-beat"] h3')].map((h) => h.textContent);
+  const beatNames = (d: HTMLElement) => [...d.querySelectorAll('[data-sheet="film-remix-beat"] h4')].map((h) => h.textContent);
+  /** The first beat's "Yours". */
+  const firstYours = (d: HTMLElement) => d.querySelector('[data-sheet="film-remix-beat"] [data-fact="yours"]');
   const close = async (d: HTMLElement) => {
     fireEvent.keyDown(d, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -515,8 +621,8 @@ describe("RemixAnswer — How to film it", () => {
     expect(row.className.split(/\s+/).sort()).toEqual(["md:flex", "md:gap-2", "md:items-center"]);
     expect(button).toHaveClass("mt-1.5", "w-full", "h-10", "md:mt-0", "md:w-auto", "md:px-3.5", "md:shrink-0");
     expect(button.closest(".land")).toBe(scriptIt().closest(".land"));
-    expect(button.closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("4");
-    expect(row.parentElement).toHaveClass("mt-3.5", "md:mt-5");
+    expect(button.closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
+    expect(row.parentElement).toHaveClass("mt-3", "md:mt-4");
   });
 
   it("says whether its sheet is open; closing it hands the focus back to it", async () => {
@@ -528,6 +634,30 @@ describe("RemixAnswer — How to film it", () => {
     await close(d);
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(document.activeElement).toBe(button);
+  });
+
+  it("the sheet carries the card's original: 'Why the original worked' opens on its strip", async () => {
+    card([REMIX_FILMED]);
+    fireEvent.click(filmButton()!);
+    const d = await dialog();
+    const why = d.querySelector<HTMLElement>('[data-sheet="film-why"]')!;
+    expect(within(why).getByRole("button", { name: "Built on @creator_one" })).toBeInTheDocument();
+    cleanup();
+    // No receipt on the card: none in the sheet.
+    card([REMIX_DECODED]);
+    fireEvent.click(filmButton()!);
+    expect(within((await dialog()).querySelector<HTMLElement>('[data-sheet="film-why"]')!).queryByRole("button", { name: /^Built on/ })).toBeNull();
+  });
+
+  it("a read with the original's words and stills: their line beside yours, the still in its tile", async () => {
+    card([REMIX_FILMED], vi.fn(() => Promise.resolve<unknown>(BLUEPRINT_ANSWER_SAID)));
+    fireEvent.click(filmButton()!);
+    const d = await dialog();
+    await waitFor(() => expect(beatNames(d)).toEqual(["Hook", "Setup", "Turn", "Close"]));
+    const hook = d.querySelector('[data-sheet="film-remix-beat"]')!;
+    expect(hook.querySelector('[data-fact="theirs"]')).toHaveTextContent("“Jake, if you scroll past this, I’m eating your leftover pizza.”");
+    expect(hook.querySelector('[data-fact="yours"]')).toHaveTextContent("“Sam, if you skip this, I’m eating your last ramen.”");
+    expect(hook.querySelector('[data-part="beat-frame"] img')).toHaveAttribute("src", "/frames/bp-fixture-01/0.jpg");
   });
 
   it("a page without a blueprint: the sheet is why and the plan, and nothing is read", async () => {
@@ -547,7 +677,7 @@ describe("RemixAnswer — How to film it", () => {
     let d = await dialog();
     expect(loadBeats).toHaveBeenCalledTimes(1);
     expect(loadBeats).toHaveBeenCalledWith("bp-fixture-01");
-    expect(kinds(d)).toEqual(["film-why", "ghost", "ghost", "film-plan", "film-plan", "film-plan", "film-plan"]);
+    expect(kinds(d)).toEqual(["film-why", "film-beats", "ghost", "ghost", "film-plan"]);
     expect(d.querySelector('[data-sheet="film-why"]')!.parentElement).toHaveAttribute("aria-busy", "true");
 
     await act(async () => read.resolve(BLUEPRINT_ANSWER));
@@ -566,7 +696,7 @@ describe("RemixAnswer — How to film it", () => {
     fireEvent.click(filmButton()!);
     const d = await dialog();
     await waitFor(() => expect(beatNames(d)).toEqual(["Hook", "Setup"]));
-    expect(d.querySelector('[data-sheet="film-remix-beat"] p')).toHaveTextContent("“Variant zero opens here.”");
+    expect(firstYours(d)).toHaveTextContent("“Variant zero opens here.”");
   });
 
   it.each<[string, () => Promise<unknown>]>([
@@ -582,7 +712,7 @@ describe("RemixAnswer — How to film it", () => {
     fireEvent.click(filmButton()!);
     const d = await dialog();
     await waitFor(() => expect(d.querySelector("[aria-busy]")).toBeNull());
-    expect(kinds(d)).toEqual(["film-why", "film-plan", "film-plan", "film-plan", "film-plan"]);
+    expect(kinds(d)).toEqual(["film-why", "film-plan"]);
   });
 
   it("page 2 of a run: its button, its sheet and its read", async () => {
@@ -629,7 +759,7 @@ describe("RemixAnswer — How to film it", () => {
     expect(loadBeats).toHaveBeenLastCalledWith("bp-fixture-01");
     await waitFor(() => expect(d.querySelector("[aria-busy]")).toBeNull());
     expect(beatNames(d)).toEqual(["Hook"]);
-    expect(d.querySelector('[data-sheet="film-remix-beat"] p')).toHaveTextContent("“The second read's hook.”");
+    expect(firstYours(d)).toHaveTextContent("“The second read's hook.”");
   });
 
   // Fix round 2 (review M1).
@@ -677,7 +807,7 @@ describe("RemixAnswer — How to film it", () => {
     d = await dialog();
     expect(loadBeats).toHaveBeenLastCalledWith("bp-fixture-03");
     await waitFor(() => expect(beatNames(d)).toEqual(["Hook"]));
-    expect(d.querySelector('[data-sheet="film-remix-beat"] p')).toHaveTextContent("“The new remix's hook.”");
+    expect(firstYours(d)).toHaveTextContent("“The new remix's hook.”");
   });
 
   // Fix round 2 (review M6, the spec's new wording): a read that failed is tried again on the next open;
