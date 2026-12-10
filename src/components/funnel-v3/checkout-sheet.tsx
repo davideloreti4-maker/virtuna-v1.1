@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { track } from "@/lib/analytics/funnel-events";
-import { cleanEmail, clearV3Answers, type FunnelV3Answers } from "@/lib/funnel-v3/answers";
+import { cleanEmail, writeV3Answers, type FunnelV3Answers } from "@/lib/funnel-v3/answers";
 import { trackStep } from "@/lib/funnel-v3/events";
 import { FUNNEL_V3_RETURN_PATH } from "@/lib/funnel-v3/return";
 import { trialTimeline } from "@/lib/funnel-v3/timeline";
@@ -301,8 +301,9 @@ function CardStep({
           onFail={(reason) => fail(current.id, reason)}
           onPaid={() => {
             track("checkout_paid", { planId: current.planId, trial: current.trialApplied, funnel: "v3" });
-            // A shared browser never hands the next visitor this buyer's answers (the email Whop locked).
-            clearV3Answers(browserStorage("local"));
+            // The email leaves this browser: kept, it would be the next visitor's locked buyer email on a shared
+            // browser. The other answers stay, part 2's fallback if the lead write failed.
+            writeV3Answers(browserStorage("local"), { email: undefined });
             onPaid();
           }}
         />

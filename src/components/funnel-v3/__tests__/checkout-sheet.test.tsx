@@ -80,25 +80,26 @@ describe("CheckoutSheet", () => {
 
   // ── Beyond the brief's four: the carried rulings and the edges around them ──
 
-  it("paid: the kept answers leave this browser before the tab moves", () => {
-    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", noAccount: true, email: "a@b.co" }));
-    const atPaid = { kept: "unset" as string | null, tracked: false };
+  it("paid: the email leaves this browser before the tab moves; the other answers stay (part 2's fallback)", () => {
+    const USER = "11111111-1111-4111-8111-111111111111";
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ userId: USER, goal: "grow", handle: "sierra", platform: "tiktok", email: "a@b.co" }));
+    const atPaid = { kept: null as unknown, tracked: false };
     render(
       <CheckoutSheet
         pay="card"
-        answers={{ goal: "grow", noAccount: true, email: "a@b.co" }}
+        answers={{ goal: "grow", handle: "sierra", platform: "tiktok", email: "a@b.co" }}
         prepared={prepared() as never}
         onEmail={noop}
         onCard={noop}
         onClose={noop}
         onPaid={() => {
-          atPaid.kept = localStorage.getItem(FUNNEL_V3_ANSWERS_KEY);
+          atPaid.kept = JSON.parse(localStorage.getItem(FUNNEL_V3_ANSWERS_KEY) ?? "null");
           atPaid.tracked = track.mock.calls.some((c) => c[0] === "checkout_paid");
         }}
       />,
     );
     (whop[0]!.onPaid as () => void)();
-    expect(atPaid).toEqual({ kept: null, tracked: true });
+    expect(atPaid).toEqual({ kept: { userId: USER, goal: "grow", handle: "sierra", platform: "tiktok" }, tracked: true });
   });
 
   it("no account: today says the first video; the email kept earlier is in the field", () => {
