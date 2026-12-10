@@ -11,6 +11,9 @@
  * Events, in order, as the route has always streamed them: `status` + `stage` per phase as it begins, `evidence`
  * when the account is in hand, then one of `error`, `fallback`, or the last `stage` done + `done`. After `done`
  * the best-effort work (profile fill, snapshot, sync stamp, pillars) runs before this resolves.
+ *
+ * `onEvent` is synchronous and must not throw. A sink that throws anyway (or returns a promise that rejects) is
+ * logged and dropped, never the build's outcome: a success reported as an error would cost a second paid scrape.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -109,6 +112,12 @@ async function rehostedPicture(rawUrl: string, platform: "tiktok" | "instagram",
   }
 }
 
+/**
+ * Run one audience build for `userId` on `db`, telling `onEvent` each step as it happens.
+ *
+ * @param onEvent called synchronously, in order, once per event; it must not throw. If it throws, or returns a
+ *   promise that rejects, the failure is logged and the run goes on: a sink never changes the outcome.
+ */
 export async function runCalibration(
   db: SupabaseClient,
   userId: string,
@@ -119,8 +128,22 @@ export async function runCalibration(
   // Name the phases after the job this run is actually doing (`handle` is what calibrateFromScrape branches on).
   const { names: stageNames, plan } = calibrationVocabulary(Boolean(handle));
   const stageCopy = handle ? STAGE_COPY : STAGE_COPY_DESCRIBED;
+  // The ONE place the caller's sink is called: whatever it does, the outcome is this run's alone.
+  const emit = (e: CalibrationEvent): void => {
+    const sinkFailed = (err: unknown) =>
+      log.warn("calibration event sink failed", { event: e.event, err: err instanceof Error ? err.message : String(err) });
+    try {
+      const returned: unknown = onEvent(e);
+      // `(e) => void` also accepts an async sink: its rejection is caught here, never left unhandled.
+      if (returned && typeof (returned as PromiseLike<unknown>).then === "function") {
+        void Promise.resolve(returned).catch(sinkFailed);
+      }
+    } catch (err) {
+      sinkFailed(err);
+    }
+  };
   const fail = (data: { message: string; retry: boolean; unreadable?: true }): CalibrationOutcome => {
-    onEvent({ event: "error", data });
+    emit({ event: "error", data });
     return { kind: "error", retry: data.retry, unreadable: data.unreadable === true };
   };
 
@@ -132,14 +155,14 @@ export async function runCalibration(
       { handle, type, platform, goalIntent, name, description, nicheFallback },
       {
         onStage: (stage) => {
-          onEvent({ event: "status", data: { message: stageCopy[stage] } });
+          emit({ event: "status", data: { message: stageCopy[stage] } });
           // A phase beginning is the previous one's real end.
           const i = plan.indexOf(stageNames[stage]);
-          if (i > 0) onEvent({ event: "stage", data: { name: plan[i - 1]!, status: "done" } });
-          onEvent({ event: "stage", data: { name: stageNames[stage], status: "active" } });
+          if (i > 0) emit({ event: "stage", data: { name: plan[i - 1]!, status: "done" } });
+          emit({ event: "stage", data: { name: stageNames[stage], status: "active" } });
         },
         // The account and the posts about to be watched, ~2 minutes before the audience they produce.
-        onEvidence: (evidence) => onEvent({ event: "evidence", data: evidence }),
+        onEvidence: (evidence) => emit({ event: "evidence", data: evidence }),
         onBundle: (bundle) => {
           captured.bundle = bundle;
         },
@@ -169,7 +192,7 @@ export async function runCalibration(
       if (nicheFallback === false) {
         return fail({ message: `We couldn't read enough from @${handle ?? name} to build an audience from it.`, retry: true, unreadable: true });
       }
-      onEvent({
+      emit({
         event: "fallback",
         data: {
           reason: "thin",
@@ -257,8 +280,8 @@ export async function runCalibration(
     }
 
     // The last phase lands before the run settles; nothing else fires after `synthesizing` begins.
-    onEvent({ event: "stage", data: { name: plan[plan.length - 1]!, status: "done" } });
-    onEvent({ event: "done", data: { audience: persistedAudience, reveal } });
+    emit({ event: "stage", data: { name: plan[plan.length - 1]!, status: "done" } });
+    emit({ event: "done", data: { audience: persistedAudience, reveal } });
 
     // ── Best-effort, after `done` ──────────────────────────────────────────────
     try {

@@ -15,6 +15,7 @@ vi.mock("@/lib/audience/calibration", () => ({ calibrateFromScrape: vi.fn() }));
 vi.mock("@/lib/content-pillars/cluster", () => ({ clusterPillarsForAccount: vi.fn(async () => ({ status: "clustered" })) }));
 
 import { calibrateFromScrape } from "@/lib/audience/calibration";
+import { clusterPillarsForAccount } from "@/lib/content-pillars/cluster";
 
 import { runCalibration, type CalibrationEvent } from "../run-calibration";
 
@@ -140,5 +141,66 @@ describe("runCalibration with the service client", () => {
     const outcome = await runCalibration(h.db.client, BUYER, REQUEST, (e) => events.push(e));
     expect(outcome).toEqual({ kind: "error", retry: true, unreadable: false });
     expect(events.at(-1)?.event).toBe("error");
+  });
+});
+
+/**
+ * The event sink is the caller's (an SSE frame, the build row's progress write); a sink that fails never decides
+ * the build's outcome. A success reported as an error would send a runner round a second paid scrape.
+ */
+describe("runCalibration with an event sink that fails", () => {
+  const throws = () => {
+    throw new Error("sink down");
+  };
+
+  it("a sink that throws on every call: the build is still done, and every row is written", async () => {
+    succeeds();
+    const outcome = await runCalibration(h.db.client, BUYER, REQUEST, throws);
+    expect(outcome.kind).toBe("done");
+    expect(h.db.rows("audiences").map((r) => r.user_id)).toEqual([BUYER]);
+    expect(h.db.rows("account_posts")).toHaveLength(3);
+    // The work after `done` ran too.
+    expect(h.db.rows("account_snapshots").map((r) => r.user_id)).toEqual([BUYER]);
+    expect(clusterPillarsForAccount).toHaveBeenCalledWith(h.db.client, BUYER, ACCOUNT_ID);
+  });
+
+  it("a sink that throws only on `done`: done, not an error, and the work after `done` still runs", async () => {
+    succeeds();
+    const events: string[] = [];
+    const outcome = await runCalibration(h.db.client, BUYER, REQUEST, (e) => {
+      events.push(e.event);
+      if (e.event === "done") throw new Error("sink down");
+    });
+    expect(outcome.kind).toBe("done");
+    expect(events.at(-1)).toBe("done");
+    expect(events).not.toContain("error");
+    expect(h.db.rows("account_snapshots")).toHaveLength(1);
+    expect(clusterPillarsForAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failure path with a throwing sink still resolves to its outcome", async () => {
+    calibrate.mockResolvedValue({ fallback: "general", reason: "thin" });
+    await expect(runCalibration(h.db.client, BUYER, REQUEST, throws)).resolves.toEqual({
+      kind: "error",
+      retry: true,
+      unreadable: true,
+    });
+  });
+
+  it("an async sink's rejections are caught, never left unhandled", async () => {
+    succeeds();
+    const unhandled: unknown[] = [];
+    const note = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", note);
+    try {
+      const outcome = await runCalibration(h.db.client, BUYER, REQUEST, async () => {
+        throw new Error("sink down");
+      });
+      expect(outcome.kind).toBe("done");
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", note);
+    }
   });
 });
