@@ -3244,6 +3244,17 @@ export type Database = {
         Args: { p_id: string; p_patch: Json; p_user_id?: string }
         Returns: undefined
       }
+      pick_ready_mails: {
+        Args: { p_limit?: number; p_seen_before: string; p_user?: string }
+        Returns: {
+          build_id: string
+          email: string
+          funnel_session_id: string
+          handle: string
+          no_account: boolean
+          user_id: string
+        }[]
+      }
       refresh_niche_post_windows: { Args: never; Returns: undefined }
       waitlist_count: { Args: never; Returns: number }
     }

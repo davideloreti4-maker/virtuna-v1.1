@@ -98,6 +98,45 @@ begin
   assert n = 1, 'finished 10 min ago, Home last seen 11 min ago: not seen since it finished, one mail';
 end $$;
 
+-- 4c. Bounded as part 1's claims: only builds finished in the last 72 hours, at most p_limit leads a pick, oldest
+--     finished first. Every lead above is stamped by now, so the cron's picks below see only these three.
+insert into auth.users (id, aud, role, email, is_anonymous, created_at, updated_at)
+values
+  ('00000000-0000-4000-8000-00000000b104', 'authenticated', 'authenticated', null, true, now(), now()),
+  ('00000000-0000-4000-8000-00000000b105', 'authenticated', 'authenticated', null, true, now(), now()),
+  ('00000000-0000-4000-8000-00000000b106', 'authenticated', 'authenticated', null, true, now(), now());
+insert into public.audience_builds (id, user_id, kind, platform, handle, goal, status, step, finished_at)
+values
+  ('00000000-0000-4000-8000-00000000c104', '00000000-0000-4000-8000-00000000b104', 'account', 'tiktok', 'cy', 'grow',
+   'done', 3, now() - interval '20 minutes'),
+  ('00000000-0000-4000-8000-00000000c105', '00000000-0000-4000-8000-00000000b105', 'account', 'tiktok', 'di', 'grow',
+   'done', 3, now() - interval '30 minutes'),
+  ('00000000-0000-4000-8000-00000000c106', '00000000-0000-4000-8000-00000000b106', 'account', 'tiktok', 'ed', 'grow',
+   'done', 3, now() - interval '73 hours');
+insert into public.funnel_leads (user_id, goal, platform, handle, email, paid_at, build_id)
+values
+  ('00000000-0000-4000-8000-00000000b104', 'grow', 'tiktok', 'cy', 'cy@example.com', now(), '00000000-0000-4000-8000-00000000c104'),
+  ('00000000-0000-4000-8000-00000000b105', 'grow', 'tiktok', 'di', 'di@example.com', now(), '00000000-0000-4000-8000-00000000c105'),
+  ('00000000-0000-4000-8000-00000000b106', 'grow', 'tiktok', 'ed', 'ed@example.com', now(), '00000000-0000-4000-8000-00000000c106');
+do $$
+declare n int; picked text;
+begin
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', '00000000-0000-4000-8000-00000000b106');
+  assert n = 0, 'finished 73 hours ago: outside the window, no mail';
+  update public.audience_builds set finished_at = now() - interval '71 hours' where id = '00000000-0000-4000-8000-00000000c106';
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', '00000000-0000-4000-8000-00000000b106');
+  assert n = 1, 'the same lead, finished 71 hours ago: inside the window, one mail';
+
+  select count(*), max(user_id::text) into n, picked from public.pick_ready_mails(now() - interval '2 minutes', null, 1);
+  assert n = 1 and picked = '00000000-0000-4000-8000-00000000b105', 'two due, p_limit 1: one picked, the older build''s';
+  assert (select ready_mail_at from public.funnel_leads where user_id = '00000000-0000-4000-8000-00000000b104') is null,
+    'the other stays unstamped for the next pick';
+  select count(*), max(user_id::text) into n, picked from public.pick_ready_mails(now() - interval '2 minutes', null, 1);
+  assert n = 1 and picked = '00000000-0000-4000-8000-00000000b104', 'the next pick takes the other';
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', null, 1);
+  assert n = 0, 'then none';
+end $$;
+
 -- 5. What the runner writes with the service role (here: the editor's role, which bypasses RLS as the service role
 --    does) lands on the buyer and on no one else, as each user's own session reads it.
 insert into public.connected_accounts (id, user_id, platform, handle)

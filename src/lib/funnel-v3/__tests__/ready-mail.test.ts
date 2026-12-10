@@ -17,7 +17,7 @@ vi.mock("@/lib/email/send", () => ({
 }));
 
 import { FIRST_RUN_WORDS as W } from "../first-run-words";
-import { readyLinkOf, readyMailContent, sendReadyMails } from "../ready-mail";
+import { READY_MAIL_BATCH, readyLinkOf, readyMailContent, readyMailJob, sendReadyMails } from "../ready-mail";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
 const U = "00000000-0000-4000-8000-0000000000b1";
@@ -91,7 +91,7 @@ describe("sendReadyMails", () => {
     const a = admin({ id: U, is_anonymous: true, email: null });
     const db = fakeDb({ funnel_leads: [{ ...LEAD, ready_mail_at: NOW.toISOString() }] }, { auth: a.auth, rpc: { pick_ready_mails: (args) => (asked.push(args), [LEAD]) } });
     expect(await sendReadyMails(db.client, NOW, U)).toBe(1);
-    expect(asked).toEqual([{ p_seen_before: "2026-12-10T11:58:00.000Z", p_user: U }]);
+    expect(asked).toEqual([{ p_seen_before: "2026-12-10T11:58:00.000Z", p_user: U, p_limit: 10 }]);
     // Resend's idempotency key: one ready mail per build, whatever the retries.
     expect(mail.sent[0]).toMatchObject({ to: "buyer@example.com", tag: "ready", key: `ready/${U}/b1`, subject: "Your audience is ready" });
     expect(db.rows("funnel_events")[0]).toMatchObject({ event: "funnel_step", payload: { step: "ready_mail_sent", flow: "v3", signsIn: false } });
@@ -102,6 +102,14 @@ describe("sendReadyMails", () => {
     const db = fakeDb({ funnel_leads: [{ ...LEAD, ready_mail_at: NOW.toISOString() }] }, { auth: admin(null).auth, rpc: { pick_ready_mails: () => [LEAD] } });
     expect(await sendReadyMails(db.client, NOW)).toBe(0);
     expect(db.rows("funnel_leads")[0]!.ready_mail_at).toBeNull();
+  });
+
+  it("the cron's job asks for every user's due leads, one bounded batch (a run cut off strands no more)", async () => {
+    const asked: Row[] = [];
+    const db = fakeDb({}, { rpc: { pick_ready_mails: (args) => (asked.push(args), []) } });
+    expect(READY_MAIL_BATCH).toBe(10);
+    expect(await readyMailJob.run(db.client, NOW)).toBe(0);
+    expect(asked).toEqual([{ p_seen_before: "2026-12-10T11:58:00.000Z", p_user: null, p_limit: 10 }]);
   });
 
   it("without the mail key nothing is picked (so nothing is stamped)", async () => {

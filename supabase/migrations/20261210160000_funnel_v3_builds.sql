@@ -85,8 +85,16 @@ $$;
 
 -- The ready mail's pick and stamp in one statement: a done build, Home not seen since p_seen_before nor since the
 -- build finished (whoever watched it finish got the toast, so a later cron never mails them), never sent, not
--- unsubscribed. least() skips a null finished_at. p_user null: every due lead (the cron); else that user's (the runner).
-create or replace function public.pick_ready_mails(p_seen_before timestamptz, p_user uuid default null)
+-- unsubscribed. p_user null: every due lead (the cron); else that user's (the runner).
+-- Bounded as part 1's claims are: at most p_limit leads, oldest finished first, and only builds finished in the last
+-- 72 hours (a done build without finished_at is never picked). A stamped lead is mailed or un-stamped by the caller
+-- within its run, so a run cut off by the route's time limit strands at most one batch. `for update of f skip locked`:
+-- two concurrent picks never stamp the same lead (the second skips rows the first still holds, and a row the first
+-- already stamped and committed is re-checked as it is locked, where `ready_mail_at is null` no longer holds); only
+-- funnel_leads rows are locked, never the build.
+-- The two-argument version is dropped first: left beside this one, a call naming two arguments would be ambiguous.
+drop function if exists public.pick_ready_mails(timestamptz, uuid);
+create or replace function public.pick_ready_mails(p_seen_before timestamptz, p_user uuid default null, p_limit int default 10)
 returns table (user_id uuid, email text, handle text, no_account boolean, funnel_session_id uuid, build_id uuid)
 language sql
 security definer
@@ -94,14 +102,21 @@ set search_path = public, pg_temp
 as $$
   update public.funnel_leads l
      set ready_mail_at = now(), updated_at = now()
-    from public.audience_builds b
-   where b.id = l.build_id
-     and b.status = 'done'
-     and l.ready_mail_at is null
-     and l.unsubscribed_at is null
-     and l.email is not null
-     and (l.last_seen_at is null or l.last_seen_at < least(p_seen_before, b.finished_at))
-     and (p_user is null or l.user_id = p_user)
+   where l.user_id in (
+     select f.user_id
+       from public.funnel_leads f
+       join public.audience_builds b on b.id = f.build_id
+      where b.status = 'done'
+        and b.finished_at > p_seen_before - interval '72 hours'
+        and f.ready_mail_at is null
+        and f.unsubscribed_at is null
+        and f.email is not null
+        and (f.last_seen_at is null or f.last_seen_at < least(p_seen_before, b.finished_at))
+        and (p_user is null or f.user_id = p_user)
+      order by b.finished_at
+      limit p_limit
+      for update of f skip locked
+   )
   returning l.user_id, l.email, l.handle, l.no_account, l.funnel_session_id, l.build_id;
 $$;
 
@@ -109,5 +124,5 @@ revoke all on function public.claim_audience_build(uuid) from public, anon, auth
 grant execute on function public.claim_audience_build(uuid) to service_role;
 revoke all on function public.recover_stale_audience_builds(timestamptz) from public, anon, authenticated;
 grant execute on function public.recover_stale_audience_builds(timestamptz) to service_role;
-revoke all on function public.pick_ready_mails(timestamptz, uuid) from public, anon, authenticated;
-grant execute on function public.pick_ready_mails(timestamptz, uuid) to service_role;
+revoke all on function public.pick_ready_mails(timestamptz, uuid, int) from public, anon, authenticated;
+grant execute on function public.pick_ready_mails(timestamptz, uuid, int) to service_role;

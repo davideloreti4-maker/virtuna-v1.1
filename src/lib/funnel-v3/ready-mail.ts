@@ -4,6 +4,9 @@
  * `last_seen_at < least(p_seen_before, finished_at)`; someone watching gets the toast instead). The runner sends its
  * buyer's; the 15-minute cron sends any it missed. Pick and stamp are one SQL statement (`pick_ready_mails`); a failed
  * send un-stamps the lead for the next run. `thin` / `failed` builds send nothing (the function picks `done` only).
+ * A pick is bounded as part 1's claims are: at most `READY_MAIL_BATCH` leads, oldest finished first, builds finished
+ * in the last 72 hours only. A picked lead is stamped before it is sent, so a run cut off by the route's 60 s limit
+ * loses what it had not reached; a batch of 10 (four network calls each) stays well inside it.
  *
  * The button: a confirmed email gets a sign-in link (Supabase admin `generateLink` type `magiclink`, its
  * `hashed_token` → /auth/confirm), so it opens Attila signed in anywhere. An unconfirmed one cannot: `generateLink`
@@ -24,6 +27,8 @@ const W = FIRST_RUN_WORDS.mail;
 
 /** Home seen this recently: the buyer is watching; the toast says it, not a mail. */
 export const READY_MAIL_QUIET_MS = 2 * 60_000;
+/** Leads one pick stamps (`pick_ready_mails`'s `p_limit`); the cron comes back every 15 minutes for the rest. */
+export const READY_MAIL_BATCH = 10;
 
 export interface ReadyLead {
   user_id: string;
@@ -81,6 +86,7 @@ export async function sendReadyMails(db: SupabaseClient, now: Date, userId: stri
   const { data, error } = await db.rpc("pick_ready_mails", {
     p_seen_before: new Date(now.getTime() - READY_MAIL_QUIET_MS).toISOString(),
     p_user: userId,
+    p_limit: READY_MAIL_BATCH,
   });
   if (error) throw new Error(`pick_ready_mails: ${error.message}`);
   let sent = 0;
