@@ -24,7 +24,9 @@ import { cn } from "@/lib/utils";
 import { useBoardStore } from "@/stores/board-store";
 import { useShellStore } from "@/stores/shell-store";
 import { useSidebarStore } from "@/stores/sidebar-store";
+import { BAR_ROOM, PHONE_BAND } from "./band";
 import { DRAWER_WORDS } from "./drawer-words";
+import { GlassButton } from "./glass";
 import { ChatIcon, ForwardIcon, PlusIcon, SearchIcon } from "./icons";
 import {
   EARN,
@@ -290,22 +292,24 @@ export function DrawerRows({ actions, account, choose }: DrawerRowsProps): React
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-[72px] shrink-0 items-center justify-between pl-[18px] pr-4 text-foreground">
-        <MavenLogo size={20} />
-        <button
-          type="button"
-          aria-label={DRAWER_WORDS.search}
-          onClick={search}
-          className={cn(
-            "flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-elevated text-foreground shadow-[var(--shadow-control)]",
-            "transition-[scale] duration-150 motion-safe:active:scale-[0.98]",
-          )}
-        >
-          <SearchIcon size={22} aria-hidden />
-        </button>
+      {/* The head, the page's band (owner 2026-12-10, measured on the Claude app's menu): Search's glass button
+          where the page's own bar buttons are (`BAR_ROOM` under the top, 16 from the side), the mark 16 from
+          the other side, centred on it. */}
+      <div
+        data-part="drawer-head"
+        className="flex shrink-0 items-start justify-between px-4 text-foreground"
+        style={{ height: PHONE_BAND, paddingTop: BAR_ROOM }}
+      >
+        <span className="flex h-11 items-center">
+          <MavenLogo size={20} />
+        </span>
+        <GlassButton aria-label={DRAWER_WORDS.search} onClick={search}>
+          <SearchIcon aria-hidden />
+        </GlassButton>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-1.5 pb-3">
+      {/* The first row's centre 58 under Search's, as the app's (10 under the head). */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pt-2.5 pb-3">
         {SIDE_NAV_ORDER.map((id) => {
           const place = PLACES.find((candidate) => candidate.id === id);
           if (!place) return null;
@@ -324,8 +328,10 @@ export function DrawerRows({ actions, account, choose }: DrawerRowsProps): React
         })}
 
         {recent.length > 0 && (
-          <div className="mt-3 flex shrink-0 flex-col">
-            <p id={recentLabelId} className="mb-2.5 px-2.5 text-ui leading-[21px] text-foreground-secondary">
+          <div className="mt-3.5 flex shrink-0 flex-col">
+            {/* The app's secondary ink here is a light warm grey (#c2c2b8 on its #111), lighter than the
+                page's secondary: 80% of the ink on the menu's ground. */}
+            <p id={recentLabelId} className="mb-2.5 px-2.5 text-ui leading-[21px] text-foreground/80">
               Recent
             </p>
             <ul aria-labelledby={recentLabelId} className="flex flex-col gap-[3px]">
@@ -357,7 +363,7 @@ export function DrawerRows({ actions, account, choose }: DrawerRowsProps): React
               href="/library"
               onClick={() => choose(pathname === "/library" ? { kind: "stay" } : { kind: "go" })}
               className={cn(
-                "mt-0.5 flex h-11 w-fit items-center gap-1 rounded-xl px-2.5 text-ui text-foreground-secondary transition-colors duration-150 active:text-foreground",
+                "mt-[3px] flex h-11 w-fit items-center gap-1 rounded-xl px-2.5 text-ui text-foreground/80 transition-colors duration-150 active:text-foreground",
                 SHELL_FOCUS,
               )}
             >
@@ -370,18 +376,19 @@ export function DrawerRows({ actions, account, choose }: DrawerRowsProps): React
 
       {/* The foot: the account's picture at the left, New chat at the right. New chat is the one ink
           action here, a pill as the Claude app's "New session" (owner 2026-12-09; phone only, so not the
-          new look's `next:` pill the button guard refuses). */}
-      <div className="flex shrink-0 items-center justify-between gap-3 px-6 pt-2 pb-6">
+          new look's `next:` pill the button guard refuses). 28 from the sides and the foot, the pill's words
+          15 medium (`font-[560]`, 500 in dark) beside a 13 plus, as the app's (measured 2026-12-10). */}
+      <div className="flex shrink-0 items-center justify-between gap-3 px-7 pt-2 pb-7">
         <AccountMenu account={account} choose={choose} />
         <button
           type="button"
           onClick={newChat}
           className={cn(
-            "flex h-12 shrink-0 items-center gap-2 rounded-full bg-action pr-5 pl-4 text-lead leading-[22px] font-[560] text-action-foreground",
+            "flex h-12 shrink-0 items-center gap-2 rounded-full bg-action pr-[15px] pl-[9px] text-ui leading-[21px] font-[560] text-action-foreground",
             "transition-[scale] duration-150 motion-safe:active:scale-[0.98]",
           )}
         >
-          <PlusIcon size={20} aria-hidden />
+          <PlusIcon size={22} aria-hidden />
           <span>New chat</span>
         </button>
       </div>
