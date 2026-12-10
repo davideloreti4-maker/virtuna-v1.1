@@ -138,39 +138,51 @@ describe("chatGate — plain chat turns are metered under usd only", () => {
   it("credits (default): free, and not one database read", async () => {
     vi.stubEnv("BILLING_METER", "");
     const { client, from } = userClient({ virtuna_tier: "starter" });
-    expect(await chatGate(client, U1)).toBeNull();
+    expect(await chatGate(client, U1, false)).toBeNull();
     expect(from).not.toHaveBeenCalled();
     expect(service.calls).toBe(0);
   });
-  it("an anonymous visitor's chat is never gated, and never read", async () => {
+  it("a sealed anonymous visitor's chat is never gated, and never read", async () => {
     service.spend = 999;
     const { client, from } = userClient(null);
-    expect(await chatGate(client, ANON)).toBeNull();
+    expect(await chatGate(client, ANON, true)).toBeNull();
     expect(from).not.toHaveBeenCalled();
     expect(service.calls).toBe(0);
+  });
+  it("an anonymous buyer (paying, so not sealed) is metered like a member: the usd 402 at the budget", async () => {
+    service.spend = 1.75;
+    const res = await chatGate(userClient({ virtuna_tier: "starter" }).client, ANON, false);
+    expect(res?.status).toBe(402);
+    expect(await res!.json()).toMatchObject({ error: "credit_quota_exceeded", percentUsed: 100 });
+    expect(service.calls).toBe(1);
+  });
+  it("an anonymous buyer under the budget: through", async () => {
+    service.spend = 1;
+    expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, ANON, false)).toBeNull();
+    expect(service.calls).toBe(1);
   });
   it("under the budget: through", async () => {
     service.spend = 1;
-    expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, U1)).toBeNull();
+    expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, U1, false)).toBeNull();
   });
   it("at the budget: the usd 402", async () => {
     service.spend = 1.75;
-    const res = await chatGate(userClient({ virtuna_tier: "starter" }).client, U1);
+    const res = await chatGate(userClient({ virtuna_tier: "starter" }).client, U1, false);
     expect(res?.status).toBe(402);
     expect(await res!.json()).toMatchObject({ error: "credit_quota_exceeded", percentUsed: 100 });
   });
   it("a signed-in user with no plan reaches the wall (rule 7)", async () => {
-    expect((await chatGate(userClient(null).client, U1))?.status).toBe(402);
+    expect((await chatGate(userClient(null).client, U1, false))?.status).toBe(402);
   });
   it("enforcement off: through, whatever the meter says", async () => {
     vi.stubEnv("BILLING_ENFORCE_QUOTA", "");
     service.spend = 9;
-    expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, U1)).toBeNull();
+    expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, U1, false)).toBeNull();
   });
   it("a broken meter: through (fails open)", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     service.spend = "boom";
-    expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, U1)).toBeNull();
+    expect(await chatGate(userClient({ virtuna_tier: "starter" }).client, U1, false)).toBeNull();
     expect(error).toHaveBeenCalledWith(expect.stringContaining("meter read failed, failing open"));
     error.mockRestore();
   });

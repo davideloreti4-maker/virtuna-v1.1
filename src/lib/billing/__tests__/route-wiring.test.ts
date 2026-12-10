@@ -156,8 +156,9 @@ describe("every paid tool route gates and bills", () => {
     // No admission price on the conversation itself — a gate on a LITERAL action would be one.
     expect(src, "the chat turn itself must stay free").not.toMatch(/creditGate\(supabase, user, "/);
     // …under credits. Under the weekly dollar meter (owner 2026-12-08, phase 2) the turn is metered through its
-    // own gate, which reads nothing under credits; an anonymous visitor is never gated.
-    expect(src, "the chat turn is admitted by the usd meter's gate").toMatch(/chatGate\(supabase, user, log\)/);
+    // own gate, which reads nothing under credits; a sealed visitor is never gated, an anonymous buyer is (the
+    // route's own per-request `sealed`).
+    expect(src, "the chat turn is admitted by the usd meter's gate").toMatch(/chatGate\(supabase, user, sealed, log\)/);
 
     // …but a dispatched skill goes through the same gate + till as its own dedicated route, priced
     // by the action the skill declares, so the two doors into the engine cannot drift apart.

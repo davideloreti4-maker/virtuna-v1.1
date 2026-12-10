@@ -71,7 +71,7 @@ import { noteUsageUser } from "./usage-context";
 
 /**
  * What a gate can be asked about: a priced skill, or (under the dollar meter only) a plain chat turn. Callers must
- * never send an anonymous visitor's chat turn through the gate: it is never gated (`chatGate` returns before any read).
+ * never send a sealed visitor's chat turn through the gate: it is never gated (`chatGate` returns before any read).
  */
 export type GatedAction = BillableAction | "chat";
 

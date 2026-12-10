@@ -447,8 +447,8 @@ async function handleChatTurn(request: Request): Promise<Response> {
 
   // ── Usage meter (spec 2026-12-08 rule 1) — under BILLING_METER=usd a plain chat turn is metered like every
   // skill, so it is admitted here, before the ask is saved or any model runs. Under `credits` (the default) chat
-  // stays free and this reads nothing; an anonymous /go visitor is never gated.
-  const walled = await chatGate(supabase, user, log);
+  // stays free and this reads nothing; a sealed /go visitor (anonymous, no plan) is never gated, an anonymous buyer is.
+  const walled = await chatGate(supabase, user, sealed, log);
   if (walled) return walled;
 
   // ── (2) Parse + validate body ─────────────────────────────────────────────

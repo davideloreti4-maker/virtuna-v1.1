@@ -165,11 +165,18 @@ export async function creditGate(
 /**
  * THE CHAT TURN'S GATE. Under the dollar meter a plain chat turn is metered like every skill (spec rule 1), so it
  * is admitted here, before anything is written or spent. Under `credits` (the default) the conversation stays free
- * and rate-limited, the July decision: this returns null WITHOUT a database read. An anonymous /go visitor's turn
- * is never gated (rule 8): unbound turns on the cheap model, rate-limited, logged, never counted.
+ * and rate-limited, the July decision: this returns null WITHOUT a database read. A SEALED /go visitor's turn
+ * (anonymous, no plan) is never gated (rule 8): unbound turns on the cheap model, rate-limited, logged, never
+ * counted. An anonymous session that bought the trial is not sealed: it is a customer and is metered like one.
+ * `sealed` is the route's own per-request `isProductSealed` answer, so the turn reads the plan once for the wall.
  */
-export async function chatGate(supabase: SupabaseClient, user: QuotaUser, log?: Log): Promise<Response | null> {
-  if (billingMeter() !== "usd" || user.is_anonymous === true) return null;
+export async function chatGate(
+  supabase: SupabaseClient,
+  user: QuotaUser,
+  sealed: boolean,
+  log?: Log,
+): Promise<Response | null> {
+  if (billingMeter() !== "usd" || (user.is_anonymous === true && sealed)) return null;
   const verdict = await getCreditQuotaVerdict(supabase, user, "chat", 0);
   if (!verdict.enforced || verdict.allowed) return null;
   log?.info?.("chat_gate_refused", { tier: verdict.tier, inTrial: verdict.inTrial, reason: verdict.reason });
