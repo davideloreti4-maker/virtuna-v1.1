@@ -67,7 +67,9 @@ export const trialReminderJob: CronJob = {
         continue;
       }
       const plan = getPlan(isPaidPlanId(due.virtuna_tier) ? due.virtuna_tier : "starter");
-      const date = new Date(due.trial_ends_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+      // Pacific time gives the earliest mainland US date, so "cancel before then" is never late: a trial ending
+      // 02:00 UTC Dec 11 bills on the evening of Dec 10 in the US, and the mail says Dec 10.
+      const date = new Date(due.trial_ends_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" });
       const { html, text } = mailLayout({
         preheader: W.preheader,
         title: W.title,

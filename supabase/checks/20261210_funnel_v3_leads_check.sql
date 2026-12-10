@@ -9,14 +9,17 @@ values
   ('00000000-0000-4000-8000-00000000f302', 'authenticated', 'authenticated', null, true, now(), now(), null),
   ('00000000-0000-4000-8000-00000000f303', 'authenticated', 'authenticated', 'kept@example.com', false, now(), now(), now()),
   ('00000000-0000-4000-8000-00000000f304', 'authenticated', 'authenticated', 'gone@example.com', false, now(), now(), now()),
-  ('00000000-0000-4000-8000-00000000f305', 'authenticated', 'authenticated', 'leaving@example.com', false, now(), now(), now());
+  ('00000000-0000-4000-8000-00000000f305', 'authenticated', 'authenticated', 'leaving@example.com', false, now(), now(), now()),
+  ('00000000-0000-4000-8000-00000000f306', 'authenticated', 'authenticated', null, true, now(), now(), null);
 
 -- f301: email given 2 h before "now" (due). f302: 10 min before (not yet due). f303: due by time, but on a paid plan.
+-- f306: email given 5 days before "now" (older than the 72 h window: never mailed).
 insert into public.funnel_leads (user_id, goal, platform, handle, email, email_at)
 values
   ('00000000-0000-4000-8000-00000000f301', 'grow', 'tiktok', 'sierra', 'a@example.com', '2000-01-01 00:00:00+00'),
   ('00000000-0000-4000-8000-00000000f302', 'sell', 'instagram', 'bo', 'b@example.com', '2000-01-01 01:50:00+00'),
-  ('00000000-0000-4000-8000-00000000f303', 'grow', 'tiktok', 'kept', 'lead@example.com', '2000-01-01 00:00:00+00');
+  ('00000000-0000-4000-8000-00000000f303', 'grow', 'tiktok', 'kept', 'lead@example.com', '2000-01-01 00:00:00+00'),
+  ('00000000-0000-4000-8000-00000000f306', 'grow', 'tiktok', 'old', 'old@example.com', '1999-12-27 02:00:00+00');
 
 -- f303's $1 trial: started 50 h before "now", ends 22 h after it. f304: the same window, but the membership went
 -- invalid (the webhook's went_invalid: tier 'free', status 'cancelled', the window left as it was). f305: the same
@@ -41,6 +44,9 @@ begin
     is not null, 'the claimed row is stamped';
   select count(*) into n from public.claim_abandoned_mails('2000-01-01 01:00:00+00', 10);
   assert n = 0, 'a claimed row is never claimed twice';
+  select count(*) into n from public.funnel_leads
+   where user_id = '00000000-0000-4000-8000-00000000f306' and abandoned_mail_at is not null;
+  assert n = 0, 'a lead whose email is older than the 72 h window is never claimed';
 
   select count(*), min(user_id::text)::uuid, min(email) into n, claimed, mail
     from public.claim_trial_reminders('2000-01-01 02:00:00+00', 10);

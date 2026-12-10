@@ -64,6 +64,15 @@ describe("trialReminderJob", () => {
     expect(mail.text).toContain("/settings?tab=billing");
     expect(mail.unsubscribeHref).toBeUndefined();
   });
+  it.each([
+    ["2026-12-11T02:00:00Z", "Dec 10"],
+    ["2026-12-11T09:00:00Z", "Dec 11"],
+  ])("the date is the US Pacific one, never later than the charge in the US: %s reads %s", async (trialEndsAt, date) => {
+    const { client } = db([{ ...DUE, trial_ends_at: trialEndsAt }]);
+    sendMail.mockResolvedValue({ sent: true, id: "1" });
+    await trialReminderJob.run(client, NOW);
+    expect(sendMail.mock.calls[0]![0].text).toContain(`${date}: Creator, $49/mo, only if you keep it.`);
+  });
   it("no address: skipped and un-stamped", async () => {
     const { client, unstamps } = db([{ user_id: U, trial_ends_at: "2026-12-11T09:00:00Z", virtuna_tier: "starter", email: null }]);
     vi.spyOn(console, "warn").mockImplementation(() => {});

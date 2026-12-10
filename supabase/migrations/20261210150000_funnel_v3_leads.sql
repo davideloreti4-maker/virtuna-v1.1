@@ -29,7 +29,9 @@ create index if not exists funnel_leads_abandoned_due_idx on public.funnel_leads
 alter table public.user_subscriptions add column if not exists trial_reminder_sent_at timestamptz;
 
 -- The abandoned-checkout mail: picks the due rows and stamps them in one statement, so two cron runs never take the
--- same row. Paying rule = payingRow (src/lib/billing/free-build.ts).
+-- same row. Paying rule = payingRow (src/lib/billing/free-build.ts). Only leads whose email is between 1 h and 73 h old
+-- (p_before is now - 1 h; the window reaches 72 h further back): the first run after the mail key is set must not mail
+-- weeks-old leads, and a row that never delivers ages out instead of retrying at the head of the queue for ever.
 create or replace function public.claim_abandoned_mails(p_before timestamptz, p_limit int)
 returns setof public.funnel_leads
 language sql
@@ -43,6 +45,7 @@ as $$
        from public.funnel_leads f
       where f.email is not null
         and f.email_at <= p_before
+        and f.email_at > p_before - interval '72 hours'
         and f.paid_at is null
         and f.abandoned_mail_at is null
         and f.unsubscribed_at is null
