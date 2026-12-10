@@ -251,11 +251,18 @@ export async function POST(request: Request) {
         // Whose row this is: the one holding the membership (a moved funnel plan), else the metadata user.
         const userId = await ownerOfMembership(supabase, data.id, supabaseUserId);
 
-        const { data: existing } = await supabase
+        const { data: existing, error: readError } = await supabase
           .from("user_subscriptions")
           .select("whop_membership_id, trial_started_at")
           .eq("user_id", userId)
           .maybeSingle();
+
+        // A failed read is not "no row": a renewal read as none would look like a new membership (a fresh trial
+        // window, a reset cancel flag, the funnel hook again). Write nothing; Whop retries a 500.
+        if (readError) {
+          log.error("Failed to read subscription", { event, error: readError.message });
+          return NextResponse.json({ error: readError.message }, { status: 500 });
+        }
 
         const sameMembership = existing?.whop_membership_id === data.id;
         const alreadyStamped = sameMembership && Boolean(existing?.trial_started_at);

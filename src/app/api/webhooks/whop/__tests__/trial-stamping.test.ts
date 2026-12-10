@@ -34,6 +34,8 @@ let upserts: Array<Record<string, unknown>> = [];
 let updates: Array<{ values: Record<string, unknown>; key: [string, unknown] }> = [];
 /** When set, the read by `whop_membership_id` answers this error (supabase-js returns it, never throws). */
 let membershipReadError: { message: string } | null = null;
+/** When set, the read of a row by `user_id` (the trial guard's) answers this error. */
+let userReadError: { message: string } | null = null;
 
 vi.mock("@/lib/whop/webhook-verification", () => ({
   verifyWebhookSignature: () => true,
@@ -65,10 +67,12 @@ vi.mock("@/lib/supabase/service", () => ({
         maybeSingle: async () =>
           membershipReadError && filters.some(([column]) => column === "whop_membership_id")
             ? { data: null, error: membershipReadError }
-            : {
-                data: rows().find((row) => filters.every(([column, value]) => row[column] === value)) ?? null,
-                error: null,
-              },
+            : userReadError && filters.some(([column]) => column === "user_id")
+              ? { data: null, error: userReadError }
+              : {
+                  data: rows().find((row) => filters.every(([column, value]) => row[column] === value)) ?? null,
+                  error: null,
+                },
         upsert: async (row: Record<string, unknown>) => {
           upserted = row;
           upserts.push(row);
@@ -115,6 +119,7 @@ beforeEach(() => {
   upserts = [];
   updates = [];
   membershipReadError = null;
+  userReadError = null;
   vi.stubEnv("WHOP_WEBHOOK_SECRET", "test-secret");
   vi.stubEnv("WHOP_TRIAL_PLAN_ID_STARTER", TRIAL_SKU);
   vi.stubEnv("WHOP_PRODUCT_ID_STARTER", FULL_SKU);
@@ -219,6 +224,27 @@ describe("funnel v3 hook", () => {
     existingRow = null;
     await post(FULL_SKU);
     expect(onTrialStarted).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A FAILED READ OF THE USER'S ROW IS NOT "NO ROW". Read as none, a renewal would look like a new membership: a fresh
+ * trial window, a reset cancel flag, the funnel hook again. Whop retries a 500.
+ */
+describe("the trial guard's read fails", () => {
+  it("answers 500, writes nothing, and does not call onTrialStarted", async () => {
+    onTrialStarted.mockClear();
+    existingRow = { whop_membership_id: MEMBERSHIP, trial_started_at: "2026-12-01T00:00:00Z", cancel_at_period_end: true };
+    userReadError = { message: "connection reset" };
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await post(TRIAL_SKU);
+
+    expect(res.status).toBe(500);
+    expect(upserts).toEqual([]);
+    expect(updates).toEqual([]);
+    expect(onTrialStarted).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining("connection reset"));
   });
 });
 
