@@ -78,6 +78,7 @@ import { IDEAS_4, MEAL_PREP_HOOKS, population } from "@/components/thread-next/_
 import { useShellStore } from "@/stores/shell-store";
 import { forgetRunVideos, runVideoOf } from "@/lib/result/run-video";
 import { settleClock } from "@/components/thread-next/answer-sheet";
+import { clearHeld, readHeld, setFirstRunHold } from "@/lib/funnel-v3/held-test";
 
 // ── the network ──────────────────────────────────────────────────────────────
 type Call = { url: string; init?: RequestInit };
@@ -4272,5 +4273,102 @@ describe("Instagram (spec 2026-12-07 §2-C)", () => {
     fireEvent.click(send());
     await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
     expect(bodyOf(requests("/api/analyze")[0]!)).not.toHaveProperty("platform");
+  });
+});
+
+describe("funnel v3's first run: a Test from the field waits for the buyer's audience", () => {
+  afterEach(() => {
+    setFirstRunHold(false);
+    clearHeld();
+  });
+
+  it("with the hold on, a link is held, not sent to General: no /api/analyze, the field clears", async () => {
+    setFirstRunHold(true);
+    await renderComposer();
+    await pickSkill("Simulate");
+    const link = "https://www.tiktok.com/@creator/video/7460113355847362834";
+    fireEvent.change(text(), { target: { value: link } });
+    fireEvent.click(send());
+    await waitFor(() => expect(readHeld()).toEqual({ kind: "link", url: link }));
+    expect(requests("/api/analyze")).toHaveLength(0);
+    expect(requests("/api/threads/new")).toHaveLength(0);
+    expect(text().value).toBe("");
+  });
+
+  // Home on a new chat (the pointer is the sentinel): a held Test makes no chat, which a send's
+  // `ensureThreadForSend` would (a POST to /api/threads/new) were the hold after it.
+  it("on a new chat's Home, a held link makes no chat and no turn", async () => {
+    document.cookie = `${ACTIVE_THREAD_COOKIE}=${NEW_THREAD_SENTINEL}; path=/`;
+    try {
+      threadFixture = { messages: [] };
+      setFirstRunHold(true);
+      await renderHome();
+      await pickSkill("Simulate");
+      const link = "https://www.tiktok.com/@creator/video/7460113355847362834";
+      fireEvent.change(text(), { target: { value: link } });
+      fireEvent.click(send());
+      await waitFor(() => expect(readHeld()).toEqual({ kind: "link", url: link }));
+      expect(requests("/api/threads/new")).toHaveLength(0);
+      expect(requests("/api/threads/user-turn")).toHaveLength(0);
+      expect(requests("/api/analyze")).toHaveLength(0);
+      expect(screen.getByTestId("composer-shell")).toHaveAttribute("data-layout", "home");
+    } finally {
+      document.cookie = `${ACTIVE_THREAD_COOKIE}=; path=/; max-age=0`;
+    }
+  });
+
+  it("with the hold on, a staged video is uploaded and held as its storage path; the tile goes", async () => {
+    window.localStorage.setItem("maven:v8:platform-lens", "instagram");
+    try {
+      setFirstRunHold(true);
+      await renderComposer();
+      const take = clip();
+      fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [take] } });
+      await waitFor(() => expect(send()).not.toBeDisabled());
+      fireEvent.click(send());
+      await waitFor(() => expect(readHeld()).toMatchObject({ kind: "upload", platform: "instagram" }));
+      const [bucket, path, sent] = upload.mock.calls[0]!;
+      expect([bucket, sent]).toEqual(["videos", take]);
+      expect(readHeld()).toEqual({ kind: "upload", storagePath: path, platform: "instagram" });
+      await waitFor(() => expect(screen.queryByTestId("field-video")).toBeNull());
+      expect(requests("/api/analyze")).toHaveLength(0);
+    } finally {
+      window.localStorage.removeItem("maven:v8:platform-lens");
+    }
+  });
+
+  it("a refused upload holds nothing: the field says so and keeps the video", async () => {
+    upload.mockResolvedValue({ error: { message: "storage down" } });
+    setFirstRunHold(true);
+    await renderComposer();
+    fireEvent.change(inField().getByLabelText("Choose a video file"), { target: { files: [clip()] } });
+    fireEvent.click(send());
+    await waitFor(() => expect(field().textContent).toContain("That upload didn't go through."));
+    expect(readHeld()).toBeNull();
+    expect(screen.getByTestId("field-video")).toBeInTheDocument();
+    expect(requests("/api/analyze")).toHaveLength(0);
+  });
+
+  it("a video brought through the door is held the same way: no chat, no turn, no /api/analyze", async () => {
+    setFirstRunHold(true);
+    await renderComposer();
+    fireEvent.click(screen.getByRole("button", { name: "Bring a file" }));
+    await waitFor(() => expect(readHeld()).toMatchObject({ kind: "upload", platform: "tiktok" }));
+    expect(upload.mock.calls[0]![0]).toBe("videos");
+    fireEvent.click(screen.getByRole("button", { name: "Bring a link" }));
+    await waitFor(() => expect(readHeld()).toEqual({ kind: "link", url: "https://www.instagram.com/reel/DgkqUK1xkF0/?igsh=MWQ1ZGUxMzBkMA==" }));
+    expect(requests("/api/analyze")).toHaveLength(0);
+    expect(requests("/api/threads/new")).toHaveLength(0);
+    expect(requests("/api/threads/user-turn")).toHaveLength(0);
+  });
+
+  it("with the hold off (the default), the same link runs on General as before", async () => {
+    await renderComposer();
+    await pickSkill("Simulate");
+    const link = "https://www.tiktok.com/@creator/video/7460113355847362834";
+    fireEvent.change(text(), { target: { value: link } });
+    fireEvent.click(send());
+    await waitFor(() => expect(requests("/api/analyze")).toHaveLength(1));
+    expect(readHeld()).toBeNull();
   });
 });

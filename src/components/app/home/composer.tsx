@@ -92,6 +92,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOnline } from "@/hooks/use-online";
 import { useTurnChoice } from "@/hooks/use-turn-choice";
 import { createClient } from "@/lib/supabase/client";
+import { firstRunHoldOn, holdLinkForFirstRun, holdUploadForFirstRun } from "@/lib/funnel-v3/held-test";
 import {
   ComposerControls,
   Ico,
@@ -3179,6 +3180,22 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       if (problem) return setSubmitError(problem);
     }
 
+    // Funnel v3's first run (spec 2026-12-10 part 2, "The first Test"): while the buyer's audience builds, a Test from
+    // the field is held for it (the first-run card says "Runs when your audience is ready"), never sent to General.
+    // Nothing else of a send happens: no turn, no chat, no run. Here, ahead of the send's own steps, because the first
+    // of them makes the chat (`ensureThreadForSend`, a POST to /api/threads/new from a new chat's Home).
+    if (tool === "test" && firstRunHoldOn() && (file !== null || isValidVideoLink)) {
+      setSubmitError(null);
+      const held = file !== null ? await holdUploadForFirstRun(file, platform) : holdLinkForFirstRun(trimmedUrl);
+      if (!held) {
+        setSubmitError(ERROR_UPLOAD_FAILED);
+        return;
+      }
+      if (file !== null) setFile(null);
+      else setUrl("");
+      return;
+    }
+
     // Sending is consent to be shown the result. Re-pin BEFORE any branch runs — including the
     // ones that bail (the audience gate, an expired session, a bad URL), because those render
     // their notice at the bottom of the thread too, and a creator who had scrolled up to re-read
@@ -4123,6 +4140,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       const file = brought.file ?? null;
       const url = (brought.url ?? "").trim();
       if (!file && url.length === 0) return;
+
+      // Funnel v3's first run: a brought video waits for the buyer's audience as the field's does.
+      if (firstRunHoldOn()) {
+        const held = file ? await holdUploadForFirstRun(file, platform) : holdLinkForFirstRun(url);
+        if (!held) setSubmitError(ERROR_UPLOAD_FAILED);
+        return;
+      }
 
       // The thread must exist BEFORE the run, or every server-side createOpenThreadLazy mints its
       // own row and the sealed card lands where the client is not looking (F-019).
