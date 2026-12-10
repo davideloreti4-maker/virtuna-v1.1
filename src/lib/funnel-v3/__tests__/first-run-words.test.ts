@@ -58,6 +58,7 @@ describe("FIRST_RUN_WORDS", () => {
     expect([W.problem.otherHandle, W.problem.describe, W.problem.tryAgain]).toEqual(["Use a different @", "Describe your niche instead", "Try again"]);
     expect([W.card.latestPost, W.card.firstVideo, W.card.addOne, W.card.open]).toEqual(["Your latest post", "Your first video", "Add one to test it on them", "Open"]);
     expect([W.card.said, W.card.watchEnd, W.card.got]).toEqual(["Attila said", "watch to the end", "It got"]);
+    expect([W.card.views(604, false), W.card.views(604, true), W.card.views(1, false), W.card.views(1, true)]).toEqual(["views", "views so far", "view", "view so far"]);
     // Today's TestingCard / upload words (src/lib/funnel-next/words.ts), as the spec says.
     expect([W.card.failed, W.card.tryAgain]).toEqual(["The Test didn't finish.", "Try again"]);
     expect([W.niche.title, W.niche.submit, W.niche.account]).toEqual(["What's your niche?", "Build my audience", "Add your account instead"]);

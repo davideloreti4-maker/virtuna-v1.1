@@ -35,6 +35,8 @@ export const FIRST_RUN_WORDS = {
     said: "Attila said",
     watchEnd: "watch to the end",
     got: "It got",
+    /** "It got 604 views": the word after the number; "so far" while the post is under three days old. */
+    views: (n: number, soFar: boolean) => `${n === 1 ? "view" : "views"}${soFar ? " so far" : ""}`,
     // TestingCard's words (FUNNEL_WORDS.testing / .upload), as the spec says.
     failed: "The Test didn't finish.",
     tryAgain: "Try again",
