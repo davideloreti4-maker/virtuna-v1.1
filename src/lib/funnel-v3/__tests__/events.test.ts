@@ -12,4 +12,9 @@ describe("trackStep", () => {
     trackStep("locked", { goal: "grow", platform: "tiktok", noAccount: false, handle: "sierra", email: "a@b.co" } as Record<string, unknown>);
     expect(track).toHaveBeenCalledWith("funnel_step", { step: "locked", flow: "v3", goal: "grow", platform: "tiktok", noAccount: false });
   });
+
+  it("takes part 2's steps", () => {
+    trackStep("first_test_sent");
+    expect(track).toHaveBeenLastCalledWith("funnel_step", { step: "first_test_sent", flow: "v3" });
+  });
 });

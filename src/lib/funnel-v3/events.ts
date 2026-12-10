@@ -1,7 +1,18 @@
 import { track } from "@/lib/analytics/funnel-events";
 
-/** Part 1's screens. Part 2 widens this union with its own. */
-export type FunnelV3Step = "goal" | "account" | "locked" | "checkout_email" | "checkout_card";
+/** Part 1's screens, then part 2's first run (spec part 2, "Events"). */
+export type FunnelV3Step =
+  | "goal"
+  | "account"
+  | "locked"
+  | "checkout_email"
+  | "checkout_card"
+  | "home_first_run"
+  | "trial_ready"
+  | "niche_given"
+  | "first_test_sent"
+  | "first_result_seen"
+  | "email_confirmed";
 
 const KEPT = ["goal", "platform", "noAccount", "trialApplied", "notice"] as const;
 
