@@ -10,3 +10,18 @@ export function paidReturnRedirect(params: Record<string, string | string[] | un
   const status = one(params.status);
   return status === "failed" || status === "canceled" ? "/start?step=locked&payment=failed" : null;
 }
+
+/**
+ * The same, from the address a request asks for (the proxy's): only for `/home`. The proxy answers it with a real 307
+ * before Home's page runs. Home's own `redirect()` streams (its route has a loading boundary), so the browser moved to
+ * /start client-side, and /start's first render read the old address: no "payment didn't go through".
+ */
+export function paidReturnRedirectFor(url: { pathname: string; searchParams: URLSearchParams }): string | null {
+  if (url.pathname !== "/home") return null;
+  const params: Record<string, string | string[]> = {};
+  for (const key of new Set(url.searchParams.keys())) {
+    const all = url.searchParams.getAll(key);
+    params[key] = all.length === 1 ? all[0]! : all;
+  }
+  return paidReturnRedirect(params);
+}
