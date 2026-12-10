@@ -40,7 +40,7 @@
 
 | File | Responsibility |
 |---|---|
-| `supabase/migrations/20261210130000_funnel_v3_builds.sql` | `audience_builds`, its index and RLS, three SQL functions, six `funnel_leads` columns |
+| `supabase/migrations/20261210160000_funnel_v3_builds.sql` | `audience_builds`, its index and RLS, three SQL functions, six `funnel_leads` columns |
 | `supabase/checks/20261210_funnel_v3_builds_check.sql` | proves the migration, rolled back |
 | `src/types/database.types.ts` (modify) | `audience_builds`; the new `funnel_leads` columns |
 | `src/lib/funnel-v3/builds.ts` | the build row's type and constants |
@@ -86,18 +86,18 @@
 ### Task 1: `audience_builds`, the first-run columns, the three SQL functions
 
 **Files:**
-- Create: `supabase/migrations/20261210130000_funnel_v3_builds.sql`, `supabase/checks/20261210_funnel_v3_builds_check.sql`, `src/lib/funnel-v3/builds.ts`
+- Create: `supabase/migrations/20261210160000_funnel_v3_builds.sql`, `supabase/checks/20261210_funnel_v3_builds_check.sql`, `src/lib/funnel-v3/builds.ts`
 - Modify: `src/types/database.types.ts`
 
 **Interfaces:**
-- Consumes: part 1's `public.funnel_leads` (migration `20261210120000_funnel_v3_leads.sql`).
+- Consumes: part 1's `public.funnel_leads` (migration `20261210150000_funnel_v3_leads.sql`).
 - Produces: table `public.audience_builds` (one active row per user); `funnel_leads.build_id`, `first_test_started_at`, `first_result_id` (text), `first_result_seen_at`, `ready_mail_at`, `last_seen_at`; SQL `claim_audience_build(p_id uuid) returns setof audience_builds`, `recover_stale_audience_builds(p_stale_before timestamptz) returns setof audience_builds`, `pick_ready_mails(p_seen_before timestamptz, p_user uuid default null) returns table(user_id uuid, email text, handle text, no_account boolean, funnel_session_id uuid, build_id uuid)` (service role only). TS (`src/lib/funnel-v3/builds.ts`): `type BuildKind = "account" | "described"`, `type BuildStatus = "queued" | "running" | "done" | "thin" | "failed"`, `type BuildGoal = "grow" | "sell"`, `interface AudienceBuildRow`, `BUILD_MAX_ATTEMPTS = 2`, `BUILD_STALE_MS`, `BUILD_QUEUED_GRACE_MS`, `ACTIVE_BUILD_STATUSES`.
 
 - [ ] **Step 1: Write the check first** (`supabase/checks/20261210_funnel_v3_builds_check.sql`)
 
 ```sql
--- Proves 20261210130000_funnel_v3_builds.sql on the real schema. Everything is rolled back.
--- Run on the owner's word in the Supabase SQL editor, after 20261210120000_funnel_v3_leads.sql.
+-- Proves 20261210160000_funnel_v3_builds.sql on the real schema. Everything is rolled back.
+-- Run on the owner's word in the Supabase SQL editor, after 20261210150000_funnel_v3_leads.sql.
 begin;
 
 insert into auth.users (id, aud, role, email, is_anonymous, created_at, updated_at)
@@ -222,12 +222,12 @@ rollback;
 
 - [ ] **Step 2: Know it fails before the migration.** Read the check against the current schema: `public.audience_builds` does not exist, so its first `insert` fails with `relation "public.audience_builds" does not exist`. (It is run for real only in Step 7, after the migration; nothing here touches the database.)
 
-- [ ] **Step 3: Write the migration** (`supabase/migrations/20261210130000_funnel_v3_builds.sql`)
+- [ ] **Step 3: Write the migration** (`supabase/migrations/20261210160000_funnel_v3_builds.sql`)
 
 ```sql
 -- Funnel v3, part 2 (spec docs/superpowers/specs/2026-12-10-funnel-v3-first-run-design.md, "The build runs on the
 -- server"): the buyer's audience build as a row the server runs, and the first run's columns on funnel_leads.
--- Apply once in the Supabase SQL editor after 20261210120000_funnel_v3_leads.sql. Never `supabase db push`.
+-- Apply once in the Supabase SQL editor after 20261210150000_funnel_v3_leads.sql. Never `supabase db push`.
 
 create table if not exists public.audience_builds (
   id uuid primary key default gen_random_uuid(),
@@ -476,7 +476,7 @@ In the `funnel_leads` entry part 1 added, add these to `Row` (`T | null`), `Inse
 - [ ] **Step 8: Commit**
 
 ```bash
-git add supabase/migrations/20261210130000_funnel_v3_builds.sql supabase/checks/20261210_funnel_v3_builds_check.sql src/lib/funnel-v3/builds.ts src/types/database.types.ts
+git add supabase/migrations/20261210160000_funnel_v3_builds.sql supabase/checks/20261210_funnel_v3_builds_check.sql src/lib/funnel-v3/builds.ts src/types/database.types.ts
 git commit -m "feat(funnel-v3): audience_builds, the first-run columns and their claim, recovery and mail functions"
 ```
 
@@ -7661,7 +7661,7 @@ git commit -m "test(funnel-v3): the first run on a production build, phone and d
 
 ## Later (owner 2026-12-10: noted, done later; not tasks here)
 
-1. **The migration** (Task 1, Step 7): apply `20261210130000_funnel_v3_builds.sql` and run its check in the Supabase SQL editor, on the owner's word, after part 1's `20261210120000_funnel_v3_leads.sql`.
+1. **The migration** (Task 1, Step 7): apply `20261210160000_funnel_v3_builds.sql` and run its check in the Supabase SQL editor, on the owner's word, after part 1's `20261210150000_funnel_v3_leads.sql`.
 2. **Before `preview`, probe (a), the confirm link:** an anonymous throwaway user adds a `+alias` email (`updateUser`), the edited template's button is opened in another browser, and `/auth/confirm` signs it in as the same user id (compare `auth.users.id`; check `is_anonymous` turns false). Also note how long the link stays valid (the project's OTP expiry).
 3. **Before `preview`, probe (b), one real build through the runner** with the tab never opened: queue it for a throwaway user (Home's read or `POST /api/builds/run` with the cron secret), time `queued → done` from the row's `started_at` / `finished_at` and `build_ready.seconds`, and read its Apify cost (`usageTotalUsd`) in the usage ledger.
 4. **Before `preview`:** the Supabase dashboard's "Change email address" template becomes "Confirm your email for Attila": the code (`{{ .Token }}`) and a button to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/home`; "Confirm email" stays on (12-07).

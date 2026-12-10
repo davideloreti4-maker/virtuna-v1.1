@@ -33,7 +33,7 @@
 | `src/lib/funnel-next/proxy-cookie.ts` (modify) | sets/clears both cookies |
 | `src/lib/funnel-next/server-switch.ts` (modify) | `isFunnelOn()` (v2, yields), `isFunnelV3On()` |
 | `src/lib/funnel-next/use-funnel-on.ts` (modify) | `useFunnelOn()` (v2, yields), `useFunnelV3On()` |
-| `supabase/migrations/20261210120000_funnel_v3_leads.sql` | `funnel_leads`, `trial_reminder_sent_at`, two claim functions |
+| `supabase/migrations/20261210150000_funnel_v3_leads.sql` | `funnel_leads`, `trial_reminder_sent_at`, two claim functions |
 | `supabase/checks/20261210_funnel_v3_leads_check.sql` | proves the migration (rolled back) |
 | `src/lib/funnel-v3/lead.ts` | `FunnelLeadRow`, `readLead` |
 | `src/lib/funnel-v3/lead-input.ts` | `parseLeadPatch` (validation of the lead route's body) |
@@ -265,7 +265,7 @@ git commit -m "feat(funnel-v3): FUNNEL_V3 switch; the handle-first funnel yields
 ### Task 2: `funnel_leads`, the reminder column, the claim functions
 
 **Files:**
-- Create: `supabase/migrations/20261210120000_funnel_v3_leads.sql`, `supabase/checks/20261210_funnel_v3_leads_check.sql`, `src/lib/funnel-v3/lead.ts`
+- Create: `supabase/migrations/20261210150000_funnel_v3_leads.sql`, `supabase/checks/20261210_funnel_v3_leads_check.sql`, `src/lib/funnel-v3/lead.ts`
 - Modify: `src/types/database.types.ts` (add the table, the column, the two functions in the `public` schema's `Tables` / `Functions`, same shape as `funnel_events`)
 - Test: `src/lib/funnel-v3/__tests__/lead.test.ts`
 
@@ -377,7 +377,7 @@ revoke execute on function public.claim_trial_reminders(timestamptz, int) from p
 - [ ] **Step 2: Write the check** (`supabase/checks/20261210_funnel_v3_leads_check.sql`)
 
 ```sql
--- Proves 20261210120000_funnel_v3_leads.sql on the real schema. Everything is rolled back.
+-- Proves 20261210150000_funnel_v3_leads.sql on the real schema. Everything is rolled back.
 begin;
 
 insert into auth.users (id, aud, role, email, is_anonymous, created_at, updated_at, email_confirmed_at)
@@ -466,7 +466,7 @@ describe("readLead", () => {
 ```ts
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-/** A `public.funnel_leads` row (migration 20261210120000). Part 2 adds its build and mail columns. */
+/** A `public.funnel_leads` row (migration 20261210150000). Part 2 adds its build and mail columns. */
 export interface FunnelLeadRow {
   user_id: string;
   goal: "grow" | "sell" | null;
@@ -498,7 +498,7 @@ export async function readLead(db: SupabaseClient, userId: string): Promise<Funn
 - [ ] **Step 8: Commit**
 
 ```bash
-git add supabase/migrations/20261210120000_funnel_v3_leads.sql supabase/checks/20261210_funnel_v3_leads_check.sql src/lib/funnel-v3/lead.ts src/lib/funnel-v3/__tests__/lead.test.ts src/types/database.types.ts
+git add supabase/migrations/20261210150000_funnel_v3_leads.sql supabase/checks/20261210_funnel_v3_leads_check.sql src/lib/funnel-v3/lead.ts src/lib/funnel-v3/__tests__/lead.test.ts src/types/database.types.ts
 git commit -m "feat(funnel-v3): funnel_leads, the trial reminder stamp and their claim functions"
 ```
 
@@ -1582,14 +1582,14 @@ git commit -m "feat(funnel-v3): the webhook marks the lead paid, writes whop_ema
 ### Task 9: Mail: the Resend sender, the layout, unsubscribe
 
 **Files:**
-- Modify: `package.json` (`npm install resend` — pins the current version in `package-lock.json`)
+- Modify: `package.json` (`pnpm add resend` — pins the current version in `pnpm-lock.yaml`)
 - Create: `src/lib/email/send.ts`, `src/lib/email/layout.ts`, `src/lib/email/unsubscribe.ts`, `src/app/api/email/unsubscribe/route.ts`
 - Test: `src/lib/email/__tests__/send.test.ts`, `src/lib/email/__tests__/layout.test.ts`, `src/lib/email/__tests__/unsubscribe.test.ts`, `src/app/api/email/unsubscribe/__tests__/route.test.ts`
 
 **Interfaces:**
 - Produces: `MAIL_FROM`; `type MailTag = "abandoned" | "trial_reminder" | "ready"`; `type SendResult = { sent: true; id: string } | { sent: false; reason: "no_key" | "error" }`; `mailConfigured(): boolean`; `sendMail(m: { to: string; subject: string; html: string; text: string; tag: MailTag; key?: string; unsubscribeHref?: string | null }): Promise<SendResult>`; `mailPostalAddress(): string | null` (env `MAIL_POSTAL_ADDRESS`); `mailLayout(m: { preheader: string; title: string; lines: string[]; button: { label: string; href: string }; footer: { unsubscribeHref: string | null } }): { html: string; text: string }`; `appUrl(path: string): string`; `unsubscribeToken(userId)`, `userIdOfUnsubscribeToken(token): string | null`, `unsubscribeHref(userId): string`; `GET`/`POST /api/email/unsubscribe?t=`.
 
-- [ ] **Step 1: Install** — `npm install resend` (record the version; `node node_modules/.bin/tsc` later proves the types).
+- [ ] **Step 1: Install** — `pnpm add resend` (record the version; `node node_modules/.bin/tsc` later proves the types).
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -1940,7 +1940,7 @@ Note: the trial reminder is transactional (it keeps a promise of the timeline) a
 - [ ] **Step 9: Commit**
 
 ```bash
-git add package.json package-lock.json src/lib/email src/app/api/email
+git add package.json pnpm-lock.yaml src/lib/email src/app/api/email
 git commit -m "feat(mail): Resend sender, a plain layout, signed one-click unsubscribe"
 ```
 
