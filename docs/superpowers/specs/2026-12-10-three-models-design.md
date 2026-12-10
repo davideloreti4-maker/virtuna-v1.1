@@ -66,10 +66,12 @@ model is named.
   the call's timeout. (Built fresh on main; the Nov fix in `~/virtuna-engine-ready` is 698 commits
   behind and never shipped.)
 - **Cache:** fixed prefix first in every prompt; the meter reads `prompt_tokens_details.cached_tokens`
-  and prices cache hits at DashScope's discounted rate (confirmed from the price page in the plan).
-  Explicit `cache_control` markers on the chat loop's rounds (Part 4 measures them).
-- **Batch API for offline work:** DashScope's batch inference costs 50% of live calls. The lock-map
-  backfill (Part 3) and later the supply decode use it (model support confirmed in the plan).
+  and prices cache hits at DashScope's discounted rate where one is published (`qwen3.8-flash` and
+  `qwen3.8-omni-flash` $0.016/M; `qwen4-max` unpublished, billed at the full input rate). Implicit
+  caching only: the explicit option wrote twice and read nothing in the probe.
+- **Batch API:** not available to us. DashScope International lists batch as unsupported for
+  `qwen4-max` and `qwen3.8-flash` (read 2026-12-10, `docs/engine/QWEN-CAPABILITIES.md`), so offline jobs
+  run live.
 
 ### 3.3 Moves
 
@@ -81,7 +83,7 @@ spot check per role):
 | anonymous chat (`/go`) | 3.7-flash | 3.8-flash | off |
 | edit agent | 3.7-flash | 3.8-flash | off |
 | checkable judge, extraction, pillars, adapt, live decode, profile runner | 3.7-flash | 3.8-flash | off |
-| stimulus vision (images) | 3.7-flash | 3.8-flash if it takes images (checked), else 3.8-omni-flash | off |
+| stimulus vision (images) | 3.7-flash | 3.8-flash (takes images: probe 2026-12-10) | off |
 
 Anonymous chat stays on flash for price: it is the funnel's free door and binds no generators. A
 5-ask comparison against `qwen4-max` is in the report; if flash is clearly worse there, the owner

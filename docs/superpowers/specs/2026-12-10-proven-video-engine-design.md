@@ -308,12 +308,11 @@ The old KC constants stay until the flags have been on for a week, then are dele
 - **Measure first:** the meter reads `prompt_tokens_details.cached_tokens` on every call, logs it,
   and prices cached tokens at the discounted rate (rate confirmed from DashScope's price page in
   the plan, not assumed).
-- **Explicit cache, measured:** the chat loop resends the same prefix on each of up to 6 tool rounds
-  per turn. Add a `cache_control: {type: "ephemeral"}` marker on the system message and the last
-  prior turn, on `qwen4-max` chat completions (5-minute life per the DashScope context-cache page;
-  the 1-hour life is documented for the Responses API only, which we do not switch to here). Keep
-  it only if the 10-ask run shows a lower time to first text or cost. The format and the 5-minute
-  life are confirmed against the docs in the plan before the markers are written.
+- **Cache: implicit only (measured 2026-12-10, `docs/engine/QWEN-CAPABILITIES.md`).** With no option,
+  `qwen4-max` served 2,560 of 2,806 prompt tokens from cache on the second call; with
+  `prompt_cache_options` (implicit, 1h) it wrote the cache on both calls and read nothing. So no
+  explicit markers or cache options: the lever is prompt order (fixed prefix first, byte-stable) and
+  the chat loop's rounds reuse it automatically. The 10-ask run reports the cached share per call.
 - `tool_choice: "required"` is not allowed with thinking on (DashScope docs); chat keeps thinking off
   and does not depend on it.
 - **Strict schemas, proved first:** `src/lib/engine/wave3/fold-prompts.ts:375` records that DashScope
@@ -326,7 +325,6 @@ The old KC constants stay until the flags have been on for a week, then are dele
 - `ENGINE_COPY_SKILLS` (comma list: `hooks,ideas,script`; unset = none) switches each skill to pick +
   write + checks + v2 prompt. Off = today's runner byte for byte.
 - `CHAT_PROOF` (`on`/unset) switches chat to evidence-before-writing + CHAT v2.
-- `QWEN_CACHE_MARKERS` (`on`/unset) adds the explicit cache markers.
 - Database: the two new columns are additive and nullable; the backfill writes only them. Run
   through the SQL editor (never `supabase db push`, see project memory).
 
@@ -342,8 +340,9 @@ drop first, then the sense check runs beside the projection step.
 
 ## 6. Cost
 
-- Lock-map decode, once: about 524 × (3K input + 2.5K output incl. thinking) on `qwen4-max` ≈ $8 live,
-  about half through DashScope's batch API (50% of live, Part 1); with retries and embeddings under $12.
+- Lock-map decode, once: about 524 × (3K input + 2.5K output incl. thinking) on `qwen4-max` ≈ $8, run
+  live: batch inference is not offered for `qwen4-max` on our International endpoint (measured
+  2026-12-10, `docs/engine/QWEN-CAPABILITIES.md`); with retries and embeddings under $12.
 - Per run: a smaller writing call, plus a pick and a check of about 2K input and 300 output tokens
   each (under half a cent each at $1.50 / $4.50 per million). Expected equal or lower than today;
   measured in the check.
@@ -412,7 +411,7 @@ arms side by side, each source line beside its copy, the numbers, and a verdict 
 2. **Lock maps.** Columns (owner OK), decode script, round-trip validator, backfill, pool counts.
 3. **Pick + writing + checks** for hooks, then ideas, then script, behind `ENGINE_COPY_SKILLS`, with
    their v2 prompts and BASE v2.
-4. **Chat proof** + CHAT v2 behind `CHAT_PROOF`; cache markers behind `QWEN_CACHE_MARKERS`.
+4. **Chat proof** + CHAT v2 behind `CHAT_PROOF`.
 5. **NEW arm**, report, verdict. Owner decides the flags.
 
 Likely PRs: (1), (2), (3), (4); each tested with real calls, not mocks of our own code.
