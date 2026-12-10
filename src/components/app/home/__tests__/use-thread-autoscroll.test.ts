@@ -1028,6 +1028,32 @@ describe('useThreadAutoscroll — new look: the sent turn at the top', () => {
     });
   });
 
+  it('a view that follows the end keeps it when the window gets shorter (the phone\'s keyboard, owner 2026-12-10)', () => {
+    const { el, hook } = threadAtEnd();
+    expect(hook.result.current.isPinned()).toBe(true);
+    // The keyboard comes up: the region is shortened from below; the browser keeps the top (2100), so
+    // without the hook the last 260 of the answer would be under the field.
+    const clampEvent = el.resize(640);
+    expect(el.scrollTop).toBe(2100);
+    act(() => fireRegionResize?.());
+    expect(el.scrollTop).toBe(BOTTOM(el));
+    expect(hook.result.current.hiddenBelow).toBe(false);
+    // Its own write: the scroll event after it is not the creator's, the view still follows the end.
+    act(() => clampEvent());
+    expect(hook.result.current.isPinned()).toBe(true);
+  });
+
+  it('a view the creator scrolled up is left where it is when the window gets shorter', () => {
+    const { el, hook } = threadAtEnd();
+    act(() => {
+      el.scrollTop = 1200; // the creator reads further up
+    });
+    expect(hook.result.current.isPinned()).toBe(false);
+    el.resize(640);
+    act(() => fireRegionResize?.());
+    expect(el.scrollTop).toBe(1200);
+  });
+
   it('with the flag off the region carries no --thread-room and no observer of its own (the old build, as it was)', () => {
     flag.on = false;
     const el = makeRegion({ scrollHeight: 3000, clientHeight: 900 });

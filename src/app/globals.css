@@ -372,6 +372,7 @@
   --color-below-text: #c5371f;
   --color-below-soft: #fde9e4;
   --color-glass: rgba(255, 255, 255, 0.78);
+  --color-glass-field: rgba(255, 255, 255, 0.78);
   --color-scrim: rgba(0, 0, 0, 0.42);
   /* Floating layer fill (message field, popover, menu, dialog, sheet, toast). An alias, not the
      light value like the names above: the new-look toast and dialog share files with the legacy
@@ -453,6 +454,7 @@
   --color-below-text: #c5371f;
   --color-below-soft: #fde9e4;
   --color-glass: rgba(255, 255, 255, 0.78);
+  --color-glass-field: rgba(255, 255, 255, 0.78);
   --color-scrim: rgba(0, 0, 0, 0.42);
   --color-success: var(--color-above);
   --color-error: var(--color-below-text);
@@ -481,14 +483,16 @@
   --shadow-lift: 0 0 0 1px var(--color-border-hover);
   --shadow-press: 0 0 0 1px var(--color-border);
   --shadow-control: 0 0 0 1px var(--color-border);
+  --shadow-glass: 0 0 0 1px var(--color-border);
   --shadow-float: 0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16);
   /* The message field, Claude's composer measured on claude.ai 2026-12-05: a ring at black 12%
      and one soft fall, 3.5% at rest, 7.5% while typing. */
   --shadow-field: 0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.035);
   --shadow-field-focus: 0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.075);
-  /* The phone's field, floating as glass over the page as the Claude app's composer does (owner
-     2026-12-09): a hairline and a fall deep enough to lift it off what passes under it. */
-  --shadow-field-float: 0 0 0 1px rgba(25, 25, 24, 0.1), 0 8px 28px rgba(0, 0, 0, 0.12);
+  /* The phone's field, floating as glass over the page as the Claude app's composer does: a hairline
+     and no fall, as in dark (owner 2026-12-10). A fall reached past the frame's foot, 8pt under the
+     field, and was cut there in a hard line (measured in iOS 26.2 Safari, light theme). */
+  --shadow-field-float: 0 0 0 1px rgba(25, 25, 24, 0.1);
   --shadow-button: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 20px -10px rgba(0, 0, 0, 0.45);
   --shadow-sheet: 0 -20px 50px rgba(0, 0, 0, 0.3);
   /* Radius, tighter (owner 2026-11-26: "less, more the look of Claude"). The @theme scale is
@@ -536,6 +540,9 @@
   --color-below-text: #ff8778;
   --color-below-soft: rgba(255, 98, 80, 0.16);
   --color-glass: rgba(48, 48, 48, 0.8);
+  /* The phone's message field (owner 2026-12-10, measured on the Claude app's screenshots): #303030 over
+     the #151515 page, the page still showing through it (its blur is light, thread-field.tsx). */
+  --color-glass-field: rgba(55, 55, 55, 0.8);
   --color-scrim: rgba(0, 0, 0, 0.6);
 
   /* Dark: depth is a step in tone (ground 19, card 1f, floating layer 30) and a line, not a
@@ -548,12 +555,18 @@
   --shadow-lift: 0 0 0 1px var(--color-border-hover);
   --shadow-press: 0 0 0 1px var(--color-border);
   --shadow-control: 0 0 0 1px var(--color-border);
+  /* Glass chrome on the phone (the header's pieces), as the Claude app's (owner 2026-12-10, measured): the
+     composer's fine bright rim, inside the edge, not a ring around it. */
+  --shadow-glass: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.06);
   --shadow-float: 0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24);
   /* The message field in dark, as claude.ai's: an INSET ring at white 8% (on #303030 an outer
      ring would sit on the darker ground and read as a halo), and the same soft fall. */
   --shadow-field: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.035);
   --shadow-field-focus: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.075);
-  --shadow-field-float: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 28px rgba(0, 0, 0, 0.32);
+  /* The phone's field, as the Claude app's (owner 2026-12-10, measured): a fine bright rim (its 1px line
+     at 2x is white ~20%) with a faint glow along the top, and no fall: the text above it stays at full
+     strength right up to its edge. */
+  --shadow-field-float: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.06);
   --shadow-button: 0 0 0 0 transparent;
   --shadow-sheet: 0 -20px 50px rgba(0, 0, 0, 0.6);
 
@@ -1573,21 +1586,36 @@ select:focus-visible,
   }
 }
 
-/* The phone's keyboard (owner 2026-12-09, `useKeyboardViewport` in src/lib/shell): while it is up,
-   the app frame takes exactly the part of the window above it, so the header stays at the top and
-   the docked field sits on the keyboard, as in the Claude app. iOS Safari would otherwise scroll the
-   whole page up and leave the field floating over it. */
-html.kb-open [data-app-frame] {
-  position: fixed;
-  inset-inline: 0;
-  top: var(--vv-top, 0px);
-  height: var(--vv-h, 100dvh);
+/* The page is the frame, exactly (owner 2026-12-10, "mobile in safari is still bugged out"): the root
+   layout's `min-h-screen` made <body> 100vh, which on iOS 26 Safari is 40px taller than the frame's
+   100dvh, so the page could scroll by 40. Safari used that room for its keyboard and left it scrolled
+   when the keyboard went down: the screen stayed 40 high, the page showing under the field (measured
+   in the iOS 26.2 simulator; with the 40 gone the page cannot be left scrolled). */
+body:has(> [data-app-frame]) {
+  min-height: 0;
 }
-/* Safari keeps a fixed part on the page it scrolled away for the keyboard, whatever box the frame
-   offers (measured in the iOS 26.2 simulator: with the page scrolled 337px, the header band sat 337px
-   above the screen). So the part pinned to the top (the phone's header, `data-part="band"` in the
-   shell) moves down by that offset. */
-html.kb-open [data-app-frame] [data-part="band"] {
+/* The field rides on the keyboard (owner 2026-12-10, the Claude app): the page keeps its height and goes on
+   under the field, Safari's bars and the glass keyboard; the docked field rises by what they cover
+   (`--kb-inset`, use-keyboard-viewport) and the scrolling content gets that much room at its end (its
+   `keyboard-room`), both in about the keyboard's own time and curve. */
+html.kb-open [data-keyboard-dock] {
+  transform: translateY(calc(var(--kb-inset, 0px) * -1));
+}
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+  [data-keyboard-dock] {
+    transition: transform 300ms var(--ease-out-quart);
+  }
+  [data-part="keyboard-room"] {
+    transition: height 300ms var(--ease-out-quart);
+  }
+}
+/* The phone's keyboard (owner 2026-12-09, `useKeyboardViewport` in src/lib/shell). When Safari does pan
+   the page for a field (any field but the docked one, which is focused without it), it keeps a fixed
+   part on the page it scrolled away (measured in the iOS 26.2 simulator: with the page scrolled 337px,
+   the header band sat 337px above the screen). So the parts pinned to the top (the phone's header,
+   `data-part="band"` in the shell, and its scroll edge) move down by that offset. */
+html.kb-open [data-app-frame] [data-part="band"],
+html.kb-open [data-app-frame] [data-part="edge-top"] {
   top: var(--vv-top, 0px);
 }
 

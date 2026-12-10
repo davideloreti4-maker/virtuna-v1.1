@@ -63,7 +63,8 @@ describe("MenuButton", () => {
     const svg = button.querySelector("svg")!;
     expect(svg).toHaveAttribute("aria-hidden", "true");
     const paths = Array.from(svg.querySelectorAll("path"), (path) => path.getAttribute("d"));
-    expect(paths).toEqual(["M5 7h14M5 12h14M5 17h14"]);
+    // The Claude app's menu glyph (owner 2026-12-10): two lines, the lower one shorter.
+    expect(paths).toEqual(["M3.25 7.4h17.5M3.25 16.6h10.4"]);
     expect(button).toHaveAttribute("aria-haspopup", "dialog");
     expect(button).toHaveAttribute("aria-expanded", "false");
 

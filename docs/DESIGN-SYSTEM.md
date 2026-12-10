@@ -281,6 +281,7 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 | `--color-below-text` | 6+ below usual, text | `#c5371f` | `#ff8778` |
 | `--color-below-soft` | its pill background | `#fde9e4` | `rgba(255, 98, 80, 0.16)` |
 | `--color-glass` | floating chrome fill | `rgba(255, 255, 255, 0.78)` | `rgba(48, 48, 48, 0.8)` |
+| `--color-glass-field` | the phone's message field (the Claude app's #303030 over the page, the page showing through) | `rgba(255, 255, 255, 0.78)` | `rgba(55, 55, 55, 0.8)` |
 | `--color-scrim` | behind a sheet | `rgba(0, 0, 0, 0.42)` | `rgba(0, 0, 0, 0.6)` |
 
 `--color-accent` stays `#FF6363` and is the brand mark only. `--color-success` aliases
@@ -313,6 +314,7 @@ coral.
 | `--shadow-lift` | card hovered (desktop) | `0 0 0 1px var(--color-border-hover)` | `0 0 0 1px var(--color-border-hover)` |
 | `--shadow-press` | pressed | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
 | `--shadow-control` | control resting on the ground: icon button, chip, New chat | `0 0 0 1px var(--color-border)` | `0 0 0 1px var(--color-border)` |
+| `--shadow-glass` | glass chrome on the phone: the header's buttons and title pill (the Claude app's rim) | `0 0 0 1px var(--color-border)` | `inset 0 0 0 0.5px rgba(255, 255, 255, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.06)` |
 | `--shadow-float` | popover and menu, desktop dialog, toast (on `bg-float`) | `0 0 0 1px var(--color-border), 0 2px 4px rgba(0, 0, 0, 0.06), 0 10px 28px -6px rgba(0, 0, 0, 0.16)` | `0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24)` |
 | `--shadow-field` | the message field (on `bg-float`) | `0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.035)` | `inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.035)` |
 | `--shadow-field-focus` | the message field while focused | `0 0 0 1px rgba(25, 25, 24, 0.12), 0 4px 20px rgba(0, 0, 0, 0.075)` | `inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.075)` |
@@ -324,8 +326,11 @@ hairline and nothing else, in both themes; only the message field and floating l
 Consume these as `shadow-[var(--shadow-float)]`. The utilities `shadow-float`, `shadow-button`
 and `shadow-rest` carry the legacy value: Tailwind copies a shadow token into its utility at
 build time. Glass = `bg-glass` plus `backdrop-filter: blur(24px) saturate(1.6)` as an inline
-style, only where chrome floats over content (the message field, controls on a video, the phone's
-pushed header). The phone has no bottom tab bar: the left drawer, an opaque panel, is its one way
+style, only where chrome floats over content (controls on a video, the phone's pushed header). The
+phone's message field is lighter glass, as the Claude app's (owner 2026-12-10, calibrated in iOS
+Safari against its screenshots): `bg-glass-field` and `blur(5px)`, the words under it still seen as
+shapes, a 0.5px rim at white 20% and no fall. Closed (empty, nothing focused or picked) it is the app's single row, a full pill 16 from the sides: + · the text · send; it opens to two rows on focus. The page goes soft under the phone's header and in the
+gap under the field (`ScrollEdge`, `src/components/shell/glass.tsx`); above the field it stays sharp. The phone has no bottom tab bar: the left drawer, an opaque panel, is its one way
 around.
 
 The phone's chrome is the Claude iOS app's (owner 2026-12-09). The pushed header has no band behind

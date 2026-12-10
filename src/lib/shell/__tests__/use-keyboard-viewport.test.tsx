@@ -1,7 +1,9 @@
 /** @vitest-environment happy-dom */
 
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useKeyboardViewport } from "../use-keyboard-viewport";
 
@@ -48,18 +50,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   root().classList.remove("kb-open");
-  root().style.removeProperty("--vv-h");
   root().style.removeProperty("--vv-top");
 });
 
 describe("useKeyboardViewport: the frame takes the part above the phone's keyboard (owner 2026-12-09)", () => {
-  it("while typing with the keyboard up, marks the page and gives the visible part's height and offset", async () => {
+  it("while typing with the keyboard up, marks the page and gives the visible part's offset", async () => {
     const { getByRole } = render(<Harness />);
     act(() => getByRole("textbox").focus());
     await keyboard(500, 300);
     expect(root()).toHaveClass("kb-open");
-    expect(root().style.getPropertyValue("--vv-h")).toBe("500px");
     expect(root().style.getPropertyValue("--vv-top")).toBe("300px");
+    // Panned by 300 to show a 500 tall part of the 844 page: the keyboard covers 44 of its foot.
+    expect(root().style.getPropertyValue("--kb-inset")).toBe("44px");
     // Safari keeps panning while the keyboard settles: the offset follows.
     vv.offsetTop = 280;
     await act(async () => {
@@ -85,7 +87,8 @@ describe("useKeyboardViewport: the frame takes the part above the phone's keyboa
       Object.defineProperty(window, "scrollY", { value: 377, configurable: true });
       await keyboard(844, 0);
       expect(root()).not.toHaveClass("kb-open");
-      expect(root().style.getPropertyValue("--vv-h")).toBe("");
+      expect(root().style.getPropertyValue("--vv-top")).toBe("");
+      expect(root().style.getPropertyValue("--kb-inset")).toBe("");
       expect(scrolls).toEqual([[0, 0]]);
       // Settled: no more scrolling on later viewport events.
       await keyboard(844, 0);
@@ -123,5 +126,133 @@ describe("useKeyboardViewport: the frame takes the part above the phone's keyboa
     unmount();
     expect(root()).not.toHaveClass("kb-open");
     expect(root().style.getPropertyValue("--vv-top")).toBe("");
+  });
+});
+
+// ─── Round 3 (owner 2026-12-10, "mobile in safari is still bugged out") ──────────────────────────────
+// Measured in the iOS 26.2 simulator: Safari's own focus pans the page for the keyboard and reports the
+// pan only when its slide ends, so the page slid out of the screen and back. A tap on a docked field is
+// therefore turned into a focus that does not scroll (Safari then does not pan at all).
+
+function DockHarness() {
+  useKeyboardViewport();
+  return (
+    <>
+      <input aria-label="Search" />
+      <div data-keyboard-dock="">
+        <textarea aria-label="Message" defaultValue="draft" />
+      </div>
+    </>
+  );
+}
+
+/** A touch event as the browser sends it: one finger at (x, y), at `at` ms. */
+function touchAt(el: Element, type: "touchstart" | "touchend", x: number, y: number, at: number): Event {
+  const e = new Event(type, { bubbles: true, cancelable: true });
+  const points = [{ clientX: x, clientY: y }];
+  Object.defineProperty(e, type === "touchstart" ? "touches" : "changedTouches", { value: points });
+  Object.defineProperty(e, "timeStamp", { value: at });
+  el.dispatchEvent(e);
+  return e;
+}
+
+/** A tap: down and up at about the same place, `held` ms apart, `moved` px apart. */
+function tap(el: Element, { moved = 0, held = 80 }: { moved?: number; held?: number } = {}): Event {
+  touchAt(el, "touchstart", 100, 600, 1000);
+  return touchAt(el, "touchend", 100, 600 - moved, 1000 + held);
+}
+
+const userAgent = Object.getOwnPropertyDescriptor(Navigator.prototype, "userAgent");
+function asIPhone() {
+  Object.defineProperty(navigator, "userAgent", {
+    value: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
+    configurable: true,
+  });
+}
+
+describe("useKeyboardViewport: a docked field takes the focus where it is (owner 2026-12-10)", () => {
+  afterEach(() => {
+    // Back to the environment's own user agent.
+    delete (navigator as unknown as Record<string, unknown>).userAgent;
+    if (userAgent) Object.defineProperty(Navigator.prototype, "userAgent", userAgent);
+    vi.restoreAllMocks();
+  });
+
+  it("on iOS, a tap on the docked field focuses it without scrolling, cancels the browser's focus, the caret at the end", () => {
+    asIPhone();
+    const focus = vi.spyOn(HTMLTextAreaElement.prototype, "focus");
+    const { getByRole } = render(<DockHarness />);
+    const field = getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+    const end = tap(field);
+    expect(end.defaultPrevented).toBe(true);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([5, 5]);
+  });
+
+  it("a finger that scrolled or held is left to the browser", () => {
+    asIPhone();
+    const { getByRole } = render(<DockHarness />);
+    const field = getByRole("textbox", { name: "Message" });
+    expect(tap(field, { moved: 30 }).defaultPrevented).toBe(false);
+    expect(tap(field, { held: 700 }).defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(field);
+  });
+
+  it("a field outside the dock, a field already in focus, and any field off iOS keep the browser's own focus", () => {
+    asIPhone();
+    const { getByRole, unmount } = render(<DockHarness />);
+    expect(tap(getByRole("textbox", { name: "Search" })).defaultPrevented).toBe(false);
+    const field = getByRole("textbox", { name: "Message" });
+    act(() => field.focus());
+    // In focus already: the tap moves the caret, the browser's way.
+    expect(tap(field).defaultPrevented).toBe(false);
+    unmount();
+    // Not iOS (the environment's own agent): nothing is taken over.
+    delete (navigator as unknown as Record<string, unknown>).userAgent;
+    const again = render(<DockHarness />);
+    expect(tap(again.getByRole("textbox", { name: "Message" })).defaultPrevented).toBe(false);
+  });
+
+  it("follows the keyboard at once: up on its resize, down as the field loses the focus, without waiting a frame", () => {
+    const { getByRole } = render(<DockHarness />);
+    const field = getByRole("textbox", { name: "Message" });
+    act(() => field.focus());
+    vv.height = 500;
+    act(() => {
+      vv.dispatchEvent(new Event("resize"));
+    });
+    expect(root()).toHaveClass("kb-open");
+    // ✓ on the keyboard: the focus leaves for nothing; the keyboard is still up as it starts down.
+    act(() => field.blur());
+    expect(root()).not.toHaveClass("kb-open");
+  });
+
+  it("keeps the frame while the focus only moves from one field to the next", async () => {
+    const { getByRole } = render(<DockHarness />);
+    act(() => getByRole("textbox", { name: "Message" }).focus());
+    await keyboard(500, 0);
+    act(() => getByRole("textbox", { name: "Search" }).focus());
+    expect(root()).toHaveClass("kb-open");
+    await keyboard(500, 0);
+    expect(root()).toHaveClass("kb-open");
+  });
+});
+
+describe("globals.css: the page is exactly the frame (owner 2026-12-10)", () => {
+  // The root layout's `min-h-screen` made <body> 100vh, 40px taller than the frame's 100dvh on iOS 26
+  // Safari; Safari used the 40 for its keyboard and left the page scrolled by it (measured in the iOS
+  // 26.2 simulator). jsdom has no layout: this pins the rule that takes the 40 away.
+  const css = readFileSync(join(__dirname, "../../../app/globals.css"), "utf8");
+  it("lets <body> be no taller than the app frame", () => {
+    expect(css).toMatch(/body:has\(> \[data-app-frame\]\) \{\s*min-height: 0;\s*\}/);
+  });
+  it("keeps the frame's height and raises the docked field by what the keyboard covers, eased on a phone", () => {
+    // The page goes on under the keyboard (owner 2026-12-10): no rule takes the frame's height away.
+    expect(css).not.toMatch(/html\.kb-open \[data-app-frame\] \{/);
+    expect(css).toMatch(/html\.kb-open \[data-keyboard-dock\] \{\s*transform: translateY\(calc\(var\(--kb-inset, 0px\) \* -1\)\);/);
+    expect(css).toMatch(
+      /@media \(max-width: 767\.98px\) and \(prefers-reduced-motion: no-preference\) \{\s*\[data-keyboard-dock\] \{\s*transition: transform/,
+    );
   });
 });

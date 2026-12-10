@@ -481,13 +481,19 @@ export function useThreadAutoscroll(threadKey: string | null): ThreadAutoscroll 
     // room makes the content too short for that place, so the browser has clamped the view up by
     // the difference before this runs (its scroll event comes a frame later). Once the room has the
     // new height the place fits again: it is written back, as the hook's own, so the late event is
-    // not read as the creator's either. A smaller window needs nothing; a view the creator moved
-    // last, or one that follows the end, is not touched; a move on its way writes its own frames.
+    // not read as the creator's either. A smaller window needs nothing there; a view the creator moved
+    // last is not touched; a move on its way writes its own frames.
+    // A view that follows the end keeps the end (owner 2026-12-10, the Claude app): the phone's keyboard
+    // shortens the region from below as it comes up (the frame's foot eases up with it, globals.css), and
+    // the browser keeps the top where it was, so the latest answer slid under the field, "Go to the
+    // latest" showing. It is taken back to the end on each of those frames, so it rides up with the field.
     if (!NEW_LOOK_ENABLED) return;
     const room = new ResizeObserver(() => {
       writeRoom();
       const placed = lastWrittenTopRef.current;
-      if (!pinnedRef.current && placed !== null && frameRef.current === null && Math.abs(el.scrollTop - placed) > 1) {
+      if (pinnedRef.current && frameRef.current === null && armRef.current === null) {
+        applyBottom(el);
+      } else if (!pinnedRef.current && placed !== null && frameRef.current === null && Math.abs(el.scrollTop - placed) > 1) {
         writeOwn(el, placed);
       }
       updateHidden(el);

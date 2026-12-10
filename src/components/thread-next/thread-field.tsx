@@ -103,17 +103,29 @@ const TEXT_MAX_HEIGHT = 8 * 24 + 8;
  *  On a phone, the Claude app's composer (owner 2026-12-09, from screenshots of the iOS app): a
  *  glass card (`bg-glass` and the `GLASS` blur) with nothing under it, so the page passes under the
  *  field and shows through it, blurred. Radius 26, 8 at the sides and the foot, 10 over the text; the
- *  hairline and a deeper fall (`--shadow-field-float`). 96 tall with one line of text, as the app's.
+ *  hairline or a fine rim, and no fall (`--shadow-field-float`). 96 tall with one line of text, as the app's.
  *  `!` where the desktop value is a `next:` one, which outranks a plain `max-md:`. */
 const CARD =
   "rounded-3xl bg-float p-3 transition-shadow duration-200 " +
   "shadow-[var(--shadow-field)] focus-within:shadow-[var(--shadow-field-focus)] " +
-  "max-md:rounded-[var(--radius-composer)]! max-md:bg-glass max-md:px-2 max-md:pb-2 max-md:pt-2.5 " +
+  "max-md:rounded-[var(--radius-composer)]! max-md:bg-glass-field max-md:px-2 max-md:pb-2 max-md:pt-2.5 " +
   "max-md:shadow-[var(--shadow-field-float)]! max-md:focus-within:shadow-[var(--shadow-field-float)]!";
 
-/** The blur behind the phone's glass card. Inline: Lightning CSS strips `backdrop-filter` from
- *  classes. From md up the card is solid, so it draws nothing there. */
-const GLASS: React.CSSProperties = { backdropFilter: "blur(24px) saturate(1.6)", WebkitBackdropFilter: "blur(24px) saturate(1.6)" };
+/** The card closed (`data-collapsed`), the Claude app's (owner 2026-12-10, measured on its screenshots): on a
+ *  phone one row, 52 tall, a full pill 16 from the screen's sides (8 more than open), 8 inside; + · the
+ *  text (14 after the +) · send; the Skills and audience pills only while open (`data-open-only`). */
+const CLOSED =
+  "max-md:data-[collapsed]:flex max-md:data-[collapsed]:items-center max-md:data-[collapsed]:mx-2 max-md:data-[collapsed]:p-2 max-md:data-[collapsed]:rounded-full! " +
+  "max-md:data-[collapsed]:[&_[data-part=field-toolbar]]:contents max-md:data-[collapsed]:[&_[data-open-only]]:hidden " +
+  "max-md:data-[collapsed]:[&_textarea]:order-2 max-md:data-[collapsed]:[&_textarea]:ml-2.5 max-md:data-[collapsed]:[&_textarea]:min-w-0 max-md:data-[collapsed]:[&_textarea]:flex-1 " +
+  "max-md:data-[collapsed]:[&_[data-part=field-send]]:order-3";
+
+/** The blur behind the phone's glass card. Light, as the Claude app's (owner 2026-12-10: "the blur is
+ *  different"): the words under the field stay readable as shapes. Calibrated in iOS Safari against its
+ *  screenshots: 2px left them legible, 6 and up (and the 24 it had) wiped them out. No saturation.
+ *  Inline: Lightning CSS strips `backdrop-filter` from classes. From md up the card is solid, so it
+ *  draws nothing there. */
+const GLASS: React.CSSProperties = { backdropFilter: "blur(5px)", WebkitBackdropFilter: "blur(5px)" };
 
 /** A 32-tall control on the toolbar (a square with `w-8`), radius 8. A ghost in both themes, as
  *  claude.ai's composer controls are: no edge, a tint when hovered or open, and the text and icon in
@@ -127,7 +139,9 @@ const SQUARE =
  *  tint of its own, white 15% (the app's #4f4f4f on its card; a circle for an icon, a pill for
  *  words, as the app's model picker). The one place
  *  the new look keeps pill buttons (the owner ruled them out elsewhere on 2026-12-04). */
-const PHONE_CONTROL = "max-md:h-9 max-md:rounded-full max-md:bg-active";
+// The Claude app's controls on its field: #404040 on the #303030 card (owner 2026-12-10, measured), the
+// hover tint (white 7.5%); pressed or open they take the active one.
+const PHONE_CONTROL = "max-md:h-9 max-md:rounded-full max-md:bg-hover";
 const PHONE_CIRCLE = `${PHONE_CONTROL} max-md:w-9`;
 const PHONE_PILL = `${PHONE_CONTROL} max-md:px-3.5`;
 
@@ -252,7 +266,9 @@ export function ThreadField({
   const skillsWasOpen = useRef(false);
   const audienceWasOpen = useRef(false);
 
-  const focusText = () => textRef.current?.focus();
+  // `preventScroll`: the field is docked and always in view; on iOS a plain focus lets Safari pan the
+  // whole page for the keyboard (use-keyboard-viewport, owner 2026-12-10).
+  const focusText = () => textRef.current?.focus({ preventScroll: true });
 
   // The text grows with its content. A DOM write, no state: measured before paint.
   useLayoutEffect(() => {
@@ -270,7 +286,7 @@ export function ThreadField({
   useEffect(() => {
     if (pickedLabel && pickedLabel !== lastPicked.current) {
       if ((tool === "test" || tool === "edit") && !video) plusRef.current?.focus();
-      else textRef.current?.focus();
+      else textRef.current?.focus({ preventScroll: true });
     }
     lastPicked.current = pickedLabel;
   }, [pickedLabel, tool, video]);
@@ -314,6 +330,43 @@ export function ThreadField({
   // it is what the send does, so the toolbar's tag steps back to Skills.
   const videoChoice = video ? (bar?.videoSkill ?? null) : null;
   const picked = videoChoice ? null : (bar?.picked ?? null);
+
+  // Closed, as the Claude app's field when nothing is in it (owner 2026-12-10, "make also the collapsed
+  // state of it same as claude when closed"): on a phone, one row, a full pill, + · the text · send
+  // (`data-collapsed`, the classes below; from md up nothing changes). Open while anything in the field
+  // has the focus, and whenever it holds something: text, a file, a picked skill, a brief, a message, an
+  // open menu. Leaving the field closes it a moment later, not at once: on a phone the text loses the
+  // focus as a tap on Skills begins, and closing then would take Skills from under the finger.
+  const [focused, setFocused] = useState(false);
+  const blurTimer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (blurTimer.current !== null) window.clearTimeout(blurTimer.current);
+  }, []);
+  const collapsed =
+    !focused &&
+    value === "" &&
+    !(tool === "test" && brief) &&
+    !evidence &&
+    !video &&
+    !picked &&
+    !addVideoPill &&
+    !hasMessages &&
+    !moreOpen &&
+    !bar?.audience.open &&
+    !dragging;
+  const onFieldFocus = () => {
+    if (blurTimer.current !== null) window.clearTimeout(blurTimer.current);
+    blurTimer.current = null;
+    setFocused(true);
+  };
+  const onFieldBlur = (e: React.FocusEvent<HTMLFormElement>) => {
+    const form = e.currentTarget;
+    if (blurTimer.current !== null) window.clearTimeout(blurTimer.current);
+    blurTimer.current = window.setTimeout(() => {
+      blurTimer.current = null;
+      if (!form.contains(document.activeElement)) setFocused(false);
+    }, 200);
+  };
 
   // "+" is one button in both of its looks ("Add video" is the same node, widened), so a keyboard
   // user's focus on it survives the change when the picker stages a video.
@@ -450,12 +503,13 @@ export function ThreadField({
       aria-describedby={hasMessages ? errorsId : undefined}
       // Full width on its own row, inset 6 so the text starts just inside the toolbar's "+". On a
       // phone 17px, as the app's (never under 16: iOS Safari zooms into a smaller field), 12 in.
-      className="block w-full resize-none bg-transparent px-1.5 py-1 text-title font-[430] leading-6 text-foreground placeholder:text-foreground-muted focus:outline-none max-md:px-1 max-md:text-lead"
+      className="block w-full resize-none bg-transparent px-1.5 py-1 text-title font-[430] leading-6 text-foreground placeholder:text-foreground-muted focus:outline-none max-md:px-1 max-md:text-lead max-md:placeholder:text-foreground/55"
     />
   );
 
   const send = (
     <Button
+      data-part="field-send"
       // While a run streams this is Stop: a plain button whose click also cancels the
       // default action, because Stop ends the stream at once and the same node is a
       // submit again before the click's default action runs (composer.tsx, the second
@@ -497,6 +551,9 @@ export function ThreadField({
       <form
         data-testid="thread-field"
         data-dragging={dragging || undefined}
+        data-collapsed={collapsed || undefined}
+        onFocus={onFieldFocus}
+        onBlur={onFieldBlur}
         onSubmit={(e) => {
           setPickError(null);
           onSubmit(e);
@@ -531,7 +588,7 @@ export function ThreadField({
           const firstOther = files[0];
           if (firstOther) onDropFile(firstOther);
         }}
-        className={cn(CARD, dragging && "ring-2 ring-[color:var(--focus-ring)]")}
+        className={cn(CARD, CLOSED, dragging && "ring-2 ring-[color:var(--focus-ring)]")}
         style={GLASS}
       >
         {tool === "test" && brief && (
@@ -614,11 +671,11 @@ export function ThreadField({
         {text}
 
         {/* Row 2, the toolbar: + · Skills (or the picked skill) · the audience · send. */}
-        <div className="mt-2.5 flex items-center gap-1.5 max-md:gap-2">
+        <div data-part="field-toolbar" className="mt-2.5 flex items-center gap-1.5 max-md:gap-2">
           {plus}
-          {skills}
-          {audience}
-          <span className="flex-1" />
+          {skills && <span data-open-only="" className="contents">{skills}</span>}
+          {audience && <span data-open-only="" className="contents">{audience}</span>}
+          <span data-open-only="" className="flex-1" />
           {send}
         </div>
 

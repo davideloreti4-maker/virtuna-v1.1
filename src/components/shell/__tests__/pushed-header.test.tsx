@@ -27,16 +27,16 @@ describe("PushedHeader", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it("the title sits in a glass pill (fill, hairline, blur) that hugs it, one line, centred", () => {
+  it("the title sits in a glass pill (fill, rim, blur) that fills the middle, one line, centred (owner 2026-12-10)", () => {
     render(<PushedHeader title="Video · 0:29" onBack={vi.fn()} />);
     expect(classes(screen.getByRole("banner"))).toEqual(expect.arrayContaining(["flex", "h-11"]));
     expect(classes(pill())).toEqual(
-      expect.arrayContaining(["h-11", "rounded-full", "max-w-full", "bg-glass", "shadow-[var(--shadow-control)]"]),
+      expect.arrayContaining(["h-11", "w-full", "rounded-full", "max-w-full", "bg-glass", "shadow-[var(--shadow-glass)]"]),
     );
     expect(pill().style.backdropFilter).toBe(BLUR);
     const heading = screen.getByRole("heading", { level: 1, name: "Video · 0:29" });
     expect(pill()).toContainElement(heading);
-    expect(classes(heading)).toEqual(expect.arrayContaining(["truncate", "text-center"]));
+    expect(classes(heading)).toEqual(expect.arrayContaining(["truncate", "text-center", "text-meta", "font-[600]"]));
     // Its middle column takes the room between the two 44 sides and centres the pill in it.
     expect(classes(pill().parentElement!)).toEqual(expect.arrayContaining(["flex-1", "justify-center", "min-w-0"]));
   });

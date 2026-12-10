@@ -53,27 +53,16 @@ describe("/dev/home", () => {
     expect(props.recentOnDesktop).toBe(false);
   });
 
-  it.each(["empty", "chats", "plain", "picked", "simulate", "noname", "unlimited", "audience", "money"])("knows the state %s", async (state) => {
+  it.each(["empty", "chats", "plain", "picked", "simulate", "noname", "unlimited", "audience"])("knows the state %s", async (state) => {
     const Page = await load(true);
     const element = await Page(search({ state }));
     expect((element as { props: { state: string } }).props.state).toBe(state);
   });
 
-  // The state `money` (Earn, ruling 24b): what the row says comes from `earned`.
-  it.each<[string, Record<string, string>, number | null]>([
-    ["no earned: nothing earned", {}, 0],
-    ["earned in whole cents", { earned: "124050" }, 124050],
-    ["earned=0", { earned: "0" }, 0],
-    ["earned=none: the number could not be read", { earned: "none" }, null],
-    ["earned that is not a count of cents", { earned: "12.5" }, 0],
-    ["a negative earned", { earned: "-5" }, 0],
-    ["earned in words", { earned: "lots" }, 0],
-  ])("money, %s", async (_name, params, cents) => {
+  // The state `money` is gone with the line it drew (owner 2026-12-10: "remove the earned line").
+  it("the old state money is not found", async () => {
     const Page = await load(true);
-    const element = await Page(search({ state: "money", ...params }));
-    const props = (element as { props: { state: string; earnedCents: number | null } }).props;
-    expect(props.state).toBe("money");
-    expect(props.earnedCents).toBe(cents);
+    expect(await thrown(() => Page(search({ state: "money" })))).toMatch(/NEXT_HTTP_ERROR_FALLBACK;404/);
   });
 
   it("an unknown state is not found", async () => {

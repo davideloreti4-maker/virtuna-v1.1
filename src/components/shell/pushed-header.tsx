@@ -15,9 +15,9 @@ const TITLE_TRACKING: React.CSSProperties = { letterSpacing: "-0.014em" };
  * when there is one), one trailing action at the right (the shell gives it a 44 round glass button
  * too). Used by every screen that is pushed on top of a place: a thread, a result, a video, settings.
  *
- * The pill hugs its words and stays centred on the screen (the two sides are both 44); a long title
- * fills the room between the buttons and truncates. Title 15 / 640 tracked -0.014em, subtitle 12 / 500
- * in the secondary ink, 1 under it (the Claude app's "Remote Control" line). A screen with no title
+ * The pill fills the room between the two 44 sides, 12 from each, its words centred and truncated (owner
+ * 2026-12-10, measured on the Claude app: its title pill spans the middle). Title 13 / 600 tracked
+ * -0.014em, subtitle 11 / 400 at 75%, 1 under it (the app's "Remote Control" line). A screen with no title
  * (one that carries its own heading) shows no pill: an empty piece of glass would read as a control.
  *
  * Focus: the buttons keep the app-wide outside ring, not SHELL_FOCUS (the inset ring the sidebar rows
@@ -45,7 +45,9 @@ export function PushedHeader({
   trailing?: React.ReactNode;
   titleAs?: "h1" | "div";
 }) {
-  const titleClass = "w-full truncate text-center text-ui font-[640] leading-[1.2] text-foreground";
+  // The Claude app's (owner 2026-12-10, measured): title caps 9.5 (13 in Inter), semibold; subtitle caps 8
+  // (11), #c2c2b8 on the pill (the text at 75%).
+  const titleClass = "w-full truncate text-center text-meta font-[600] leading-[1.25] text-foreground";
   const shown = Boolean(title || subtitle);
   return (
     <header className="flex h-11 items-center gap-3">
@@ -59,13 +61,13 @@ export function PushedHeader({
           data-part="title-pill"
           style={shown ? GLASS : undefined}
           // It takes taps when drawn (the shell's band lets taps through around its parts).
-          className={cn("flex h-11 min-w-0 max-w-full flex-col items-center justify-center rounded-full px-5", shown && cn(GLASS_FILL, "pointer-events-auto"))}
+          className={cn("flex h-11 w-full min-w-0 max-w-full flex-col items-center justify-center rounded-full px-5", shown && cn(GLASS_FILL, "pointer-events-auto"))}
         >
           <Title style={TITLE_TRACKING} className={titleClass}>
             {title}
           </Title>
           {subtitle && (
-            <span className="mt-px w-full truncate text-center text-label font-medium leading-[1.2] text-foreground-secondary">
+            <span className="mt-px w-full truncate text-center text-caption font-normal leading-[1.25] text-foreground/75">
               {subtitle}
             </span>
           )}

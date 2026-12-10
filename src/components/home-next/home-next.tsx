@@ -10,16 +10,13 @@ import { useSideNavCollapse } from "@/components/shell/use-side-nav-collapse";
 import { useThreadActions } from "@/components/shell/use-thread-actions";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import { useThreadList, type ThreadSummary } from "@/hooks/queries";
-import { useEarn } from "@/hooks/queries/use-earn";
 import { libraryKeys, useLibraryRecent } from "@/hooks/queries/use-library";
 import { useProfile } from "@/hooks/queries/use-profile";
-import type { EarnPage } from "@/lib/earn/earn";
-import { MONEY_GOAL_CENTS, moneyWord, shortMoneyWord } from "@/lib/earn/earn-words";
 import type { LibraryChat, LibraryPage } from "@/lib/library/library-page";
 import { whenLabel } from "@/lib/time-ago";
 
 import { firstNameOf, greetingFor, initialsOf } from "./greeting";
-import { HomeScreen, type HomeFace, type HomeMoney, type HomeRecentRow, type HomeSkillId } from "./home-screen";
+import { HomeScreen, type HomeFace, type HomeRecentRow, type HomeSkillId } from "./home-screen";
 import { platformIdOf } from "@/components/brand/platform-logo";
 
 /**
@@ -36,8 +33,7 @@ import { platformIdOf } from "@/components/brand/platform-logo";
  * behind is asked for again, once for each state of the list. Nothing here is paid; a tap is a
  * navigation.
  *
- * "Money made" (Earn plan 2026-11-24, step C; ruling 18) is `useEarn()`: the one `GET /api/earn`, under
- * the key Earn's page reads, so every reader shares it. See `moneyOf`.
+ * No "Money made" line any more (owner 2026-12-10: "remove the earned line"), so Home does not read Earn.
  */
 
 export const HOME_RECENT_LIMIT = 3;
@@ -112,26 +108,6 @@ export function summaryAgrees(shown: readonly LibraryChat[], threads: readonly T
   );
 }
 
-/**
- * The "Money made" row from Earn's read (rulings 18 and 24):
- * - no answer yet: `loading` (the row's space is held);
- * - refused or failed with nothing to show (a funnel visitor's 404, signed out, an error): null, so no
- *   row, no space and no error on Home;
- * - answered: `shown`. The amount is what Whop reported, in money words, and "$0" when there is none
- *   (not enrolled, or the payment side not read: nothing earned through us is true). One case has no
- *   amount: an enrolled creator (`whop.username` set) whose number could not be read (`earnedCents`
- *   null) may have earned, so the row does not say "$0" to them. The goal it counts toward ("$65k",
- *   owner 2026-11-26) is `MONEY_GOAL_CENTS` in short words.
- * An answer once in stays: a later failed read does not take the row away.
- */
-export function moneyOf(earn: { data: EarnPage | undefined; isError: boolean }): HomeMoney | null {
-  if (earn.data === undefined) return earn.isError ? null : { state: "loading" };
-  const whop = earn.data?.whop;
-  const cents = typeof whop?.earnedCents === "number" ? whop.earnedCents : null;
-  const unread = Boolean(whop?.username) && cents === null;
-  return { state: "shown", amount: unread ? null : moneyWord(cents ?? 0), goal: shortMoneyWord(MONEY_GOAL_CENTS) };
-}
-
 export interface HomeNextProps {
   field: React.ReactNode;
   /** The remix carousel, drawn by the composer (it owns the drops' warm and the Remix handoff). */
@@ -194,7 +170,6 @@ export function HomeNext({
   const profilePending = isPending && failureCount === 0;
   const { data: threads } = useThreadList();
   const summary = useLibraryRecent();
-  const earn = useEarn();
   const actions = useThreadActions();
   const queryClient = useQueryClient();
   const { collapsed } = useSideNavCollapse();
@@ -233,7 +208,6 @@ export function HomeNext({
   return (
     <HomeScreen
       greeting={profilePending ? null : greetingFor(now, firstNameOf(profile?.name))}
-      money={moneyOf(earn)}
       remixes={remixes}
       opener={<MenuButton variant="picture" />}
       field={field}

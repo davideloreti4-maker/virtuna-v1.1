@@ -1492,6 +1492,19 @@ describe("final review: the dock and the reserve agree (8)", () => {
       expect(pixels(under!)).toBe(Number(added![1]));
     }
   });
+
+  it("on a phone the gap under the field shows the thread faint and soft, nothing above the field; a tap on the field does not pan the page (owner 2026-12-10)", async () => {
+    await renderComposer();
+    const dock = screen.getByTestId("next-field-dock");
+    const edge = dock.querySelector<HTMLElement>('[data-part="edge-bottom"]');
+    expect(edge).not.toBeNull();
+    // Against the column's foot (the field's), the dock's 8 tall: the gap, not above the field.
+    expect(edge).toHaveClass("absolute", "inset-x-0", "top-full", "h-2", "-z-10", "md:hidden");
+    expect(edge!.parentElement).toContainElement(field());
+    expect(dock.className).not.toMatch(/\bpt-/);
+    expect(dock).toHaveClass("pointer-events-none");
+    expect(dock).toHaveAttribute("data-keyboard-dock");
+  });
 });
 
 // Walkthrough 2026-12-04, both measured in prod (jsdom has no layout, so the browser was the
@@ -2032,14 +2045,16 @@ describe("task 6: the thread's header", () => {
   });
 });
 
-describe("no ground under the field (owner 2026-12-09: the Claude app's composer)", () => {
-  it("the dock draws nothing but the field's column: no base, no fade; the thread passes under it", async () => {
+describe("no band under the field (owner 2026-12-09: the Claude app's composer; its scroll edge 2026-12-10)", () => {
+  it("the dock draws the phone's scroll edge and the field's column, no band; the thread passes under it", async () => {
     threadFixture = seededThread();
     await renderComposer();
     await remixSlot();
     const dock = screen.getByTestId("next-field-dock");
     // Its one child is the field's column (positioned, for "Go to the latest"); nothing aria-hidden
-    // painted behind it, and the dock itself has no fill and lets taps through around the field.
+    // painted behind it but the phone's gap under the field (owner 2026-12-10, the Claude app's: the
+    // thread faint and soft there, not a band, see glass.tsx), and the dock itself has no fill and lets
+    // taps through around the field.
     expect(dock.children).toHaveLength(1);
     const column = dock.firstElementChild as HTMLElement;
     expect(column.contains(field())).toBe(true);

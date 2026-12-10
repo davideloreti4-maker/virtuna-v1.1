@@ -106,10 +106,12 @@ export const ChatIcon: ShellIcon = (props) => (
   </Glyph>
 );
 
-/** The phone's menu inside a chat, in Back's place: three equal lines. */
+/** The phone's menu inside a chat, in Back's place: the Claude app's (owner 2026-12-10, measured at 22 in
+ *  its 44 button), two lines 1.5 thick and 8.5 apart, the top 17.5 long and centred, the lower 11 from the
+ *  same left edge. */
 export const MenuIcon: ShellIcon = (props) => (
   <Glyph {...props}>
-    <path d="M5 7h14M5 12h14M5 17h14" />
+    <path d="M3.25 7.4h17.5M3.25 16.6h10.4" strokeWidth={1.64} />
   </Glyph>
 );
 

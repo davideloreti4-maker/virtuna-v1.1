@@ -590,9 +590,9 @@ describe('NextShell — the thread header names its audience', () => {
     expect(title.parentElement).toBe(sub.parentElement);
     expect(title.parentElement).toHaveAttribute('data-part', 'title-pill');
     expect(header.className).toContain('h-11');
-    // 12 / 500 in the secondary ink (the Claude app's subtitle line); the title keeps its tracking as an
-    // <h1> (inline).
-    expect(sub.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-label', 'font-medium', 'text-foreground-secondary', 'truncate']));
+    // 11 / 400 at 75% (the Claude app's subtitle line, measured 2026-12-10); the title keeps its tracking as
+    // an <h1> (inline).
+    expect(sub.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-caption', 'font-normal', 'text-foreground/75', 'truncate']));
     expect(title.style.letterSpacing).toBe('-0.014em');
   });
 
