@@ -8,7 +8,7 @@ import { createScrapingProvider } from "@/lib/scraping";
 import { createLogger } from "@/lib/logger";
 import { getCreditQuotaVerdict } from "@/lib/billing/quota";
 import { quotaRefusalBody } from "@/lib/billing/credit-gate";
-import { isProductSealed } from "@/lib/onboarding/product-seal";
+import { isProductSealedByQuota } from "@/lib/onboarding/product-seal";
 import { sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
 import { recordUsage } from "@/lib/billing/record-usage";
 import { CREDITS_PER_READING } from "@/lib/pricing";
@@ -416,7 +416,10 @@ async function handlePost(request: Request) {
     // $1 buys. Every response shape below — JSON, SSE complete, cache hit — passes through
     // this before it crosses the wire, so the verdict is never transmitted, not merely
     // hidden. The FULL result still persists server-side for the post-payment unlock.
-    const verdictSealed = await isProductSealed(supabase, user);
+    // With the plan (spec 2026-12-10 part 2): sealed for an anonymous visitor who bought nothing, read off the
+    // verdict above, which already read this caller's plan. One read, so a buyer the gate admits as a trialist is
+    // never sealed (and never loses the Test card below); a failed read there answers free, so the wall stays shut.
+    const verdictSealed = isProductSealedByQuota(user, quota);
     const sealForWire = <T extends object>(payload: T): T =>
       verdictSealed ? sealAnalysisPayload(payload) : payload;
     if (quota.enforced && !quota.allowed) {

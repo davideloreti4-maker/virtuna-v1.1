@@ -863,8 +863,12 @@ describe("POST /api/analyze — the funnel wall (verdict seal, §0b②)", () => 
    *  a HEAD count of delivered `reading_events` rows for the action, awaited off the builder
    *  itself (`.select(…).eq().eq().eq()`, no terminal call). Zero prior runs → the free Test is
    *  allowed. The demo fails CLOSED, so a builder that throws mid-chain 402s the request and the
-   *  seal below is never exercised at all. */
-  const anonClient = () => {
+   *  seal below is never exercised at all.
+   *
+   *  `plan` is the session's `user_subscriptions` row (null: nothing bought); every read of that table is
+   *  recorded by the columns it asks for in `planReads`. `testsDelivered` is the demo meter's count. */
+  const planReads: string[] = [];
+  const anonClient = (plan: Record<string, unknown> | null = null, testsDelivered = 0) => {
     const builder: Record<string, unknown> = {};
     builder.select = vi.fn(() => builder);
     builder.eq = vi.fn(() => builder);
@@ -872,7 +876,16 @@ describe("POST /api/analyze — the funnel wall (verdict seal, §0b②)", () => 
     builder.single = vi.fn(() => Promise.resolve({ data: null, error: null }));
     builder.maybeSingle = vi.fn(() => Promise.resolve({ data: null, error: null }));
     // No prior delivered runs — this visitor's one free Test is still owed to them.
-    builder.then = (resolve: (v: unknown) => void) => resolve({ count: 0, error: null });
+    builder.then = (resolve: (v: unknown) => void) => resolve({ count: testsDelivered, error: null });
+    const subscriptions = {
+      select: vi.fn((columns: string) => {
+        planReads.push(columns);
+        const q: Record<string, unknown> = {};
+        q.eq = vi.fn(() => q);
+        q.maybeSingle = vi.fn(() => Promise.resolve({ data: plan, error: null }));
+        return q;
+      }),
+    };
 
     return {
       auth: {
@@ -881,10 +894,13 @@ describe("POST /api/analyze — the funnel wall (verdict seal, §0b②)", () => 
           error: null,
         }),
       },
-      from: vi.fn(() => builder),
+      from: vi.fn((table: string) => (table === "user_subscriptions" ? subscriptions : builder)),
       rpc: vi.fn(() => Promise.resolve({ data: 0, error: null })),
     };
   };
+  beforeEach(() => {
+    planReads.length = 0;
+  });
 
   const parseCompleteEvent = (payload: string): Record<string, unknown> | null => {
     const m = payload.match(/event: complete\ndata: (.+)\n/);
@@ -943,6 +959,60 @@ describe("POST /api/analyze — the funnel wall (verdict seal, §0b②)", () => 
     expect(body.verdict_sealed).toBe(true);
     expect(body.heatmap).toBeNull();
     expect(body.personas).toBeNull();
+  });
+
+  // A $1 buyer stays anonymous until they confirm an email (spec 2026-12-10 part 2, "Unsealing paid buyers"). The
+  // wall here reads the plan off the credit gate's verdict: one plan read, so the gate that admits the buyer as a
+  // trialist and the wall that would seal them cannot disagree.
+  describe("an anonymous BUYER (trial running)", () => {
+    const trial = () => ({
+      user_id: "anon-1",
+      virtuna_tier: "free",
+      trial_started_at: new Date(Date.now() - 60_000).toISOString(),
+      trial_ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+
+    it("JSON path: admitted as a trialist (not the demo, whose one Test is spent), the full reception read, no seal", async () => {
+      const { createClient } = await import("@/lib/supabase/server");
+      // The demo's one free Test is already delivered: read as the demo, this run would be a 402 `demo_used`.
+      (createClient as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(anonClient(trial(), 1));
+      (aggregateScores as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(receptionResult);
+
+      const res = await POST(makeRequest(validInput, { Accept: "application/json" }));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+
+      expect(aggregateScores).toHaveBeenCalled();
+      expect(body.verdict_sealed).toBeUndefined();
+      expect(body.heatmap.weighted_curve).toEqual([0.8, 0.4]);
+      expect(body.personas).toHaveLength(1);
+      expect(body.persona_behavioral_aggregate).toEqual({ share_pct: 30, save_pct: 20 });
+      // The gate's read is the wall's: no read of the plan beyond it (the other is the daily ceiling's tier).
+      expect(planReads.filter((columns) => columns === "*")).toHaveLength(1);
+    });
+
+    it("SSE path: the complete event carries the reception read", async () => {
+      const { createClient } = await import("@/lib/supabase/server");
+      (createClient as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(anonClient(trial()));
+      (aggregateScores as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(receptionResult);
+
+      const complete = parseCompleteEvent(await readSSEPayload(await POST(makeRequest(validInput))));
+      expect(complete).not.toBeNull();
+      expect(complete!.verdict_sealed).toBeUndefined();
+      expect((complete!.heatmap as { weighted_curve: number[] }).weighted_curve).toEqual([0.8, 0.4]);
+    });
+
+    it("the same visitor with the trial ended: sealed again, and the spent demo refuses the run", async () => {
+      const { createClient } = await import("@/lib/supabase/server");
+      const ended = { ...trial(), trial_started_at: "2026-12-01T11:00:00Z", trial_ends_at: "2026-12-04T11:00:00Z" };
+      (createClient as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(anonClient(ended, 1));
+      (aggregateScores as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(receptionResult);
+
+      const res = await POST(makeRequest(validInput, { Accept: "application/json" }));
+      expect(res.status).toBe(402);
+      expect(await res.json()).toMatchObject({ reason: "demo_used" });
+      expect(aggregateScores).not.toHaveBeenCalled();
+    });
   });
 
   it("a REAL session keeps the full reception read — the wall never narrows a customer", async () => {

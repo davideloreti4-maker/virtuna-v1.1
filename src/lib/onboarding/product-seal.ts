@@ -14,6 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { payingRow } from "@/lib/billing/free-build";
 import { createLogger } from "@/lib/logger";
+import { isPaidPlanId } from "@/lib/pricing";
 
 import { isSealedVisitor } from "./verdict-seal";
 
@@ -36,4 +37,19 @@ export async function isProductSealed(
     log.error("plan read threw, sealing", { err: e instanceof Error ? e.message : String(e) });
     return true;
   }
+}
+
+/**
+ * The same wall, from the plan the request's credit gate already read. POST /api/analyze calls
+ * `getCreditQuotaVerdict` (quota.ts) before its wall, and that reads the same `user_subscriptions` row: taking the
+ * verdict's `tier` and `inTrial` keeps the request at one plan read, and the gate and the wall cannot disagree (a
+ * buyer admitted and billed as a trialist is never sealed, and never loses the run's Test card). The rule is
+ * `payingRow`'s: a paid plan or a running trial. The verdict's failed-read path answers tier `free`, not in a trial,
+ * so this fails closed as `isProductSealed` does.
+ */
+export function isProductSealedByQuota(
+  user: { is_anonymous?: boolean } | null | undefined,
+  quota: { tier: string; inTrial: boolean },
+): boolean {
+  return isSealedVisitor(user) && !(isPaidPlanId(quota.tier) || quota.inTrial);
 }
