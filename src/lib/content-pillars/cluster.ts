@@ -58,7 +58,8 @@ export interface ClusterResult {
 /** Abort rail. With thinking OFF a small clustering call is ~15s; 90s is generous headroom. */
 const CLUSTER_TIMEOUT_MS = 90_000;
 
-async function callModelJSON<T>(prompt: string, schema: z.ZodType<T>): Promise<T> {
+/** Exported for scripts/group-a-samples.mts (live sample); callers in src use clusterPillarsForAccount. */
+export async function callModelJSON<T>(prompt: string, schema: z.ZodType<T>): Promise<T> {
   const ai = getQwenClient();
   for (let attempt = 0; attempt < 2; attempt++) {
     const finalPrompt =
@@ -113,7 +114,8 @@ function indexedCaptions(posts: AccountPost[]): string {
 
 // ── first cluster ────────────────────────────────────────────────────────────────
 
-const FirstClusterSchema = z.object({
+/** Exported for scripts/group-a-samples.mts (live sample); callers in src use clusterPillarsForAccount. */
+export const FirstClusterSchema = z.object({
   pillars: z
     .array(
       z.object({
@@ -124,7 +126,8 @@ const FirstClusterSchema = z.object({
     .min(1),
 });
 
-function firstClusterPrompt(candidates: AccountPost[]): string {
+/** Exported for scripts/group-a-samples.mts (live sample); callers in src use clusterPillarsForAccount. */
+export function firstClusterPrompt(candidates: AccountPost[]): string {
   return `You are organizing a creator's recent short-form posts into their recurring CONTENT PILLARS — the ${MIN_PILLARS}–${MAX_PILLARS} themes their content keeps returning to (the level above any single post).
 
 Here are their posts, one per line, as [index] caption:

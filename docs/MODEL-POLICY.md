@@ -8,7 +8,7 @@
 > Tune `max_tokens` from logged `usage` after real traffic — values below are measured where noted,
 > else generous headroom rails.
 
-## 🔴 Current state, 2026-12-10 — one registry of roles (engine program Part 1a-i)
+## 🔴 Current state, 2026-12-10 — one registry of roles (engine program Parts 1a-i and 1a-ii)
 
 Every model call names a **role** and asks `roleModel(role)` (`src/lib/engine/qwen/roles.ts`) at call
 time. The registry maps each role to its model, a group, and where it is called (`where`). A guard
@@ -21,7 +21,7 @@ test (`qwen/__tests__/model-allowlist.test.ts`) fails if a model id appears anyw
 `QWEN_ROLE_<ROLE>=<model>` runs one role on another model. The key is the role name with dots turned
 into underscores, upper case: `chat.anonymous` → `QWEN_ROLE_CHAT_ANONYMOUS`, `apollo` →
 `QWEN_ROLE_APOLLO`, `audience.watch` → `QWEN_ROLE_AUDIENCE_WATCH`. Example:
-`QWEN_ROLE_CHAT_ANONYMOUS=qwen3.8-flash`.
+`QWEN_ROLE_CHAT_ANALYZE=qwen3.7-flash`.
 
 - The value is trimmed and read on every call. On Vercel an env change reaches the code with the next
   deploy.
@@ -50,7 +50,8 @@ Wherever the sections below name one of them as a seam or a rollback, that is hi
 | Words creators read | `chat` (signed-in chat, `chat` in `QWEN_CREATIVE_TOOLS`), `web` (the chat's web lookups), `write` (`creative()`: hooks, ideas, script, remix, the grounding brief) | `qwen4-max` |
 | Utility | `utility` (search distill, the thread summary fold, remix decode, the closing line under a skill run) | `qwen3.8-flash` |
 | Utility | `embedding` | `text-embedding-v3` |
-| Group A: scores nothing, moves in Part 1a-ii | `chat.fallback`, `chat.anonymous`, `chat.analyze`, `write.fallback`, `remix.revise`, `grounding.adapt`, `grounding.extract`, `judge.checkable`, `pillars`, `edit.agent`, `decode.live`, `intelligence` | `qwen3.7-flash` (legacy) |
+| Group A: scores nothing, 10 roles moved in Part 1a-ii | `chat.fallback`, `chat.analyze`, `write.fallback`, `remix.revise`, `grounding.adapt`, `judge.checkable`, `pillars`, `edit.agent`, `decode.live`, `intelligence` | `qwen3.8-flash`, thinking OFF (sent explicitly) |
+| Group A: held back in Part 1a-ii (`docs/engine/GROUP-A-MOVE-REPORT.md`) | `chat.anonymous` (the artefact guard blanked 11 holes in `qwen3.8-flash`'s 5 strategy answers vs 1 on `qwen3.7-flash`; the owner decides), `grounding.extract` (`qwen3.8-flash` paraphrased the connective words in 3/3 hook templates; held until Part 3's lock maps) | `qwen3.7-flash` (legacy), thinking OFF (sent explicitly) |
 | Group B: feeds a number creators see | `apollo`, `fold`, `text.read`, `characterize`, `lanes`, `simulate`, `pipeline.read`, `sim1.read`, `stimulus.vision`, `calibrate.synth`, `audience.watch`, `profile.bake.text`, `split.video` | `qwen3.7-flash` (legacy) |
 | Group B | `omni.video`, `split.audio` | `qwen3.5-omni-flash` (legacy) |
 | Group B | `asr` (Instagram audio) | `qwen3-asr-flash` |
@@ -69,15 +70,15 @@ The engine is moving onto **`qwen4-max`, `qwen3.8-flash`, `qwen3.8-omni-flash`**
 | Chat's web lookups | `web` → `qwen4-max`, thinking OFF (sent explicitly since 2026-12-07) | `QWEN_CREATIVE_TOOLS` without `web` → no web tools |
 | Hooks, ideas, script, remix adapt/revise, the grounding brief | `write` → `qwen4-max`, thinking ON (1500), through `creative.ts` | `QWEN_CREATIVE_TOOLS`: a tool that is off runs `write.fallback`, `remix.revise` or `grounding.adapt` |
 | Search distill, the closing line under a skill run (hooks, ideas, script, refine), remix decode | `utility` → `qwen3.8-flash`, thinking OFF (2026-12-07) | — |
+| Group A (10 of 12 roles: fallback chat, analyze chat, the fallback writers, remix revise, grounding adapt, checkable judge, pillars, edit agent, live decode, competitor intelligence) | → `qwen3.8-flash`, thinking OFF (2026-12-10, Part 1a-ii). Held on `qwen3.7-flash`: `chat.anonymous` (the artefact guard blanked 11 holes in `qwen3.8-flash`'s 5 answers vs 1 on `qwen3.7-flash`; the owner decides) and `grounding.extract` (`qwen3.8-flash` paraphrased the connective words in 3/3 hook templates; until Part 3's lock maps) | rollback per role: `QWEN_ROLE_<ROLE>=qwen3.7-flash`; a held role moves with `QWEN_ROLE_<ROLE>=qwen3.8-flash`; sample + gate: `docs/engine/GROUP-A-MOVE-REPORT.md` |
 
 **Split out, waiting for the owner's OK with a sample (owner ruling 2026-12-07), branch
 `claude/audience-build-models`:** the audience build (`calibrate.synth` → `qwen4-max`,
-`audience.watch` → `qwen3.8-omni-flash` with thinking sent off), content pillars (`pillars`) and the
-edit agent (`edit.agent`) (→ `qwen3.8-flash`), and `enable_thinking: false` on the two omni calls
-(`omni-analysis.ts`, `profile-bake.ts`'s person-video watch, both `omni.video`). The audience build
-writes the Audience ring %, the per-group weights and the ten viewers' lens; pillars write the
-Audience page's topic chips; the edit agent was never run live. Until that branch lands they stay
-where they were: `qwen3.7-flash`, the omni calls on `qwen3.5-omni-flash`.
+`audience.watch` → `qwen3.8-omni-flash` with thinking sent off), and `enable_thinking: false` on the
+two omni calls (`omni-analysis.ts`, `profile-bake.ts`'s person-video watch, both `omni.video`). The
+audience build writes the Audience ring %, the per-group weights and the ten viewers' lens. Until that
+branch lands they stay where they were: `qwen3.7-flash`, the omni calls on `qwen3.5-omni-flash`.
+Content pillars (`pillars`) and the edit agent (`edit.agent`) moved with Group A in Part 1a-ii.
 
 **Not moved yet — each shifts numbers creators see, so each needs the owner's OK and an
 `ENGINE_VERSION` bump:** the Group B roles above, among them the ten viewers (`fold`), the Apollo judge
@@ -89,12 +90,17 @@ Simulate / Read / Predict bands), characterize (`characterize`; the sealed stop 
 
 **Send `enable_thinking` explicitly.** The qwen3.5–3.8 series and qwen4-max think when the field is
 missing (DashScope docs; measured 2026-12-06 on the three new models: a small JSON call 2–3× slower,
-`max_tokens` ignored). Every call moved above sends it. Three calls still send nothing:
-`analyzeVideoWithOmni` (`omni-analysis.ts`) and the profile bake's person-video watch
-(`profile-bake.ts`), both on `qwen3.5-omni-flash`, where the missing-field default is **unmeasured**
-here; and the audience bake's watch (`enrich-signature.ts`, role `audience.watch` = `qwen3.7-flash`),
-which by the docs thinks inside its 600-token cap. All three feed numbers creators see, so they wait
-on the split-out branch.
+`max_tokens` ignored). Every call moved above sends it. Four calls still send nothing, the four
+`KNOWN_FLAGLESS` sites: `analyzeVideoWithOmni` (`omni-analysis.ts`) and the profile bake's
+person-video watch (`profile-bake.ts`), both on `qwen3.5-omni-flash`, where the missing-field default
+is **unmeasured** here; the audience bake's watch (`enrich-signature.ts`, role `audience.watch` =
+`qwen3.7-flash`), which by the docs thinks inside its 600-token cap; and the Instagram audio
+transcript (`qwen/transcribe.ts`, role `asr` = `qwen3-asr-flash`), where it is unchecked that the model
+accepts the field. All four feed numbers creators see: the first three wait on the split-out branch,
+the ASR call on its Part 1b sample.
+
+A guard test (`qwen/__tests__/thinking-explicit.test.ts`) fails on any request that does not name the
+flag; its `KNOWN_FLAGLESS` list holds the Group B sites still waiting for 1b.
 
 The sections below are history up to 2026-08-21 unless they say otherwise. Model names, file names
 and env seams in the history sections are as they were then; the roles above are what runs.
@@ -263,7 +269,7 @@ it. Live-proven on the SIM: thinking-off held identical verdict bands + better p
   (`engine/remix/revise.ts`). For a tool listed in `QWEN_CREATIVE_TOOLS` (unset = every tool) the
   call moves to the `write` role (qwen4-max) with thinking on, capped at
   `CREATIVE_THINKING_BUDGET` (1500). A tool that is off keeps its own params: its own role
-  (`write.fallback`, `remix.revise` or `grounding.adapt`, all `qwen3.7-flash`), thinking off, which is
+  (`write.fallback`, `remix.revise` or `grounding.adapt`, all `qwen3.8-flash` since 2026-12-10), thinking off, which is
   what the GENERATE / ADAPT rows in the table below describe. This count did not read
   production's `QWEN_CREATIVE_TOOLS`.
 
@@ -308,14 +314,14 @@ The Model column names the role in `roles.ts` and its default today. Any row rol
 |------|-----------|-------|----------|-----------|-----------------|-------|
 | **SIMULATE** N=1 | `run-flash-text-mode` (react/script opener) | `text.read` → `qwen3.7-flash` | OFF | 1000 | — | measured ~400–500, ×2 rail |
 | **SIMULATE** batch | `run-flash-text-mode` (hooks/ideas/remix, N≤5) | `text.read` → `qwen3.7-flash` | OFF | 3500 | — | measured ~1.9k @ N=5, ×~1.8 rail |
-| **GENERATE** hooks | `hooks-runner` | `write.fallback` → `qwen3.7-flash` (tool off; on: `write`, above) | OFF | 1500 | — | measured 587/791, ×~2 rail |
-| **GENERATE** ideas | `ideas-runner` | `write.fallback` → `qwen3.7-flash` (tool off) | OFF | 2000 | — | est. (richer × 4) |
-| **GENERATE** script | `script-runner` | `write.fallback` → `qwen3.7-flash` (tool off) | OFF | 2000 | — | est. (beats) |
-| **ADAPT** | `remix/adapt` | `write.fallback` → `qwen3.7-flash` (tool off) | OFF | 1200 | — | rail |
+| **GENERATE** hooks | `hooks-runner` | `write.fallback` → `qwen3.8-flash` (2026-12-10; tool off; on: `write`, above) | OFF | 1500 | — | measured 587/791, ×~2 rail |
+| **GENERATE** ideas | `ideas-runner` | `write.fallback` → `qwen3.8-flash` (2026-12-10; tool off) | OFF | 2000 | — | est. (richer × 4) |
+| **GENERATE** script | `script-runner` | `write.fallback` → `qwen3.8-flash` (2026-12-10; tool off) | OFF | 2000 | — | est. (beats) |
+| **ADAPT** | `remix/adapt` | `write.fallback` → `qwen3.8-flash` (2026-12-10; tool off) | OFF | 1200 | — | rail |
 | **DECODE** | `remix/decode` | `utility` → `qwen3.8-flash` (2026-12-07) | OFF | 1400 | — | rail. Live 2026-12-07 on the comedy fixture: 4 beats, 6.6 s |
 | **CLOSING LINE** | the 4 tool-route follow-ups (hooks, ideas, script, refine) | `utility` → `qwen3.8-flash` (2026-12-07) | OFF | 2000 | — | one line under the cards; streamed |
-| **CONVERSE** chat | `chat-runner` (`chat.fallback`), `analyze/[id]/chat` (`chat.analyze`) (the tool-route follow-ups moved to CLOSING LINE, 2026-12-07) | `chat.fallback` / `chat.analyze` → `qwen3.7-flash` | OFF | 2000 | — | bound runaway; streamed |
-| **CONVERSE** composed-card chat | `chat-agent-loop` (the live `/api/tools/chat` path) | `chat` → `qwen4-max` for signed-in turns that can make things (`chat` in `QWEN_CREATIVE_TOOLS`, else `chat.fallback`); visitor turns, which bind no generator, run `chat.anonymous` → `qwen3.7-flash` | OFF for both (sent explicitly) | 4000 | — | the highest-volume model call in the product. Thinking was ON for every composing turn (= every signed-in turn, `COMPOSED_CARDS` default ON) until 2026-12-07. On qwen4-max it cost ~4 s to first text (6.3 / 5.0 s vs 1.9 / 1.8 s off, 2026-12-06); the card rate held without it on comparison asks (6/6 off on local dev vs 5/6 on prod the day before, n=6 per arm). Re-measured 2026-12-07 on qwen4-max with thinking off (local dev, `scripts/probe-composed-card-rate.ts` asks 2-4, one fresh thread each): 2/3 carded — endings (first text 13.9 s) and story-time structure (15.1 s) composed a card; the format breakdown ran 3 library searches and answered in prose (~87 s, machine heavily loaded). With the comparison check (6/6), 8/9. One sample per ask, so a rate, not a verdict; rollback is `CHAT_THINKING=true` + redeploy. `composing` still drives rounds + budget. Rollback seam: `CHAT_THINKING=true` (budget 1500 on qwen4-max) |
+| **CONVERSE** chat | `chat-runner` (`chat.fallback`), `analyze/[id]/chat` (`chat.analyze`) (the tool-route follow-ups moved to CLOSING LINE, 2026-12-07) | `chat.fallback` / `chat.analyze` → `qwen3.8-flash` (2026-12-10) | OFF | 2000 | — | bound runaway; streamed |
+| **CONVERSE** composed-card chat | `chat-agent-loop` (the live `/api/tools/chat` path) | `chat` → `qwen4-max` for signed-in turns that can make things (`chat` in `QWEN_CREATIVE_TOOLS`, else `chat.fallback`); visitor turns, which bind no generator, run `chat.anonymous` → `qwen3.7-flash`. A visitor's turn is not offered `emit_card` (2026-12-10, `cardsBound`), and a visitor cannot open persona or meet chat: the route drops their `personaGrounding`, so the turn stays on this guarded loop (2026-12-10) | OFF for both (sent explicitly) | 4000 | — | the highest-volume model call in the product. Thinking was ON for every composing turn (= every signed-in turn, `COMPOSED_CARDS` default ON) until 2026-12-07. On qwen4-max it cost ~4 s to first text (6.3 / 5.0 s vs 1.9 / 1.8 s off, 2026-12-06); the card rate held without it on comparison asks (6/6 off on local dev vs 5/6 on prod the day before, n=6 per arm). Re-measured 2026-12-07 on qwen4-max with thinking off (local dev, `scripts/probe-composed-card-rate.ts` asks 2-4, one fresh thread each): 2/3 carded — endings (first text 13.9 s) and story-time structure (15.1 s) composed a card; the format breakdown ran 3 library searches and answered in prose (~87 s, machine heavily loaded). With the comparison check (6/6), 8/9. One sample per ask, so a rate, not a verdict; rollback is `CHAT_THINKING=true` + redeploy. `composing` still drives rounds + budget. Rollback seam: `CHAT_THINKING=true` (budget 1500 on qwen4-max) |
 | **TEXT-ANALYZE** (no-video path) | `pipeline.ts` gemini_analysis | `pipeline.read` → `qwen3.7-flash` | OFF | 2000 | — | fixed 2026-06-25 (was unbounded + thinking-unset) |
 | **FOLD** (Read audience sim) | `wave3/fold` | `fold` → `qwen3.7-flash` (video, deaf) | OFF | 8000 | — | 10 personas × N segments; independence directive is the diversity lever. ✅ **validated live 2026-06-26** (5-seg video: 40.9s/90s, diversity 0.31 first-attempt no-retry, 0.56¢; `scripts/fold-validate-r1.ts`) |
 | **CALIBRATE** synth | `audience/enrich-signature` (synth call) | `calibrate.synth` → `qwen3.7-flash` | OFF | 8000 | — | v2 persona output (~3.5k) + headroom. ✅ **on flash** — raw flash was 0/7 (Σshares 0.75–0.85); normalize-shares + `liftFlattenedAudience()` + 1 retry → 3/3, ~12× cheaper, ~2× faster. Rollback: `QWEN_ROLE_CALIBRATE_SYNTH` |

@@ -313,7 +313,8 @@ describe("runChatAgentStream — the final fix wave (C1, I2, Minor 1)", () => {
       model: "m",
       seed: 1,
       signal: stop.signal,
-      skills: [],
+      // A paying creator's turn: a turn that binds no generator is offered no emit_card at all.
+      skills: [hooksSkill(async () => ({ blocks: [], warnings: [] }))],
       remix: { service: {} as never, userId: "u1", getBlueprint, updateVariantScript: vi.fn(), reviseBeats: vi.fn() },
     });
     expect(inp.onBlock).not.toHaveBeenCalled();
@@ -330,7 +331,7 @@ describe("runChatAgentStream — the final fix wave (C1, I2, Minor 1)", () => {
       model: "m",
       seed: 1,
       signal: new AbortController().signal,
-      skills: [],
+      skills: [hooksSkill(async () => ({ blocks: [], warnings: [] }))],
     });
     expect(inp.onBlock).toHaveBeenCalled();
   });

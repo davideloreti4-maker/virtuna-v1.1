@@ -6,7 +6,8 @@
  * `roleModel("write")` (roles.ts) with thinking on and capped at `CREATIVE_THINKING_BUDGET` tokens, the answer
  * ceiling becomes `CREATIVE_MAX_TOKENS`, and `temperature` and `seed` are dropped: they are the scoring
  * calls' determinism levers (`client.ts`), and the writing calls were measured without them. For a tool
- * that is off, the params come back untouched, so each tool can go back to `qwen3.7-flash` alone.
+ * that is off, the params come back untouched, so each tool can go back alone to its fallback role
+ * (roles.ts: `write.fallback`, `remix.revise`, `grounding.adapt`, on `qwen3.8-flash`).
  *
  * `QWEN_CREATIVE_TOOLS` lists the tools that are on, comma-separated: unset = every tool, empty = none.
  * Read on every call.
