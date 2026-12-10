@@ -170,34 +170,46 @@ export interface SheetView {
 /**
  * The build sheet. `local` (this tab's knowledge) says whether the first Test plays the latest post or a video of
  * theirs while it runs: the read names the subject only once the result is in.
+ *
+ * When nothing builds (no build yet: before the plan lands or before a niche is given; a thin build; a failed one not
+ * retried, which gets no retry and no mail) the sheet makes no promise: the status line, and the close button only.
  */
-export function sheetOf(fr: FirstRunData, local: FirstRunLocal = NO_LOCAL): SheetView {
+export function sheetOf(fr: FirstRunData, local: FirstRunLocal): SheetView {
   const b = fr.build;
   const described = fr.noAccount || b?.kind === "described";
   const plan = described ? CALIBRATION_PLAN_DESCRIBED : CALIBRATION_PLAN;
   const ready = isReady(fr);
   const step = ready ? plan.length : (b?.step ?? 0);
   const going = isBuilding(fr);
+  const stopped = !b || b.status === "thin" || (b.status === "failed" && !b.retrying);
   const result = fr.test.status === "done" && fr.test.resultId !== null;
   const upload = testsUpload(fr, local);
-  const line = !ready
-    ? W.sheet.background
-    : result
-      ? W.sheet.resultIn
-      : testFailed(fr, local)
-        ? W.card.failed
-        : !upload
-          ? W.sheet.playing
-          : fr.test.status === "running"
-            ? W.card.playing
-            : W.sheet.readyNoAccount;
+  const line = stopped
+    ? statusOf(fr).text
+    : !ready
+      ? W.sheet.background
+      : result
+        ? W.sheet.resultIn
+        : testFailed(fr, local)
+          ? W.card.failed
+          : !upload
+            ? W.sheet.playing
+            : fr.test.status === "running"
+              ? W.card.playing
+              : W.sheet.readyNoAccount;
   return {
     title: ready ? W.sheet.ready : W.sheet.building,
     ready,
     lit: litOf(fr),
     steps: plan.map((name, i) => ({ name, at: i < step ? "done" : i === step && going ? "now" : "next" })),
     line,
-    button: !ready ? { label: W.sheet.lookAround, action: "close" } : result ? { label: W.sheet.seeResult, action: "result" } : { label: W.sheet.done, action: "close" },
+    button: stopped
+      ? { label: W.sheet.done, action: "close" }
+      : !ready
+        ? { label: W.sheet.lookAround, action: "close" }
+        : result
+          ? { label: W.sheet.seeResult, action: "result" }
+          : { label: W.sheet.done, action: "close" },
     evidence: !described && b && b.videosRead > 0 ? { count: b.videosRead, covers: b.coverUrl ? [b.coverUrl] : [] } : null,
   };
 }

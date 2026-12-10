@@ -119,7 +119,7 @@ describe("the upload row", () => {
 
 describe("the build sheet", () => {
   it("building: the steps with their marks, the background line, Look around, the evidence", () => {
-    expect(sheetOf(fr({}, { step: 1, videosRead: 12, coverUrl: "https://cdn.example/c.jpg" }))).toEqual({
+    expect(sheetOf(fr({}, { step: 1, videosRead: 12, coverUrl: "https://cdn.example/c.jpg" }), NO_LOCAL)).toEqual({
       title: "Building your audience", ready: false, lit: 3,
       steps: [
         { name: CALIBRATION_PLAN[0], at: "done" },
@@ -131,13 +131,45 @@ describe("the build sheet", () => {
     });
   });
   it("ready: playing now / Done; result in: See your first result", () => {
-    expect(sheetOf(fr({}, { status: "done", step: 3 }, { status: "running", subject: "latest" }))).toMatchObject({ title: "Your audience is ready", line: W.sheet.playing, button: { label: "Done", action: "close" } });
-    expect(sheetOf(fr({}, { status: "done", step: 3 }, { status: "done", resultId: "r1" }))).toMatchObject({ line: W.sheet.resultIn, button: { label: "See your first result", action: "result" } });
+    expect(sheetOf(fr({}, { status: "done", step: 3 }, { status: "running", subject: "latest" }), NO_LOCAL)).toMatchObject({ title: "Your audience is ready", line: W.sheet.playing, button: { label: "Done", action: "close" } });
+    expect(sheetOf(fr({}, { status: "done", step: 3 }, { status: "done", resultId: "r1" }), NO_LOCAL)).toMatchObject({ line: W.sheet.resultIn, button: { label: "See your first result", action: "result" } });
   });
   it("a niche: its own step names, no evidence card", () => {
-    const s = sheetOf(fr({ noAccount: true }, { kind: "described", handle: null, videosRead: 8 }));
+    const s = sheetOf(fr({ noAccount: true }, { kind: "described", handle: null, videosRead: 8 }), NO_LOCAL);
     expect(s.steps.map((x) => x.name)).toEqual([...CALIBRATION_PLAN_DESCRIBED]);
     expect(s.evidence).toBeNull();
+  });
+});
+
+describe("the build sheet when nothing builds: the status line, no promise, the close button only", () => {
+  const DONE = { label: W.sheet.done, action: "close" };
+
+  it("no build yet: a buyer without an account before their niche, or before the plan lands", () => {
+    expect(sheetOf(fr({ noAccount: true, handle: null }, null), NO_LOCAL)).toEqual({
+      title: W.sheet.building, ready: false, lit: 0,
+      steps: CALIBRATION_PLAN_DESCRIBED.map((name) => ({ name, at: "next" })),
+      line: W.status.nicheFirst, button: DONE, evidence: null,
+    });
+    expect(sheetOf(fr({ plan: false }, null), NO_LOCAL)).toMatchObject({ line: W.status.startingTrial, button: DONE });
+  });
+
+  it("a thin build: what could not be read, where it stopped", () => {
+    expect(sheetOf(fr({}, { status: "thin", step: 1 }), NO_LOCAL)).toMatchObject({
+      line: "We couldn't read @sierra. It may be private or have no posts yet.",
+      button: DONE,
+      lit: 3,
+      steps: [
+        { name: CALIBRATION_PLAN[0], at: "done" },
+        { name: CALIBRATION_PLAN[1], at: "next" },
+        { name: CALIBRATION_PLAN[2], at: "next" },
+      ],
+    });
+    expect(sheetOf(fr({ noAccount: true, handle: null }, { kind: "described", handle: null, status: "thin" }), NO_LOCAL)).toMatchObject({ line: W.status.nicheThin, button: DONE });
+  });
+
+  it("a failed build that is not retried: on our side; one that is retried still builds in the background", () => {
+    expect(sheetOf(fr({}, { status: "failed" }), NO_LOCAL)).toMatchObject({ line: W.status.failed, button: DONE });
+    expect(sheetOf(fr({}, { status: "queued", retrying: true }), NO_LOCAL)).toMatchObject({ line: W.sheet.background, button: { label: W.sheet.lookAround, action: "close" } });
   });
 });
 
@@ -166,16 +198,16 @@ describe("the build sheet, with this tab's knowledge (the read names the first T
   const readyAccount = (test: Partial<FirstRunTest>) => fr({}, { status: "done", step: 3 }, test);
 
   it("a video of theirs: playing while it runs, else add one", () => {
-    expect(sheetOf(readyNiche({ status: "running" })).line).toBe(W.card.playing);
-    expect(sheetOf(readyNiche({ status: "ready" })).line).toBe(W.sheet.readyNoAccount);
+    expect(sheetOf(readyNiche({ status: "running" }), NO_LOCAL).line).toBe(W.card.playing);
+    expect(sheetOf(readyNiche({ status: "ready" }), NO_LOCAL).line).toBe(W.sheet.readyNoAccount);
     expect(sheetOf(readyAccount({ status: "ready" }), { ...NO_LOCAL, testFailure: "untestable" }).line).toBe(W.sheet.readyNoAccount);
     expect(sheetOf(readyAccount({ status: "running" }), { ...NO_LOCAL, testFailure: "no_latest" }).line).toBe(W.card.playing);
   });
 
   it("the latest post playing; a Test that did not finish says so", () => {
-    expect(sheetOf(readyAccount({ status: "running" })).line).toBe(W.sheet.playing);
+    expect(sheetOf(readyAccount({ status: "running" }), NO_LOCAL).line).toBe(W.sheet.playing);
     expect(sheetOf(readyAccount({ status: "ready" }), { ...NO_LOCAL, testFailure: "failed" })).toMatchObject({ line: W.card.failed, button: { label: "Done", action: "close" } });
-    expect(sheetOf(readyAccount({ status: "failed" })).line).toBe(W.card.failed);
-    expect(sheetOf(readyNiche({ status: "failed" })).line).toBe(W.card.failed);
+    expect(sheetOf(readyAccount({ status: "failed" }), NO_LOCAL).line).toBe(W.card.failed);
+    expect(sheetOf(readyNiche({ status: "failed" }), NO_LOCAL).line).toBe(W.card.failed);
   });
 });
