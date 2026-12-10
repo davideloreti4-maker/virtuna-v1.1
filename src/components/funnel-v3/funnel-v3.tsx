@@ -24,6 +24,7 @@ import { pickedPlanOf, writePickedPlan } from "@/lib/paywall/picked-plan";
 
 import { AccountScreen } from "./account-screen";
 import { GoalScreen } from "./goal-screen";
+import { LockedScreen } from "./locked-screen";
 import { usePrepared } from "./use-prepared";
 import { V3Header } from "./v3-header";
 
@@ -49,8 +50,8 @@ function correctAddress(step: V3Step, pay: V3Pay): void {
   if (`${window.location.pathname}${window.location.search}` !== href) window.history.replaceState(null, "", href);
 }
 
-// `member` (a signed-in account without a plan), `pay` and `notice` are read by the locked screen and the checkout
-// sheet (Tasks 14–15); until those land they are kept here, unread.
+// `member` (a signed-in account without a plan) and `pay` are read by the checkout sheet (Task 15); until it lands they
+// are kept here, unread.
 function Body({ member: _member }: { member: boolean }) {
   const router = useRouter();
   const [first] = useState(() => {
@@ -63,7 +64,7 @@ function Body({ member: _member }: { member: boolean }) {
   const [answers, setAnswers] = useState<FunnelV3Answers>(first.answers);
   const [step, setStep] = useState<V3Step>(first.step);
   const [_pay, setPay] = useState<V3Pay>(first.pay);
-  const [_notice] = useState<"payment-failed" | null>(first.payment === "failed" ? "payment-failed" : null);
+  const [notice] = useState<"payment-failed" | null>(first.payment === "failed" ? "payment-failed" : null);
   // The answers as last written (`answer` sets it with the state): read by the popstate listener and a screen's event,
   // so the event carries the answers given on the way to it.
   const latest = useRef(first.answers);
@@ -178,7 +179,8 @@ function Body({ member: _member }: { member: boolean }) {
           />
         </div>
       ) : null}
-      {/* Task 14 renders the locked screen here (`notice`); Task 15 the checkout sheet over it (`pay`, `member`). */}
+      {step === "locked" ? <LockedScreen answers={answers} prepared={prepared} notice={notice} onBuild={() => go("locked", "email")} /> : null}
+      {/* Task 15 renders the checkout sheet over the locked screen here (`pay`, `member`). */}
     </div>
   );
 }

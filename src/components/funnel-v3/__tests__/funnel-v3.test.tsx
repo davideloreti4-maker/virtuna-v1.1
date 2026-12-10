@@ -183,4 +183,24 @@ describe("FunnelV3", () => {
     expect(window.location.search).toBe("?step=locked");
     expect(steps()).toEqual(["locked"]);
   });
+
+  it("the locked screen (Task 14): back from a failed payment it says so; its button opens the email step", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", handle: "sierra", platform: "tiktok" }));
+    window.history.replaceState(null, "", "/start?step=locked&payment=failed");
+    render(<FunnelV3 member={false} />);
+    expect(screen.getByRole("heading", { name: "Your audience is ready to build" })).toBeTruthy();
+    expect(screen.getByText("@sierra")).toBeTruthy();
+    expect(screen.getAllByText("The payment didn't go through. Nothing was charged.").length).toBeGreaterThan(0);
+    expect(prepared.prepareCheckout).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
+    expect(window.location.search).toBe("?step=locked&pay=email");
+  });
+
+  it("the locked screen with no failed payment says nothing over its button", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "sell", noAccount: true }));
+    window.history.replaceState(null, "", "/start?step=locked");
+    render(<FunnelV3 member={false} />);
+    expect(screen.getByText("Your niche")).toBeTruthy();
+    expect(screen.queryByText("The payment didn't go through. Nothing was charged.")).toBeNull();
+  });
 });
