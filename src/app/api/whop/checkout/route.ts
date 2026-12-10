@@ -116,9 +116,12 @@ export async function POST(request: Request) {
     const funnelReturn = funnel === "v2" ? funnelReturnPath(await ownAudienceId(supabase, user.id, funnelAudienceId)) : null;
     // Funnel v3 (spec 2026-12-10 part 1): Home's first run. A server literal; nothing from the request.
     const v3Return = funnel === "v3" ? FUNNEL_V3_RETURN_PATH : null;
-    // The anonymous buyer has no email; the funnel's step 1 kept one. Whop charges the address locked in its form,
-    // which is the same one. A read failure never blocks a purchase. No email at all stays `undefined`, so
-    // JSON.stringify leaves the key out: the wire format Whop has always received (never `null`).
+    // The anonymous buyer has no email. The checkout is prepared on the locked screen, before the checkout's step 1
+    // asks for one, so this read normally finds none and the metadata goes without; it finds the step-1 email when the
+    // checkout is prepared again later (a reload on the card step, or a renewal after Whop refused a session). Whop
+    // charges the address locked in its form, which is that same one. A read failure never blocks a purchase. No email
+    // at all stays `undefined`, so JSON.stringify leaves the key out: the wire format Whop has always received (never
+    // `null`).
     let buyerEmail: string | undefined = user.email;
     if (!buyerEmail && funnel === "v3") {
       const { data: lead, error: leadError } = await supabase.from("funnel_leads").select("email").eq("user_id", user.id).maybeSingle();
