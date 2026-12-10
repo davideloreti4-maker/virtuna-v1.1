@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordServerEvent } from "@/lib/analytics/server-event";
 import { stampOnboardingOnce } from "@/lib/onboarding/onboarding-stamp";
 
+import { kickBuildLater, queueBuildFromLead } from "./build-queue";
 import { readLead } from "./lead";
 
 /**
@@ -10,7 +11,8 @@ import { readLead } from "./lead";
  * (no abandoned mail), the buyer's onboarding is stamped (the middleware sends a signed-in user without it from /home
  * to /start, which sends a paying one back: a loop; an anonymous buyer is exempt from that gate, and the stamp is
  * true for them too), Whop's buyer email is the lead's (step 2 locked it), which turns on the plan move, and the
- * server records `trial_started`. Part 2 queues the build here. Never throws: the grant already stands.
+ * server records `trial_started`. Then the build is queued and the runner asked (part 2). Never throws: the grant
+ * already stands.
  *
  * A write the database refuses is logged and the next step still runs: each is independent of the others.
  */
@@ -40,6 +42,14 @@ export async function onTrialStarted(db: SupabaseClient, userId: string, now: Da
       userId,
       payload: { flow: "v3", goal: lead.goal, platform: lead.platform, noAccount: lead.no_account },
     });
+    // Part 2: the buyer's audience builds on the server from now on, the tab open or not. Its own try: a queue that
+    // fails leaves the grant and the stamps above as they are; Home's read queues it again.
+    try {
+      const build = await queueBuildFromLead(db, lead, now);
+      if (build) kickBuildLater(build.id);
+    } catch (e) {
+      console.error("[funnel-v3] build not queued on the grant", e);
+    }
   } catch (e) {
     console.error("[funnel-v3] onTrialStarted failed", e);
   }
