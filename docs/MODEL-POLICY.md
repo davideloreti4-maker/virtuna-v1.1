@@ -21,7 +21,7 @@ test (`qwen/__tests__/model-allowlist.test.ts`) fails if a model id appears anyw
 `QWEN_ROLE_<ROLE>=<model>` runs one role on another model. The key is the role name with dots turned
 into underscores, upper case: `chat.anonymous` → `QWEN_ROLE_CHAT_ANONYMOUS`, `apollo` →
 `QWEN_ROLE_APOLLO`, `audience.watch` → `QWEN_ROLE_AUDIENCE_WATCH`. Example:
-`QWEN_ROLE_CHAT_ANONYMOUS=qwen3.7-flash`.
+`QWEN_ROLE_CHAT_ANALYZE=qwen3.7-flash`.
 
 - The value is trimmed and read on every call. On Vercel an env change reaches the code with the next
   deploy.
@@ -50,7 +50,8 @@ Wherever the sections below name one of them as a seam or a rollback, that is hi
 | Words creators read | `chat` (signed-in chat, `chat` in `QWEN_CREATIVE_TOOLS`), `web` (the chat's web lookups), `write` (`creative()`: hooks, ideas, script, remix, the grounding brief) | `qwen4-max` |
 | Utility | `utility` (search distill, the thread summary fold, remix decode, the closing line under a skill run) | `qwen3.8-flash` |
 | Utility | `embedding` | `text-embedding-v3` |
-| Group A: scores nothing, moved in Part 1a-ii | `chat.fallback`, `chat.anonymous`, `chat.analyze`, `write.fallback`, `remix.revise`, `grounding.adapt`, `grounding.extract`, `judge.checkable`, `pillars`, `edit.agent`, `decode.live`, `intelligence` | `qwen3.8-flash`, thinking OFF (sent explicitly) |
+| Group A: scores nothing, 10 roles moved in Part 1a-ii | `chat.fallback`, `chat.analyze`, `write.fallback`, `remix.revise`, `grounding.adapt`, `judge.checkable`, `pillars`, `edit.agent`, `decode.live`, `intelligence` | `qwen3.8-flash`, thinking OFF (sent explicitly) |
+| Group A: held back in Part 1a-ii (`docs/engine/GROUP-A-MOVE-REPORT.md`) | `chat.anonymous` (the artefact guard blanked 11 holes in `qwen3.8-flash`'s 5 strategy answers vs 1 on `qwen3.7-flash`; the owner decides), `grounding.extract` (`qwen3.8-flash` paraphrased the connective words in 3/3 hook templates; held until Part 3's lock maps) | `qwen3.7-flash` (legacy), thinking OFF (sent explicitly) |
 | Group B: feeds a number creators see | `apollo`, `fold`, `text.read`, `characterize`, `lanes`, `simulate`, `pipeline.read`, `sim1.read`, `stimulus.vision`, `calibrate.synth`, `audience.watch`, `profile.bake.text`, `split.video` | `qwen3.7-flash` (legacy) |
 | Group B | `omni.video`, `split.audio` | `qwen3.5-omni-flash` (legacy) |
 | Group B | `asr` (Instagram audio) | `qwen3-asr-flash` |
@@ -69,7 +70,7 @@ The engine is moving onto **`qwen4-max`, `qwen3.8-flash`, `qwen3.8-omni-flash`**
 | Chat's web lookups | `web` → `qwen4-max`, thinking OFF (sent explicitly since 2026-12-07) | `QWEN_CREATIVE_TOOLS` without `web` → no web tools |
 | Hooks, ideas, script, remix adapt/revise, the grounding brief | `write` → `qwen4-max`, thinking ON (1500), through `creative.ts` | `QWEN_CREATIVE_TOOLS`: a tool that is off runs `write.fallback`, `remix.revise` or `grounding.adapt` |
 | Search distill, the closing line under a skill run (hooks, ideas, script, refine), remix decode | `utility` → `qwen3.8-flash`, thinking OFF (2026-12-07) | — |
-| Group A (12 roles: anonymous and fallback chat, analyze chat, the fallback writers, remix revise, grounding adapt/extract, checkable judge, pillars, edit agent, live decode, competitor intelligence) | → `qwen3.8-flash`, thinking OFF (2026-12-10, Part 1a-ii) | rollback per role: `QWEN_ROLE_<ROLE>=qwen3.7-flash`; sample + gate: `docs/engine/GROUP-A-MOVE-REPORT.md` |
+| Group A (10 of 12 roles: fallback chat, analyze chat, the fallback writers, remix revise, grounding adapt, checkable judge, pillars, edit agent, live decode, competitor intelligence) | → `qwen3.8-flash`, thinking OFF (2026-12-10, Part 1a-ii). Held on `qwen3.7-flash`: `chat.anonymous` (the artefact guard blanked 11 holes in `qwen3.8-flash`'s 5 answers vs 1 on `qwen3.7-flash`; the owner decides) and `grounding.extract` (`qwen3.8-flash` paraphrased the connective words in 3/3 hook templates; until Part 3's lock maps) | rollback per role: `QWEN_ROLE_<ROLE>=qwen3.7-flash`; a held role moves with `QWEN_ROLE_<ROLE>=qwen3.8-flash`; sample + gate: `docs/engine/GROUP-A-MOVE-REPORT.md` |
 
 **Split out, waiting for the owner's OK with a sample (owner ruling 2026-12-07), branch
 `claude/audience-build-models`:** the audience build (`calibrate.synth` → `qwen4-max`,
@@ -89,12 +90,14 @@ Simulate / Read / Predict bands), characterize (`characterize`; the sealed stop 
 
 **Send `enable_thinking` explicitly.** The qwen3.5–3.8 series and qwen4-max think when the field is
 missing (DashScope docs; measured 2026-12-06 on the three new models: a small JSON call 2–3× slower,
-`max_tokens` ignored). Every call moved above sends it. Three calls still send nothing:
-`analyzeVideoWithOmni` (`omni-analysis.ts`) and the profile bake's person-video watch
-(`profile-bake.ts`), both on `qwen3.5-omni-flash`, where the missing-field default is **unmeasured**
-here; and the audience bake's watch (`enrich-signature.ts`, role `audience.watch` = `qwen3.7-flash`),
-which by the docs thinks inside its 600-token cap. All three feed numbers creators see, so they wait
-on the split-out branch.
+`max_tokens` ignored). Every call moved above sends it. Four calls still send nothing, the four
+`KNOWN_FLAGLESS` sites: `analyzeVideoWithOmni` (`omni-analysis.ts`) and the profile bake's
+person-video watch (`profile-bake.ts`), both on `qwen3.5-omni-flash`, where the missing-field default
+is **unmeasured** here; the audience bake's watch (`enrich-signature.ts`, role `audience.watch` =
+`qwen3.7-flash`), which by the docs thinks inside its 600-token cap; and the Instagram audio
+transcript (`qwen/transcribe.ts`, role `asr` = `qwen3-asr-flash`), where it is unchecked that the model
+accepts the field. All four feed numbers creators see: the first three wait on the split-out branch,
+the ASR call on its Part 1b sample.
 
 A guard test (`qwen/__tests__/thinking-explicit.test.ts`) fails on any request that does not name the
 flag; its `KNOWN_FLAGLESS` list holds the Group B sites still waiting for 1b.
