@@ -68,7 +68,10 @@ export async function queueBuildFromLead(db: SupabaseClient, lead: FunnelLeadRow
  *  15-minute cron, and the caller (the cron's 60 s, the webhook's `after()`) keeps its time. */
 export const KICK_TIMEOUT_MS = 5_000;
 
-/** Asks the runner to claim and run `buildId`. True when it took it (202) within `KICK_TIMEOUT_MS`. Never throws. */
+/** Asks the runner to claim and run `buildId`. True when it took it (202) within `KICK_TIMEOUT_MS`. Never throws.
+ *  409 is another kick holding the build (quiet); any other answer is logged. A redirect is never followed: a
+ *  redirected `NEXT_PUBLIC_APP_URL` would turn the POST into a GET (and may drop the Authorization header), so it
+ *  fails loudly here instead. */
 export async function kickBuild(buildId: string, fetcher: typeof fetch = fetch): Promise<boolean> {
   const secret = process.env.CRON_SECRET;
   if (!secret) {
@@ -81,8 +84,11 @@ export async function kickBuild(buildId: string, fetcher: typeof fetch = fetch):
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
       body: JSON.stringify({ buildId }),
       signal: AbortSignal.timeout(KICK_TIMEOUT_MS),
+      redirect: "error",
     });
-    return res.status === 202;
+    if (res.status === 202) return true;
+    if (res.status !== 409) log.warn("build kick refused (the cron runs it)", { buildId, status: res.status });
+    return false;
   } catch (e) {
     log.warn("build kick failed (the cron runs it)", { buildId, err: e instanceof Error ? e.message : String(e) });
     return false;

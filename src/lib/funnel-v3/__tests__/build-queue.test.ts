@@ -1,3 +1,6 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeDb, type Row } from "@/test/fake-db";
@@ -82,8 +85,59 @@ describe("kickBuild", () => {
       headers: { "Content-Type": "application/json", Authorization: "Bearer s3cret" },
       body: JSON.stringify({ buildId: "b1" }),
       signal: expect.any(AbortSignal),
+      redirect: "error",
     });
+  });
+
+  it("409 (another kick holds it) is false and logs nothing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await kickBuild("b1", (async () => new Response(null, { status: 409 })) as unknown as typeof fetch)).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("any other answer (401) is false and logged with the build and the status, never the secret", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await kickBuild("b-401", (async () => new Response(null, { status: 401 })) as unknown as typeof fetch)).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const line = String(warn.mock.calls[0]![0]);
+    expect(line).toContain("b-401");
+    expect(line).toContain("401");
+    expect(line).not.toContain("s3cret");
+  });
+
+  describe("against a real server that redirects", () => {
+    let server: Server;
+    let landed: string[];
+    beforeEach(async () => {
+      landed = [];
+      server = createServer((req, res) => {
+        if (req.url === "/api/builds/run") {
+          res.writeHead(302, { Location: "/elsewhere" });
+          res.end();
+          return;
+        }
+        landed.push(`${req.method} ${req.url} auth=${req.headers.authorization ?? "none"}`);
+        res.writeHead(200);
+        res.end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    });
+    afterEach(async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+
+    it("a redirected app URL fails loudly: false, logged, and the redirect is never followed", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(await kickBuild("b-redirect")).toBe(false);
+      expect(landed).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      const line = String(warn.mock.calls[0]![0]);
+      expect(line).toContain("b-redirect");
+      expect(line).not.toContain("s3cret");
+    });
   });
 
   it("without CRON_SECRET it sends nothing; a network failure is false, never a throw", async () => {
