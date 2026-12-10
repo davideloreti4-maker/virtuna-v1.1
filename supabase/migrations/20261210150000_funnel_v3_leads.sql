@@ -19,12 +19,14 @@ create table if not exists public.funnel_leads (
 
 alter table public.funnel_leads enable row level security;
 drop policy if exists "funnel_leads: own row" on public.funnel_leads;
-create policy "funnel_leads: own row" on public.funnel_leads for select to authenticated using (user_id = auth.uid());
+create policy "funnel_leads: own row" on public.funnel_leads for select to authenticated using (user_id = (select auth.uid()));
 -- No insert/update/delete policy: only the server (service role) writes.
 revoke insert, update, delete, truncate on public.funnel_leads from anon, authenticated;
 
 create index if not exists funnel_leads_abandoned_due_idx on public.funnel_leads (email_at)
   where email is not null and paid_at is null and abandoned_mail_at is null and unsubscribed_at is null;
+-- One mail per address, and an opt-out per address: the claim looks up the other leads with the same address.
+create index if not exists funnel_leads_email_lower_idx on public.funnel_leads (lower(email));
 
 alter table public.user_subscriptions add column if not exists trial_reminder_sent_at timestamptz;
 
@@ -32,6 +34,9 @@ alter table public.user_subscriptions add column if not exists trial_reminder_se
 -- same row. Paying rule = payingRow (src/lib/billing/free-build.ts). Only leads whose email is between 1 h and 73 h old
 -- (p_before is now - 1 h; the window reaches 72 h further back): the first run after the mail key is set must not mail
 -- weeks-old leads, and a row that never delivers ages out instead of retrying at the head of the queue for ever.
+-- The opt-out and the one mail are the address's, not the user's: a lead is never claimed when another lead with the
+-- same address unsubscribed or was already mailed (the same person on a second anonymous session), or when the
+-- address pays on another account (its Whop buyer email, `whop_email`, on a paying row).
 create or replace function public.claim_abandoned_mails(p_before timestamptz, p_limit int)
 returns setof public.funnel_leads
 language sql
@@ -54,6 +59,18 @@ as $$
            where s.user_id = f.user_id
              and (s.virtuna_tier in ('starter', 'pro', 'studio')
                   or (s.trial_started_at <= now() and s.trial_ends_at > now()))
+        )
+        and not exists (
+          select 1 from public.funnel_leads o
+           where lower(o.email) = lower(f.email)
+             and o.user_id <> f.user_id
+             and (o.unsubscribed_at is not null or o.abandoned_mail_at is not null)
+        )
+        and not exists (
+          select 1 from public.user_subscriptions p
+           where lower(p.whop_email) = lower(f.email)
+             and (p.virtuna_tier in ('starter', 'pro', 'studio')
+                  or (p.trial_started_at <= now() and p.trial_ends_at > now()))
         )
       order by f.email_at
       limit p_limit
