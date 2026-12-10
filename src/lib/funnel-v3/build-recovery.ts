@@ -12,7 +12,7 @@ import type { CronJob } from "./cron-jobs";
 import { readLead } from "./lead";
 import { recordStep } from "./server-steps";
 
-/** Starts per run (each a short request to the runner). */
+/** Starts per run (each a short request to the runner, all in flight together). */
 const BATCH = 10;
 
 export const buildRecoveryJob: CronJob = {
@@ -44,8 +44,10 @@ export const buildRecoveryJob: CronJob = {
     if (queuedError) throw new Error(`audience_builds queued read failed: ${queuedError.message}`);
     for (const q of (queued ?? []) as Array<{ id: string }>) toStart.add(q.id);
 
-    let started = 0;
-    for (const id of [...toStart].slice(0, BATCH)) if (await kickBuild(id)) started += 1;
+    // Together, not one after another: each kick waits up to KICK_TIMEOUT_MS for the runner, and the ready mails run
+    // after this job inside the same 60 s.
+    const kicks = await Promise.allSettled([...toStart].slice(0, BATCH).map((id) => kickBuild(id)));
+    const started = kicks.filter((k) => k.status === "fulfilled" && k.value).length;
     return started + recovered.filter((b) => b.status === "failed").length;
   },
 };

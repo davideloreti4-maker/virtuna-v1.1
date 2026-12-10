@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeDb, type Row } from "@/test/fake-db";
 
-import { kickBuild, queueBuild, queueBuildFromLead } from "../build-queue";
+import { KICK_TIMEOUT_MS, kickBuild, queueBuild, queueBuildFromLead } from "../build-queue";
 import type { FunnelLeadRow } from "../lead";
 
 const NOW = new Date("2026-12-10T12:00:00Z");
@@ -81,6 +81,7 @@ describe("kickBuild", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer s3cret" },
       body: JSON.stringify({ buildId: "b1" }),
+      signal: expect.any(AbortSignal),
     });
     expect(await kickBuild("b1", (async () => new Response(null, { status: 409 })) as unknown as typeof fetch)).toBe(false);
   });
@@ -95,5 +96,21 @@ describe("kickBuild", () => {
     vi.stubEnv("CRON_SECRET", "s3cret");
     expect(await kickBuild("b1", (async () => { throw new Error("offline"); }) as unknown as typeof fetch)).toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("offline"));
+  });
+
+  it("a runner that does not answer within the kick's deadline is false, never a throw", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The real deadline is KICK_TIMEOUT_MS; the test shortens the clock, not the abort: the signal still fires.
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(20));
+    // A fetch that hangs until its signal aborts it, as fetch does.
+    const hanging = (_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    const started = Date.now();
+    expect(await kickBuild("b1", hanging as unknown as typeof fetch)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(deadline).toHaveBeenCalledWith(KICK_TIMEOUT_MS);
+    expect(KICK_TIMEOUT_MS).toBe(5_000);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("aborted due to timeout"));
   });
 });

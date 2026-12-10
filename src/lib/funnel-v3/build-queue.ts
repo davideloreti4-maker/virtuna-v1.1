@@ -63,7 +63,12 @@ export async function queueBuildFromLead(db: SupabaseClient, lead: FunnelLeadRow
   return queueBuild(db, { userId: lead.user_id, goal: lead.goal ?? "grow", kind: "account", platform: lead.platform, handle: lead.handle }, now);
 }
 
-/** Asks the runner to claim and run `buildId`. True when it took it (202). Never throws. */
+/** A kick's deadline. The runner answers 202 right after its claim; a runner that has not answered by then (a hang, a
+ *  slow cold start) is not waited for: the claim is atomic, so the build is either running or still queued for the
+ *  15-minute cron, and the caller (the cron's 60 s, the webhook's `after()`) keeps its time. */
+export const KICK_TIMEOUT_MS = 5_000;
+
+/** Asks the runner to claim and run `buildId`. True when it took it (202) within `KICK_TIMEOUT_MS`. Never throws. */
 export async function kickBuild(buildId: string, fetcher: typeof fetch = fetch): Promise<boolean> {
   const secret = process.env.CRON_SECRET;
   if (!secret) {
@@ -75,6 +80,7 @@ export async function kickBuild(buildId: string, fetcher: typeof fetch = fetch):
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
       body: JSON.stringify({ buildId }),
+      signal: AbortSignal.timeout(KICK_TIMEOUT_MS),
     });
     return res.status === 202;
   } catch (e) {

@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.stubEnv("CRON_SECRET", "s3cret");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://attilalabs.com");
   vi.stubGlobal("fetch", fetchMock);
-  fetchMock.mockClear();
+  fetchMock.mockReset(); // calls cleared, the 202 implementation back (a test may hold its fetches)
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -84,6 +84,22 @@ describe("buildRecoveryJob", () => {
     const db = fakeDb({ audience_builds: waiting }, { rpc: { recover_stale_audience_builds: recover } });
     expect(await buildRecoveryJob.run(db.client, NOW)).toBe(10);
     expect(kicked()).toEqual(["q11", "q10", "q9", "q8", "q7", "q6", "q5", "q4", "q3", "q2"]);
+  });
+
+  it("the kicks are in flight together: one slow runner does not hold the rest (the cron has 60 s)", async () => {
+    const held: Array<(r: Response) => void> = [];
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => held.push(resolve)));
+    const db = fakeDb(
+      { audience_builds: [b("stalled", { status: "running", heartbeat_at: ago(7), attempts: 1 }), b("q1", { status: "queued", heartbeat_at: ago(4), attempts: 0 }), b("q2", { status: "queued", heartbeat_at: ago(3), attempts: 0 })] },
+      { rpc: { recover_stale_audience_builds: recover } },
+    );
+    const run = buildRecoveryJob.run(db.client, NOW);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3), { timeout: 500 });
+    expect(kicked()).toEqual(["stalled", "q1", "q2"]); // re-queued first, then the longest-waiting
+    held[0]!(new Response(null, { status: 202 }));
+    held[1]!(new Response(null, { status: 503 }));
+    held[2]!(new Response(null, { status: 202 }));
+    expect(await run).toBe(2);
   });
 
   it("a failing recover throws, so the cron route reports the job failed", async () => {
