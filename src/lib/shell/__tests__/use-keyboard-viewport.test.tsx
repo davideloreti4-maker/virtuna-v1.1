@@ -239,6 +239,98 @@ describe("useKeyboardViewport: a docked field takes the focus where it is (owner
   });
 });
 
+/** Two animation frames: Safari shows a still picture of the page from a focus until the second. */
+async function twoFrames() {
+  await act(async () => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
+  });
+}
+
+describe("useKeyboardViewport: the field rises with the keyboard, not after Safari's number (owner 2026-12-10, round 5)", () => {
+  // The cover is remembered per screen: each case starts with none.
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => {
+    delete (navigator as unknown as Record<string, unknown>).userAgent;
+    if (userAgent) Object.defineProperty(Navigator.prototype, "userAgent", userAgent);
+    window.localStorage.clear();
+  });
+
+  it("on iOS a focus on the docked field raises it in the second frame, by a guess the first time, Safari's number then", async () => {
+    asIPhone();
+    const { getByRole } = render(<DockHarness />);
+    const field = getByRole("textbox", { name: "Message" });
+    act(() => field.focus());
+    // Not in the focus's own frame: Safari is still showing the page as it was.
+    expect(root()).not.toHaveClass("kb-open");
+    await twoFrames();
+    expect(root()).toHaveClass("kb-open");
+    // No keyboard up on this screen before: 47% of the page's 844.
+    expect(root().style.getPropertyValue("--kb-inset")).toBe("397px");
+    // Safari tells the keyboard's size: the field goes by that.
+    await keyboard(500, 0);
+    expect(root().style.getPropertyValue("--kb-inset")).toBe("344px");
+  });
+
+  it("remembers the keyboard's cover on this screen for the next time", async () => {
+    asIPhone();
+    const { getByRole } = render(<DockHarness />);
+    const field = getByRole("textbox", { name: "Message" });
+    act(() => field.focus());
+    await keyboard(520, 0);
+    act(() => field.blur());
+    await keyboard(844, 0);
+    expect(root()).not.toHaveClass("kb-open");
+    act(() => field.focus());
+    await twoFrames();
+    expect(root().style.getPropertyValue("--kb-inset")).toBe("324px");
+  });
+
+  it("is not taken back by a look at the viewport before Safari has told the keyboard's size", async () => {
+    asIPhone();
+    const { getByRole } = render(<DockHarness />);
+    act(() => getByRole("textbox", { name: "Message" }).focus());
+    await twoFrames();
+    // A scroll event comes first (the keyboard not counted yet): the raise stays.
+    await act(async () => {
+      vv.dispatchEvent(new Event("scroll"));
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+    expect(root()).toHaveClass("kb-open");
+  });
+
+  it("takes the guess back when no keyboard comes (a hardware one), and never raises when the focus left first", async () => {
+    asIPhone();
+    const { getByRole } = render(<DockHarness />);
+    const field = getByRole("textbox", { name: "Message" });
+    act(() => field.focus());
+    await twoFrames();
+    expect(root()).toHaveClass("kb-open");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 950));
+    });
+    expect(root()).not.toHaveClass("kb-open");
+    act(() => field.blur());
+    // The focus comes and goes within the still picture: nothing rises.
+    act(() => field.focus());
+    act(() => field.blur());
+    await twoFrames();
+    expect(root()).not.toHaveClass("kb-open");
+  });
+
+  it("off iOS, and for a field outside the dock, waits for the keyboard's own size", async () => {
+    const first = render(<DockHarness />);
+    act(() => first.getByRole("textbox", { name: "Message" }).focus());
+    await twoFrames();
+    expect(root()).not.toHaveClass("kb-open");
+    first.unmount();
+    asIPhone();
+    const { getByRole } = render(<DockHarness />);
+    act(() => getByRole("textbox", { name: "Search" }).focus());
+    await twoFrames();
+    expect(root()).not.toHaveClass("kb-open");
+  });
+});
+
 describe("globals.css: the page is exactly the frame (owner 2026-12-10)", () => {
   // The root layout's `min-h-screen` made <body> 100vh, 40px taller than the frame's 100dvh on iOS 26
   // Safari; Safari used the 40 for its keyboard and left the page scrolled by it (measured in the iOS
@@ -254,5 +346,8 @@ describe("globals.css: the page is exactly the frame (owner 2026-12-10)", () => 
     expect(css).toMatch(
       /@media \(max-width: 767\.98px\) and \(prefers-reduced-motion: no-preference\) \{\s*\[data-keyboard-dock\] \{\s*transition: transform/,
     );
+    // The keyboard's own motion both ways (round 5): up on its fitted curve, down on an even one.
+    expect(css).toMatch(/html\.kb-open \[data-keyboard-dock\] \{\s*transition: transform 290ms cubic-bezier\(0\.36, 0\.53, 0\.18, 0\.9\) 20ms;/);
+    expect(css).toMatch(/\[data-keyboard-dock\] \{\s*transition: transform 200ms cubic-bezier\(0\.35, 0, 0\.45, 1\);/);
   });
 });

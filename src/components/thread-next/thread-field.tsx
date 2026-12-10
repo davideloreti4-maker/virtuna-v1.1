@@ -120,6 +120,9 @@ const CLOSED =
   "max-md:data-[collapsed]:[&_textarea]:order-2 max-md:data-[collapsed]:[&_textarea]:ml-2.5 max-md:data-[collapsed]:[&_textarea]:min-w-0 max-md:data-[collapsed]:[&_textarea]:flex-1 " +
   "max-md:data-[collapsed]:[&_[data-part=field-send]]:order-3";
 
+/** How long after the focus leaves the field it closes (see `focused` in ThreadField). */
+const CLOSE_AFTER_MS = 320;
+
 /** The blur behind the phone's glass card. Light, as the Claude app's (owner 2026-12-10: "the blur is
  *  different"): the words under the field stay readable as shapes. Calibrated in iOS Safari against its
  *  screenshots: 2px left them legible, 6 and up (and the 24 it had) wiped them out. No saturation.
@@ -338,6 +341,8 @@ export function ThreadField({
   // open menu. Leaving the field closes it a moment later, not at once: on a phone the text loses the
   // focus as a tap on Skills begins, and closing then would take Skills from under the finger.
   const [focused, setFocused] = useState(false);
+  // Closing waits CLOSE_AFTER_MS: a tap on Skills blurs the text first, and on a phone the field is still
+  // riding the keyboard down (200 ms, globals.css): it closes once it has landed, never on the way.
   const blurTimer = useRef<number | null>(null);
   useEffect(() => () => {
     if (blurTimer.current !== null) window.clearTimeout(blurTimer.current);
@@ -365,7 +370,7 @@ export function ThreadField({
     blurTimer.current = window.setTimeout(() => {
       blurTimer.current = null;
       if (!form.contains(document.activeElement)) setFocused(false);
-    }, 200);
+    }, CLOSE_AFTER_MS);
   };
 
   // "+" is one button in both of its looks ("Add video" is the same node, widened), so a keyboard

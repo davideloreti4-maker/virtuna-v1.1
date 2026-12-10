@@ -1493,15 +1493,16 @@ describe("final review: the dock and the reserve agree (8)", () => {
     }
   });
 
-  it("on a phone the gap under the field shows the thread faint and soft, nothing above the field; a tap on the field does not pan the page (owner 2026-12-10)", async () => {
+  it("on a phone the thread fades in from 20 above the field and out under it; a tap on the field does not pan the page (owner 2026-12-10)", async () => {
     await renderComposer();
     const dock = screen.getByTestId("next-field-dock");
     const edge = dock.querySelector<HTMLElement>('[data-part="edge-bottom"]');
     expect(edge).not.toBeNull();
-    // Against the column's foot (the field's), the dock's 8 tall: the gap, not above the field.
-    expect(edge).toHaveClass("absolute", "inset-x-0", "top-full", "h-2", "-z-10", "md:hidden");
+    // From 20 above the field (EDGE_LEAD) to the dock's foot (its 8), the column's width.
+    expect(edge).toHaveClass("absolute", "inset-x-0", "-top-5", "-bottom-2", "-z-10", "md:hidden");
     expect(edge!.parentElement).toContainElement(field());
-    expect(dock.className).not.toMatch(/\bpt-/);
+    // Inside the dock's box, where Safari blurs a backdrop: the dock reaches 20 above the field on a phone.
+    expect(dock).toHaveClass("pt-5", "md:pt-0");
     expect(dock).toHaveClass("pointer-events-none");
     expect(dock).toHaveAttribute("data-keyboard-dock");
   });

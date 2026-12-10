@@ -327,8 +327,9 @@ const NO_PRICE = (_tool?: ToolId): null => null;
 // score column is `relative z-[1]`); at `z-index: auto` the dock painted under them, so the rings
 // drew over the field (walkthrough 2026-12-04). The sticky layer (200) stays under the sidebar (250),
 // the phone's header band (250) and every menu, sheet and toast (400 up).
+// `pt-5`: the phone's bottom edge starts 20 above the field (`EDGE_LEAD`), inside the dock's box.
 const NEXT_DOCK =
-  "pointer-events-none absolute inset-x-0 bottom-0 z-[var(--z-sticky)] pb-[8px] md:pb-[24px]";
+  "pointer-events-none absolute inset-x-0 bottom-0 z-[var(--z-sticky)] pt-5 pb-[8px] md:pt-0 md:pb-[24px]";
 // `relative`: "Go to the latest" is placed against it.
 const NEXT_DOCK_COLUMN = "relative w-full max-w-[752px] mx-auto px-2 md:px-4";
 const NEXT_THREAD_RESERVE = "pb-[calc(var(--field-reserve)+8px)] md:pb-[calc(var(--field-reserve)+24px)]";
@@ -6207,10 +6208,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                 <JumpButton shown={hiddenBelow} onClick={goToLatest} />
               </div>
             ) : null}
-            {/* New look, phone: the gap under the field, as the Claude app's (owner 2026-12-10, measured):
-                the thread faint and soft there, never sharp; above the field it stays sharp. Placed
-                against the column's foot (the field's), the dock's width, the dock's 8 tall. */}
-            {NEW_LOOK_ENABLED ? <ScrollEdge side="bottom" className="absolute inset-x-0 top-full h-2 -z-10 md:hidden" /> : null}
+            {/* New look, phone: around the field, as the Claude app's (owner 2026-12-10, measured): the thread
+                a little dim and soft from 20 above the field, faded out under it to the page's foot, no line
+                anywhere. The column's width, from EDGE_LEAD above the field to the dock's foot (its 8). */}
+            {NEW_LOOK_ENABLED ? (
+              <ScrollEdge side="bottom" foot="8px" className="absolute inset-x-0 -top-5 -bottom-2 -z-10 md:hidden" />
+            ) : null}
             {/* The six quick actions live ABOVE the field, never below it (owner call 2026-07-24):
                 below, they read as results of a chat that hasn't happened. Only on the post-pick
                 empty chat — once real content lands, the thread is the offer. */}

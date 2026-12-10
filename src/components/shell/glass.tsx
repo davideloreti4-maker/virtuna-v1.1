@@ -55,9 +55,20 @@ GlassButton.displayName = "GlassButton";
  */
 export const EDGE_BLUR_SOFT: React.CSSProperties = { backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)" };
 export const EDGE_BLUR_DEEP: React.CSSProperties = { backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" };
+/** The faint blur where the app's text is only a little soft and still reads (owner 2026-12-10, measured: under
+ *  its header's pieces and just above its field, about a third of the text's sharpness kept; 2px kept a tenth). */
+export const EDGE_BLUR_FAINT: React.CSSProperties = { backdropFilter: "blur(0.75px)", WebkitBackdropFilter: "blur(0.75px)" };
 
-/** How far below the header the top edge reaches, in px: where the page is sharp again (the app's ~44). */
+/** How far below the header the top edge reaches, in px: where the page is sharp again (the app's ~44: its
+ *  third line under the header is sharp, measured on its 9:09 screenshot). */
 export const EDGE_REACH = 44;
+/** How far above the docked field the bottom edge begins, in px: the app's line just above its field is
+ *  already a little dim and soft, the one above that sharp (owner 2026-12-10, "the effect starts really
+ *  light above the composer"). */
+const EDGE_LEAD = 20;
+/** How far above the docked field's foot the bottom edge begins, in px: behind the field, so the ramp never
+ *  shows its start (it covers the field's rounded corners, where the page shows beside it). */
+const EDGE_RISE = 30;
 /** The page's ground at a share of its strength. */
 const ground = (share: number) => `color-mix(in srgb, var(--color-background) ${share}%, transparent)`;
 const mask = (image: string): React.CSSProperties => ({ maskImage: image, WebkitMaskImage: image });
@@ -66,11 +77,17 @@ const mask = (image: string): React.CSSProperties => ({ maskImage: image, Webkit
  * The scroll edges of the Claude app (owner 2026-12-10: "the smooth blurred background", then "the blur
  * is different and starts way lower and smoother"), as measured on its screenshots:
  *
- * - `bottom`: the gap under the docked field. Nothing above the field: the app's text stays at full
- *   strength right up to the field's edge, and what passes under the field is the field's own light
- *   glass (thread-field.tsx). In the gap the page shows faint and a little soft (the app's text there is
- *   at about a fifth of its contrast): a light blur and the ground at 70%. The caller places it: the
- *   gap's strip, under the field, the dock's width.
+ * - `bottom`: around the docked field (owner 2026-12-10: "claude has a bigger smooth transition, this is
+ *   like a shade and it shows a clear line", then "the effect starts really light above the composer").
+ *   Measured on the app's screenshots: the line just above its field at ~90% of its strength at its top
+ *   and ~67% at the field's edge, a little soft, the line above that sharp; under the field the page
+ *   is nearly gone (text right under it at ~15% of its contrast, none ~15pt lower). So, the full width:
+ *   from nothing {@link EDGE_LEAD} above the field to the ground at 30% and a faint blur at the field's
+ *   top, held behind the field (what shows through its own light glass), from {@link EDGE_RISE} above its
+ *   foot to 75% at its foot (`foot`, the gap under it, a CSS length, where the blur deepens) and all of it
+ *   at the page's foot.
+ *   No hard line anywhere, beside the field's corners included. The caller places it from
+ *   {@link EDGE_LEAD} above the field to the dock's foot, the dock's width, inside the dock's box.
  * - `top`: under the phone's header. The page dims and blurs toward the top: under the header's foot
  *   (`foot`, a CSS length) and ~32 below it the page is about a quarter dimmer, slightly blurred (the
  *   app's text there, ~75%), deeper and more blurred above, and sharp again {@link EDGE_REACH} below. Three
@@ -89,40 +106,61 @@ export function ScrollEdge({
   style,
 }: {
   side: "top" | "bottom";
-  /** `top` only: where the header ends, from the edge's top (a CSS length). */
+  /** `top`: where the header ends, from the edge's top. `bottom`: the gap under the field, from the edge's
+   *  bottom. A CSS length. */
   foot?: string;
   className?: string;
   style?: React.CSSProperties;
 }) {
   if (side === "bottom") {
+    const lead = `${EDGE_LEAD}px`;
+    const fromFoot = (px: number) => `calc(100% - ${foot} - ${px}px)`;
     return (
-      <div
-        aria-hidden
-        data-part="edge-bottom"
-        className={cn("pointer-events-none", className)}
-        style={{ ...EDGE_BLUR_SOFT, background: ground(70), ...style }}
-      />
+      <div aria-hidden data-part="edge-bottom" className={cn("pointer-events-none", className)} style={style}>
+        <div
+          className="absolute inset-0"
+          style={{ ...EDGE_BLUR_FAINT, ...mask(`linear-gradient(to bottom, transparent, black ${lead})`) }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{ ...EDGE_BLUR_SOFT, ...mask(`linear-gradient(to bottom, transparent ${fromFoot(0)}, black)`) }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `linear-gradient(to bottom, transparent, ${ground(30)} ${lead}, ${ground(30)} ${fromFoot(EDGE_RISE)}, ${ground(75)} ${fromFoot(0)}, ${ground(100)})`,
+          }}
+        />
+      </div>
     );
   }
-  // The app's profile, measured below its header: about a quarter dimmer down to ~32 under the header's
-  // foot, clear by ~44; the deep blur only in the header's upper half (between its pieces of glass).
+  // The app's profile, measured on its screenshots: the page fades into the status bar's strip, very dim and
+  // blurred behind the header's pieces and on the line touching them, ~60-80% and a little soft 20-40 under
+  // them, sharp again by ~44.
   const at = (px: number) => `calc(${foot} + ${px}px)`;
   return (
     <div aria-hidden data-part="edge-top" className={cn("pointer-events-none", className)} style={style}>
       <div
         className="absolute inset-0"
         style={{
-          // From the page's top edge (Safari's bar above it), where the page goes into the ground, to clear.
-          background: `linear-gradient(to bottom, ${ground(70)}, ${ground(30)} calc((${foot}) * 0.5), ${ground(22)} ${foot}, ${ground(12)} ${at(24)}, transparent ${at(EDGE_REACH)})`,
+          // From the page's top edge, where the page is all ground (owner 2026-12-10: at 70% there the text
+          // was cut in a hard line against Safari's flat status-bar strip, the app's fades into it), dim behind
+          // the header's pieces, ~40% on the line touching them, ~60-80% and a little soft on the next (the app's,
+          // measured on its 9:09 screenshot), clear by EDGE_REACH.
+          background: `linear-gradient(to bottom, ${ground(100)}, ${ground(80)} calc((${foot}) * 0.5), ${ground(40)} ${foot}, ${ground(12)} ${at(20)}, ${ground(4)} ${at(32)}, transparent ${at(EDGE_REACH)})`,
         }}
       />
       <div
         className="absolute inset-0"
-        style={{ ...EDGE_BLUR_SOFT, ...mask(`linear-gradient(to bottom, black ${foot}, transparent ${at(36)})`) }}
+        style={{ ...EDGE_BLUR_SOFT, ...mask(`linear-gradient(to bottom, black calc(${foot} - 4px), transparent ${at(8)})`) }}
       />
       <div
         className="absolute inset-0"
-        style={{ ...EDGE_BLUR_DEEP, ...mask(`linear-gradient(to bottom, black, transparent calc((${foot}) * 0.5))`) }}
+        style={{ ...EDGE_BLUR_FAINT, ...mask(`linear-gradient(to bottom, black ${at(10)}, transparent ${at(EDGE_REACH - 4)})`) }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{ ...EDGE_BLUR_DEEP, ...mask(`linear-gradient(to bottom, black, transparent calc((${foot}) * 0.7))`) }}
       />
     </div>
   );

@@ -473,10 +473,15 @@ describe("ThreadField — closed, as the Claude app's field with nothing in it (
     act(() => text().focus());
     expect(card()).not.toHaveAttribute("data-collapsed");
     act(() => text().blur());
-    // Not at once: a tap on Skills takes the focus from the text first.
+    // Not at once: a tap on Skills takes the focus from the text first, and on a phone the field is still
+    // riding the keyboard down (200 ms): it closes once it has landed.
     expect(card()).not.toHaveAttribute("data-collapsed");
     act(() => {
       vi.advanceTimersByTime(250);
+    });
+    expect(card()).not.toHaveAttribute("data-collapsed");
+    act(() => {
+      vi.advanceTimersByTime(100);
     });
     expect(card()).toHaveAttribute("data-collapsed");
   });
