@@ -9,7 +9,7 @@ present there (the owner copied it); never open, print or copy it.
 | Part | What | Spec | State |
 |---|---|---|---|
 | 1a-i | Model registry, guard, cache metering, retry, dead Gemini/DeepSeek removed | `docs/superpowers/specs/2026-12-10-three-models-design.md` | **MERGED + LIVE** (#736, `e4c1d6f7d`) |
-| 1a-ii | Group A moves to the three models, explicit thinking flags | same, §3.3 Group A | **NEXT — write the plan** |
+| 1a-ii | Group A moves to the three models, explicit thinking flags | same, §3.3 Group A; plan `docs/superpowers/plans/2026-12-10-part1a-ii-group-a-moves.md` | **BUILT, PR open, owner OK owed** — 10 of 12 roles on 3.8-flash; `chat.anonymous` + `grounding.extract` held on 3.7-flash; report `docs/engine/GROUP-A-MOVE-REPORT.md` |
 | 2 | Router owns skill choice, Claude-style ask-back panel, Apify tools (free plan, capped) | `…-router-askback-tools-design.md` | after 1a-ii |
 | 3 | Lock maps, pick by transferability, Qwen writes + code measures the copy | `…-proven-video-engine-design.md` | after 2 |
 | 4 | Chat proof on every claim + CHAT v2 prompt | same | after 3 |
@@ -19,6 +19,20 @@ present there (the owner copied it); never open, print or copy it.
 Only models allowed: `qwen4-max`, `qwen3.8-flash`, `qwen3.8-omni-flash` (+ `text-embedding-v3`, + `qwen3-asr-flash`
 until its 5-reel test). Everything is named in `src/lib/engine/qwen/roles.ts`; `MODEL-POLICY.md` explains the
 `QWEN_ROLE_<ROLE>` override.
+
+## Part 1a-ii outcome (2026-12-10)
+
+Built on `claude/engine-1a-ii`; the report the owner reads is `docs/engine/GROUP-A-MOVE-REPORT.md`. Owner calls owed:
+1. **Merge** (merge = deploy).
+2. **`chat.anonymous` model** (report §3.1): (a) `qwen4-max` ~$30 / 1,000 visitor turns, best answers; (b) `qwen3.8-flash`
+   after an anonymous "prose, never lists" directive (its lists get blanked by the guard: 11 holes in 5 answers);
+   (c) stay on `qwen3.7-flash`. Recommendation: (a) if funnel traffic is near, else (b) inside Part 4.
+3. **Persona chat for anonymous visitors** (report §3.3): now closed (guarded answer, out of character). Follow-up
+   options: guard inside the persona path, or hide the drawer for visitors.
+Found and fixed on the way: anonymous visitors got hook/script CARDS through `emit_card` (on 3.7-flash in prod too);
+anonymous persona requests reached the unguarded `runChatPipeline`. Still open on main: `CHAT_AGENT_DISPATCH=false`
+would send every visitor turn down that unguarded pipeline — never flip it without a guard there.
+`grounding.extract` waits for Part 3 (3.8-flash paraphrased the connective words of hook templates 3/3).
 
 ## Part 1a-ii: what the plan must cover
 
