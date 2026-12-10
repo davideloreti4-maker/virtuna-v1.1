@@ -213,5 +213,7 @@ describe("CheckoutSheet", () => {
     // The ink button reads the light action tokens, not the dark app's.
     expect(dialog.style.getPropertyValue("--color-action")).toBe("#191918");
     expect(dialog.style.getPropertyValue("--color-action-foreground")).toBe("#ffffff");
+    expect(dialog.style.getPropertyValue("--focus-ring")).toBe("#191918");
+    expect(dialog.style.getPropertyValue("--color-surface-sunken")).toBe("rgba(25, 25, 24, 0.05)");
   });
 });

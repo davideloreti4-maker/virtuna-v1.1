@@ -10,7 +10,7 @@ vi.mock("@whop/elements-react", () => ({
   CheckoutElement: (p: Record<string, unknown>) => ((seen.element = p), null),
 }));
 
-import { WhopCheckout } from "../whop-checkout";
+import { WHITE_SHEET, WhopCheckout } from "../whop-checkout";
 
 describe("WhopCheckout", () => {
   it("passes the prepared session, the return and the locked email", () => {
@@ -29,6 +29,19 @@ describe("WhopCheckout", () => {
     (seen.elements!.onLoadError as (e: Error) => void)(new Error("script blocked"));
     (seen.element!.onError as (e: Error) => void)(new Error("session expired"));
     expect(onFail.mock.calls).toEqual([["script blocked"], ["session expired"]]);
+  });
+  it("WHITE_SHEET is the modal's: exactly its light text, surface and border tokens, nothing a caller added", () => {
+    // A token added here reaches every dialog that uses it (the modal's focus ring went ink once). A caller that needs
+    // more spreads its own style over it (funnel v3's sheet: SHEET_STYLE).
+    expect(WHITE_SHEET).toEqual({
+      "--color-float": "#ffffff",
+      "--color-surface": "#ffffff",
+      "--color-foreground": "#191918",
+      "--color-foreground-secondary": "rgba(25, 25, 24, 0.64)",
+      "--color-foreground-muted": "rgba(25, 25, 24, 0.48)",
+      "--color-border": "rgba(25, 25, 24, 0.1)",
+      colorScheme: "light",
+    });
   });
   it("only a payment counts as paid", () => {
     const onPaid = vi.fn();

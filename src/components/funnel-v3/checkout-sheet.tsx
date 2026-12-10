@@ -1,7 +1,7 @@
 "use client";
 
 import { Bell, CaretLeft, CreditCard, LockOpen, Shield, X } from "@phosphor-icons/react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import { WHITE_SHEET, WhopCheckout } from "@/components/checkout/whop-checkout";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,24 @@ const SHEET = [
   "max-h-[calc(100dvh-24px)] overflow-x-hidden overflow-y-auto overscroll-contain",
   "px-5 pt-2 pb-[calc(env(safe-area-inset-bottom)+28px)] lg:px-8 lg:pb-7 text-foreground",
 ].join(" ");
+
+/**
+ * The modal's white (`WHITE_SHEET`: the light text, surface and border tokens) plus what the sheet's own controls read:
+ * the ink Continue (action), the timeline's circles and Whop's placeholder (sunken), the close button (hover, active),
+ * and the focus ring. Kept here, not in `WHITE_SHEET`: every token added there reaches the modal too. The app's tokens
+ * are set on `:root`, dark on /start, so their LIGHT values (`:root[data-look="next"]` in globals.css) are restated on
+ * the sheet alone. A token that refers to another (`--focus-ring: var(--color-foreground)`) is resolved where it is
+ * declared, on `:root`, so it is restated with the light value, not inherited. Keep them in step with globals.css.
+ */
+const SHEET_STYLE = {
+  ...WHITE_SHEET,
+  "--color-surface-sunken": "rgba(25, 25, 24, 0.05)",
+  "--color-action": "#191918",
+  "--color-action-foreground": "#ffffff",
+  "--color-hover": "rgba(25, 25, 24, 0.045)",
+  "--color-active": "rgba(25, 25, 24, 0.075)",
+  "--focus-ring": "#191918",
+} as CSSProperties;
 
 const TITLE = "mt-2 mb-6 text-[28px] leading-[33px] font-bold tracking-[-0.03em] text-foreground outline-none";
 
@@ -112,7 +130,7 @@ export function CheckoutSheet({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent ref={content} size="lg" style={WHITE_SHEET} aria-describedby={undefined} className={SHEET}>
+      <DialogContent ref={content} size="lg" style={SHEET_STYLE} aria-describedby={undefined} className={SHEET}>
         <div className="grid h-12 grid-cols-[1fr_auto_1fr] items-center">
           <div className="justify-self-start">
             {pay === "card" ? (

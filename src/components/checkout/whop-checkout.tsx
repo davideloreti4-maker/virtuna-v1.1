@@ -20,24 +20,15 @@ export const WHOP_APPEARANCE: Appearance = { theme: { appearance: "light", accen
  * The dialog around it is white too, so the checkout is one white sheet in a dark app. The app's tokens are
  * set on `:root` for the whole page, so the new look's LIGHT values (`:root[data-look="next"]` in
  * globals.css) are re-declared on this dialog alone; its title, text and surface read them through the
- * usual utilities. Funnel v3's sheet also draws its own controls on it (the ink Continue, the email field,
- * the close button), so the action, tint and focus-ring tokens are here too: a token that refers to another
- * (`--focus-ring: var(--color-foreground)`) is resolved where it is declared, on `:root`, so it is restated
- * with the light value, not inherited. Keep them in step with globals.css.
+ * usual utilities. Keep them in step with globals.css.
  */
 export const WHITE_SHEET = {
   "--color-float": "#ffffff",
   "--color-surface": "#ffffff",
-  "--color-surface-sunken": "rgba(25, 25, 24, 0.05)",
   "--color-foreground": "#191918",
   "--color-foreground-secondary": "rgba(25, 25, 24, 0.64)",
   "--color-foreground-muted": "rgba(25, 25, 24, 0.48)",
   "--color-border": "rgba(25, 25, 24, 0.1)",
-  "--color-action": "#191918",
-  "--color-action-foreground": "#ffffff",
-  "--color-hover": "rgba(25, 25, 24, 0.045)",
-  "--color-active": "rgba(25, 25, 24, 0.075)",
-  "--focus-ring": "#191918",
   colorScheme: "light",
 } as CSSProperties;
 
