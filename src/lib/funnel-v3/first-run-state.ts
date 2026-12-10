@@ -3,7 +3,8 @@
  * after paying"). Pure: no React, no request, no clock (`now` is given).
  *
  * `FirstRunLocal` is what only this tab knows: how its first Test ended when no result came (a refused link is not a
- * row the read could find), the video held in this browser, and a held video's Test still running.
+ * row the read could find), the video held in this browser, a held video's Test still running, and whether the first
+ * Test became a video of theirs because the latest post could not be it (`uploadFirst`, kept past a later failure).
  *
  * The read names the first Test's subject (`test.subject`) only once its result is in: while it runs ("running":
  * started, no result named yet) or after the give-up ("failed"), whether it plays the latest post or a video of theirs
@@ -23,19 +24,30 @@ export interface FirstRunLocal {
   testFailure: "failed" | "untestable" | "no_latest" | null;
   held: FirstTestInput | null;
   extraRunning: boolean;
+  /**
+   * The latest post was refused (`untestable`) or not found (`no_latest`), so the first Test is a video of theirs. Set
+   * with that failure and never cleared during the first run: a failure of the upload's own Test overwrites
+   * `testFailure` with "failed", and the card must stay the upload (its failure line, Try again on the held video).
+   */
+  uploadFirst: boolean;
 }
 
-export const NO_LOCAL: FirstRunLocal = { testFailure: null, held: null, extraRunning: false };
+export const NO_LOCAL: FirstRunLocal = { testFailure: null, held: null, extraRunning: false, uploadFirst: false };
 
 export const isBuilding = (fr: FirstRunData): boolean => fr.build?.status === "queued" || fr.build?.status === "running";
 export const isReady = (fr: FirstRunData): boolean => fr.build?.status === "done";
 export const firstTestSent = (fr: FirstRunData): boolean => fr.test.status === "running" || fr.test.status === "done";
 
-/** The first Test is a video of theirs, not the latest post: no account, a niche, or a latest post that failed to read. */
+/**
+ * The first Test is a video of theirs, not the latest post: no account, a niche, or a latest post that could not be
+ * tested or found (this tab's `uploadFirst`, or the failure itself before it is set). The card, the upload row and the
+ * sheet all decide "the card is the upload" here.
+ */
 export function testsUpload(fr: FirstRunData, local: FirstRunLocal): boolean {
   return (
     fr.noAccount ||
     fr.build?.kind === "described" ||
+    local.uploadFirst ||
     local.testFailure === "untestable" ||
     local.testFailure === "no_latest" ||
     fr.test.subject === "upload"

@@ -11,6 +11,7 @@ import {
   pollMsOf,
   sheetOf,
   statusOf,
+  testsUpload,
   uploadRowOf,
 } from "../first-run-state";
 import type { FirstRunBuild, FirstRunData, FirstRunTest } from "../first-run-types";
@@ -209,5 +210,34 @@ describe("the build sheet, with this tab's knowledge (the read names the first T
     expect(sheetOf(readyAccount({ status: "ready" }), { ...NO_LOCAL, testFailure: "failed" })).toMatchObject({ line: W.card.failed, button: { label: "Done", action: "close" } });
     expect(sheetOf(readyAccount({ status: "failed" }), NO_LOCAL).line).toBe(W.card.failed);
     expect(sheetOf(readyNiche({ status: "failed" }), NO_LOCAL).line).toBe(W.card.failed);
+  });
+});
+
+describe("an upload Test that fails after the latest post could not be the first Test (uploadFirst)", () => {
+  const ready = fr({}, { status: "done", step: 3, coverUrl: "https://cdn.example/c.jpg" }, { status: "ready" });
+  const upload = { kind: "upload" as const, storagePath: "u1/x.mp4", platform: "tiktok" as const };
+
+  it("keeps the upload card, its failure line and Try again on the upload", () => {
+    const local = { ...NO_LOCAL, uploadFirst: true, testFailure: "failed" as const, held: upload };
+    expect(cardOf(ready, local, NOW)).toEqual({
+      kind: "pending", head: "Your first Test · More views", title: "Your first video", line: "The Test didn't finish.",
+      cover: null, running: false, failed: true, picks: false,
+    });
+    expect(uploadRowOf(ready, local)).toBeNull();
+    expect(sheetOf(ready, local).line).toBe(W.card.failed);
+    // Try again clears the failure only: the first Test is still the held video.
+    expect(testsUpload(ready, { ...local, testFailure: null })).toBe(true);
+    expect(cardOf(ready, { ...local, testFailure: null }, NOW)).toMatchObject({ title: "Your first video", cover: null, failed: false });
+  });
+
+  it("the row's video held while the latest post's Test failed: the latest-post card, Try again on the latest post", () => {
+    const local = { ...NO_LOCAL, testFailure: "failed" as const, held: upload };
+    expect(NO_LOCAL.uploadFirst).toBe(false);
+    expect(cardOf(ready, local, NOW)).toEqual({
+      kind: "pending", head: "Your first Test · More views", title: "Your latest post", line: "The Test didn't finish.",
+      cover: "https://cdn.example/c.jpg", running: false, failed: true, picks: false,
+    });
+    expect(uploadRowOf(ready, local)).toEqual({ line: W.upload.afterLatest, busy: false });
+    expect(testsUpload(ready, { ...local, testFailure: null })).toBe(false);
   });
 });
