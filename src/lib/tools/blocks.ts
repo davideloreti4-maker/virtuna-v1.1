@@ -17,6 +17,7 @@ import { z } from "zod";
 import { HookProofSchema, type HookProof } from "./proof-schema";
 import { SKILL_INPUT_ACTIONS } from "./skill-capabilities";
 import { MAX_WEB_SOURCES, MAX_WEB_SOURCE_URL, hostOf, type WebSource } from "./web-sources";
+import type { RetrievedExample } from "@/lib/grounding/types";
 import {
   ProfileReadBlockSchema,
   ReactionDistributionBlockSchema,
@@ -1062,6 +1063,47 @@ export const CorpusReferencesBlockSchema = z.object({
 
 export type CorpusReference = z.infer<typeof CorpusReferenceSchema>;
 export type CorpusReferencesBlock = z.infer<typeof CorpusReferencesBlockSchema>;
+
+/** Source cards rendered per search — a citation, not a search-results page. */
+export const MAX_REFERENCE_CARDS = 4;
+
+/**
+ * The citation for a search's rows, built from the rows themselves: the chat loop's `search_corpus` and the live
+ * `find_videos` draw the same card, and its numbers are the database's, never the model's. The caller decides the
+ * warrant (an ungrounded search draws no card) and passes the facets it applied.
+ */
+export function corpusReferencesBlock(
+  query: string,
+  warrant: "topical" | "structural",
+  rows: readonly RetrievedExample[],
+  filters?: Record<string, string>,
+): CorpusReferencesBlock {
+  return {
+    type: "corpus-references",
+    props: {
+      query,
+      warrant,
+      ...(filters && Object.keys(filters).length > 0 ? { filters } : {}),
+      sources: rows.slice(0, MAX_REFERENCE_CARDS).map((e) => ({
+        handle: e.handle ?? "",
+        videoUrl: e.videoUrl,
+        coverUrl: e.coverUrl,
+        hookTemplate: e.hookTemplate,
+        spokenHook: e.spokenHook,
+        archetype: e.hookArchetype,
+        format: e.format,
+        visualSetting: e.visualSetting,
+        editingStyle: e.editingStyle,
+        multiplier: e.multiplier,
+        views: e.views,
+        baselineLabel: e.baselineLabel,
+        // Retrieval's own §11c label. Not recomputed here — the card must not invent a
+        // match claim the pipeline never made.
+        fitLabel: e.fitLabel,
+      })),
+    },
+  };
+}
 
 // ─── Brought-card block (the ＋ door — "Test something of your own") ────────────
 /**

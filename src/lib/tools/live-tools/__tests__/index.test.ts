@@ -13,6 +13,33 @@ const rpc = vi.fn();
 const from = vi.fn();
 vi.mock("@/lib/supabase/service", () => ({ createServiceClient: () => ({ rpc, from }) }));
 
+// Apify, the other I/O boundary: a TikTok search that finds nothing, and a TikTok account with three posts.
+const scrapeVideos = vi.fn(async () => []);
+const scrapeProfileBundle = vi.fn(async () => ({
+  profile: { handle: "example_creator", displayName: "", bio: "", avatarUrl: "", verified: false, followerCount: 1, followingCount: 0, heartCount: 0, videoCount: 3 },
+  videos: [100, 200, 300].map((views) => ({
+    platformVideoId: `v${views}`,
+    videoUrl: "",
+    caption: "",
+    views,
+    likes: 0,
+    comments: 0,
+    shares: null,
+    saves: null,
+    hashtags: [],
+    durationSeconds: 10,
+    postedAt: new Date("2026-11-01T00:00:00Z"),
+  })),
+  subCoverage: "0/3",
+}));
+vi.mock("@/lib/scraping/apify-provider", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ApifyScrapingProvider: class {
+    scrapeVideos = scrapeVideos;
+    scrapeProfileBundle = scrapeProfileBundle;
+  },
+}));
+
 /** A table read that answers `rows`, recording the filters it was given (select/eq/in/limit chain, then awaited). */
 function table(rows: unknown[]) {
   const filters: unknown[][] = [];
@@ -70,11 +97,18 @@ describe("runLiveTool", () => {
     expect(await runLiveTool("find_videos", { ...ARGS.find_videos }, ctx)).toMatchObject({ ok: false, error: "live search is paused for today" });
   });
 
-  it("a claimed call reaches its tool module (the two not built yet; read_video's live path is read-video.test.ts)", async () => {
+  it("a claimed call reaches its tool module (Apify faked: an empty search, a three-post account; read_video's live path is read-video.test.ts)", async () => {
     rpc.mockResolvedValue({ data: true, error: null });
-    for (const name of ["find_videos", "read_creator"] as const) {
-      expect(await runLiveTool(name, { ...ARGS[name] }, ctx)).toEqual({ ok: false, error: "not built yet" });
-    }
+    expect(await runLiveTool("find_videos", { ...ARGS.find_videos }, ctx)).toEqual({
+      ok: true,
+      result: { searched: "air fryer dinners", found: 0, note: "no proven videos turned up for that search" },
+    });
+    expect(scrapeVideos).toHaveBeenCalledWith("air fryer dinners", 30, "search");
+    expect(await runLiveTool("read_creator", { ...ARGS.read_creator }, ctx)).toEqual({
+      ok: true,
+      result: { handle: "example_creator", platform: "tiktok", posts: 3, usual_views: 200, outliers: [] },
+    });
+    expect(scrapeProfileBundle).toHaveBeenCalledWith("example_creator", 20, undefined, { downloadVideos: false });
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 

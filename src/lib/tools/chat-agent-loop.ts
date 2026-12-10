@@ -44,7 +44,7 @@ import { FIND_VIDEOS_TOOL, LIVE_TOOL_NAMES, READ_CREATOR_TOOL, READ_VIDEO_TOOL }
 import { runLiveTool, type LiveToolName, type LiveToolResult, type LiveToolRunner } from "@/lib/tools/live-tools";
 import { creatorNiche } from "@/lib/kc/profile-role-map";
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
-import { CARD_LINE_CAP, MAX_CARDS, webSourcesBlock } from "@/lib/tools/blocks";
+import { CARD_LINE_CAP, MAX_CARDS, corpusReferencesBlock, webSourcesBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
 import { ASK_USER_TOOL, askUserBlock, newAskId, parseAskUserArgs, type AskQuestion } from "@/lib/tools/ask-user";
 import { CREATIVE_THINKING_BUDGET, creativeOn } from "@/lib/engine/qwen/creative";
@@ -638,8 +638,6 @@ const ALSO_ANSWER_NOTE =
  * scripts, so a free `emit_card` of one of these would be the same pack by another door: it renders nothing.
  */
 const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);
-/** Source cards rendered per search — a citation, not a search-results page. */
-const MAX_REFERENCE_CARDS = 4;
 /** Live tool calls a chat turn may make (Part 2 §5): each spends the Apify plan and takes 30 to 90 seconds. */
 const MAX_LIVE_CALLS = 1;
 
@@ -2057,33 +2055,12 @@ export async function runChatAgentStream(
       // so an ungrounded batch (warrant "none") shows nothing and the model degrades in prose.
       const warrant = r.record?.warrant;
       if ((warrant === "topical" || warrant === "structural") && r.citable.length > 0) {
-        const block = {
-          type: "corpus-references",
-          props: {
-            query: r.record?.query ?? "",
-            warrant,
-            ...(r.record?.facets && Object.keys(r.record.facets).length > 0
-              ? { filters: r.record.facets as Record<string, string> }
-              : {}),
-            sources: r.citable.slice(0, MAX_REFERENCE_CARDS).map((e) => ({
-              handle: e.handle ?? "",
-              videoUrl: e.videoUrl,
-              coverUrl: e.coverUrl,
-              hookTemplate: e.hookTemplate,
-              spokenHook: e.spokenHook,
-              archetype: e.hookArchetype,
-              format: e.format,
-              visualSetting: e.visualSetting,
-              editingStyle: e.editingStyle,
-              multiplier: e.multiplier,
-              views: e.views,
-              baselineLabel: e.baselineLabel,
-              // Retrieval's own §11c label. Not recomputed here — the card must not invent a
-              // match claim the pipeline never made.
-              fitLabel: e.fitLabel,
-            })),
-          },
-        };
+        const block = corpusReferencesBlock(
+          r.record?.query ?? "",
+          warrant,
+          r.citable,
+          r.record?.facets as Record<string, string> | undefined,
+        );
         input.onBlock(block); // live render this turn…
         uiBlocks.push(block); // …and persist, or the citation vanishes on reload while the prose stays
       }
