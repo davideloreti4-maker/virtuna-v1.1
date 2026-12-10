@@ -455,7 +455,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p12":
     case "p6i":
       return packTurn("4 ideas for next week", "idea", ideaRows(), null, "ideas");
-    // One proven video per run (spec 2026-12-07 §2.1): the strip on top, the header on its shape, the
+    // One proven video per run (spec 2026-12-07 §2.1): the header, the strip under it (design pass 2026-12-10), the
     // status slot through its states. s6, p6r and p6f open a sheet over the same pack.
     case "s3":
     case "s6":

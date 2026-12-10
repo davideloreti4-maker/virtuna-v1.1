@@ -26,8 +26,8 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  * - p7: the hook's result page, from `HOOK_1_POPULATION` · p7l: loading · p7n: not found
  * - p6: hook 1 opened, tested (P6) · p6b: the same, not tested · p6i: an idea opened
  * - One proven video per run (spec 2026-12-07 §2): s3 a hooks pack built on one video, not tested (the
- *   strip, "3 hooks on its shape", a Test pill per row) · s4 "Testing 2 of 3" · s5 every number, Best ·
- *   s5f a row that couldn't test · s12 four ideas "in its format" · s6 / p6r / p6f hook 1's sheet on the
+ *   header "3 hooks", the strip, a Test pill per row) · s4 "Testing 2 of 3" · s5 every number, Best ·
+ *   s5f a row that couldn't test · s12 four ideas on its format · s6 / p6r / p6f hook 1's sheet on the
  *   run's video: not tested (their opening), running (the ring, "Testing"), failed · s10 / s10r the
  *   script's compact strip and "Test the opening", then testing. p3 stays the old per-row pack; p6 / p6b
  *   the old pack's sheet, tested (number, ring by group, Full breakdown) and not; p7 says "Built on".

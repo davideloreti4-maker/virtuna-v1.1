@@ -130,7 +130,7 @@ const SKILLS: GallerySection[] = [
       answer("p5", "All tested", "Every number in; the measured line takes the pick's place."),
       answer("p3v", "The three proof kinds", "A cover and views · views alone · a cover alone."),
       answer("p3n", "No reasons", "A pack written before the plain reasons: no line under it."),
-      answer("s3", "Built on one video", "The run's source strip on top, \"3 hooks on its shape\", a Test pill per row."),
+      answer("s3", "Built on one video", "\"3 hooks\" first, the run's source strip under it, a Test pill per row."),
       answer("s5", "On one video, all tested", "Every number as a chip; Best beside hook 3; Script the best."),
       answer("s5f", "On one video, a row couldn't test", "Couldn't test under hook 2, its pill again; Test the rest."),
     ],
@@ -141,7 +141,7 @@ const SKILLS: GallerySection[] = [
     code: "PackAnswer kind=idea",
     exhibits: [
       answer("p12", "Four ideas, not tested"),
-      answer("s12", "Four ideas in one video's format", "The source strip; \"4 ideas in its format\"."),
+      answer("s12", "Four ideas in one video's format", "\"4 ideas\", then the source strip."),
     ],
   },
   {

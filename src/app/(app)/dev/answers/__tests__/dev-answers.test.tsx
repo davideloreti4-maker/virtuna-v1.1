@@ -632,10 +632,10 @@ describe("/dev/answers: Attila's pick", () => {
 describe("/dev/answers: one proven video per run", () => {
   const strip = () => screen.getByRole("button", { name: "Built on @mealprep.daily" });
 
-  it("s3: the strip on top, '3 hooks on its shape', a Test pill on each row, no row line", () => {
+  it("s3: '3 hooks', the strip under it, a Test pill on each row, no row line", () => {
     render(<DevAnswers state="s3" skin="dark" frames={null} />);
     expect(strip()).toBeInTheDocument();
-    expect(screen.getByText("3 hooks on its shape")).toBeInTheDocument();
+    expect(screen.getByText("3 hooks")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
     expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
     expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).toBeInTheDocument();
@@ -664,9 +664,9 @@ describe("/dev/answers: one proven video per run", () => {
     expect(screen.getByRole("button", { name: "Test the rest" })).toBeInTheDocument();
   });
 
-  it("s12: four ideas in its format", () => {
+  it("s12: four ideas on one video's format: '4 ideas', the strip under it", () => {
     render(<DevAnswers state="s12" skin="dark" frames={null} />);
-    expect(screen.getByText("4 ideas in its format")).toBeInTheDocument();
+    expect(screen.getByText("4 ideas")).toBeInTheDocument();
     expect(strip()).toBeInTheDocument();
   });
 
