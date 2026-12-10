@@ -7,6 +7,7 @@ import { mapWhopProductToTier, isTrialPlanId } from "@/lib/whop/config";
 import { TRIAL } from "@/lib/pricing";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createLogger } from "@/lib/logger";
+import { onTrialStarted } from "@/lib/funnel-v3/on-trial-started";
 
 const log = createLogger({ module: "webhook/whop" });
 
@@ -280,6 +281,10 @@ export async function POST(request: Request) {
               current_period_end: periodEndOf(data),
               updated_at: now.toISOString(),
               ...trialFields,
+              // A new membership starts not cancelled. `true` is written only by GET /api/settings/plan-state, and
+              // one left from an earlier membership would silence this one's trial reminder. A renewal of the same
+              // membership leaves the column alone: there, a `true` is the customer's live cancel.
+              ...(sameMembership ? {} : { cancel_at_period_end: false }),
             },
             { onConflict: "user_id" }
           );
@@ -288,6 +293,9 @@ export async function POST(request: Request) {
           log.error("Failed to upsert subscription", { event, error: error.message });
           return NextResponse.json({ error: error.message }, { status: 500 });
         }
+
+        // Funnel v3: the first grant of a trial window (never a renewal, never a full-price plan).
+        if (isTrial && !alreadyStamped) await onTrialStarted(supabase, userId, now);
 
         break;
       }
