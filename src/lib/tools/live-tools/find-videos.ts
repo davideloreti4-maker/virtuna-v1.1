@@ -6,15 +6,19 @@
  *
  * `run` (a claimed slot): the gather pipeline (grounding/orchestrator.ts): TikTok search, the survivors' account
  * receipts, a teardown each, and the write of the rows that meet the library bar to `outlier_teardowns`, which the
- * pipeline does itself. TikTok only (plan decision 9). The model gets a compact list; the creator gets the same source
- * card `search_corpus` draws (`corpusReferencesBlock`), so the numbers on screen are the rows', never the model's.
+ * pipeline does itself. TikTok only (plan decision 9). The rows are written with no niche: the asking creator's niche
+ * says nothing about the videos a search on a subject turned up. The model gets a compact list; the creator gets the
+ * source card `search_corpus` draws (`corpusReferencesBlock`), so the numbers on screen are the rows', never the
+ * model's, with no fit label: nothing measured these videos against the creator's audience.
+ *
+ * No Stop or deadline reaches the pipeline (it takes no signal): its runs end at their own waits (41 s measured).
  */
 import { gatherAndExtract, type GatherInput, type GatherResult } from "@/lib/grounding/orchestrator";
 import { MAX_PRINTABLE_MULTIPLIER, MIN_OUTLIER_MULTIPLIER } from "@/lib/grounding/outlier-gate";
 import { spokenLine } from "@/lib/grounding/spoken-line";
 import { apifyFailureKind } from "@/lib/scraping/apify-errors";
 import { createLogger } from "@/lib/logger";
-import { corpusReferencesBlock } from "@/lib/tools/blocks";
+import { corpusReferencesBlock, type CorpusReferencesBlock } from "@/lib/tools/blocks";
 import type { LiveToolContext, LiveToolResult } from "@/lib/tools/live-tools";
 
 const log = createLogger({ module: "tools.live-tools.find-videos" });
@@ -64,6 +68,15 @@ function bandedMultiplier(m: number | null): number | null {
   return Number(Math.min(m, MAX_PRINTABLE_MULTIPLIER).toFixed(1));
 }
 
+/**
+ * The card with no fit label on its rows. The pipeline's `adjacent` is a placeholder for an audience prune that never
+ * ran (orchestrator.ts DEFAULT_FIT), and the receipt draws a fit glyph only for a label (proof-schema.ts: null = not
+ * measured).
+ */
+function withoutFit(block: CorpusReferencesBlock): CorpusReferencesBlock {
+  return { ...block, props: { ...block.props, sources: block.props.sources.map((s) => ({ ...s, fitLabel: null })) } };
+}
+
 export function check(args: Record<string, unknown>, ctx: LiveToolContext): LiveToolResult | null {
   if (ctx.signal?.aborted) return { ...STOPPED };
   return queryOf(args) ? null : { ...BAD_QUERY };
@@ -78,7 +91,7 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
 
   let found: GatherResult;
   try {
-    found = await gather({ query, platform: "tiktok", niche: ctx.niche, topN: MAX_VIDEOS, scrapeCount: 30 });
+    found = await gather({ query, platform: "tiktok", niche: null, topN: MAX_VIDEOS, scrapeCount: 30 });
   } catch (err) {
     // An Apify error's message carries no token; the kind says whose failure it was.
     log.warn("search_failed", { kind: apifyFailureKind(err) ?? "unknown", error: err instanceof Error ? err.name : "unknown" });
@@ -105,6 +118,6 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
       })),
     },
     // A live search on the subject: these rows are about it (topical), as a grounded library search's are.
-    blocks: [corpusReferencesBlock(query, "topical", examples)],
+    blocks: [withoutFit(corpusReferencesBlock(query, "topical", examples))],
   };
 }

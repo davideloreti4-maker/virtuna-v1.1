@@ -14,12 +14,17 @@
  * further TikTok reads in this process for six hours, so a broken platform stops spending slots. A fast empty run is
  * the account itself (missing, private, or a mistyped handle) and refuses nothing.
  *
+ * The read has its own 120 s deadline inside the chat turn (the turn's soft deadline is 270 s): at it, or when the
+ * creator presses Stop, the Apify runs are aborted (apify-run.ts) and the answer comes back at once. The deadline is a
+ * hang (`timed_out`); a Stop is a Stop, never a failed read and never the TikTok refusal.
+ *
  * The summary (`summarizeCreator`) is pure: posts read, the median views, and the posts at 3x the median or more. No
  * follower-based figure: views over followers is a different claim from "over their usual", and this tool makes only
  * the second.
  */
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
-import { apifyFailureKind } from "@/lib/scraping/apify-errors";
+import { ApifyRunError, apifyFailureKind } from "@/lib/scraping/apify-errors";
+import { untilGivenUp } from "@/lib/scraping/apify-run";
 import { scrapeInstagramBundle } from "@/lib/scraping/instagram";
 import type { ProfileBundle, VideoData } from "@/lib/scraping/types";
 import { createLogger } from "@/lib/logger";
@@ -29,10 +34,10 @@ const log = createLogger({ module: "tools.live-tools.read-creator" });
 
 type CreatorPlatform = "tiktok" | "instagram";
 
-/** Every I/O step and the clock, injectable for tests. Production uses the real ones. */
+/** Every I/O step and the clock, injectable for tests. Production uses the real ones. `signal`: give up, abort the run. */
 export interface ReadCreatorDeps {
-  scrapeTikTok?: (handle: string, limit: number) => Promise<ProfileBundle>;
-  scrapeInstagram?: (handle: string, limit: number) => Promise<ProfileBundle>;
+  scrapeTikTok?: (handle: string, limit: number, signal: AbortSignal) => Promise<ProfileBundle>;
+  scrapeInstagram?: (handle: string, limit: number, signal: AbortSignal) => Promise<ProfileBundle>;
   now?: () => number;
 }
 
@@ -48,6 +53,13 @@ export const TIKTOK_REFUSAL_MS = 6 * 60 * 60 * 1000;
  * missing account comes back was not measured: one slower than this refuses TikTok, as every empty run once did.
  */
 const BROKEN_RUN_MIN_MS = 60_000;
+/** The read's own deadline inside the chat turn. */
+export const READ_DEADLINE_MS = 120_000;
+/**
+ * How long the TikTok run is waited for: inside the deadline, so a run its wait cut short still hands over what it wrote
+ * (and Apify stops it by itself a minute later if this process cannot).
+ */
+export const TIKTOK_WAIT_SECS = 110;
 
 /** Until when TikTok reads are refused (epoch ms); 0 = not refused. Per process, by design: a cold start tries again. */
 let tiktokRefusedUntil = 0;
@@ -57,8 +69,13 @@ export function _resetTikTokRefusalForTest(): void {
 }
 
 const DEFAULTS: Required<ReadCreatorDeps> = {
-  scrapeTikTok: (handle, limit) => new ApifyScrapingProvider().scrapeProfileBundle(handle, limit, undefined, { downloadVideos: false }),
-  scrapeInstagram: (handle, limit) => scrapeInstagramBundle(handle, limit),
+  scrapeTikTok: (handle, limit, signal) =>
+    new ApifyScrapingProvider().scrapeProfileBundle(handle, limit, undefined, {
+      downloadVideos: false,
+      signal,
+      waitSecs: TIKTOK_WAIT_SECS,
+    }),
+  scrapeInstagram: (handle, limit, signal) => scrapeInstagramBundle(handle, limit, undefined, {}, signal),
   now: Date.now,
 };
 
@@ -180,11 +197,22 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
   if (ctx.signal?.aborted) return { ...STOPPED };
   const { handle, platform } = target;
 
+  // The deadline aborts with a typed `timed_out`, so it reads as the hang it is (instagram.ts runInstagramActor does the same).
+  const deadline = new AbortController();
+  const timer = setTimeout(
+    () => deadline.abort(new ApifyRunError("timed_out", `read_creator: no answer within ${READ_DEADLINE_MS / 1_000}s`)),
+    READ_DEADLINE_MS,
+  );
+  const signal = ctx.signal ? AbortSignal.any([ctx.signal, deadline.signal]) : deadline.signal;
+
   const started = d.now();
   let bundle: ProfileBundle;
   try {
-    bundle = platform === "instagram" ? await d.scrapeInstagram(handle, POSTS_TO_READ) : await d.scrapeTikTok(handle, POSTS_TO_READ);
+    // untilGivenUp: the answer comes back at the deadline or the Stop even if a scraper is slow to let go.
+    const read = platform === "instagram" ? d.scrapeInstagram(handle, POSTS_TO_READ, signal) : d.scrapeTikTok(handle, POSTS_TO_READ, signal);
+    bundle = await untilGivenUp(read, signal);
   } catch (err) {
+    if (ctx.signal?.aborted) return { ...STOPPED };
     const kind = apifyFailureKind(err);
     const tookMs = d.now() - started;
     // The measured upstream break, not this handle: empty after the actor's minute of retries, or hung past its wait.
@@ -195,6 +223,8 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
     }
     log.warn("read_failed", { platform, kind: kind ?? "unknown", error: err instanceof Error ? err.name : "unknown" });
     return kind === "not_found_or_private" ? { ...NOT_FOUND } : { ...READ_FAILED };
+  } finally {
+    clearTimeout(timer);
   }
 
   const summary = summarizeCreator(bundle.videos);

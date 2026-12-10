@@ -248,20 +248,25 @@ function emitSafely(onPartial: ScrapePartial | undefined, partial: Parameters<Sc
  * Throws ApifyRunError: `not_found_or_private` when the account is missing, or private with no reels
  * we can read; the run's own failure kind otherwise. A public account with few or no reels returns
  * them as they are (the caller's thin rule decides).
+ *
+ * `signal` (optional): the caller gave up (a Stop, its own deadline). Both runs are aborted and the
+ * build rejects. Absent: exactly as before.
  */
 export async function scrapeInstagramBundle(
   handle: string,
   limit = 12,
   onPartial?: ScrapePartial,
   deps: ApifyDeps = {},
+  signal?: AbortSignal,
 ): Promise<ProfileBundle> {
   const client = deps.client ?? defaultApifyClient();
   const clean = handle.replace(/^@/, "").trim().toLowerCase();
   const capped = Math.min(Math.max(limit, 10), 20); // the TikTok bundle's 10–20 cap
 
   // One run failing ends the bundle, so the other run is stopped rather than left to finish (and
-  // charge) for a result nobody reads.
+  // charge) for a result nobody reads. The caller giving up stops both.
   const giveUp = new AbortController();
+  const stop = signal ? AbortSignal.any([signal, giveUp.signal]) : giveUp.signal;
   const failFast = <T>(read: Promise<T>): Promise<T> =>
     read.catch((err: unknown) => {
       giveUp.abort(err);
@@ -269,7 +274,7 @@ export async function scrapeInstagramBundle(
     });
 
   const profileRead = failFast(
-    runInstagramActor(client, IG_PROFILE_ACTOR, { usernames: [clean] }, "instagram-profile", giveUp.signal).then(
+    runInstagramActor(client, IG_PROFILE_ACTOR, { usernames: [clean] }, "instagram-profile", stop).then(
       ({ run, items }) => {
         const first = items[0] as Record<string, unknown> | undefined;
         if (!first || first.error !== undefined) {
@@ -281,7 +286,7 @@ export async function scrapeInstagramBundle(
       },
     ),
   );
-  const reelsRead = failFast(scrapeInstagramReels(clean, capped, { client }, giveUp.signal));
+  const reelsRead = failFast(scrapeInstagramReels(clean, capped, { client }, stop));
 
   const [{ profile, isPrivate }, reels] = await Promise.all([profileRead, reelsRead]).catch(async (err: unknown) => {
     // Report only once the other run is stopped: its abort is made before the build moves on.

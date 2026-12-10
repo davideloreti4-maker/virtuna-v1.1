@@ -108,7 +108,7 @@ describe("runLiveTool", () => {
       ok: true,
       result: { handle: "example_creator", platform: "tiktok", posts: 3, usual_views: 200, outliers: [] },
     });
-    expect(scrapeProfileBundle).toHaveBeenCalledWith("example_creator", 20, undefined, { downloadVideos: false });
+    expect(scrapeProfileBundle).toHaveBeenCalledWith("example_creator", 20, undefined, { downloadVideos: false, signal: expect.any(AbortSignal), waitSecs: 110 });
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 

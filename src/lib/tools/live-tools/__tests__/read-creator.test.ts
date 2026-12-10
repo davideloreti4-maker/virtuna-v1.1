@@ -3,18 +3,60 @@
  * (TikTok profile bundle without the mp4 downloads, or the Instagram profile + reels actors), summarised as their usual
  * views (the median) and their outliers (3x the median or more, at most 5, highest first). No follower-based figure.
  * TikTok's profile mode was measured broken upstream (an empty finished run); one empty TikTok run refuses TikTok reads
- * for six hours, for free. Faked only at the two scrapers (Apify); the summary, the latch and the runner are real.
- * Every handle here is invented.
+ * for six hours, for free. Faked at the two scrapers, or (for Stop and the 120 s deadline) only at the Apify client
+ * under the real provider and Instagram scraper; the summary, the latch and the runner are real. Every handle here is
+ * invented.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The Apify client (the network boundary), for the Stop and deadline tests that run the real scrapers. Every run starts
+// at once and its wait never answers unless a test says so; every start, wait and abort is recorded.
+const apify = vi.hoisted(() => ({
+  wait: "hang" as "hang" | { status: string },
+  starts: [] as Array<{ actorId: string; input: Record<string, unknown>; options: unknown }>,
+  waits: [] as Array<{ runId: string; waitSecs: unknown }>,
+  aborts: [] as string[],
+}));
+vi.mock("apify-client", () => {
+  class ApifyClient {
+    actor(actorId: string) {
+      return {
+        start: async (input: Record<string, unknown>, options: unknown) => {
+          apify.starts.push({ actorId, input, options });
+          return { id: `run:${actorId}`, status: "READY", defaultDatasetId: `ds:${actorId}` };
+        },
+      };
+    }
+    run(runId: string) {
+      return {
+        waitForFinish: ({ waitSecs }: { waitSecs?: number } = {}) => {
+          apify.waits.push({ runId, waitSecs });
+          return apify.wait === "hang" ? new Promise(() => {}) : Promise.resolve({ id: runId, ...apify.wait });
+        },
+        get: async () => ({ id: runId, status: "RUNNING" }),
+        abort: async () => {
+          apify.aborts.push(runId);
+          return { id: runId, status: "ABORTED" };
+        },
+        getStreamedLog: async () => undefined,
+      };
+    }
+    dataset() {
+      return { listItems: async () => ({ items: [] }) };
+    }
+  }
+  return { ApifyClient };
+});
 
 import { createLiveToolRunner, type LiveToolContext } from "@/lib/tools/live-tools";
 import {
   _resetTikTokRefusalForTest,
   check,
+  READ_DEADLINE_MS,
   run,
   summarizeCreator,
   TIKTOK_REFUSAL_MS,
+  TIKTOK_WAIT_SECS,
   type ReadCreatorDeps,
 } from "@/lib/tools/live-tools/read-creator";
 import { ApifyRunError } from "@/lib/scraping/apify-errors";
@@ -61,7 +103,13 @@ const VIEWS = [900, 1000, 1100, 1000, 1000, 3000, 2999, 50_000, 8000, 1000, 4500
 
 afterEach(() => {
   _resetTikTokRefusalForTest();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  apify.wait = "hang";
+  apify.starts.length = 0;
+  apify.waits.length = 0;
+  apify.aborts.length = 0;
 });
 
 describe("summarizeCreator", () => {
@@ -137,7 +185,7 @@ describe("read_creator run (a claimed slot)", () => {
   it("Instagram: reads 20 posts through the Instagram actors and reports the summary, no follower figure", async () => {
     const d = deps();
     const result = await run({ handle: "@example_creator", platform: "instagram" }, ctx, d);
-    expect(d.scrapeInstagram).toHaveBeenCalledWith("example_creator", 20);
+    expect(d.scrapeInstagram).toHaveBeenCalledWith("example_creator", 20, expect.any(AbortSignal));
     expect(d.scrapeTikTok).not.toHaveBeenCalled();
     expect(result).toEqual({
       ok: true,
@@ -155,7 +203,7 @@ describe("read_creator run (a claimed slot)", () => {
   it("TikTok: reads 20 posts through the TikTok profile bundle", async () => {
     const d = deps();
     const result = await run({ handle: "example_creator" }, ctx, d);
-    expect(d.scrapeTikTok).toHaveBeenCalledWith("example_creator", 20);
+    expect(d.scrapeTikTok).toHaveBeenCalledWith("example_creator", 20, expect.any(AbortSignal));
     expect(result).toMatchObject({ ok: true, result: { platform: "tiktok", posts: 11, usual_views: 1100 } });
   });
 
@@ -243,6 +291,76 @@ describe("read_creator run (a claimed slot)", () => {
     const d = deps();
     expect(await run({ handle: "example_creator", platform: "instagram" }, { ...ctx, signal: stopped.signal }, d)).toMatchObject({ ok: false });
     expect(d.scrapeInstagram).not.toHaveBeenCalled();
+  });
+});
+
+describe("read_creator's own deadline and Stop reach Apify (real provider and Instagram scraper, Apify client faked)", () => {
+  const TIKTOK_RUN = "run:clockworks/tiktok-profile-scraper";
+  const IG_RUNS = ["run:apify/instagram-profile-scraper", "run:apify/instagram-reel-scraper"];
+  const started = (n: number) => vi.waitFor(() => expect(apify.starts).toHaveLength(n));
+
+  it("TikTok: one run, no mp4 downloads, waited for 110 s inside the 120 s deadline", async () => {
+    vi.stubEnv("APIFY_TOKEN", "apify_api_test_token");
+    const stop = new AbortController();
+    const pending = run({ handle: "example_creator", platform: "tiktok" }, { ...ctx, signal: stop.signal });
+    await started(1);
+    expect(apify.starts[0]).toMatchObject({
+      actorId: "clockworks/tiktok-profile-scraper",
+      input: { profiles: ["example_creator"], resultsPerPage: 20, shouldDownloadVideos: false },
+      options: { timeout: TIKTOK_WAIT_SECS + 60 },
+    });
+    await vi.waitFor(() => expect(apify.waits).toEqual([{ runId: TIKTOK_RUN, waitSecs: TIKTOK_WAIT_SECS }]));
+    stop.abort();
+    await pending;
+  });
+
+  it("a Stop mid-read aborts the TikTok run and answers STOPPED, with no TikTok refusal", async () => {
+    vi.stubEnv("APIFY_TOKEN", "apify_api_test_token");
+    const stop = new AbortController();
+    const pending = run({ handle: "example_creator", platform: "tiktok" }, { ...ctx, signal: stop.signal });
+    await started(1);
+    stop.abort();
+    expect(await pending).toEqual({ ok: false, error: "stopped before the account was read" });
+    await vi.waitFor(() => expect(apify.aborts).toEqual([TIKTOK_RUN]));
+    expect(check({ handle: "example_creator", platform: "tiktok" }, ctx)).toBeNull();
+  });
+
+  it("a Stop mid-read aborts both Instagram runs and answers STOPPED", async () => {
+    vi.stubEnv("APIFY_TOKEN", "apify_api_test_token");
+    const stop = new AbortController();
+    const pending = run({ handle: "example_creator", platform: "instagram" }, { ...ctx, signal: stop.signal });
+    await started(2);
+    stop.abort();
+    expect(await pending).toEqual({ ok: false, error: "stopped before the account was read" });
+    await vi.waitFor(() => expect([...apify.aborts].sort()).toEqual(IG_RUNS));
+  });
+
+  it("a TikTok run still going at 120 s is aborted, answered as the hang it is, and refuses TikTok", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("APIFY_TOKEN", "apify_api_test_token");
+    const pending = run({ handle: "example_creator", platform: "tiktok" }, ctx);
+    await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS - 1);
+    expect(apify.aborts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual({
+      ok: false,
+      error: "tiktok profiles unavailable",
+      tell_the_creator: "I can't read TikTok profiles right now. Instagram works.",
+    });
+    await vi.waitFor(() => expect(apify.aborts).toEqual([TIKTOK_RUN]));
+    expect(check({ handle: "other_creator", platform: "tiktok" }, ctx)).toMatchObject({ error: "tiktok profiles unavailable" });
+  });
+
+  it("an Instagram read still going at 120 s is aborted and answered as a failed read (no refusal for Instagram)", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("APIFY_TOKEN", "apify_api_test_token");
+    const pending = run({ handle: "example_creator", platform: "instagram" }, ctx);
+    await vi.advanceTimersByTimeAsync(READ_DEADLINE_MS);
+    expect(await pending).toEqual({ ok: false, error: "the account could not be read", tell_the_creator: "I couldn't read that account just now." });
+    await vi.waitFor(() => expect([...apify.aborts].sort()).toEqual(IG_RUNS));
+    expect(check({ handle: "example_creator", platform: "instagram" }, ctx)).toBeNull();
   });
 });
 

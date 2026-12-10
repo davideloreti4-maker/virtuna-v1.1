@@ -79,10 +79,11 @@ describe("find_videos check (free, before a cap slot)", () => {
 });
 
 describe("find_videos run (a claimed slot)", () => {
-  it("searches TikTok through the gather pipeline with the creator's niche, 6 survivors from 30", async () => {
+  it("searches TikTok through the gather pipeline, 6 survivors from 30, and never tags the library rows with the asking creator's niche", async () => {
     const gather = gatherReturning([example(1)]);
     await run({ query: "  fountain pen care " }, ctx, { gather });
-    expect(gather).toHaveBeenCalledWith({ query: "fountain pen care", platform: "tiktok", niche: "food", topN: 6, scrapeCount: 30 });
+    expect(ctx.niche).toBe("food");
+    expect(gather).toHaveBeenCalledWith({ query: "fountain pen care", platform: "tiktok", niche: null, topN: 6, scrapeCount: 30 });
   });
 
   it("maps the rows for the model (at most 6) and draws the search_corpus card from the same rows", async () => {
@@ -105,10 +106,13 @@ describe("find_videos run (a claimed slot)", () => {
       why: "Reason 1.",
     });
 
-    // The card is the one search_corpus builds (topical: a live search on the subject), and the registry takes it.
-    expect(result.blocks).toEqual([corpusReferencesBlock("fountain pen care", "topical", rows)]);
+    // The card is the one search_corpus builds (topical: a live search on the subject), with no fit label: nothing
+    // measured these videos against the creator's audience. The registry takes it.
+    const built = corpusReferencesBlock("fountain pen care", "topical", rows);
+    expect(result.blocks).toEqual([{ ...built, props: { ...built.props, sources: built.props.sources.map((s) => ({ ...s, fitLabel: null })) } }]);
     expect(validateBlock(result.blocks?.[0]).ok).toBe(true);
     const sources = (result.blocks?.[0] as { props: { sources: Array<Record<string, unknown>> } }).props.sources;
+    expect(sources.map((s) => s.fitLabel)).toEqual([null, null, null, null]);
     expect(sources[1]).toMatchObject({ handle: "example_creator_2", views: 300_000, multiplier: 6, baselineLabel: "vs followers" });
   });
 
