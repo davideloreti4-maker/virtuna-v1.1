@@ -61,27 +61,65 @@ describe("readyMailContent", () => {
 });
 
 describe("readyLinkOf", () => {
-  it("a confirmed email: a magic link through /auth/confirm, signed in anywhere", async () => {
-    const a = admin({ id: U, is_anonymous: false, email: "buyer@example.com", email_confirmed_at: "2026-12-10T11:00:00Z" });
+  const LEAD_EMAIL = "buyer@example.com";
+  const confirmed = (email: string) => ({ id: U, is_anonymous: false, email, email_confirmed_at: "2026-12-10T11:00:00Z" });
+
+  it("a confirmed email that is the lead's: a magic link through /auth/confirm, signed in anywhere", async () => {
+    const a = admin(confirmed("buyer@example.com"));
     const db = fakeDb({}, { auth: a.auth });
-    expect(await readyLinkOf(db.client, U)).toEqual({
+    expect(await readyLinkOf(db.client, U, LEAD_EMAIL)).toEqual({
       href: "https://attilalabs.com/auth/confirm?token_hash=HASH123&type=magiclink&next=%2Fhome",
       signsIn: true,
     });
     expect(a.generateLink).toHaveBeenCalledWith({ type: "magiclink", email: "buyer@example.com" });
   });
 
+  it("the same address in another case or with spaces is the lead's: the link is minted", async () => {
+    const a = admin(confirmed("Buyer@Example.COM"));
+    expect((await readyLinkOf(fakeDb({}, { auth: a.auth }).client, U, "  buyer@example.com ")).signsIn).toBe(true);
+    expect(a.generateLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("a confirmed email that is NOT the lead's (the mail goes to the lead's): /home, no link minted", async () => {
+    const a = admin(confirmed("someone.else@example.com"));
+    expect(await readyLinkOf(fakeDb({}, { auth: a.auth }).client, U, LEAD_EMAIL)).toEqual({ href: "https://attilalabs.com/home", signsIn: false });
+    expect(a.generateLink).not.toHaveBeenCalled();
+  });
+
   it("an anonymous or unconfirmed user: /home, and no link is generated (a magic link would make a NEW user)", async () => {
-    for (const user of [{ id: U, is_anonymous: true, email: null }, { id: U, is_anonymous: false, email: "b@x.co", email_confirmed_at: null }]) {
+    for (const user of [{ id: U, is_anonymous: true, email: null }, { id: U, is_anonymous: false, email: "buyer@example.com", email_confirmed_at: null }]) {
       const a = admin(user);
-      expect(await readyLinkOf(fakeDb({}, { auth: a.auth }).client, U)).toEqual({ href: "https://attilalabs.com/home", signsIn: false });
+      expect(await readyLinkOf(fakeDb({}, { auth: a.auth }).client, U, LEAD_EMAIL)).toEqual({ href: "https://attilalabs.com/home", signsIn: false });
       expect(a.generateLink).not.toHaveBeenCalled();
     }
   });
 
-  it("a link Supabase refuses: /home", async () => {
-    const a = admin({ id: U, is_anonymous: false, email: "b@x.co", email_confirmed_at: "2026-12-10T11:00:00Z" }, null);
-    expect((await readyLinkOf(fakeDb({}, { auth: a.auth }).client, U)).signsIn).toBe(false);
+  it("a link Supabase refuses: /home, and the refusal is logged without a token", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const a = admin(confirmed("buyer@example.com"), null);
+      expect(await readyLinkOf(fakeDb({}, { auth: a.auth }).client, U, LEAD_EMAIL)).toEqual({ href: "https://attilalabs.com/home", signsIn: false });
+      expect(warn).toHaveBeenCalledTimes(1);
+      const line = String(warn.mock.calls[0]![0]);
+      expect(line).toContain(U);
+      expect(line).toContain("nope");
+      expect(line).not.toMatch(/token_hash|HASH/);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("an account read that fails: /home, logged", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const a = admin(null);
+      expect(await readyLinkOf(fakeDb({}, { auth: a.auth }).client, U, LEAD_EMAIL)).toEqual({ href: "https://attilalabs.com/home", signsIn: false });
+      expect(a.generateLink).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain("not found");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -95,6 +133,16 @@ describe("sendReadyMails", () => {
     // Resend's idempotency key: one ready mail per build, whatever the retries.
     expect(mail.sent[0]).toMatchObject({ to: "buyer@example.com", tag: "ready", key: `ready/${U}/b1`, subject: "Your audience is ready" });
     expect(db.rows("funnel_events")[0]).toMatchObject({ event: "funnel_step", payload: { step: "ready_mail_sent", flow: "v3", signsIn: false } });
+  });
+
+  it("an account confirmed on another address than the lead's: the mail to the lead's has /home and the other-device line", async () => {
+    const a = admin({ id: U, is_anonymous: false, email: "someone.else@example.com", email_confirmed_at: "2026-12-10T11:00:00Z" });
+    const db = fakeDb({ funnel_leads: [{ ...LEAD, ready_mail_at: NOW.toISOString() }] }, { auth: a.auth, rpc: { pick_ready_mails: () => [LEAD] } });
+    expect(await sendReadyMails(db.client, NOW, U)).toBe(1);
+    expect(a.generateLink).not.toHaveBeenCalled();
+    expect(mail.sent[0]).toMatchObject({ to: "buyer@example.com" });
+    expect(String(mail.sent[0]!.text)).toContain("https://attilalabs.com/home");
+    expect(String(mail.sent[0]!.text)).toContain(W.mail.otherDevice);
   });
 
   it("a failed send un-stamps the lead for the cron's next run", async () => {

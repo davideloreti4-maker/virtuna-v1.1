@@ -12,18 +12,24 @@
  * `hashed_token` → /auth/confirm), so it opens Attila signed in anywhere. An unconfirmed one cannot: `generateLink`
  * needs a user who already has that email, and a magic link for an unknown email makes a NEW user without the plan.
  * Then the button goes to /home (the browser they paid in is still signed in), with one line about the confirm mail.
+ * The mail goes to the LEAD's address, so the link is minted only when the confirmed account email is that address
+ * (trimmed, any case): a sign-in link for one address never travels in a mail to another.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { appUrl, mailLayout } from "@/lib/email/layout";
 import { mailConfigured, sendMail } from "@/lib/email/send";
 import { unsubscribeHref } from "@/lib/email/unsubscribe";
+import { createLogger } from "@/lib/logger";
 
 import type { CronJob } from "./cron-jobs";
 import { FIRST_RUN_WORDS } from "./first-run-words";
 import { recordStep } from "./server-steps";
 
 const W = FIRST_RUN_WORDS.mail;
+const log = createLogger({ module: "funnel-v3.ready-mail" });
+
+const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Home seen this recently: the buyer is watching; the toast says it, not a mail. */
 export const READY_MAIL_QUIET_MS = 2 * 60_000;
@@ -61,21 +67,31 @@ export function readyMailContent(
   return { subject: W.subject, html, text };
 }
 
-export async function readyLinkOf(db: SupabaseClient, userId: string): Promise<ReadyLink> {
+/** The button for a mail to `leadEmail`: a sign-in link only when the account's confirmed email is that address. A
+ *  failed account read or a refused link is logged (never the token) and falls back to /home. */
+export async function readyLinkOf(db: SupabaseClient, userId: string, leadEmail: string): Promise<ReadyLink> {
   const home: ReadyLink = { href: appUrl("/home"), signsIn: false };
   try {
     const { data, error } = await db.auth.admin.getUserById(userId);
-    const user = error ? null : data.user;
+    if (error) {
+      log.warn("ready mail: account read failed, the button goes to /home", { userId, err: error.message });
+      return home;
+    }
+    const user = data.user;
     const email = user && user.is_anonymous !== true && user.email && user.email_confirmed_at ? user.email : null;
-    if (!email) return home;
+    if (!email || !sameAddress(email, leadEmail)) return home;
     const { data: link, error: linkError } = await db.auth.admin.generateLink({ type: "magiclink", email });
     const hashed = link?.properties?.hashed_token;
-    if (linkError || !hashed) return home;
+    if (linkError || !hashed) {
+      log.warn("ready mail: sign-in link not minted, the button goes to /home", { userId, err: linkError?.message ?? "no hashed_token" });
+      return home;
+    }
     return {
       href: appUrl(`/auth/confirm?token_hash=${encodeURIComponent(hashed)}&type=magiclink&next=${encodeURIComponent("/home")}`),
       signsIn: true,
     };
-  } catch {
+  } catch (e) {
+    log.warn("ready mail: sign-in link failed, the button goes to /home", { userId, err: e instanceof Error ? e.message : String(e) });
     return home;
   }
 }
@@ -91,7 +107,7 @@ export async function sendReadyMails(db: SupabaseClient, now: Date, userId: stri
   if (error) throw new Error(`pick_ready_mails: ${error.message}`);
   let sent = 0;
   for (const lead of (data ?? []) as ReadyLead[]) {
-    const link = await readyLinkOf(db, lead.user_id);
+    const link = await readyLinkOf(db, lead.user_id, lead.email);
     const unsubscribe = unsubscribeHref(lead.user_id);
     const { subject, html, text } = readyMailContent(lead, link, unsubscribe);
     // `key`: Resend's idempotency key (part 1's sender), one mail per build even when a run is retried.
