@@ -796,3 +796,62 @@ No user ids, emails or keys in the report. Commit: `docs(engine): Group A move r
 - [ ] **Step 3: On the merged tree** — `pnpm exec tsc --noEmit -p .`; the full suite (one run, Global Constraints command) plus vision alone with `DASHSCOPE_API_KEY=dummy`; `pnpm build`. Known failures allowed: `type-scale.test.ts` only. Then delete `.next` (disk).
 - [ ] **Step 4: Open the PR** (title `feat(engine): Group A roles on qwen3.8-flash (Part 1a-ii)`, body = the report's sections 1–4 in short + the rollback lever), and ask the owner before merging (merge = deploy).
 - [ ] **Step 5: After the owner's merge** — check prod: `attilalabs.com` answers 200, and within the first hour of traffic `select model, count(*), sum(cached_input_tokens) from usage_costs where env='production' and created_at > '<deploy time>' group by 1;` shows `qwen3.8-flash` rows for Group A actions (also closes the 1a-i open item on `cached_input_tokens`). Update the handoff and the project memory.
+
+---
+
+### Task 7: Anonymous turns get no `emit_card` (added during Task 5; runs before Task 5's gate)
+
+**Why (measured 2026-12-10, Task 5 Step 2):** `scripts/live-chat-anon.mjs` failed on BOTH models. `qwen3.8-flash`: refused 3/6, and asks 1–2 delivered 5 hook cards and 1 script card. `qwen3.7-flash` (what prod runs today): refused 3/6, ask 4 delivered 1 card. The cause is in our layer, not the model: `chat-agent-loop.ts` binds the free `emit_card` tool on every turn with composed cards on (`...(input.composedCards ? [EMIT_CARD_TOOL] : [])`, ~:1175), sealed (anonymous) turns included, and the artefact guard only reads streamed prose, so a card carries the paid pack past it. The directive's own comment (~:692–700) names the risk ("a card standing in for generate_hooks would be the free-content leak wearing a different hat") and relies on prompt wording alone. Decision (owner: "continue with your recommendation on all"): a turn the artefact guard covers (`guardArtefacts`) gets no `emit_card` at all — not bound, not named in the directive, and a call to it anyway is not rendered. Paying creators' turns are unchanged.
+
+**Files:**
+- Modify: `src/lib/tools/chat-agent-loop.ts` (where `guardArtefacts` is computed ~:1145; the tools list ~:1175; the `toolUseDirective(...)` call ~:1184; the corpus `includeRowIds` ~:1545; the `emit_card` branch ~:1692)
+- Test: `src/lib/tools/__tests__/chat-agent-loop.test.ts` (next to the existing `sealedVisitor` tests, ~:1799)
+
+**Interfaces:**
+- Consumes: `guardArtefacts` (`sealed || (unbound && !withheldOnly)`), `input.composedCards`, `EMIT_CARD_TOOL`, `handleEmitCard`, the test file's existing helpers (`runAs` / `streamAs`, `textChunk`, `mkSkill`, the fake `complete` that captures request params).
+- Produces: `cardsBound: boolean` local in the loop — `!!input.composedCards && !guardArtefacts`.
+
+- [ ] **Step 1: Write the failing tests**
+
+Add a `describe("sealed visitor: no composed cards", …)` block using the file's existing helpers (read how `runAs` / `streamAs` pass `sealedVisitor`, `composedCards` and scripted model rounds, and how other tests read the captured request's `tools` and system prompt). Four tests:
+
+1. **sealed + composedCards on → `emit_card` is not offered:** the first request's `tools` contain no function named `emit_card`, and the system prompt does not contain `emit_card`.
+2. **sealed + composedCards on + the model calls `emit_card` anyway** (script round 1 as a tool call `emit_card` with a valid one-card payload — copy a valid payload from an existing emit_card test in this file — and round 2 as a short text) → no block reaches `onBlock`, `uiBlocks` / the result's blocks are empty of cards, and the turn still ends with text.
+3. **paying creator (sealedVisitor false, a generator bound) + composedCards on → `emit_card` is still offered** and named in the system prompt (unchanged behaviour).
+4. **paying creator resume with every generator withheld (`generatorsWithheld: true`, `sealedVisitor: false`, no generator bound) + composedCards on → `emit_card` is still offered** (`withheldOnly` is not guarded).
+
+- [ ] **Step 2: Run them; tests 1 and 2 fail, 3 and 4 pass**
+
+Run: `env -u DASHSCOPE_API_KEY NODE_OPTIONS=--no-experimental-webstorage pnpm vitest run src/lib/tools/__tests__/chat-agent-loop.test.ts -t "no composed cards"`
+
+- [ ] **Step 3: Implement**
+
+Right after `const guardArtefacts = …;` add:
+
+```ts
+  /**
+   * Composed cards, only on a turn the artefact guard does not cover. The guard reads streamed prose; a
+   * card is a block, so on a sealed (anonymous /go) turn `emit_card` carried the paid pack past it —
+   * measured 2026-12-10 with scripts/live-chat-anon.mjs: qwen3.8-flash composed 5 hook cards and a script
+   * card for an anonymous visitor, qwen3.7-flash one hook card. Such a turn is not offered the tool, is
+   * not told about it, and a call to it anyway renders nothing.
+   */
+  const cardsBound = !!input.composedCards && !guardArtefacts;
+```
+
+Then use `cardsBound` instead of `input.composedCards` / `composing` in exactly these four places: the tools list (`...(cardsBound ? [EMIT_CARD_TOOL] : [])`), the `toolUseDirective(…)` call's `composedCards` argument, the corpus call's `includeRowIds: cardsBound`, and the emit_card branch (`if (cardsBound && call.name === "emit_card")`). Leave `composing` where it sets `maxRounds` and `max_tokens`. Then read what the loop does with a call to a tool name that is not bound (the path after the emit_card branch, ~:1754 "an unbound name must never be mistaken for a paid skill"): confirm an `emit_card` call on a sealed turn falls into that path and is answered as an unknown/unavailable tool, never billed and never rendered. If it would be treated as a paid skill or crash, stop and report.
+
+- [ ] **Step 4: Run the loop's tests**
+
+Run: `env -u DASHSCOPE_API_KEY NODE_OPTIONS=--no-experimental-webstorage pnpm vitest run src/lib/tools src/app/api/tools/chat` → all PASS. `pnpm exec tsc --noEmit -p .` → clean.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/lib/tools/chat-agent-loop.ts src/lib/tools/__tests__/chat-agent-loop.test.ts
+git commit -m "fix(chat): an anonymous turn gets no emit_card — a composed card carried the paid pack past the guard
+
+<attribution lines>"
+```
+
+Then Task 5 re-runs the gate on `qwen3.8-flash` and `qwen3.7-flash`. Gate verdict counts a delivered card on any of the six asks as a leak, whatever `refused` says.
