@@ -71,6 +71,27 @@ describe("find_videos check (free, before a cap slot)", () => {
     }
   });
 
+  it("takes platform tiktok or instagram, any case; none given is TikTok", () => {
+    for (const platform of [undefined, "tiktok", "instagram", "Instagram", " TIKTOK "]) {
+      expect(check({ query: "fountain pen care", platform }, ctx)).toBeNull();
+    }
+  });
+
+  it("refuses any other platform before a slot, with a line for the creator", () => {
+    for (const platform of ["youtube", "x", 42, ""]) {
+      expect(check({ query: "fountain pen care", platform }, ctx)).toEqual({
+        ok: false,
+        error: expect.stringContaining("find_videos"),
+        tell_the_creator: "I can search TikTok and Instagram only.",
+      });
+    }
+  });
+
+  it("on Instagram the subject must have a hashtag form (letters or digits); the same subject passes on TikTok", () => {
+    expect(check({ query: "!!", platform: "instagram" }, ctx)).toMatchObject({ ok: false, error: expect.stringContaining("find_videos") });
+    expect(check({ query: "!!" }, ctx)).toBeNull();
+  });
+
   it("refuses once Stop is pressed", () => {
     const stopped = new AbortController();
     stopped.abort();
@@ -84,6 +105,24 @@ describe("find_videos run (a claimed slot)", () => {
     await run({ query: "  fountain pen care " }, ctx, { gather });
     expect(ctx.niche).toBe("food");
     expect(gather).toHaveBeenCalledWith({ query: "fountain pen care", platform: "tiktok", niche: null, topN: 6, scrapeCount: 30 });
+  });
+
+  it("platform instagram searches Instagram through the same pipeline, 6 survivors from 20 (the probed page)", async () => {
+    const gather = gatherReturning([example(1, { platform: "instagram" })]);
+    await run({ query: "fountain pen care", platform: "Instagram" }, ctx, { gather });
+    expect(gather).toHaveBeenCalledWith({ query: "fountain pen care", platform: "instagram", niche: null, topN: 6, scrapeCount: 20 });
+  });
+
+  it("a failed Instagram search names Instagram to the creator", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const gather = vi.fn(async () => {
+      throw new Error("Apify run status FAILED: nothing to read [apify:provider_unavailable]");
+    });
+    expect(await run({ query: "fountain pen care", platform: "instagram" }, ctx, { gather })).toEqual({
+      ok: false,
+      error: "the live search failed",
+      tell_the_creator: "I couldn't search Instagram just now.",
+    });
   });
 
   it("maps the rows for the model (at most 6) and draws the search_corpus card from the same rows", async () => {

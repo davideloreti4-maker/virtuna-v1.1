@@ -1,12 +1,14 @@
 // src/lib/tools/live-tools/find-videos.ts
 /**
- * find_videos (spec 2026-12-10-router-askback-tools §5): proven videos on a subject, searched on TikTok live.
+ * find_videos (spec 2026-12-10-router-askback-tools §5): proven videos on a subject, searched on TikTok or Instagram live.
  *
- * `check` (free, before the runner claims a cap slot): the subject must be 2 to 80 characters.
+ * `check` (free, before the runner claims a cap slot): the subject must be 2 to 80 characters; `platform` is tiktok
+ * (the default) or instagram, and on Instagram the subject must have a hashtag form (instagram.ts `hashtagOf`).
  *
- * `run` (a claimed slot): the gather pipeline (grounding/orchestrator.ts): TikTok search, the survivors' account
+ * `run` (a claimed slot): the gather pipeline (grounding/orchestrator.ts): the platform's search, the survivors' account
  * receipts, a teardown each, and the write of the rows that meet the library bar to `outlier_teardowns`, which the
- * pipeline does itself. TikTok only (plan decision 9). The rows are written with no niche: the asking creator's niche
+ * pipeline does itself. Instagram searches the subject as one hashtag, 20 results (the free plan's first page, the
+ * probed size, 2026-12-10). The rows are written with no niche: the asking creator's niche
  * says nothing about the videos a search on a subject turned up. The model gets a compact list; the creator gets the
  * source card `search_corpus` draws (`corpusReferencesBlock`), so the numbers on screen are the rows', never the
  * model's, with no fit label: nothing measured these videos against the creator's audience.
@@ -17,6 +19,7 @@ import { gatherAndExtract, type GatherInput, type GatherResult } from "@/lib/gro
 import { MAX_PRINTABLE_MULTIPLIER, MIN_OUTLIER_MULTIPLIER } from "@/lib/grounding/outlier-gate";
 import { spokenLine } from "@/lib/grounding/spoken-line";
 import { apifyFailureKind } from "@/lib/scraping/apify-errors";
+import { hashtagOf } from "@/lib/scraping/instagram";
 import { createLogger } from "@/lib/logger";
 import { corpusReferencesBlock, type CorpusReferencesBlock } from "@/lib/tools/blocks";
 import type { LiveToolContext, LiveToolResult } from "@/lib/tools/live-tools";
@@ -34,23 +37,48 @@ const MAX_QUERY = 80;
 const MAX_VIDEOS = 6;
 /** Each text the model reads is at most this long. */
 const MAX_TEXT = 200;
+/** Results the search reads, per platform. Instagram: the free plan's first page (20 probed, 2026-12-10). */
+const SCRAPE_COUNT = { tiktok: 30, instagram: 20 } as const;
+type SearchPlatform = keyof typeof SCRAPE_COUNT;
+const PLATFORM_NAME: Record<SearchPlatform, string> = { tiktok: "TikTok", instagram: "Instagram" };
 
 const BAD_QUERY = {
   ok: false,
   error: "find_videos needs a short subject in `query` (2 to 80 characters)",
   tell_the_creator: "Tell me the subject in a few words and I'll search for it.",
 } as const satisfies LiveToolResult;
+const BAD_PLATFORM = {
+  ok: false,
+  error: "find_videos searches `platform` tiktok or instagram only",
+  tell_the_creator: "I can search TikTok and Instagram only.",
+} as const satisfies LiveToolResult;
 const STOPPED = { ok: false, error: "stopped before the search ran" } as const satisfies LiveToolResult;
-const SEARCH_FAILED = {
+const searchFailed = (platform: SearchPlatform): LiveToolResult => ({
   ok: false,
   error: "the live search failed",
-  tell_the_creator: "I couldn't search TikTok just now.",
-} as const satisfies LiveToolResult;
+  tell_the_creator: `I couldn't search ${PLATFORM_NAME[platform]} just now.`,
+});
 
-/** The subject, trimmed, or null when there is none of a usable length. */
-function queryOf(args: Record<string, unknown>): string | null {
+/** The platform asked for, lower case; none given is TikTok. null for anything else. */
+function platformOf(args: Record<string, unknown>): SearchPlatform | null {
+  if (args.platform == null) return "tiktok";
+  const p = typeof args.platform === "string" ? args.platform.trim().toLowerCase() : "";
+  return p === "tiktok" || p === "instagram" ? p : null;
+}
+
+/** The subject, trimmed, or null when there is none of a usable length (or, on Instagram, no hashtag form). */
+function queryOf(args: Record<string, unknown>, platform: SearchPlatform): string | null {
   const q = typeof args.query === "string" ? args.query.trim() : "";
-  return q.length >= MIN_QUERY && q.length <= MAX_QUERY ? q : null;
+  if (q.length < MIN_QUERY || q.length > MAX_QUERY) return null;
+  return platform === "instagram" && !hashtagOf(q) ? null : q;
+}
+
+/** The checked arguments, or the refusal. */
+function argsOf(args: Record<string, unknown>): { query: string; platform: SearchPlatform } | LiveToolResult {
+  const platform = platformOf(args);
+  if (!platform) return { ...BAD_PLATFORM };
+  const query = queryOf(args, platform);
+  return query ? { query, platform } : { ...BAD_QUERY };
 }
 
 function clip(text: string | null | undefined): string | null {
@@ -79,23 +107,25 @@ function withoutFit(block: CorpusReferencesBlock): CorpusReferencesBlock {
 
 export function check(args: Record<string, unknown>, ctx: LiveToolContext): LiveToolResult | null {
   if (ctx.signal?.aborted) return { ...STOPPED };
-  return queryOf(args) ? null : { ...BAD_QUERY };
+  const checked = argsOf(args);
+  return "query" in checked ? null : checked;
 }
 
 /** The live search. Spends Apify search + profile runs and one extraction call; writes library rows. */
 export async function run(args: Record<string, unknown>, ctx: LiveToolContext, deps: FindVideosDeps = {}): Promise<LiveToolResult> {
-  const query = queryOf(args);
-  if (!query) return { ...BAD_QUERY };
+  const checked = argsOf(args);
+  if (!("query" in checked)) return checked;
+  const { query, platform } = checked;
   if (ctx.signal?.aborted) return { ...STOPPED };
   const gather = deps.gather ?? gatherAndExtract;
 
   let found: GatherResult;
   try {
-    found = await gather({ query, platform: "tiktok", niche: null, topN: MAX_VIDEOS, scrapeCount: 30 });
+    found = await gather({ query, platform, niche: null, topN: MAX_VIDEOS, scrapeCount: SCRAPE_COUNT[platform] });
   } catch (err) {
     // An Apify error's message carries no token; the kind says whose failure it was.
-    log.warn("search_failed", { kind: apifyFailureKind(err) ?? "unknown", error: err instanceof Error ? err.name : "unknown" });
-    return { ...SEARCH_FAILED };
+    log.warn("search_failed", { platform, kind: apifyFailureKind(err) ?? "unknown", error: err instanceof Error ? err.name : "unknown" });
+    return searchFailed(platform);
   }
 
   const { examples } = found;

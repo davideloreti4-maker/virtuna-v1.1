@@ -39,6 +39,13 @@ import type { ProfileBundle, ProfileData, ResolvedVideo, ScrapePartial, VideoDat
 export const IG_REEL_ACTOR = "apify/instagram-reel-scraper";
 /** Profile counters (followers, following, posts). Probe-verified plan-compatible 2026-07-07. */
 export const IG_PROFILE_ACTOR = "apify/instagram-profile-scraper";
+/**
+ * Reels under one hashtag (official; $0.0026 a result on the free tier, which reads the first page only). Probed
+ * 2026-12-10, `{ hashtags, resultsLimit: 20, resultsType: "reels" }`: 20 items in 26 s for $0.052; 14 were reels with a
+ * play count and a shortcode (4 reels had no play count, 1 photo, 1 carousel); same fields as the reel actor, with
+ * `ownerUsername` and no follower count; 6 of the 14 were posted in the last 90 days.
+ */
+export const IG_HASHTAG_ACTOR = "apify/instagram-hashtag-scraper";
 
 /** How long the wait for a run lasts (the probe's runs took 48–59 s). */
 export const WAIT_SECS = 150;
@@ -227,6 +234,37 @@ export async function scrapeInstagramReels(
     throw new ApifyRunError(outcome, `Apify run status ${run.status}: nothing to read`);
   }
   return reels.sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime());
+}
+
+/**
+ * A subject as the one hashtag the actor searches: lower case, letters, digits and underscores only (the actor merges
+ * the words of one entry into one tag and refuses punctuation). null when fewer than 2 characters are left.
+ */
+export function hashtagOf(query: string): string | null {
+  const tag = query.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}_]/gu, "");
+  return tag.length >= 2 ? tag : null;
+}
+
+/**
+ * The reels under a subject's hashtag, in the actor's order (find_videos on Instagram). Photos, carousels and reels
+ * with no play count are dropped (remapInstagramReel). An empty list is a real answer only from a run that finished;
+ * a failed or unfinished run throws. A subject with no hashtag form starts no run.
+ */
+export async function searchInstagramReels(query: string, limit: number, deps: ApifyDeps = {}): Promise<VideoData[]> {
+  const tag = hashtagOf(query);
+  if (!tag) return [];
+  const { run, items } = await runInstagramActor(
+    deps.client ?? defaultApifyClient(),
+    IG_HASHTAG_ACTOR,
+    { hashtags: [tag], resultsLimit: limit, resultsType: "reels" },
+    "instagram-hashtag",
+  );
+  const reels = items.map((item) => remapInstagramReel(item)).filter((v): v is VideoData => v !== null);
+  const outcome = classifyApifyRun(run, reels.length);
+  if (outcome !== "ok" && outcome !== "not_found_or_private") {
+    throw new ApifyRunError(outcome, `Apify run status ${run.status}: nothing to read`);
+  }
+  return reels;
 }
 
 /** A progressive nicety must never fail the build it decorates (same rule as runWithPartials). */

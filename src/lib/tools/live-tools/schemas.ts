@@ -29,13 +29,16 @@ export const FIND_VIDEOS_TOOL = {
   function: {
     name: "find_videos",
     description:
-      "Search TikTok live for proven videos (3x or more over their usual) on a subject, when the library has none that " +
-      "fit. Takes about 30 seconds and adds what it finds to the library. Tell the creator you are searching before you " +
-      "call this. query: 2 to 6 words naming the videos' subject.",
+      "Search TikTok or Instagram live for proven videos (3x or more over their usual) on a subject, when the library " +
+      "has none that fit. Takes about 30 seconds (Instagram about a minute) and adds what it finds to the library. Tell " +
+      "the creator you are searching before you call this. query: 2 to 6 words naming the videos' subject. platform: " +
+      "tiktok unless the creator asks for Instagram; Instagram searches the words as one hashtag, so 1 to 3 words work " +
+      "best there.",
     parameters: {
       type: "object",
       properties: {
         query: { type: "string", description: "2 to 6 words naming the videos' subject." },
+        platform: { type: "string", enum: ["tiktok", "instagram"], description: "Where to search. Default tiktok." },
       },
       required: ["query"],
     },

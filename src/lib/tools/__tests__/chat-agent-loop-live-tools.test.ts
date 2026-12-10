@@ -87,8 +87,8 @@ describe("runChatAgentStream [live tools: binding]", () => {
     const params = stream.mock.calls[0]![0];
     expect(toolNames(params)).toEqual(expect.arrayContaining(LIVE));
     expect(systemOf(params)).toContain(
-      " LIVE TOOLS: read_video reads a video from its link, find_videos searches TikTok live for proven videos when the library " +
-        "has none that fit, read_creator reads a creator's recent posts. One of them per turn at most; each takes a while, so say " +
+      " LIVE TOOLS: read_video reads a video from its link, find_videos searches TikTok or Instagram live for proven videos " +
+        "when the library has none that fit, read_creator reads a creator's recent posts. One of them per turn at most; each takes a while, so say " +
         "in a few words what you are doing before you call it. Use what they return, cite the creators and numbers they return, " +
         "and never invent one.",
     );

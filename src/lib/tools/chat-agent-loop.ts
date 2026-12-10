@@ -810,8 +810,8 @@ function toolUseDirective(
     : "";
   // CHAT_APIFY_TOOLS: the live tools, named only when bound. Each spends the Apify plan and takes a while.
   const liveLine = liveTools
-    ? " LIVE TOOLS: read_video reads a video from its link, find_videos searches TikTok live for proven videos when the " +
-      "library has none that fit, read_creator reads a creator's recent posts. One of them per turn at most; each takes a " +
+    ? " LIVE TOOLS: read_video reads a video from its link, find_videos searches TikTok or Instagram live for proven " +
+      "videos when the library has none that fit, read_creator reads a creator's recent posts. One of them per turn at most; each takes a " +
       "while, so say in a few words what you are doing before you call it. Use what they return, cite the creators and " +
       "numbers they return, and never invent one."
     : "";
