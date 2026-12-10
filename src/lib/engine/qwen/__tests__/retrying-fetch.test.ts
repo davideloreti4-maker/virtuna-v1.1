@@ -44,15 +44,37 @@ describe("retryingFetch", () => {
     expect(base).toHaveBeenCalledTimes(1);
   });
 
-  it("returns the first refusal with its body readable when the caller aborts during the wait", async () => {
+  it("throws the signal's reason when the caller aborts during the wait", async () => {
     const ac = new AbortController();
-    const sleep = vi.fn(async () => ac.abort());
-    const base = vi.fn(async () => new Response('{"error":{"message":"rate limited"}}', { status: 429 }));
-    const res = await retryingFetch({ base, sleep })("https://x/chat/completions", { method: "POST", body: "{}", signal: ac.signal });
+    const reason = new DOMException("stopped by the caller", "AbortError");
+    const sleep = vi.fn(async () => ac.abort(reason));
+    const base = vi.fn(async () => status(429));
+    await expect(
+      retryingFetch({ base, sleep })("https://x/chat/completions", { method: "POST", body: "{}", signal: ac.signal }),
+    ).rejects.toBe(reason);
     expect(base).toHaveBeenCalledTimes(1);
-    expect(res.status).toBe(429);
-    // The SDK builds its error from this body; a cancelled body would give it "Body is unusable".
-    expect(await res.text()).toBe('{"error":{"message":"rate limited"}}');
+  });
+
+  it("does not retry a Request input (its body cannot be sent twice)", async () => {
+    const first = status(503);
+    const base = vi.fn(async () => first);
+    const res = await retryingFetch({ base, sleep: noSleep })(new Request("https://x/chat/completions", { method: "POST", body: "{}" }));
+    expect(res).toBe(first);
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a stream body (it cannot be sent twice)", async () => {
+    const first = status(503);
+    const base = vi.fn(async () => first);
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode("{}"));
+        c.close();
+      },
+    });
+    const res = await retryingFetch({ base, sleep: noSleep })("https://x/chat/completions", { method: "POST", body });
+    expect(res).toBe(first);
+    expect(base).toHaveBeenCalledTimes(1);
   });
 
   it("does not retry a thrown network error", async () => {

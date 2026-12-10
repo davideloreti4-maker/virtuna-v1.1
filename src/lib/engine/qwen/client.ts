@@ -27,10 +27,11 @@ export function getQwenClient(): OpenAI {
     if (retired.length > 0) {
       log.warn("retired model env vars are set and ignored; use QWEN_ROLE_<ROLE> (roles.ts)", { retired });
     }
-    // maxRetries:0 — the SDK never retries; `retryingFetch` retries a 429/5xx once
-    // (retrying-fetch.ts); each stage's own loop handles parse failures.
-    // fetch: every call through this client lands in the usage ledger (metered-fetch.ts); the retry
-    // sits under the meter, so a refused first try is not metered and the retried call is, once.
+    // maxRetries:0 — the SDK never retries; `retryingFetch` retries a 429/5xx once, under the meter
+    // (retrying-fetch.ts). Stage loops still retry any error on top (e.g. the Apollo judge,
+    // deepseek.ts), so a refused call can reach 2 tries × the stage's attempts. (Audit A2.)
+    // fetch: every call through this client lands in the usage ledger (metered-fetch.ts); a refused
+    // try is not metered, the call that answers is, once.
     client = new OpenAI({
       apiKey,
       baseURL: DASHSCOPE_ENDPOINT,
