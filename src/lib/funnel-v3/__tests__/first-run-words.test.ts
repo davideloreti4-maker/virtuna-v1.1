@@ -21,9 +21,17 @@ function leaves(v: unknown): string[] {
   return [];
 }
 
+/** Any form of "simulate" but the describing word "simulated" (Simulate, simulates, simulating, simulation…). */
+const NOT_SIMULATED = /\bsimulat(?!ed\b)/i;
+
 describe("FIRST_RUN_WORDS", () => {
+  it("the guard catches every form but 'simulated'", () => {
+    for (const bad of ["Simulate", "simulates", "Simulating", "a simulation", "Simulator"]) expect(bad, bad).toMatch(NOT_SIMULATED);
+    for (const ok of ["simulated", "1,000 simulated viewers", "Simulated."]) expect(ok, ok).not.toMatch(NOT_SIMULATED);
+  });
+
   it("never says Simulate or simulate (simulated is the only form)", () => {
-    for (const s of leaves(W)) expect(s, s).not.toMatch(/\bsimulate\b/i);
+    for (const s of leaves(W)) expect(s, s).not.toMatch(NOT_SIMULATED);
   });
 
   it("the spec's lines, word for word", () => {
