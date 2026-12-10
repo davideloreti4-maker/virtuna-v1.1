@@ -376,6 +376,9 @@ describe("POST /api/audiences/calibrate — success path (SSE)", () => {
     expect(mockUpdateAudience).toHaveBeenCalledTimes(1);
     expect(mockUpdateAudience.mock.calls[0]![2]).toBe("aud-existing");
     expect(mockCreateAudience).not.toHaveBeenCalled();
+    // The session's user is `runCalibration`'s second argument: every write and read names it (never RLS alone).
+    expect(mockListAudiences.mock.calls[0]![1]).toBe("user-1");
+    expect(mockUpdateAudience.mock.calls[0]![1]).toBe("user-1");
   });
 
   it("updates the draft row in place when audienceId is supplied (no orphan dupe)", async () => {

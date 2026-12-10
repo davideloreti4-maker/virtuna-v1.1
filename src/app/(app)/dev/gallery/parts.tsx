@@ -668,7 +668,7 @@ const PICTURE = still(
 );
 /** The stream's evidence frame as the funnel keeps it (`FunnelEvidence`). */
 const FUNNEL_EVIDENCE: FunnelEvidence = { handle: NIA, name: "Nia · meal prep on a budget", followers: 48_200, picture: PICTURE, covers: COVERS.slice(0, 6) };
-/** The route's sentence for a build that read the account and failed after it (`calibrate/route.ts`). */
+/** The sentence for a build that read the account and failed after it (`runCalibration`, src/lib/audience-next/run-calibration.ts). */
 const OURS = `We read @${NIA} fine — building the audience from it is what failed. Nothing is wrong with the handle; try again.`;
 
 // The build's state by the real reducer, on made-up events in the server's own step names (as /dev/audience's).
