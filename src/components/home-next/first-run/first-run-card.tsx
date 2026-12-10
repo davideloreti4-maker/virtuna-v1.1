@@ -57,7 +57,15 @@ export function FirstRunCard() {
     );
   }
   if (card.kind === "problem") {
-    return <ProblemCard problem={card.problem} onOtherHandle={() => setMode("account")} onDescribe={() => setMode("niche")} onRetry={() => void f.retryBuild()} />;
+    return (
+      <ProblemCard
+        problem={card.problem}
+        described={card.described}
+        onOtherHandle={() => setMode("account")}
+        onDescribe={() => setMode("niche")}
+        onRetry={() => void f.retryBuild()}
+      />
+    );
   }
   return (
     <>

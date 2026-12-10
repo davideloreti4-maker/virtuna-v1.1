@@ -81,4 +81,22 @@ describe("ProblemCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(calls).toEqual(["handle", "niche", "retry"]);
   });
+
+  it("an account that could not be read leads with another @; a niche that found too little leads with other words", () => {
+    const { container, rerender } = render(<ProblemCard problem="failed" onOtherHandle={noop} onDescribe={noop} onRetry={noop} />);
+    const primary = screen.getByRole("button", { name: "Try again" }).className;
+    const names = () => Array.from(container.querySelectorAll("button")).map((b) => b.textContent);
+    const lead = () => container.querySelector("button")!;
+
+    rerender(<ProblemCard problem="thin" onOtherHandle={noop} onDescribe={noop} onRetry={noop} />);
+    expect(names()).toEqual(["Use a different @", "Describe your niche instead"]);
+    expect(lead().className).toBe(primary);
+
+    const calls: string[] = [];
+    rerender(<ProblemCard problem="thin" described onOtherHandle={() => calls.push("handle")} onDescribe={() => calls.push("niche")} onRetry={noop} />);
+    expect(names()).toEqual(["Describe your niche instead", "Use a different @"]);
+    expect(lead().className).toBe(primary);
+    fireEvent.click(lead());
+    expect(calls).toEqual(["niche"]);
+  });
 });

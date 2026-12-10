@@ -180,18 +180,25 @@ export function FirstTestCard({ card, upload, onOpen, onRetry, onPick }: FirstTe
 }
 
 /** The build could not read the account (thin): another @ or a niche; or it failed on our side: Try again. The status
- *  line under the greeting says which. */
+ *  line under the greeting says which. A niche that found too little (`described`) leads with other words (the
+ *  niche card), as its status line asks; an account that could not be read leads with another @. */
 export function ProblemCard({
   problem,
+  described = false,
   onOtherHandle,
   onDescribe,
   onRetry,
 }: {
   problem: "thin" | "failed";
+  /** The build was a niche, not an account. */
+  described?: boolean;
   onOtherHandle(): void;
   onDescribe(): void;
   onRetry(): void;
 }): React.JSX.Element {
+  const otherHandle = { label: W.problem.otherHandle, onClick: onOtherHandle };
+  const describe = { label: W.problem.describe, onClick: onDescribe };
+  const [first, second] = described ? [describe, otherHandle] : [otherHandle, describe];
   return (
     <section data-first-run-problem={problem} className={cn(FIRST_RUN_CARD, "flex flex-col gap-2 p-4")}>
       {problem === "failed" ? (
@@ -200,11 +207,11 @@ export function ProblemCard({
         </Button>
       ) : (
         <>
-          <Button type="button" variant="primary" size="lg" className="w-full" onClick={onOtherHandle}>
-            {W.problem.otherHandle}
+          <Button type="button" variant="primary" size="lg" className="w-full" onClick={first.onClick}>
+            {first.label}
           </Button>
-          <Button type="button" variant="secondary" size="lg" className="w-full" onClick={onDescribe}>
-            {W.problem.describe}
+          <Button type="button" variant="secondary" size="lg" className="w-full" onClick={second.onClick}>
+            {second.label}
           </Button>
         </>
       )}

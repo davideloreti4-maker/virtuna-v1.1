@@ -106,6 +106,15 @@ describe("FirstRunCard", () => {
     expect(run.retryBuild).toHaveBeenCalledTimes(1);
   });
 
+  it("a thin niche (no account): the card leads with other words, and it opens the niche card", () => {
+    use(fr({ noAccount: true, handle: null, platform: null }, { kind: "described", handle: null, status: "thin" }));
+    const { container } = render(<FirstRunCard />);
+    const buttons = container.querySelectorAll("[data-first-run-problem] button");
+    expect(Array.from(buttons).map((b) => b.textContent)).toEqual([W.problem.describe, W.problem.otherHandle]);
+    fireEvent.click(buttons[0]!);
+    expect(screen.getByLabelText(W.niche.title)).toBeTruthy();
+  });
+
   it("building: the first Test waits; the upload row opens the picker and a chosen video goes to the provider", () => {
     const run = use(fr({}, { step: 1 }));
     const { container } = render(<FirstRunCard />);
