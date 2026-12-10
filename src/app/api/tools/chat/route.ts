@@ -96,7 +96,7 @@ import { billUsage, chatGate, creditGate, quotaRefusalBody, quotaRefusalMessage 
 import { creditCost, type BillableAction } from "@/lib/pricing";
 import type { QuotaUser } from "@/lib/billing/quota";
 import type { NumenTier } from "@/lib/whop/config";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import { assembleBundle } from "@/lib/kc/assembler";
 import { KC_CHAT_SYSTEM_PROMPT } from "@/lib/kc/compiled";
 import { kcStamp } from "@/lib/kc/kc-stamp";
@@ -429,6 +429,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
   }
   // Plain chat passes no gate, so it names itself to the usage ledger here.
   noteUsageUser(user.id, "chat");
+  // The funnel's wall, with the plan (spec 2026-12-10 part 2): a $1 buyer still anonymous gets the paid chat. One
+  // read for the whole turn.
+  const sealed = await isProductSealed(supabase, user);
 
   // ── Layer 2 mock short-circuit (dev only) — skip (no fixture stream yet), no engine call ──
   const mock = await maybeMockSkillRun("chat", user.id);
@@ -882,7 +885,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             //     client renders next to the thinking dots — the real `dispatch` frame, which still
             //     fires only after the gate admits the run, confirms or replaces it.
             // Sealed visitors bind no generators, so neither claim would be honest — no frame.
-            if (ONE_BRAIN && !isSealedVisitor(user)) {
+            if (ONE_BRAIN && !sealed) {
               if (rawSkill && ["ideas", "hooks", "script"].includes(rawSkill)) {
                 send("predispatch", { skill: rawSkill, certain: true });
               } else if (!rawSkill && !resumeOf) {
@@ -906,7 +909,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // None of the three pins applies to a resume: its ask is the cut-off turn's, and a pin would
             // force the very run the resume exists to skip.
             const repeatAskSkill =
-              isRepeatAskPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user)
+              isRepeatAskPinEnabled() && !rawSkill && !resumeOf && !sealed
                 ? detectRepeatAsk(rawAsk, priorTurns)
                 : null;
 
@@ -918,7 +921,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // guess fire — so the two compose by subsumption rather than by precedence. See
             // guess-pin.ts for why the trigger is the guess and not the observed non-dispatch.
             const guessPinSkill =
-              isGuessPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? detectGuessPin(rawAsk) : null;
+              isGuessPinEnabled() && !rawSkill && !resumeOf && !sealed ? detectGuessPin(rawAsk) : null;
 
             // Grounding (niche/audience/platform) rides the fenced user message, exactly as
             // runChatPipeline builds it (assembleBundle → <<<USER_CONTENT>>>). Prior turns go to the loop
@@ -938,7 +941,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // so unlike the pin above it carries no wrong-run exposure at all. BUNDLE ONLY:
             // `currentAsk` below stays the creator's real message, because it feeds the conversation
             // digest and the app must never quote back words the creator did not type.
-            const countHinted = isCountHintEnabled() && !isSealedVisitor(user) ? addCountHint(rawAsk) : rawAsk;
+            const countHinted = isCountHintEnabled() && !sealed ? addCountHint(rawAsk) : rawAsk;
 
             // ── (8a-0d2) THE COMPARE HINT (2026-08-13) ───────────────────────────────────────
             // The composed-card directive fires on "when the answer has structure", and a comparison
@@ -952,7 +955,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // rewriting the ask would steer nothing. Forces no tool call — same "no wrong-run
             // exposure" argument as the count hint. BUNDLE ONLY, for the same reason.
             const bundleAsk =
-              isComposedCardsEnabled() && isCompareHintEnabled() && !isSealedVisitor(user)
+              isComposedCardsEnabled() && isCompareHintEnabled() && !sealed
                 ? addCompareHint(countHinted)
                 : countHinted;
 
@@ -968,7 +971,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // runs). 🔴 The guess, NOT the name the model wrote: 3 of the 8 fires named the wrong
             // tool. See prose-call.ts.
             const proseCallPinSkill =
-              isProseCallPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
+              isProseCallPinEnabled() && !rawSkill && !resumeOf && !sealed ? guessSkill(rawAsk) : null;
 
             // ── (8a-0f) THE SELECTED AUDIENCE, in the chat's own bundle ───────────────────────
             // `activeAudience` (5a) reached the generators through `context` below, but the bundle
@@ -1107,11 +1110,11 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 // binds no paid skill at all, not just the delivered ones. Withholding only those let a
                 // live resume of a hooks turn run ideas instead, charge for it and call them "fresh hooks".
                 // A cut-off before any card binds as a normal turn, like a retry.
-                ...(isSealedVisitor(user) || deliveredSkills.length > 0 ? { skills: FREE_SKILL_TOOLS } : {}),
+                ...(sealed || deliveredSkills.length > 0 ? { skills: FREE_SKILL_TOOLS } : {}),
                 // The model, seed and stream the loop would resolve itself, passed as ESM imports
                 // (chat-model.ts) so a route test can fake the Qwen client at the boundary. A sealed
                 // visitor binds no generator, which is exactly the loop's `unbound`.
-                model: chatModel(isSealedVisitor(user)),
+                model: chatModel(sealed),
                 seed: replacePlan ? freshSeed() : CHAT_SEED,
                 streamComplete: qwenStreamComplete,
                 // The SAME fact, stated to the loop rather than left to be inferred from the line
@@ -1120,7 +1123,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 // `billable`, so one non-billable skill (exactly what a free tier is) would flip it
                 // non-empty and silently switch the guard off for every anonymous visitor. Binding
                 // and guarding now read the same predicate, on adjacent lines, so they cannot drift.
-                sealedVisitor: isSealedVisitor(user),
+                sealedVisitor: sealed,
                 // …stated, so that a paying creator's words-only resume reads to the loop as "already ran",
                 // never as an unpaid visitor; and which skills landed, so a call to one of those hears it
                 // already ran while a call to any other paid skill hears to send a new message.

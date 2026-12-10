@@ -175,7 +175,8 @@ describe("GET /api/threads/open — with open thread", () => {
 // half (the run's identity + craft score) is transmitted — the sealed room renders
 // from that and cannot leak what it never received. readSimSeals runs REAL here.
 
-function makeSupabaseAnon(userId: string) {
+/** An anonymous session; `sub` is its `user_subscriptions` row, the plan read the wall makes (product-seal.ts). */
+function makeSupabaseAnon(userId: string, sub: Record<string, unknown> | null = null) {
   return {
     auth: {
       getUser: vi.fn().mockResolvedValue({
@@ -183,6 +184,7 @@ function makeSupabaseAnon(userId: string) {
         error: null,
       }),
     },
+    from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: sub, error: null }) }) }) })),
   };
 }
 
@@ -253,6 +255,22 @@ describe("GET /api/threads/open — the funnel wall (verdict seal, §0b②)", ()
     for (const token of ["pct", "population", "stopPct", "weighted_curve", "intents", "scrollQuote"]) {
       expect(raw).not.toContain(token);
     }
+  });
+
+  it("an anonymous BUYER (trial running) keeps the full seals — the wall is anonymous AND no plan (spec 2026-12-10)", async () => {
+    const trial = {
+      user_id: "anon-1",
+      virtuna_tier: "free",
+      trial_started_at: new Date(Date.now() - 60_000).toISOString(),
+      trial_ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    mockCreateClient.mockResolvedValue(makeSupabaseAnon("anon-1", trial));
+    mockGetOpenThread.mockResolvedValue(wallThread());
+    mockLoadMessages.mockResolvedValue([]);
+
+    const body = await (await callGET()).json();
+    expect(body.simSeals["an-1"].population.total).toBe(1000);
+    expect(body.simSeals["a typed concept"].pct).toBe(44);
   });
 
   it("a REAL session keeps the full seals — the wall never narrows a customer", async () => {

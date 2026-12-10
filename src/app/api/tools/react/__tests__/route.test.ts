@@ -868,7 +868,7 @@ describe("POST /api/tools/react — the funnel wall (verdict seal, §0b②)", ()
     vi.clearAllMocks();
   });
 
-  it("refuses an anonymous session with 403 verdict_sealed before ANY engine call", async () => {
+  it("refuses an anonymous session with no plan with 403 verdict_sealed before ANY engine call", async () => {
     const { createClient } = await import("@/lib/supabase/server");
     (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
       auth: {
@@ -876,6 +876,8 @@ describe("POST /api/tools/react — the funnel wall (verdict seal, §0b②)", ()
           .fn()
           .mockResolvedValue({ data: { user: { id: "anon-1", is_anonymous: true } } }),
       },
+      // The wall's plan read (product-seal.ts): no `user_subscriptions` row, so nothing bought.
+      from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) })),
     });
 
     const { POST } = await import("@/app/api/tools/react/route");

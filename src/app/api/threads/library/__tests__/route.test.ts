@@ -101,6 +101,8 @@ const fake = vi.hoisted(() => {
       "input_mode",
       "video_storage_path",
     ],
+    // The plan read of the funnel's wall (`isProductSealed`): an anonymous session only.
+    user_subscriptions: ["user_id", "virtuna_tier", "trial_started_at", "trial_ends_at"],
   };
 
   const state = {
@@ -238,6 +240,7 @@ const fake = vi.hoisted(() => {
       if (unknown) return { data: null, error: { message: `column ${e.table}.${unknown} does not exist` }, count: null };
     }
     const fields = itemsOf(q.columns)
+      .flatMap((item) => (item === "*" ? [...(SCHEMA[q.table] ?? [])] : [item]))
       .filter((item) => !EMBED.test(item))
       .map((item) => {
         const m = /^(?:(\w+):)?(\w+)(?:->(\w+))?$/.exec(item);
@@ -317,6 +320,14 @@ const fake = vi.hoisted(() => {
       range(a: number, b: number) {
         q.range = [a, b];
         return builder;
+      },
+      /** One row or null; more than one is PostgREST's error. */
+      maybeSingle() {
+        return new Promise<{ data: unknown; error: { message: string } | null }>((resolve) => {
+          const { data, error } = run(q);
+          const rows = (data ?? []) as unknown[];
+          resolve(error ? { data: null, error } : rows.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: rows[0] ?? null, error: null });
+        });
       },
       then<A, B>(onFulfilled?: (v: ReturnType<typeof run>) => A, onRejected?: (e: unknown) => B) {
         return new Promise<ReturnType<typeof run>>((resolve) => resolve(run(q))).then(onFulfilled, onRejected);
@@ -462,11 +473,13 @@ function seed(parts: {
   messages?: ReturnType<typeof messagesOf>;
   runs?: ReturnType<typeof runRow>[];
   posts?: PiecePostRow[];
+  subs?: Record<string, unknown>[];
 }) {
   fake.state.tables.threads = parts.threads ?? [];
   fake.state.tables.messages = parts.messages ?? [];
   fake.state.tables.analysis_results = parts.runs ?? [];
   fake.state.tables.piece_posts = (parts.posts ?? []) as unknown as Record<string, unknown>[];
+  fake.state.tables.user_subscriptions = parts.subs ?? [];
 }
 
 /**
@@ -545,12 +558,24 @@ describe("GET /api/threads/library: who may ask", () => {
     expect(fake.state.queries).toEqual([]);
   });
 
-  it("a funnel visitor (anonymous): not found, nothing read (simulation numbers never reach a /go visitor)", async () => {
+  it("a funnel visitor (anonymous, no plan): not found; the plan is the one read (simulation numbers never reach a /go visitor)", async () => {
     const GET = await load(true);
     fake.state.user = { id: USER, is_anonymous: true };
-    seed({ threads: [thread({ id: uuid(1) })] });
+    seed({ threads: [thread({ id: uuid(1) })], subs: [{ user_id: USER, virtuna_tier: "free", trial_started_at: null, trial_ends_at: null }] });
     expect((await call(GET)).status).toBe(404);
-    expect(fake.state.queries).toEqual([]);
+    expect(fake.state.queries.map((q) => [q.client, q.table, q.filters.map((f) => [f.op, f.column, f.value])])).toEqual([
+      ["session", "user_subscriptions", [["eq", "user_id", USER]]],
+    ]);
+  });
+
+  it("a funnel buyer (anonymous, trial running): their chats, as a member gets them (spec 2026-12-10, unsealing paid buyers)", async () => {
+    const GET = await load(true);
+    fake.state.user = { id: USER, is_anonymous: true };
+    const trial = { user_id: USER, virtuna_tier: "free", trial_started_at: new Date(Date.now() - 60_000).toISOString(), trial_ends_at: new Date(Date.now() + 86_400_000).toISOString() };
+    seed({ threads: [thread({ id: uuid(1), title: "Meal prep hooks" })], subs: [trial] });
+    const res = await call(GET);
+    expect(res.status).toBe(200);
+    expect((await pageOf(res)).chats.map((c) => c.id)).toEqual([uuid(1)]);
   });
 });
 

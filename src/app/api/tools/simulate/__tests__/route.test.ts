@@ -196,7 +196,7 @@ describe("POST /api/tools/simulate — audience eligibility (WR-03)", () => {
 // run, any credit spend, and any thread write.
 
 describe("POST /api/tools/simulate — the funnel wall (verdict seal, §0b②)", () => {
-  it("refuses an anonymous session with 403 verdict_sealed before any run or write", async () => {
+  it("refuses an anonymous session with no plan with 403 verdict_sealed before any run or write", async () => {
     mockCreateClient.mockResolvedValue({
       auth: {
         getUser: vi.fn().mockResolvedValue({
@@ -204,6 +204,8 @@ describe("POST /api/tools/simulate — the funnel wall (verdict seal, §0b②)",
           error: null,
         }),
       },
+      // The wall's plan read (product-seal.ts): no `user_subscriptions` row, so nothing bought.
+      from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) })),
     });
 
     const res = await callPOST({ audienceId: "aud-1", message: "a reply" });

@@ -28,26 +28,41 @@ const mockCreateClient = createClient as ReturnType<typeof vi.fn>;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeClient(user: Record<string, unknown> | null, row: Record<string, unknown> | null) {
-  return {
-    auth: {
-      getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),
-    },
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
+/** `sub`: the caller's `user_subscriptions` row, the plan read an anonymous session costs (product-seal.ts). */
+function makeClient(
+  user: Record<string, unknown> | null,
+  row: Record<string, unknown> | null,
+  sub: Record<string, unknown> | null = null,
+) {
+  const plan = { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: sub, error: null }) }) }) };
+  const analysis = {
+    select: vi.fn(() => ({
+      eq: vi.fn(() => ({
         eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            is: vi.fn(() => ({
-              single: vi.fn().mockResolvedValue(
-                row ? { data: row, error: null } : { data: null, error: { message: "no row" } },
-              ),
-            })),
+          is: vi.fn(() => ({
+            single: vi.fn().mockResolvedValue(
+              row ? { data: row, error: null } : { data: null, error: { message: "no row" } },
+            ),
           })),
         })),
       })),
     })),
   };
+  return {
+    auth: {
+      getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),
+    },
+    from: vi.fn((table: string) => (table === "user_subscriptions" ? plan : analysis)),
+  };
 }
+
+/** A $1 buyer's row: tier free, the trial running now. */
+const TRIAL = () => ({
+  user_id: "anon-1",
+  virtuna_tier: "free",
+  trial_started_at: new Date(Date.now() - 60_000).toISOString(),
+  trial_ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+});
 
 function makeRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -112,6 +127,17 @@ describe("GET /api/analysis/[id] — the funnel wall (verdict seal, §0b②)", (
     expect(body.heatmap).toBeNull();
     expect(body.personas).toBeNull();
     expect(JSON.stringify(body)).not.toContain("weighted_curve");
+  });
+
+  it("an anonymous BUYER (trial running) keeps the full row — the wall is anonymous AND no plan (spec 2026-12-10)", async () => {
+    mockCreateClient.mockResolvedValue(makeClient({ id: "anon-1", is_anonymous: true }, makeRow(), TRIAL()));
+
+    const res = await callGET();
+    const body = await res.json();
+
+    expect(body.verdict_sealed).toBeUndefined();
+    expect(body.heatmap.weighted_curve).toEqual([0.8, 0.4]);
+    expect(body.personas).toHaveLength(1);
   });
 
   it("a REAL session keeps the full row — the wall never narrows a customer", async () => {

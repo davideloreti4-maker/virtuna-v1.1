@@ -8,7 +8,8 @@ import { createScrapingProvider } from "@/lib/scraping";
 import { createLogger } from "@/lib/logger";
 import { getCreditQuotaVerdict } from "@/lib/billing/quota";
 import { quotaRefusalBody } from "@/lib/billing/credit-gate";
-import { isSealedVisitor, sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
+import { sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
 import { recordUsage } from "@/lib/billing/record-usage";
 import { CREDITS_PER_READING } from "@/lib/pricing";
 import { parseVideoLink, videoLinkOf } from "@/lib/platform/video-link";
@@ -415,7 +416,7 @@ async function handlePost(request: Request) {
     // $1 buys. Every response shape below — JSON, SSE complete, cache hit — passes through
     // this before it crosses the wire, so the verdict is never transmitted, not merely
     // hidden. The FULL result still persists server-side for the post-payment unlock.
-    const verdictSealed = isSealedVisitor(user);
+    const verdictSealed = await isProductSealed(supabase, user);
     const sealForWire = <T extends object>(payload: T): T =>
       verdictSealed ? sealAnalysisPayload(payload) : payload;
     if (quota.enforced && !quota.allowed) {
