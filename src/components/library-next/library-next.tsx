@@ -1022,7 +1022,7 @@ export function LibraryNext(): React.JSX.Element {
         renderRowMenu={renderRowMenu}
         busy={!settled}
         moreFailed={moreFailed}
-        opener={<MenuButton variant="picture" />}
+        opener={<MenuButton variant="lines" />}
       />
       {/* The list's one posted-link sheet, outside every row menu (a menu closes on the tap that
           opens it, and the sheet must stay mounted to close itself once the link is added). */}
@@ -1058,7 +1058,7 @@ export function LibraryNextLoading(): React.JSX.Element {
       onOpenSaved={noop}
       onRemoveSaved={noop}
       onNewChat={noop}
-      opener={<MenuButton variant="picture" />}
+      opener={<MenuButton variant="lines" />}
     />
   );
 }

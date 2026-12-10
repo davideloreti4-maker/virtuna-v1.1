@@ -582,13 +582,17 @@
   --font-weight-extrabold: 700;
 }
 
-/* The phone's page and menu, the Claude iOS app's (owner 2026-12-09, measured on its screenshots; per
-   platform since 2026-12-10): the page #151515, the menu #111111, darker than the page. From md up the
-   dark block's desktop values hold. */
+/* The phone's page and menu (owner 2026-12-09, the Claude iOS app's page #151515; per platform since
+   2026-12-10). The menu is the page's own colour (owner 2026-12-10: "make the sidebar background the same as
+   the safari background so they look clean"): Safari paints its status-bar strip and its bars in the page's
+   colour, so the app's darker #111111 menu met a #151515 strip in a line. From md up the desktop values hold. */
 @media (max-width: 767.98px) {
+  :root[data-look="next"] {
+    --color-sidebar: var(--color-background);
+  }
   :root[data-look="next"][data-theme="dark"] {
     --color-background: #151515;
-    --color-sidebar: #111111;
+    --color-sidebar: #151515;
   }
 }
 
@@ -1614,6 +1618,29 @@ body:has(> [data-app-frame]) {
    `keyboard-room`), both in about the keyboard's own time and curve. */
 html.kb-open [data-keyboard-dock] {
   transform: translateY(calc(var(--kb-inset, 0px) * -1));
+}
+/* Under the raised field, down to the frame's foot: the page's ground (owner 2026-12-10, "the space between
+   composer and keyboard [is] transparent", on every screen with the field). In Safari, Safari's own ✓ bar and
+   address pill sit between the field and the keyboard, so the page showed sharp there; the Claude app's page is
+   gone within a few points under its field. The dock's bottom scroll edge ends in the full ground at the dock's
+   foot; this goes on from there by what the keyboard covers. Kept 200 ms after the keyboard goes (the field's way
+   down), so the page does not flash under the field as it falls. One selector per rule: Lightning CSS folds a
+   pseudo-element in a selector list into `:is()`, which never renders. */
+@media (max-width: 767.98px) {
+  [data-keyboard-dock]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: 0;
+    background: var(--color-background);
+    pointer-events: none;
+    transition: height 0s linear 200ms;
+  }
+  html.kb-open [data-keyboard-dock]::after {
+    height: var(--kb-inset, 0px);
+    transition: none;
+  }
 }
 /* The keyboard's own motion, from a frame-by-frame film of it in the iOS 26.2 simulator (owner 2026-12-10,
    "not smooth"): up in 290 ms, fast from the start (its fitted curve; the field starts with it,

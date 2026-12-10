@@ -15,6 +15,7 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { PlatformBadge, type PlatformId } from "@/components/brand/platform-logo";
 import { ScrollEdge } from "@/components/shell/glass";
+import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { cn } from "@/lib/utils";
 
 import { SectionHead } from "./section-head";
@@ -29,15 +30,21 @@ export type { HomeSkillId } from "./skill-chips";
  * reads the greeting's name, the chats and the sidebar's state.
  *
  *   phone                                desktop (beside the sidebar)
- *   (opener) Good morning, Nia.          the face, then the greeting, centred (no opener: the sidebar)
+ *   (≡) ················ (new chat)     (none: the sidebar)
+ *   (face) Good morning, Nia.            the face, then the greeting, centred
  *   ┌ [1 Find | 2 Plan | 3 Post] ──────┐ the same card, in the field's 720
  *   │ ◎ Explore · what it does       ›  │
  *   │ ⟲ Remix · what it does         ›  │  a row arms its skill: the card becomes it
  *   └──────────────────────────────────┘
  *   Proven videos to remix · Discover ›  the same row, in the field's 720
- *   Recent ··········· Library ›         Recent only while the sidebar is the rail
+ *   (no Recent on a phone)               Recent only while the sidebar is the rail
  *   ───────── the dock (sticky, at the bottom of the screen, no ground: the page passes under) ─────────
  *   the field                            the field, 720 wide
+ *
+ * The phone's Home is the Claude app's new chat (owner 2026-12-10): its top bar (the menu's glass button at the
+ * left, New chat at the right, no title: the greeting is the heading), and one screen that does not scroll
+ * ("users shouldn't be able to scroll up on home page"): the greeting, the card and the carousel above the
+ * field, the carousel's cards sized to the room left (`HOME_DOCK_ROOM`); no Recent (the menu lists the chats).
  *
  * The field is docked as it is on New chat and in a thread (owner 2026-12-04: on Home it was part of
  * the page and scrolled away). The skills are one card in the page, by stage, each skill saying what it
@@ -72,8 +79,11 @@ export interface HomeScreenProps {
   greeting: string | null;                   // null: not known yet (the profile is loading); the line holds its place
   /** The remix carousel (`RemixCarousel`), drawn by the composer. Not given: nothing. */
   remixes?: React.ReactNode;
-  /** The phone's way into the drawer (the creator's picture), first in the top row. Not given: none. */
+  /** The phone's way into the drawer (the menu's glass button), at the left of its top bar. Not given: no top
+   *  bar (dev previews without the shell). */
   opener?: React.ReactNode;
+  /** The phone's top bar's right side: New chat. */
+  trailing?: React.ReactNode;
   field: React.ReactNode;                    // the field block
   /** The armed skill (its chip pressed, its starters shown), or null for plain chat. */
   activeSkill: HomeSkillId | null;
@@ -124,6 +134,19 @@ function FaceBlock({ face }: { face: HomeFace }) {
  *  bottom edge starts 20 above the field (`EDGE_LEAD`) and must lie inside the dock's box (Safari blurs a
  *  backdrop only there), with the layout as before. */
 const DOCK = "pointer-events-none sticky bottom-0 z-[1] -mx-4 -mt-5 px-2 pt-5 pb-[8px] md:mt-0 md:px-4 md:pt-0 md:pb-[24px]";
+/** Home's dock on a phone, where the page does not scroll: placed over the screen's foot, out of the page's
+ *  flow, so the field opening for typing (one row to two) covers the page's foot instead of squeezing it. */
+const HOME_DOCK_PHONE = "max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:mx-0 max-md:mt-0";
+/** The room the phone's Home keeps under its page for the field at rest (the closed field's one 52 row, the dock's
+ *  8 under it and 12 of air above it), so the carousel's last row is never under the field. */
+const HOME_DOCK_ROOM = "max-md:pb-[72px]";
+/** The carousel's card width on the phone's Home: what the room left under the card allows (the card is 2 by 3;
+ *  92 = the section's head, its row's padding and the card's Remix under it), 120 to 152 (its width elsewhere). With
+ *  less room than a 120 card needs (180 tall + 92 around it: a small phone) the carousel is not drawn rather than cut
+ *  under the field (`CAROUSEL_TIGHT`, on the carousel's own box: a query on the room it sits in). */
+const CAROUSEL_TIGHT = "[@container_home-room_(max-height:271.98px)]:hidden";
+const CAROUSEL_FIT =
+  "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)]";
 
 /** The tile of a row whose summary is not in yet: the plain chat mark. */
 const PLAIN_TILE: ChatTileData = { lead: "chat", frame: null, still: null };
@@ -183,6 +206,7 @@ export function HomeScreen({
   greeting,
   remixes,
   opener,
+  trailing,
   field,
   activeSkill,
   slashOpen = false,
@@ -216,15 +240,10 @@ export function HomeScreen({
     // skill's starters in the middle of the page, the field docked at the bottom as it is inside a
     // thread (the thread's 720 column, 8 above the bottom on the phone, 24 from md up).
     return (
-      <div data-testid="home-next" data-mode="chat" className="flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
+      <div data-testid="home-next" data-mode="chat" className="flex w-full flex-1 flex-col">
+        {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu, no title (the heading is the page's). */}
+        {opener && <PlaceTopBar leading={opener} trailing={trailing} />}
         <div className="mx-auto flex w-full max-w-[752px] flex-1 flex-col px-4">
-          <div className="flex h-[var(--mobile-nav-band)] shrink-0 items-end px-1 md:hidden">
-            {opener && (
-              <div data-part="opener" className="flex shrink-0">
-                {opener}
-              </div>
-            )}
-          </div>
           <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
             <h1 className="px-1 text-3xl font-bold leading-[35px] text-foreground md:text-4xl md:leading-10" style={{ letterSpacing: "-0.035em" }}>
               What are we making?
@@ -245,24 +264,26 @@ export function HomeScreen({
     );
   }
   return (
-    <div data-testid="home-next" className="@container flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
-      <div className="mx-auto flex w-full max-w-[1012px] flex-1 flex-col px-4">
+    <div data-testid="home-next" className="@container relative flex w-full flex-1 flex-col max-md:min-h-0">
+      {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu at the left, New chat at the right, no
+          title (the greeting is the heading). */}
+      {opener && <PlaceTopBar leading={opener} trailing={trailing} />}
+      <div className="mx-auto flex w-full max-w-[1012px] flex-1 flex-col px-4 max-md:min-h-0">
         {/* The page: everything but the field, scrolling under the dock. It grows, so the dock sits at
             the bottom of the screen when the page is shorter than it. On a phone it starts in the band
             the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
             not in a row of its own above it (owner 2026-12-09). */}
-        <div data-part="page" className="flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)]">
+        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:[overflow-y:clip]", HOME_DOCK_ROOM)}>
           {face && <FaceBlock face={face} />}
-          {/* On a phone 20 under the page's top, the picture's own distance from the side (16 + 4), owner
-              2026-12-10: "move the headline and profile pic a bit down so it matches the margin on the
-              sides". No line under the greeting any more (the same day: "remove the earned line"). */}
-          <div data-part="head" className="mt-5 flex items-center gap-3 px-1 md:mt-0">
-            {/* Phone only: the picture opens the drawer, which carries You, Earn and Settings as the
-                sidebar does. */}
-            {opener && (
-              <div data-part="opener" className="flex shrink-0 md:hidden">
-                {opener}
-              </div>
+          {/* On a phone 16 under the top bar. No line under the greeting (owner 2026-12-10: "remove the earned
+              line"). */}
+          <div data-part="head" className="mt-4 flex items-center gap-3 px-1 md:mt-0">
+            {/* Phone only: the creator's picture beside the greeting (owner 2026-12-09), a picture now: the menu
+                opens from the top bar's button. */}
+            {face && (
+              <span data-part="face-phone" aria-hidden className="flex shrink-0 md:hidden">
+                <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="sm" className="h-9 w-9" />
+              </span>
             )}
             {/* The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
                 follows the screen (22 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines
@@ -271,7 +292,7 @@ export function HomeScreen({
                 usual name stays on one line; a longer one wraps, balanced. */}
             <h1
               className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-center md:text-4xl md:leading-10 ${
-                opener ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)]" : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)]"
+                face ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)]" : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)]"
               }`}
               style={{ letterSpacing: "-0.035em" }}
               aria-busy={greeting === null || undefined}
@@ -284,14 +305,20 @@ export function HomeScreen({
               field's 720. It stays while the "/" list is open: that opens over the field. */}
           {guide("mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
 
-          {/* The remix carousel (owner 2026-11-26), in the field's column. */}
-          {remixes && <div className="mx-auto mt-7 w-full max-w-[720px] md:mt-8">{remixes}</div>}
+          {/* The remix carousel (owner 2026-11-26), in the field's column. On a phone it takes the room left above
+              the field, its cards sized to it (`CAROUSEL_FIT`). */}
+          {remixes && (
+            <div className={cn("mx-auto mt-7 w-full max-w-[720px] md:mt-8", CAROUSEL_FIT)}>
+              <div className={CAROUSEL_TIGHT}>{remixes}</div>
+            </div>
+          )}
 
           {recent.length > 0 && (
             // From md up as wide as the field, so a title and its time are not a page apart.
             <section
               aria-labelledby={recentId}
-              className={cn("mt-7 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]", !recentOnDesktop && "md:hidden")}
+              // Not on a phone (owner 2026-12-10): Home is one screen there, and the menu lists the chats.
+              className={cn("mt-7 max-md:hidden md:mx-auto md:mt-8 md:w-full md:max-w-[720px]", !recentOnDesktop && "md:hidden")}
             >
               <SectionHead id={recentId} title="Recent" link={{ href: "/library", label: "Library" }} />
               <ul className="mt-1 divide-y divide-border rounded-3xl bg-surface px-4 shadow-[var(--shadow-rest)] md:mt-0">
@@ -301,10 +328,8 @@ export function HomeScreen({
               </ul>
             </section>
           )}
-          {/* Phone: room at the page's end for the keyboard (owner 2026-12-10): the page goes on under the
-              raised field and the keyboard, so its last row can still scroll up above the field
-              (`--kb-inset`, use-keyboard-viewport; none without the keyboard). */}
-          <div aria-hidden data-part="keyboard-room" className="shrink-0 md:hidden" style={{ height: "var(--kb-inset, 0px)" }} />
+          {/* No room for the keyboard at the page's end: the phone's Home does not scroll (owner 2026-12-10). The
+              raised field and the keyboard cover its foot; under the field the page's ground (globals.css). */}
         </div>
 
         {/* The dock: the field alone, floating. No band behind it (owner 2026-12-09: the band cut the
@@ -313,7 +338,7 @@ export function HomeScreen({
             under the field on a phone fading out to the page's foot, so no card shows sharp there and no
             line shows (`ScrollEdge`). Taps outside the field go through to the page. `data-keyboard-dock`: a tap
             on the field brings the keyboard up without Safari panning the page (use-keyboard-viewport). */}
-        <div data-part="dock" data-keyboard-dock="" className={DOCK}>
+        <div data-part="dock" data-keyboard-dock="" className={cn(DOCK, HOME_DOCK_PHONE)}>
           <div className="pointer-events-auto relative mx-auto mt-2 w-full max-w-[720px]">
             {field}
             <ScrollEdge side="bottom" foot="8px" className="absolute -inset-x-2 -top-5 -bottom-2 -z-10 md:hidden" />

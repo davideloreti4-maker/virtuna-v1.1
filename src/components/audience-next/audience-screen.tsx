@@ -6,6 +6,7 @@ import Link from "next/link";
 import { STAGE } from "@/components/result/stage";
 import { usePushedTitle } from "@/components/result/use-pushed-title";
 import { MenuButton } from "@/components/shell/menu-button";
+import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { ChevronIcon } from "@/components/thread-next/field-icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -321,22 +322,22 @@ export function AudienceScreen(props: AudienceScreenProps) {
   else body = <LoadingBody />;
 
   return (
-    <div data-testid="audience-next" className={cn("flex w-full flex-1 flex-col", !pushed && "max-md:-mt-[var(--mobile-nav-band)]")}>
-      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12">
+    <div data-testid="audience-next" className="flex w-full flex-1 flex-col">
+      {/* Phone, the place itself: the Claude app's top bar (owner 2026-12-10), the menu and the place's name. */}
+      {!pushed && <PlaceTopBar leading={opener} title={S.title} titleAs="div" />}
+      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. */}
+      <div className={cn("mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12", !pushed && "max-md:pt-4")}>
         {/* Phone: the header row sits where the band was, 44 tall, as Library's. Pushed, the phone has no row
             at all: the shell's pushed header names the page and has Back. A desk's pushed row: the way back
             over the audience's name. */}
         <header
           className={cn(
-            "flex h-11 items-center gap-3 pl-1 max-md:mt-1.5 md:h-auto md:pb-[22px] md:pl-0 md:pt-11",
-            pushed && "max-md:hidden md:flex-col md:items-start md:gap-1",
+            "flex items-center gap-3 md:h-auto md:pb-[22px] md:pt-11",
+            // Phone: pushed, the shell's header names the page; the place itself, its top bar does. The heading
+            // stays for the outline, unseen.
+            pushed ? "max-md:hidden md:flex-col md:items-start md:gap-1" : "max-md:sr-only",
           )}
         >
-          {opener && !pushed && (
-            <div data-part="opener" className="flex shrink-0 md:hidden">
-              {opener}
-            </div>
-          )}
           {pushed && (
             <Link href={OVERVIEW_HREF} data-part="back" className="inline-flex items-center gap-1 text-meta font-[560] text-foreground-secondary hover:text-foreground max-md:hidden">
               <ChevronIcon size={14} strokeWidth={2.1} aria-hidden className="rotate-180" />
@@ -373,7 +374,7 @@ export function AudienceNextLoading({ pushed }: { pushed: boolean }) {
     <AudienceScreen
       state={{ kind: "loading" }}
       pushed={pushed}
-      opener={pushed ? undefined : <MenuButton variant="picture" />}
+      opener={pushed ? undefined : <MenuButton variant="lines" />}
       focus={null}
       onPickGroup={noop}
       onTry={noop}

@@ -58,10 +58,14 @@ export const EDGE_BLUR_DEEP: React.CSSProperties = { backdropFilter: "blur(6px)"
 /** The faint blur where the app's text is only a little soft and still reads (owner 2026-12-10, measured: under
  *  its header's pieces and just above its field, about a third of the text's sharpness kept; 2px kept a tenth). */
 export const EDGE_BLUR_FAINT: React.CSSProperties = { backdropFilter: "blur(0.75px)", WebkitBackdropFilter: "blur(0.75px)" };
+/** Between the soft and the faint blur, under the header (owner 2026-12-10, "on the header it seems slightly smoother
+ *  on claude"): with only 2px and 0.75px the page stepped from soft to nearly sharp within 12px under the pills. */
+export const EDGE_BLUR_MID: React.CSSProperties = { backdropFilter: "blur(1.25px)", WebkitBackdropFilter: "blur(1.25px)" };
 
-/** How far below the header the top edge reaches, in px: where the page is sharp again (the app's ~44: its
- *  third line under the header is sharp, measured on its 9:09 screenshot). */
-export const EDGE_REACH = 44;
+/** How far below the header the top edge reaches, in px: where the page is sharp again (the app's third line
+ *  under the header is sharp, ~58 below it, measured on its 9:09 screenshot; 44 until the owner found the app's
+ *  "slightly smoother", 2026-12-10). */
+export const EDGE_REACH = 50;
 /** How far above the docked field the bottom edge begins, in px: the app's line just above its field is
  *  already a little dim and soft, the one above that sharp (owner 2026-12-10, "the effect starts really
  *  light above the composer"). */
@@ -136,7 +140,9 @@ export function ScrollEdge({
   }
   // The app's profile, measured on its screenshots: the page fades into the status bar's strip, very dim and
   // blurred behind the header's pieces and on the line touching them, ~60-80% and a little soft 20-40 under
-  // them, sharp again by ~44.
+  // them, sharp again by EDGE_REACH. Smoother since the owner's "slightly smoother on claude" (2026-12-10): the
+  // dim eases out over the whole reach instead of dropping by two thirds in the first 20, and the blur steps
+  // down through four overlapping layers (6, 2, 1.25, 0.75), each fading over 20-36px, so no layer's end shows.
   const at = (px: number) => `calc(${foot} + ${px}px)`;
   return (
     <div aria-hidden data-part="edge-top" className={cn("pointer-events-none", className)} style={style}>
@@ -145,22 +151,25 @@ export function ScrollEdge({
         style={{
           // From the page's top edge, where the page is all ground (owner 2026-12-10: at 70% there the text
           // was cut in a hard line against Safari's flat status-bar strip, the app's fades into it), dim behind
-          // the header's pieces, ~40% on the line touching them, ~60-80% and a little soft on the next (the app's,
-          // measured on its 9:09 screenshot), clear by EDGE_REACH.
-          background: `linear-gradient(to bottom, ${ground(100)}, ${ground(80)} calc((${foot}) * 0.5), ${ground(40)} ${foot}, ${ground(12)} ${at(20)}, ${ground(4)} ${at(32)}, transparent ${at(EDGE_REACH)})`,
+          // the header's pieces, under half on the line touching them, easing out to clear by EDGE_REACH.
+          background: `linear-gradient(to bottom, ${ground(100)}, ${ground(80)} calc((${foot}) * 0.5), ${ground(45)} ${foot}, ${ground(30)} ${at(10)}, ${ground(17)} ${at(20)}, ${ground(8)} ${at(30)}, ${ground(3)} ${at(40)}, transparent ${at(EDGE_REACH)})`,
         }}
       />
       <div
         className="absolute inset-0"
-        style={{ ...EDGE_BLUR_SOFT, ...mask(`linear-gradient(to bottom, black calc(${foot} - 4px), transparent ${at(8)})`) }}
+        style={{ ...EDGE_BLUR_FAINT, ...mask(`linear-gradient(to bottom, black ${at(10)}, transparent ${at(EDGE_REACH - 2)})`) }}
       />
       <div
         className="absolute inset-0"
-        style={{ ...EDGE_BLUR_FAINT, ...mask(`linear-gradient(to bottom, black ${at(10)}, transparent ${at(EDGE_REACH - 4)})`) }}
+        style={{ ...EDGE_BLUR_MID, ...mask(`linear-gradient(to bottom, black ${foot}, transparent ${at(30)})`) }}
       />
       <div
         className="absolute inset-0"
-        style={{ ...EDGE_BLUR_DEEP, ...mask(`linear-gradient(to bottom, black, transparent calc((${foot}) * 0.7))`) }}
+        style={{ ...EDGE_BLUR_SOFT, ...mask(`linear-gradient(to bottom, black calc(${foot} - 10px), transparent ${at(16)})`) }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{ ...EDGE_BLUR_DEEP, ...mask(`linear-gradient(to bottom, black calc((${foot}) * 0.4), transparent calc((${foot}) * 0.9))`) }}
       />
     </div>
   );

@@ -14,7 +14,7 @@ import { join } from 'node:path';
 //      inline `GLASS` style object in glass.tsx, which every glass part spreads; no
 //      other shell file filters the backdrop, and the drawer (an opaque panel) none.
 //      Since owner 2026-12-10 (the Claude app's scroll edges) glass.tsx holds three more:
-//      `EDGE_BLUR_SOFT`, `EDGE_BLUR_DEEP` and `EDGE_BLUR_FAINT`, the blurs of `ScrollEdge`,
+//      `EDGE_BLUR_SOFT`, `EDGE_BLUR_DEEP`, `EDGE_BLUR_FAINT` and `EDGE_BLUR_MID`, the blurs of `ScrollEdge`,
 //      the page going soft under the header and around the field. Still glass.tsx only,
 //      still named objects only.
 //      Lightning CSS strips `backdrop-filter` from classes, so it can only appear as
@@ -39,7 +39,7 @@ function code(file: string): string {
 /** The inline style objects that may filter the backdrop: the header's glass (owner 2026-12-09, Claude app
  *  header) and the scroll edge's blur (owner 2026-12-10). */
 const GLASS_FILE = 'glass.tsx';
-const GLASS_OBJECT = /export const (?:GLASS|EDGE_BLUR_SOFT|EDGE_BLUR_DEEP|EDGE_BLUR_FAINT): React\.CSSProperties = \{[^}]*\};/g;
+const GLASS_OBJECT = /export const (?:GLASS|EDGE_BLUR_SOFT|EDGE_BLUR_DEEP|EDGE_BLUR_FAINT|EDGE_BLUR_MID): React\.CSSProperties = \{[^}]*\};/g;
 
 /** A Tailwind backdrop utility (`backdrop-blur-xl`, …) or an arbitrary `[backdrop-…]` property. */
 const BLUR_CLASS = /\bbackdrop-|\[backdrop/;
@@ -73,6 +73,7 @@ describe('shell: tokens only', () => {
       'export const EDGE_BLUR_SOFT: React.CSSProperties = { backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)" };',
       'export const EDGE_BLUR_DEEP: React.CSSProperties = { backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" };',
       'export const EDGE_BLUR_FAINT: React.CSSProperties = { backdropFilter: "blur(0.75px)", WebkitBackdropFilter: "blur(0.75px)" };',
+      'export const EDGE_BLUR_MID: React.CSSProperties = { backdropFilter: "blur(1.25px)", WebkitBackdropFilter: "blur(1.25px)" };',
     ]);
     expect(src.replace(GLASS_OBJECT, '')).not.toMatch(/backdrop/i);
   });

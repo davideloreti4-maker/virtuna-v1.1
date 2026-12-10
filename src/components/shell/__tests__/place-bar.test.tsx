@@ -12,7 +12,7 @@ import { HIDE_RUN, PlaceBar, REVEAL_RUN } from "../place-bar";
  * on the screen is `100 - scrollTop`, and <main>'s top is the screen's.
  */
 
-function Page({ onSearch }: { onSearch(): void }) {
+function Page() {
   const chips = React.useRef<HTMLDivElement>(null);
   const [tab, setTab] = React.useState("videos");
   const tabs = ["videos", "collections", "watchlist"].map((id) => (
@@ -23,7 +23,7 @@ function Page({ onSearch }: { onSearch(): void }) {
   return (
     <main>
       <div ref={chips}>{tabs}</div>
-      <PlaceBar title="Discover" anchor={chips} opener={<button type="button">open</button>} onSearch={onSearch}>
+      <PlaceBar title="Discover" anchor={chips}>
         <div role="group" aria-label="Discover">
           {tabs}
         </div>
@@ -33,8 +33,7 @@ function Page({ onSearch }: { onSearch(): void }) {
 }
 
 function setup() {
-  const onSearch = vi.fn();
-  const view = render(<Page onSearch={onSearch} />);
+  const view = render(<Page />);
   const main = view.container.querySelector("main")!;
   const anchor = main.firstElementChild as HTMLElement;
   anchor.getBoundingClientRect = () => ({ top: -main.scrollTop, bottom: 100 - main.scrollTop, left: 0, right: 390, width: 390, height: 100, x: 0, y: -main.scrollTop, toJSON() {} }) as DOMRect;
@@ -50,7 +49,7 @@ function setup() {
     const el = bar();
     return Boolean(el) && !el!.inert && el!.getAttribute("aria-hidden") === null;
   };
-  return { main, onSearch, scrollTo, bar, shown };
+  return { main, scrollTo, bar, shown };
 }
 
 describe("PlaceBar", () => {
@@ -74,7 +73,6 @@ describe("PlaceBar", () => {
     expect(shown()).toBe(false);
     scrollTo(600 - REVEAL_RUN);
     expect(shown()).toBe(true);
-    expect(screen.getByRole("button", { name: "Discover, back to top" })).toBeInTheDocument();
     expect(screen.getAllByRole("group", { name: "Discover" })).toHaveLength(1);
     scrollTo(600 - REVEAL_RUN + HIDE_RUN - 1);
     expect(shown()).toBe(true);
@@ -91,21 +89,13 @@ describe("PlaceBar", () => {
     expect(shown()).toBe(false);
   });
 
-  it("its heading takes the page back to its top", () => {
-    const { main, scrollTo } = setup();
+  it("holds the place's row alone: the top bar above it has the menu, the name and Search (owner 2026-12-10)", () => {
+    const { scrollTo, bar } = setup();
     scrollTo(600);
     scrollTo(500);
-    fireEvent.click(screen.getByRole("button", { name: "Discover, back to top" }));
-    expect(main.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
-  });
-
-  it("Search puts the page at its top, then hands over to the place's search, in the tap", () => {
-    const { main, scrollTo, onSearch } = setup();
-    scrollTo(600);
-    scrollTo(500);
-    onSearch.mockImplementation(() => expect(main.scrollTop).toBe(0));
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(onSearch).toHaveBeenCalledTimes(1);
+    expect(bar()!.querySelectorAll("button")).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /back to top/ })).toBeNull();
   });
 
   it("its chips are the place's: a tap there chooses for the page", () => {

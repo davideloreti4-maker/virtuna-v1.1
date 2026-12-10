@@ -63,7 +63,8 @@ export interface RemixCarouselProps<T extends RemixDrop> {
   remixingId?: string | null;
 }
 
-const CARD = "flex w-[152px] shrink-0 snap-start flex-col";
+/** 152 wide, or what the page gives it (`--remix-card-w`: the phone's Home, which sizes the cards to its room). */
+const CARD = "flex w-[var(--remix-card-w,152px)] shrink-0 snap-start flex-col";
 const REMIX = "mt-2.5 h-8 w-full rounded-lg";
 
 /** Which ways the row can still scroll. Measured off the list, again on scroll and on resize. */

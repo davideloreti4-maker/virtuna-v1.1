@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useLayoutEffect } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/app/auth-guard";
 import { NextShellSkeleton } from "./shell-ghosts";
@@ -122,6 +122,24 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   const drawerOpen = useShellStore((s) => s.drawerOpen);
   const pushedAside = treatAsMobile && drawerOpen;
 
+  // The top scroll edge shows only while something is under the header (owner 2026-12-10, the Claude app: its
+  // page at rest is not dimmed under its bar; iOS draws the edge once the content scrolls under it). Read off
+  // <main>'s scroll and a chat's own scroller (`data-page-scroller`, a chat scrolls inside the composer), caught
+  // on the way down to them (a scroll does not bubble), and again on every new screen.
+  const mainRef = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const read = () => {
+      const inner = main.querySelector<HTMLElement>("[data-page-scroller]");
+      setScrolled(main.scrollTop > 0 || (inner?.scrollTop ?? 0) > 0);
+    };
+    read();
+    main.addEventListener("scroll", read, { passive: true, capture: true });
+    return () => main.removeEventListener("scroll", read, { capture: true });
+  }, [pathname, threadOpen]);
+
   return (
     <AuthGuard fallback={<NextShellSkeleton />}>
       <GuideBuildProvider>
@@ -148,14 +166,18 @@ export function NextShell({ children }: { children: React.ReactNode }) {
             )}
             style={pushedAside ? { transform: `translateX(${DRAWER_WIDTH})` } : undefined}
           >
-            {!onPlace && !ownHeader && (
+            {!ownHeader && (
               // The page dims and blurs toward the top under the header, the Claude app's top scroll edge
               // (owner 2026-12-10, measured): its own fixed layer just under the band, the band's height
               // and the edge's reach below it (inside the band it would be cut at the band's foot, glass.tsx).
+              // Under a place's top bar too (`PlaceTopBar`, since the same day). Only while the page is scrolled.
               <ScrollEdge
                 side="top"
                 foot={`calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)`}
-                className="fixed inset-x-0 top-0 md:hidden"
+                className={cn(
+                  "fixed inset-x-0 top-0 md:hidden motion-safe:transition-opacity motion-safe:duration-200",
+                  scrolled ? "opacity-100" : "opacity-0",
+                )}
                 style={{
                   height: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND + EDGE_REACH}px)`,
                   zIndex: "calc(var(--z-sidebar) - 1)",
@@ -200,6 +222,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
             )}
 
             <main
+              ref={mainRef}
               className={cn(
                 "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
                 // A place's last row scrolls clear of the phone's home indicator: the four screens pad

@@ -3,28 +3,24 @@
 import * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { SearchIcon } from "@/components/library-next/library-icons";
-import { IconButton } from "@/components/ui/icon-button";
+import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
 import { cn } from "@/lib/utils";
 
 /**
  * A place's bar on a phone (owner ruling 2026-12-05, mobile review of Discover and Library): the
- * place's own header (the opener, the heading, the search, its tabs or chips) scrolls away with the list, so
- * once it has, the first run of scrolling up brings this bar in at the top, and scrolling down takes
- * it away again, as Instagram's and YouTube's do. It holds what the header holds, compact:
+ * place's tabs or chips scroll away with the list, so once they have, the first run of scrolling up brings
+ * them back in a bar under the place's top bar, and scrolling down takes it away again, as Instagram's and
+ * YouTube's do. Since the Claude app's top bar (owner 2026-12-10, `PlaceTopBar`: the menu, the name, Search)
+ * stays on the screen, this bar is the place's own row alone, just under it:
  *
- *   (ET) Discover ···················· (⌕)
- *   Outliers  Collections  Watchlist         the place's own row: Discover's tabs, Library's chips
+ *   (≡) ········ Discover ········           the top bar, always there
+ *   Outliers  Collections  Watchlist         this bar: Discover's tabs, Library's chips
  *
- * - The heading is a button: a tap takes the page back to its top (iOS's tap on the clock does not:
- *   the page scrolls inside <main>, not the document).
- * - Search takes the page to its top and hands the focus to the place's own search, inside the tap
- *   (iOS opens the keyboard only then).
- * - The second row is the place's own, given by the screen (a second set: Discover's tabs with ids of
+ * - The row is the place's own, given by the screen (a second set: Discover's tabs with ids of
  *   their own); a row wider than the phone scrolls sideways, with the chosen one kept in view.
  * - Mounted only once the header has left the screen (so a page that never scrolls has none, and a
  *   test that never scrolls sees one header). While hidden it is `inert`: no focus, no taps, not read.
- * - Opaque, as the pushed header's band, with the band's 16 fade below it. No glass. Phone only.
+ * - Opaque, with a 16 fade below it, sliding out from behind the top bar's band. No glass. Phone only.
  */
 
 /** How far one run of scrolling up (px) brings the bar; one run down, takes it away. */
@@ -71,19 +67,15 @@ function useBarOnScrollUp(anchor: React.RefObject<HTMLElement | null>): { mounte
 }
 
 export interface PlaceBarProps {
-  /** The place's name ("Discover"), as its heading says it. */
+  /** The place's name ("Discover"), marked on the bar. */
   title: string;
   /** The header's last part, its chips' row: the bar comes once it has scrolled away. */
   anchor: React.RefObject<HTMLElement | null>;
-  /** The way into the drawer (the creator's picture), as the header's. */
-  opener?: React.ReactNode;
-  /** Search: the page is at its top when this runs; it hands the focus to the place's search. */
-  onSearch(): void;
-  /** The place's own row under it (Discover's tabs, Library's chips), its own scroller if it scrolls. */
+  /** The place's own row (Discover's tabs, Library's chips), its own scroller if it scrolls. */
   children: React.ReactNode;
 }
 
-export function PlaceBar({ title, anchor, opener, onSearch, children }: PlaceBarProps): React.JSX.Element | null {
+export function PlaceBar({ title, anchor, children }: PlaceBarProps): React.JSX.Element | null {
   const { mounted, shown } = useBarOnScrollUp(anchor);
   const rowRef = useRef<HTMLDivElement>(null);
 
@@ -101,51 +93,34 @@ export function PlaceBar({ title, anchor, opener, onSearch, children }: PlaceBar
 
   if (!mounted) return null;
 
-  const scroller = () => anchor.current?.closest("main") ?? null;
-  const toTop = () => {
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    scroller()?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
-  };
-  const search = () => {
-    const main = scroller();
-    if (main) main.scrollTop = 0;
-    onSearch();
-  };
-
   return (
+    // Under the top bar (`PlaceTopBar`, in the band <main> keeps free), clipped at the band's foot: the bar slides
+    // out from behind it and, while away, never shows above it.
     <div
-      data-part="place-bar"
-      inert={!shown}
-      aria-hidden={!shown || undefined}
-      className={cn(
-        "fixed inset-x-0 top-0 z-[var(--z-sidebar)] bg-background px-4 pt-[calc(env(safe-area-inset-top)+6px)] md:hidden",
-        "transition-[translate,opacity] duration-200 ease-[var(--ease-out-cubic)] motion-reduce:transition-opacity",
-        shown ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0 motion-reduce:translate-y-0",
-      )}
+      className="pointer-events-none fixed inset-x-0 z-[calc(var(--z-sidebar)-1)] overflow-hidden pb-4 md:hidden"
+      style={{ top: `calc(env(safe-area-inset-top) + ${MOBILE_NAV_BAND}px)` }}
     >
-      <div className="flex h-11 items-center gap-3 pl-1">
-        {opener && <div className="flex shrink-0">{opener}</div>}
-        {/* Named for what it does, starting with what it shows. */}
-        <button
-          type="button"
-          aria-label={`${title}, back to top`}
-          onClick={toTop}
-          className="min-w-0 flex-1 truncate py-2.5 text-left text-title font-[640] text-foreground"
-        >
-          {title}
-        </button>
-        <IconButton aria-label="Search" onClick={search}>
-          <SearchIcon />
-        </IconButton>
-      </div>
-      <div ref={rowRef} className="mt-1">
-        {children}
-      </div>
-      {/* The band's fade: 16 below the bar, the page colour masked to clear. */}
       <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-full h-4 bg-background [-webkit-mask-image:linear-gradient(to_bottom,black,transparent)] [mask-image:linear-gradient(to_bottom,black,transparent)]"
-      />
+        data-part="place-bar"
+        data-place={title}
+        inert={!shown}
+        aria-hidden={!shown || undefined}
+        className={cn(
+          "relative bg-background px-4 py-1",
+          shown && "pointer-events-auto",
+          "transition-[translate,opacity] duration-200 ease-[var(--ease-out-cubic)] motion-reduce:transition-opacity",
+          shown ? "translate-y-0 opacity-100" : "-translate-y-full opacity-0 motion-reduce:translate-y-0",
+        )}
+      >
+        <div ref={rowRef}>
+          {children}
+        </div>
+        {/* The band's fade: 16 below the bar, the page colour masked to clear. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-full h-4 bg-background [-webkit-mask-image:linear-gradient(to_bottom,black,transparent)] [mask-image:linear-gradient(to_bottom,black,transparent)]"
+        />
+      </div>
     </div>
   );
 }

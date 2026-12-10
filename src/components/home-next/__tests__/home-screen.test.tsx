@@ -30,8 +30,8 @@ const RECENT = [
 function props(over: Partial<HomeScreenProps> = {}): HomeScreenProps {
   return {
     greeting: "Good morning, Nia.",
-    // The drawer's opener as a container passes it; given a face, since a screen test has no shell.
-    opener: <MenuButton variant="picture" face={{ picture: null, initials: "NL" }} />,
+    // The drawer's opener as a container passes it: the top bar's menu button (owner 2026-12-10).
+    opener: <MenuButton variant="lines" />,
     field: <div data-testid="slot" />,
     activeSkill: null,
     onPickSkill: vi.fn(),
@@ -466,44 +466,78 @@ describe("HomeScreen — Recent from Library's summary (Library plan, Task 7)", 
   });
 });
 
-describe("HomeScreen — the picture beside the greeting (owner 2026-12-09)", () => {
+describe("HomeScreen — the phone's top bar and the picture beside the greeting (owner 2026-12-10)", () => {
+  const FACE = { picture: null, initials: "NL", platform: "tiktok" as const, handle: "nia" };
   const opener = () => screen.getByRole("button", { name: "Open menu" });
-  const openerSlot = () => opener().closest<HTMLElement>('[data-part="opener"]')!;
+  const bar = () => opener().closest<HTMLElement>("[data-place-bar]")!;
 
-  it("the opener is first in the greeting's row: Open menu, not a link to You", () => {
-    renderHome();
-    expect(opener()).toHaveTextContent("NL");
-    expect(openerSlot()).toHaveClass("flex", "shrink-0", "md:hidden");
-    // In the greeting's row, before it; no row of its own above the greeting any more.
-    const row = openerSlot().parentElement!;
-    expect(row).toHaveAttribute("data-part", "head");
-    expect(row.firstElementChild).toBe(openerSlot());
-    expect(row).toContainElement(screen.getByRole("heading", { level: 1 }));
-    expect(document.querySelector(".h-\\[var\\(--mobile-nav-band\\)\\]")).toBeNull();
-    // Profile ("You" until 2026-12-05) is a row in the drawer now: no link to it on Home, by either name.
+  it("the menu is the top bar's first part, New chat its last, no title: not in the greeting's row, no link to You", () => {
+    renderHome({ trailing: <button type="button">New chat</button> });
+    expect(bar()).toHaveClass("fixed", "md:hidden");
+    const buttons = bar().querySelectorAll("button");
+    expect(buttons[0]).toBe(opener());
+    expect(buttons[buttons.length - 1]).toHaveAccessibleName("New chat");
+    // No title: the bar's only words are its buttons'.
+    expect(bar().querySelector("h1, div[aria-hidden='true']")).toBeNull();
+    expect(bar().textContent).toBe("New chat");
+    expect(document.querySelector('[data-part="head"]')!.contains(opener())).toBe(false);
+    // Profile ("You" until 2026-12-05) is a row in the drawer: no link to it on Home, by either name.
     expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
     expect(screen.queryByRole("link", { name: "You" })).toBeNull();
     expect(document.querySelector('a[href="/profile"], a[href="/you"]')).toBeNull();
   });
 
-  it("the row holds the picture and the greeting alone: no balance tag (usage meter, no number in the chrome)", () => {
-    const { container } = render(<HomeScreen {...props()} />);
+  it("the greeting's row holds the picture (a picture, not a control) and the greeting alone: no balance tag", () => {
+    const { container } = render(<HomeScreen {...props({ face: FACE })} />);
+    const head = container.querySelector<HTMLElement>('[data-part="head"]')!;
     expect(container.querySelector('[data-part="credits"]')).toBeNull();
-    expect(openerSlot().parentElement!.children).toHaveLength(2);
+    expect(head.children).toHaveLength(2);
+    const picture = head.querySelector<HTMLElement>('[data-part="face-phone"]')!;
+    expect(picture).toHaveClass("md:hidden");
+    expect(picture).toHaveAttribute("aria-hidden");
+    expect(picture.querySelector("button")).toBeNull();
     expect(screen.queryByText(/credits?$|% used/)).not.toBeInTheDocument();
   });
 
-  it("on a phone the row sits 20 under the page's top, the picture's own distance from the side (owner 2026-12-10)", () => {
-    renderHome();
-    // px-4 on the page and px-1 on the row: the picture is 20 from the side; 20 from the top too.
-    const head = openerSlot().parentElement!;
-    expect(head).toHaveAttribute("data-part", "head");
-    expect(head).toHaveClass("mt-5", "px-1", "md:mt-0");
+  it("on a phone the row sits 16 under the top bar; the page is not pulled up under it any more", () => {
+    renderHome({ face: FACE });
+    const head = document.querySelector<HTMLElement>('[data-part="head"]')!;
+    expect(head).toHaveClass("mt-4", "px-1", "md:mt-0");
+    expect(screen.getByTestId("home-next")).not.toHaveClass("max-md:-mt-[var(--mobile-nav-band)]");
   });
 
-  it("without an opener the greeting keeps the whole width", () => {
-    renderHome({ opener: undefined, face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia" } });
+  it("without a picture the greeting keeps the whole width", () => {
+    renderHome({ face: null });
     expect(screen.getByRole("heading", { level: 1 }).className).toContain("(100vw-40px)");
+  });
+});
+
+describe("HomeScreen — one screen on a phone (owner 2026-12-10: \"users shouldn't be able to scroll\")", () => {
+  it("the page clips what does not fit, keeps the room of the field at rest, and has no room for the keyboard", () => {
+    const { container } = render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
+    const page = container.querySelector<HTMLElement>('[data-part="page"]')!;
+    expect(page).toHaveClass("max-md:min-h-0", "max-md:[overflow-y:clip]", "max-md:pb-[72px]");
+    expect(container.querySelector('[data-part="keyboard-room"]')).toBeNull();
+  });
+
+  it("the field floats over the page's foot (out of its flow), so opening it squeezes nothing", () => {
+    const { container } = render(<HomeScreen {...props()} />);
+    expect(container.querySelector('[data-part="dock"]')).toHaveClass("max-md:absolute", "max-md:inset-x-0", "max-md:bottom-0");
+  });
+
+  it("the carousel takes the room left, its cards sized to it", () => {
+    render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
+    const tight = screen.getByTestId("carousel").parentElement!;
+    expect(tight.className).toContain("(max-height:271.98px)]:hidden");
+    const room = tight.parentElement!;
+    expect(room).toHaveClass("max-md:flex-1", "max-md:min-h-0", "max-md:[container-type:size]");
+    expect(room.className).toContain("[--remix-card-w:clamp(120px,");
+    expect(room).toHaveClass("max-md:[container-name:home-room]");
+  });
+
+  it("no Recent on a phone (the menu lists the chats)", () => {
+    renderHome({ recentOnDesktop: true });
+    expect(screen.getByRole("heading", { name: "Recent" }).closest("section")).toHaveClass("max-md:hidden");
   });
 });
 

@@ -205,7 +205,6 @@ import type { BroughtStimulus } from "@/components/audience-lens/v2/AmbientSimul
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import { BuildChooser } from "./build-chooser";
 import { HomeStarter, HomeFirstRunDemo } from "./home-starter";
-import { HomeAudienceIntro } from "./home-audience-intro";
 import { useAmbientFocus, type AmbientCardDescriptor } from "./use-ambient-focus";
 import { useThreadAutoscroll } from "./use-thread-autoscroll";
 import { buildAmbientDescriptors, resolveFocusDescriptor } from "./ambient-descriptors";
@@ -218,7 +217,6 @@ import { ONE_BRAIN_ENABLED } from "@/lib/tools/one-brain-flag";
 // parseVideoLink is the SHARED parser imported by BOTH the composer and the server /api/analyze
 // route, so the fast UX reject can never drift from the server check.
 import { parseVideoLink } from "@/lib/platform/video-link";
-import { track } from "@/lib/analytics/funnel-events";
 import { consumePendingUpload } from "@/lib/onboarding/pending-upload";
 import type { Verb } from "@/lib/room-contract/types";
 import { LAUNCH_PARAM } from "@/lib/room-contract/thread-launch";
@@ -1272,30 +1270,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       stop: reopenedHoldsField ? stopReopenedRun : endReopenedWait, reset: () => setReopenedWait(null) },
   ]);
 
-  /**
-   * THE ACTIVATION CARD — the first-run action, and the one the intro now offers.
-   *
-   * Arms AND runs in one tap (same shape as the account run above), because the point is that
-   * the creator SEES a card written for one of their own personas without having to work out
-   * what to type. `ideas.start("")` is the skill's Auto mode: no ask, drafted against the
-   * audience that was just calibrated.
-   *
-   * It replaced "Read my recent posts", which was the only CTA in the only sentence of in-app
-   * onboarding and returned 402 on every new account — `account` costs 5 credits, the free
-   * tier's allowance is 0, and BILLING_ENFORCE_QUOTA is on in production. This one is covered
-   * by the activation entitlement in lib/pricing.ts, and unlike the account read it makes no
-   * Apify call at all.
-   *
-   * `first_card_shown` is emitted here rather than on the card's render: this is the moment the
-   * user asked for it, and a render-time event would also fire for every later ideas run.
-   */
-  const handleActivationCardRun = useCallback(() => {
-    track("first_card_shown", { source: "audience-intro" });
-    noteRun("idea");
-    setActiveTool(DEFAULT_TOOL);
-    setShowUpload(false);
-    void ideas.start("", platform, intent);
-  }, [ideas, platform, intent]);
 
 
   // ── Thread-presence signal (UX-pin fix, post-UAT) ─────────────────────────
@@ -5891,25 +5865,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       />
     ) : null;
 
-  // The first-run moment. Onboarding now hands every new account a calibrated audience and then
-  // said nothing about it — this names it once and offers ONE first action. It renders itself
-  // only when a real calibration landed and only until dismissed, so for everyone else it is
-  // already null; the guard here is just the same empty-home condition its siblings use, because
-  // it is a footer for the idle home rather than chrome that follows you into a thread.
-  // The layout classes ride ON the component rather than on a wrapper here, deliberately: it
-  // returns null for anyone uncalibrated or already dismissed, and a wrapper div would survive
-  // that and leave a dead 12px gap under the composer for every one of them.
-  // v8: the arrival holds exactly three things — greeting, drops, composer (spec §0b).
-  // The intro banner is a fourth and dies flag-on; the sub-bar's audience half now names
-  // the calibrated audience on every screen, which is the job this banner was doing once.
-  const homeAudienceIntro =
-    !hasConversationContent && !CONCEPT_V8_ENABLED ? (
-      <HomeAudienceIntro
-        audience={selectedAudience}
-        onFirstCard={handleActivationCardRun}
-        className="pointer-events-auto mt-3"
-      />
-    ) : null;
 
   // The v8 example chips are the ONLY thing that makes the dock taller than the scroll
   // region's reserve, so the two have to be decided by the same boolean — see the
@@ -6054,6 +6009,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // above the composer box (the opaque backdrop is on the box, not the wrapper), so the
           // card showed THROUGH the chips rather than behind them — and the chips wrapper is
           // `pointer-events-auto`, so it ate the tap as well.
+          // New look: the shell reads this scroller for the header's scroll edge (shown only once scrolled).
+          data-page-scroller={NEW_LOOK_ENABLED ? "" : undefined}
           className={cn(
             "flex-1 min-h-0 overflow-y-auto mt-[var(--nav-mt)] pt-[var(--nav-pt)] md:mt-0 md:pt-0",
             // New look: the measured block under the thread (the field, and Explore's Search while
@@ -6237,13 +6194,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
               </div>
             ) : null}
             {composerDock}
-            {/* BENEATH the field, deliberately. Above it would be a prose lede over the grid,
-                which STARTER CONTRACT rule 2 forbids outright — and the dock is bottom-anchored,
-                so content added here grows downward from the composer rather than displacing it.
-                NOT gated on startEngaged: under ambient v2 the empty home opens on the Start
-                surface with the grid still behind that gate, so gating here would hide the intro
-                on precisely the screen a new account actually lands on. */}
-            {homeAudienceIntro}
           </div>
         </div>
       </div>
@@ -6309,7 +6259,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           </div>
         ) : null}
         {composerDock}
-        {homeAudienceIntro}
         </>
       ) : (
         // Post-pick (option B, owner call 2026-07-23): drop straight into the fresh-chat start —
@@ -6324,7 +6273,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           {composerDock}
           {homeStarter}
           {homeFirstRunDemo}
-          {homeAudienceIntro}
         </>
       )}
     </div>

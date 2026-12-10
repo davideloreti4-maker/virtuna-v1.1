@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { SearchIcon } from "@/components/library-next/library-icons";
 import { PlaceBar } from "@/components/shell/place-bar";
+import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { type DiscoverTab } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
@@ -55,7 +56,7 @@ export interface DiscoverScreenProps {
   fieldRef?: React.RefObject<HTMLInputElement | null>;
   /** The heading, for the container to hand the focus to (after Try again). */
   headingRef?: React.RefObject<HTMLHeadingElement | null>;
-  /** The phone's way into the drawer (the creator's picture), before the heading. Not given: none. */
+  /** The phone's way into the drawer (the menu's glass button), at the left of its top bar. Not given: no top bar. */
   opener?: React.ReactNode;
   children?: React.ReactNode;
 }
@@ -92,21 +93,19 @@ export function DiscoverScreen({
   };
 
   return (
-    <div data-testid="discover-next" className="flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
-      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12">
-        {/* Phone: the heading's row sits where the band was, 44 tall, as Library's; the opener first. */}
-        <header className="flex h-11 items-center gap-3 pl-1 max-md:mt-1.5 md:h-auto md:pl-0 md:pb-4 md:pt-11">
-          {opener && (
-            <div data-part="opener" className="flex shrink-0 md:hidden">
-              {opener}
-            </div>
-          )}
+    <div data-testid="discover-next" className="flex w-full flex-1 flex-col">
+      {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu, the place's name in the middle. */}
+      <PlaceTopBar leading={opener} title={DISCOVER_STRINGS.hub.title} titleAs="div" />
+      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. */}
+      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-4 md:pb-12">
+        {/* Phone: the top bar names the place; the heading stays for the outline and Try again's focus, unseen. */}
+        <header className="max-md:sr-only md:flex md:items-center md:gap-3 md:pb-4 md:pt-11">
           <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-bold leading-[35px] text-foreground" style={HEADING_STYLE}>
             {DISCOVER_STRINGS.hub.title}
           </h1>
         </header>
 
-        <div className="mt-1 md:mt-0">
+        <div className="mt-2 md:mt-0">
           <DiscoverTabs tab={tab} onTab={onTab} panelId={panelId} idBase={idBase} />
         </div>
 
@@ -185,12 +184,7 @@ export function DiscoverScreen({
           {state === "loading" ? <VideosOutline /> : children}
         </div>
       </div>
-      <PlaceBar
-        title={DISCOVER_STRINGS.hub.title}
-        anchor={fieldRow}
-        opener={opener}
-        onSearch={() => field.current?.focus({ preventScroll: true })}
-      >
+      <PlaceBar title={DISCOVER_STRINGS.hub.title} anchor={fieldRow}>
         <DiscoverTabs tab={tab} onTab={onTab} panelId={panelId} idBase={`${idBase}-bar`} />
       </PlaceBar>
     </div>
