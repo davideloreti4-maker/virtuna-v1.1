@@ -13,6 +13,7 @@
  */
 
 import { parseRunSteps, parseStoredRun, type RunStep } from "@/lib/tools/run-steps";
+import type { AskAnswerProps } from "@/lib/tools/blocks";
 
 /** A persisted block as it comes back from GET /api/threads/open (props are loosely typed). */
 export interface RehydrateBlock {
@@ -123,6 +124,11 @@ export interface RehydrateTurn {
   userTurn: string | null;
   /** The turn's question row id (`messages.id`), or null (no question, or a hand-built turn). */
   userMessageId?: string | null;
+  /**
+   * The ask-back panel this turn's question answers (Part 2): the question row's `answer`, as the route stored it.
+   * The thread reads it to show that panel as answered (`askRowsOf`). Absent on every other turn.
+   */
+  answer?: AskAnswerProps;
   /** Every version of this turn, oldest first (chat regenerate and edit); absent for a turn of one. */
   versions?: RehydrateTurn[];
   /** The index in `versions` of the version this turn is. */
@@ -165,11 +171,12 @@ export function orderedTurns(messages: RehydrateMessage[]): RehydrateTurn[] {
   for (const m of messages) {
     if (m.role === "user") {
       const props = (m.blocks ?? []).find((b) => b.type === "markdown")?.props as
-        | { text?: string }
+        | { text?: string; answer?: AskAnswerProps }
         | undefined;
       current = {
         userTurn: typeof props?.text === "string" ? props.text : null,
         userMessageId: m.id ?? null,
+        ...(props?.answer ? { answer: props.answer } : {}),
         blocks: [],
         blockOrigins: [],
       };

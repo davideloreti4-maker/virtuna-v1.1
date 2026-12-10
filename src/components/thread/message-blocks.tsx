@@ -39,12 +39,15 @@ import { CorpusReferencesBlockRenderer } from '@/components/thread/corpus-refere
 import { BroughtCardRenderer } from '@/components/thread/brought-card-block';
 import { ComposedCardRenderer } from '@/components/thread/composed-card-block';
 import { EditBlockRenderer } from '@/components/thread/edit-block';
+import { AskPanel } from '@/components/thread-next/ask-panel';
+import type { AskUserBlock } from '@/lib/tools/blocks';
 import { UnsupportedBlock } from './unsupported-block';
 
 // A version choice (chat regenerate and edit) is never drawn: the version resolver reads it.
 const TurnChoiceBlockRenderer = () => null;
-// The ask-back panel (Part 2, CHAT_ROUTER only): registered so its turn saves; drawn once the panel component lands.
-const AskUserBlockRenderer = () => null;
+// The ask-back panel (Part 2, CHAT_ROUTER only): the new look's panel, the same in both looks (its state comes from
+// the thread's answers, `PersistedThreadStream`).
+const AskUserBlockRenderer = ({ block }: { block: AskUserBlock }) => <AskPanel block={block} />;
 
 // Component map: same keys as BLOCK_REGISTRY (TypeScript enforces completeness).
 // Inline here to avoid the .ts/.tsx module resolution ambiguity with block-registry.

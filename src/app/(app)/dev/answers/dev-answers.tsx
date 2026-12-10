@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { TextResultView, type TextResultState } from "@/components/result/text-result";
 import { AccountAnswer } from "@/components/thread-next/account-answer";
+import { AskPanel } from "@/components/thread-next/ask-panel";
 import { ComposedAnswer } from "@/components/thread-next/composed-answer";
 import { NextAssistantTurn } from "@/components/thread-next/assistant-label";
 import type { GaugeState } from "@/components/thread-next/answer-gauge";
@@ -55,9 +56,11 @@ import { resultHref } from "@/lib/result/href";
 import { textResultOf } from "@/lib/result/text-result";
 import type { ResultRow, ResultState } from "@/lib/result/types";
 import { videoStateOf } from "@/lib/result/video-model";
-import type { HookCardBlock, HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
+import type { AskUserBlock, HookCardBlock, HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
 import type { ChatTurnKind } from "@/lib/tools/chat-followups";
 import type { RunStep } from "@/lib/tools/run-steps";
+import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
+import { AskAnswersContext, type AskAnswers, type AskRecord } from "@/lib/thread-next/ask-answers";
 import { fallbackOf } from "@/lib/thread-next/fallback-lines";
 import { landStyle } from "@/lib/thread-next/landing";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
@@ -77,6 +80,9 @@ import { paintTheme, readThemeChoice } from "@/lib/theme/theme";
  * them, the run's clock from 41 s in (the real `useRunClock`), a fixed pipeline's next steps dim (the real
  * `plannedSteps`); before the first step "Thinking". No outline. w2, wap and wt play their pictures landing. `wl` plays a landing: w3's steps, then the p3 pack in its place inside
  * the real `LandingGroup`, its steps folded to one line above it (`StepsLine`); `wc` is an answered chat.
+ *
+ * The ask-back panel (Part 2): the real `AskPanel` inside the two contexts a thread gives it, the thread's answers
+ * and a send that does nothing (a Submit here shows the panel answered, as in a thread before its reload).
  */
 
 export type DevAnswersState =
@@ -141,7 +147,11 @@ export type DevAnswersState =
   | "wc"
   | "wo"
   | "wf"
-  | "wt";
+  | "wt"
+  | "ask1"
+  | "ask3"
+  | "askr"
+  | "askd";
 export type DevAnswersSkin = "light" | "dark";
 
 const empty: GaugeState = { kind: "empty" };
@@ -216,6 +226,8 @@ interface DevTurn {
   /** Under the card: the pack's line (`PackSentence`: Attila's pick or the computed sentence), as the thread's turn draws it. */
   sentence?: React.ReactNode;
   chips: ChatTurnKind | null;
+  /** The turns after this one (an answered panel: the answer's bubble and the reply). */
+  after?: React.ReactNode;
 }
 
 const HOOKS_ASK = "3 hooks for a video about meal prep for busy students";
@@ -416,6 +428,87 @@ const readFixedBeats = () => new Promise<unknown>((resolve) => setTimeout(() => 
 
 /** How long `wl` waits before its pack lands. */
 const LANDING_AFTER_MS = 2_500;
+
+/**
+ * The ask-back panel (Part 2), as a thread stores it: ask1 the chat model's one question, ask3 its three (the second
+ * multi), askr the router's own confirm panel (decide.ts `confirmPanel`'s words), askd ask1 answered. Made-up asks.
+ */
+const ask = (askId: string, props: Omit<AskUserBlock["props"], "askId">): AskUserBlock => ({ type: "ask-user", props: { askId, ...props } });
+const ASK_PLATFORM: AskUserBlock["props"]["questions"][number] = {
+  question: "Which platform will you post it on?",
+  header: "Platform",
+  options: [
+    { label: "TikTok", description: "Fast cuts, sound on, the hook in the first second." },
+    { label: "Instagram", description: "Reels, with a cover that reads at a small size." },
+    { label: "Both", description: "One cut that works on each feed." },
+  ],
+  multi: false,
+};
+const ASK_ONE = ask("5b0c3f0e-8a5d-4c1e-9f2a-1d2e3f4a5b6c", { origin: "model", questions: [ASK_PLATFORM], toolCallId: "call_dev_1" });
+const ASK_THREE = ask("6c1d4a1f-9b6e-4d2f-8a3b-2e3f4a5b6c7d", {
+  origin: "model",
+  toolCallId: "call_dev_3",
+  questions: [
+    { ...ASK_PLATFORM, question: "Which platform should the week be for?" },
+    {
+      question: "Which kinds of posts do you want in the mix?",
+      header: "Post types",
+      options: [
+        { label: "Behind the scenes", description: "How the cart runs on a normal morning." },
+        { label: "Recipes", description: "One drink, start to finish." },
+        { label: "Regulars", description: "The people who come back, and what they order." },
+        { label: "Tips", description: "Short how-tos for better coffee at home." },
+      ],
+      multi: true,
+    },
+    {
+      question: "How many posts can you make this week?",
+      header: "Volume",
+      options: [
+        { label: "Three", description: "One every other day." },
+        { label: "Five", description: "One each weekday." },
+        { label: "Seven", description: "One a day." },
+      ],
+      multi: false,
+    },
+  ],
+});
+const ROUTER_TOPIC = "morning routines for night shift nurses";
+const ASK_ROUTER = ask("7d2e5b2a-ac7f-4e3a-9b4c-3f4a5b6c7d8e", {
+  origin: "router",
+  questions: [
+    {
+      question: `Make ideas about “${ROUTER_TOPIC}”, or just answer?`,
+      header: "Next step",
+      options: [
+        { label: "Make ideas", description: `Runs on “${ROUTER_TOPIC}”.` },
+        { label: "Just answer", description: "Answer in the chat. Nothing runs." },
+      ],
+      multi: false,
+    },
+  ],
+  intents: [
+    { kind: "run", skill: "ideas", topic: ROUTER_TOPIC },
+    { kind: "chat", ask: `something on ${ROUTER_TOPIC}` },
+  ],
+  other: { kind: "route" },
+});
+const noSend: FollowupHandler = () => {};
+
+/** A panel in the contexts a thread gives it: open, or answered with `answered`'s picks. */
+function DevAsk({ block, intro, answered }: { block: AskUserBlock; intro?: string; answered?: AskRecord }) {
+  const value: AskAnswers = answered
+    ? { answered: new Map([[block.props.askId, answered]]), openAskId: null }
+    : { answered: new Map(), openAskId: block.props.askId };
+  return (
+    <FollowupContext.Provider value={noSend}>
+      <AskAnswersContext.Provider value={value}>
+        {intro ? <StreamedAnswer text={intro} live={false} /> : null}
+        <AskPanel block={block} />
+      </AskAnswersContext.Provider>
+    </FollowupContext.Provider>
+  );
+}
 
 function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt: number }): DevTurn | null {
   const row = recordedRow(ctx.frames);
@@ -671,6 +764,45 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "wap":
       // The profile found (its picture), then the posts read after a moment.
       return { ask: "Read my account", answer: <DevPlayback skill="account" frames={WAP_FRAMES} startedAt={ctx.startedAt} />, chips: null };
+    case "ask1":
+      return {
+        ask: "What should my first video for the coffee cart be?",
+        answer: <DevAsk block={ASK_ONE} intro="Good question. One thing first, so the idea fits where it goes." />,
+        chips: null,
+      };
+    case "ask3":
+      return {
+        ask: "Plan my posting week",
+        answer: <DevAsk block={ASK_THREE} intro="Three quick questions, then I will lay out the week." />,
+        chips: null,
+      };
+    case "askr":
+      // The router's own panel: no words of the model's above it.
+      return { ask: `something on ${ROUTER_TOPIC}`, answer: <DevAsk block={ASK_ROUTER} />, chips: null };
+    case "askd":
+      return {
+        ask: "What should my first video for the coffee cart be?",
+        answer: (
+          <DevAsk
+            block={ASK_ONE}
+            intro="Good question. One thing first, so the idea fits where it goes."
+            answered={{ text: "Instagram", picks: [{ q: 0, options: [1] }] }}
+          />
+        ),
+        chips: null,
+        after: (
+          <>
+            <NextUserTurn text="Instagram" />
+            <NextAssistantTurn>
+              <StreamedAnswer
+                text="Then open on the pour. Film the milk going in from above, hold on the finished cup for a beat, and put the price on screen in the first two seconds."
+                live={false}
+              />
+              <FollowupChips followups={nextFollowups("chat")} onPick={noop} className="-mt-0.5" />
+            </NextAssistantTurn>
+          </>
+        ),
+      };
     case "p7":
     case "p7l":
     case "p7n":
@@ -833,6 +965,7 @@ export function DevAnswerTurn({
         {s.sentence}
         {s.chips && <FollowupChips followups={nextFollowups(s.chips)} onPick={noop} className="-mt-0.5" />}
       </NextAssistantTurn>
+      {s.after}
     </>
   );
 }

@@ -181,6 +181,46 @@ describe("partsOf", () => {
   it("an empty turn has no parts", () => {
     expect(partsOf([])).toEqual([]);
   });
+
+  // Part 2: the ask-back panel. Its turn stores the panel's row before the text's (route.ts persists the UI
+  // blocks first), but the panel is the end of the turn: it sits after the words, right above the field.
+  const ask = {
+    type: "ask-user",
+    props: {
+      askId: "33333333-3333-4333-8333-333333333333",
+      origin: "model",
+      questions: [
+        {
+          question: "Which platform are these for?",
+          header: "Platform",
+          options: [
+            { label: "TikTok", description: "Short and fast." },
+            { label: "Instagram", description: "Reels." },
+          ],
+          multi: false,
+        },
+      ],
+    },
+  };
+
+  it("an ask-user block is one ask part, after the text part, its prose kept", () => {
+    const parts = partsOf([ask, md("One question first.", "chat-agent")]);
+    expect(parts).toEqual([
+      { kind: "text", index: 1, text: "One question first." },
+      { kind: "ask", index: 0, block: ask },
+    ]);
+    expect(hasResultCard([ask])).toBe(false);
+  });
+
+  it("the ask part comes last whatever order the blocks stream in, and stands alone in a panel-only turn", () => {
+    expect(partsOf([md("One question first."), ask]).map((p) => p.kind)).toEqual(["text", "ask"]);
+    expect(partsOf([ask])).toEqual([{ kind: "ask", index: 0, block: ask }]);
+  });
+
+  it("an ask-user block that does not validate falls back", () => {
+    const bad = { type: "ask-user", props: { askId: "not-a-uuid" } };
+    expect(partsOf([bad]).map((p) => p.kind)).toEqual(["fallback"]);
+  });
 });
 
 describe("hasResultCard", () => {

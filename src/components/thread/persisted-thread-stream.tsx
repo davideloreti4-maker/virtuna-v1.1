@@ -23,11 +23,26 @@
  * their true offset into the room's flat ledger `[...turns.flatMap(t => t.blocks), ...liveBlocks]`,
  * keeping each card's `data-card-id` aligned with its descriptor. Undefined → no anchors →
  * ProofUnit's "See the room →" resolves by concept text, never a wrong-card id.
+ *
+ * Ask-back panels (Part 2): the stream provides the thread's answers (`AskAnswersContext`), read off the turns it
+ * holds and the live one (`askRowsOf`): which panels a question row answers, and the one still open (the newest,
+ * with no question after it; the live turn's own while it is the last turn). An answer the creator has just sent
+ * counts as answered here (`markSent`) until the reload brings its row. The turn holding the open panel takes
+ * no next-step chips: the panel is the next step.
  */
 
-import { Fragment } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { NEW_LOOK_ENABLED } from '@/lib/flags/new-look';
+import {
+  AskAnswersContext,
+  answeredAsks,
+  askRowsOf,
+  holdsAsk,
+  latestOpenAskId,
+  type AskAnswers,
+  type AskRecord,
+} from '@/lib/thread-next/ask-answers';
 import { ThreadShell } from '@/components/thread/thread-shell';
 import { ThreadTurn, type LiveRun } from '@/components/thread/thread-turn';
 import type { RehydrateTurn } from '@/components/app/home/rehydrate-thread';
@@ -115,6 +130,20 @@ export function PersistedThreadStream({
   liveSendSeq = 0,
   tailSendSeq = 0,
 }: PersistedThreadStreamProps) {
+  // Ask-back panels: answers sent from this view, shown as answered until the thread's reload stores them.
+  const [sent, setSent] = useState<ReadonlyMap<string, AskRecord>>(() => new Map());
+  const markSent = useCallback(
+    (askId: string, record: AskRecord) => setSent((m) => new Map(m).set(askId, record)),
+    [],
+  );
+  const asks = useMemo<AskAnswers>(() => {
+    const rows = askRowsOf(persistedTurns, liveTurn ?? null, !!tail);
+    // A stored answer wins over the one sent from here: it is what the route kept.
+    const answered = new Map([...sent, ...answeredAsks(rows)]);
+    const open = latestOpenAskId(rows);
+    return { answered, openAskId: open !== null && answered.has(open) ? null : open, markSent };
+  }, [persistedTurns, liveTurn, tail, sent, markSent]);
+
   if (persistedTurns.length === 0 && !liveTurn && !tail) return null;
 
   // Per-turn offset into the flat ledger: the count of blocks in every earlier turn, plus the base.
@@ -131,8 +160,11 @@ export function PersistedThreadStream({
   const videoRuns = !!tail && tailRunning;
   const lastAnswer =
     liveHasAnswer || videoRuns ? -1 : persistedTurns.findLastIndex((t) => t.blocks.length > 0);
+  // The turn holding the open ask-back panel takes none: the panel is the next step.
+  const holdsOpenAsk = (i: number | 'live') =>
+    holdsAsk(i === 'live' ? (liveTurn?.blocks ?? []) : (persistedTurns[i]?.blocks ?? []), asks.openAskId);
   const chipsOn = (i: number | 'live') =>
-    !NEW_LOOK_ENABLED || (i === 'live' ? liveHasAnswer && !videoRuns : i === lastAnswer);
+    !holdsOpenAsk(i) && (!NEW_LOOK_ENABLED || (i === 'live' ? liveHasAnswer && !videoRuns : i === lastAnswer));
   // "Retry the rest" (turn durability §4.5) only on the thread's last turn, and not while a run is in
   // flight (owner 2026-12-07, "last turn only"): a resume is appended at the thread's end, so from an
   // earlier turn (or under a run whose ask is already stored) it would land under a newer question.
@@ -170,6 +202,7 @@ export function PersistedThreadStream({
   ) : null;
 
   return (
+    <AskAnswersContext.Provider value={asks}>
     <ThreadShell userTurn={undefined}>
       {persistedTurns.map((turn, i) => {
         const node = (
@@ -223,5 +256,6 @@ export function PersistedThreadStream({
         tail
       )}
     </ThreadShell>
+    </AskAnswersContext.Provider>
   );
 }

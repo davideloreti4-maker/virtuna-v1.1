@@ -51,7 +51,7 @@ import {
   OutlierGridActionsContext,
 } from "@/lib/hook-test-context";
 import { InThreadInputContext } from "@/lib/in-thread-input-context";
-import { FollowupContext } from "@/lib/followup-context";
+import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
 import { PlatformContext } from "@/lib/platform-context";
 import { ScriptTestContext } from "@/lib/script-test-context";
 import { RemixDevelopContext } from "@/lib/remix-develop-context";
@@ -2757,8 +2757,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // turn's own ask. The route stores no ask for it and its answer joins the cut-off turn, so it sets
   // no bubble (`lastUserTurn` is left as it is): the live turn draws none while that turn is in
   // history (`liveTurn`, below). No skill and no rider: a resume carries no chip.
+  //
+  // `opts.answer` is an ask-back panel's answer (Part 2, `AskPanel`): `prompt` is its visible text, drawn as the
+  // sent bubble, and the answer goes as the chat body's `answer` (no skill, no rider: the route reads what an
+  // option runs from the stored panel). Held like a chip while the last answer's stream is still open.
   const sendChatFollowup = useCallback(
-    (prompt: string, skill?: string, opts?: { cards?: string[]; anchor?: string; resumeOf?: string }) => {
+    (prompt: string, skill?: string, opts?: Parameters<FollowupHandler>[2]) => {
       const t = prompt.trim();
       if (!t) return;
       const resumeOf = opts?.resumeOf;
@@ -2767,6 +2771,16 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           showSentTurn();
           chat.reset();
           void chat.start(t, platform, undefined, { resumeOf });
+        });
+        return;
+      }
+      const answer = opts?.answer;
+      if (answer) {
+        sendOrHold(() => {
+          showSentTurn();
+          setLastUserTurn(t);
+          chat.reset();
+          void chat.start(t, platform, undefined, { answer });
         });
         return;
       }
