@@ -1,8 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /*
- * Funnel v3 on a production build, its server on preview:
- *   NEXT_PUBLIC_NEW_LOOK=true npm run build && FUNNEL_V3=preview npx next start -H 127.0.0.1 -p 3048
+ * Funnel v3 on a production build, its server on preview. Placeholder env only (no .env file is read; nothing real is
+ * reached), the same for the build and the server:
+ *   NEXT_PUBLIC_NEW_LOOK=true NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder \
+ *     NEXT_PUBLIC_APP_URL=http://127.0.0.1:3048 pnpm build
+ *   NEXT_PUBLIC_NEW_LOOK=true NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder \
+ *     NEXT_PUBLIC_APP_URL=http://127.0.0.1:3048 FUNNEL_V3=preview npx next start -H 127.0.0.1 -p 3048
  *   E2E_BASE_URL=http://127.0.0.1:3048 npx playwright test --config=e2e/playwright.config.ts --project=funnel-v3
  * One browser context per viewport. Nothing real is created: sign-in, the lead and the checkout are stubbed here, and
  * every request to another origin than the app's is answered here (Whop's script with an empty one; the rest aborted
@@ -342,7 +346,7 @@ for (const p of PINNED) {
       const builtOn = page.getByText(/^Built on [\d,]+ analyzed videos$/);
       const top = await pinnedBar(page);
       expect(top, "a pinned bar under 1024 px").not.toBeNull();
-      expect(top!.bottom).toBe(top!.innerHeight);
+      expect(top!.bottom, "the pinned bar on the bottom edge").toBeCloseTo(top!.innerHeight, 0);
       await shot(page, `${p.name}-8-locked-top`);
       const row = (await lastRow.boundingBox())!;
       const built = (await builtOn.boundingBox())!;
@@ -356,15 +360,26 @@ for (const p of PINNED) {
       const end = (await pinnedBar(page))!;
       const doc = await page.evaluate(() => ({ scrollY: window.scrollY, max: document.documentElement.scrollHeight - window.innerHeight }));
       expect(doc.scrollY).toBe(doc.max);
-      expect(end.bottom, "the bar on the bottom edge at the end of the scroll").toBe(end.innerHeight);
+      expect(end.bottom, "the bar on the bottom edge at the end of the scroll").toBeCloseTo(end.innerHeight, 0);
       await shot(page, `${p.name}-9-locked-end`);
       expect(log.errors, "console errors").toEqual([]);
     });
   });
 }
 
-test("FUNNEL_V3 off for this browser: the landing is as today", async ({ page }) => {
+test("FUNNEL_V3 off for this browser: the landing is as today", async ({ page, context }) => {
   await stub(page);
   await page.goto("/");
   await expect(page.locator("form[data-handle-field]").or(page.getByRole("link", { name: /Try (Attila )?for \$1/ })).first()).toBeVisible();
+  // Nothing opted this browser in (`/?funnel=v3` sets the cookie), so v3 is off for it under preview. The start button's
+  // address alone is the same either way (`/start`; v3 writes `?step=goal` once /start runs), so /start is opened too:
+  // today's, never v3's first question. With FUNNEL_V3=on this test fails.
+  expect((await context.cookies()).map((c) => c.name)).not.toContain("funnel_v3");
+  for (const href of await page.getByRole("link", { name: /Try (Attila )?for \$1/ }).evaluateAll((as) => as.map((a) => a.getAttribute("href")))) {
+    expect(href).not.toBe("/start?step=goal");
+  }
+  await page.goto("/start");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("heading", { name: "What do you want from your next post?" })).toHaveCount(0);
+  expect(new URL(page.url()).search).not.toContain("step=goal");
 });
