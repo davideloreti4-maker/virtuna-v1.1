@@ -16,32 +16,47 @@ describe("roles registry", () => {
     }
   });
 
-  it("keeps legacy models to Group A and Group B roles (moves pending)", () => {
+  it("keeps legacy models to Group B roles only (Group A moved in Part 1a-ii)", () => {
     const legacy = new Set<string>(Object.values(LEGACY));
     for (const [role, spec] of Object.entries(ROLES)) {
-      if (legacy.has(spec.model)) expect(["groupA", "groupB"], role).toContain(spec.group);
+      if (legacy.has(spec.model)) expect(spec.group, role).toBe("groupB");
     }
   });
 
-  // Pins "no behaviour change" for Part 1a-i: every role's default is what its call site sent before.
-  it("defaults every role to the model its call site used on main 33981de10", () => {
+  it("runs every Group A role on qwen3.8-flash, each rolling back alone to qwen3.7-flash", () => {
+    const groupA = (Object.keys(ROLES) as Role[]).filter((r) => ROLES[r].group === "groupA");
+    expect(groupA).toHaveLength(12);
+    // process.env directly, not vi.stubEnv: afterEach swaps process.env for a copy, and vitest's
+    // unstubAllEnvs deletes from the original object, so a stub would leak into the next role.
+    for (const role of groupA) {
+      expect(roleModel(role), role).toBe("qwen3.8-flash");
+      process.env[roleEnvKey(role)] = "qwen3.7-flash";
+      expect(roleModel(role), `${role} rollback`).toBe("qwen3.7-flash");
+      for (const other of groupA.filter((o) => o !== role)) expect(roleModel(other), `${other} untouched`).toBe("qwen3.8-flash");
+      delete process.env[roleEnvKey(role)];
+    }
+  });
+
+  // Pins every role's default: Part 1a-i kept what each call site sent before; Part 1a-ii moved the
+  // twelve Group A roles to qwen3.8-flash. Group B and the rest are unchanged.
+  it("defaults every role to its model after Part 1a-ii", () => {
     const today: Record<Role, string> = {
       chat: "qwen4-max",
-      "chat.fallback": "qwen3.7-flash",
-      "chat.anonymous": "qwen3.7-flash",
-      "chat.analyze": "qwen3.7-flash",
+      "chat.fallback": "qwen3.8-flash",
+      "chat.anonymous": "qwen3.8-flash",
+      "chat.analyze": "qwen3.8-flash",
       web: "qwen4-max",
       write: "qwen4-max",
-      "write.fallback": "qwen3.7-flash",
-      "remix.revise": "qwen3.7-flash",
+      "write.fallback": "qwen3.8-flash",
+      "remix.revise": "qwen3.8-flash",
       utility: "qwen3.8-flash",
-      "grounding.adapt": "qwen3.7-flash",
-      "grounding.extract": "qwen3.7-flash",
-      "judge.checkable": "qwen3.7-flash",
-      pillars: "qwen3.7-flash",
-      "edit.agent": "qwen3.7-flash",
-      "decode.live": "qwen3.7-flash",
-      intelligence: "qwen3.7-flash",
+      "grounding.adapt": "qwen3.8-flash",
+      "grounding.extract": "qwen3.8-flash",
+      "judge.checkable": "qwen3.8-flash",
+      pillars: "qwen3.8-flash",
+      "edit.agent": "qwen3.8-flash",
+      "decode.live": "qwen3.8-flash",
+      intelligence: "qwen3.8-flash",
       apollo: "qwen3.7-flash",
       fold: "qwen3.7-flash",
       "text.read": "qwen3.7-flash",
@@ -71,8 +86,8 @@ describe("roles registry", () => {
   });
 
   it("trims a padded override before checking it", () => {
-    vi.stubEnv(roleEnvKey("pillars"), "  qwen3.8-flash\n");
-    expect(roleModel("pillars")).toBe("qwen3.8-flash");
+    vi.stubEnv(roleEnvKey("pillars"), "  qwen4-max\n");
+    expect(roleModel("pillars")).toBe("qwen4-max");
   });
 
   it("treats an empty override as unset, without a warning", () => {

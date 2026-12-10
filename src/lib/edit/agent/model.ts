@@ -1,6 +1,6 @@
 /**
  * model.ts — the agent's one network boundary: a call to Qwen (part 3, P1: "lets use just qwen"). The edit agent's
- * model (`roleModel("edit.agent")`, today qwen3.7-flash) through DashScope's OpenAI-compatible API, as every engine call is made
+ * model (`roleModel("edit.agent")`, today qwen3.8-flash) through DashScope's OpenAI-compatible API, as every engine call is made
  * (`docs/MODEL-POLICY.md`): a JSON object back, temperature 0 and the platform's seed, thinking on or off and the token budget as
  * the loop asks (X88: set from Task 14's measures). Thinking tokens count toward `max_tokens`.
  *

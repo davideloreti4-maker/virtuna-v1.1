@@ -8,7 +8,7 @@
 > Tune `max_tokens` from logged `usage` after real traffic — values below are measured where noted,
 > else generous headroom rails.
 
-## 🔴 Current state, 2026-12-10 — one registry of roles (engine program Part 1a-i)
+## 🔴 Current state, 2026-12-10 — one registry of roles (engine program Parts 1a-i and 1a-ii)
 
 Every model call names a **role** and asks `roleModel(role)` (`src/lib/engine/qwen/roles.ts`) at call
 time. The registry maps each role to its model, a group, and where it is called (`where`). A guard
@@ -21,7 +21,7 @@ test (`qwen/__tests__/model-allowlist.test.ts`) fails if a model id appears anyw
 `QWEN_ROLE_<ROLE>=<model>` runs one role on another model. The key is the role name with dots turned
 into underscores, upper case: `chat.anonymous` → `QWEN_ROLE_CHAT_ANONYMOUS`, `apollo` →
 `QWEN_ROLE_APOLLO`, `audience.watch` → `QWEN_ROLE_AUDIENCE_WATCH`. Example:
-`QWEN_ROLE_CHAT_ANONYMOUS=qwen3.8-flash`.
+`QWEN_ROLE_CHAT_ANONYMOUS=qwen3.7-flash`.
 
 - The value is trimmed and read on every call. On Vercel an env change reaches the code with the next
   deploy.
@@ -50,7 +50,7 @@ Wherever the sections below name one of them as a seam or a rollback, that is hi
 | Words creators read | `chat` (signed-in chat, `chat` in `QWEN_CREATIVE_TOOLS`), `web` (the chat's web lookups), `write` (`creative()`: hooks, ideas, script, remix, the grounding brief) | `qwen4-max` |
 | Utility | `utility` (search distill, the thread summary fold, remix decode, the closing line under a skill run) | `qwen3.8-flash` |
 | Utility | `embedding` | `text-embedding-v3` |
-| Group A: scores nothing, moves in Part 1a-ii | `chat.fallback`, `chat.anonymous`, `chat.analyze`, `write.fallback`, `remix.revise`, `grounding.adapt`, `grounding.extract`, `judge.checkable`, `pillars`, `edit.agent`, `decode.live`, `intelligence` | `qwen3.7-flash` (legacy) |
+| Group A: scores nothing, moved in Part 1a-ii | `chat.fallback`, `chat.anonymous`, `chat.analyze`, `write.fallback`, `remix.revise`, `grounding.adapt`, `grounding.extract`, `judge.checkable`, `pillars`, `edit.agent`, `decode.live`, `intelligence` | `qwen3.8-flash`, thinking OFF (sent explicitly) |
 | Group B: feeds a number creators see | `apollo`, `fold`, `text.read`, `characterize`, `lanes`, `simulate`, `pipeline.read`, `sim1.read`, `stimulus.vision`, `calibrate.synth`, `audience.watch`, `profile.bake.text`, `split.video` | `qwen3.7-flash` (legacy) |
 | Group B | `omni.video`, `split.audio` | `qwen3.5-omni-flash` (legacy) |
 | Group B | `asr` (Instagram audio) | `qwen3-asr-flash` |
@@ -69,15 +69,15 @@ The engine is moving onto **`qwen4-max`, `qwen3.8-flash`, `qwen3.8-omni-flash`**
 | Chat's web lookups | `web` → `qwen4-max`, thinking OFF (sent explicitly since 2026-12-07) | `QWEN_CREATIVE_TOOLS` without `web` → no web tools |
 | Hooks, ideas, script, remix adapt/revise, the grounding brief | `write` → `qwen4-max`, thinking ON (1500), through `creative.ts` | `QWEN_CREATIVE_TOOLS`: a tool that is off runs `write.fallback`, `remix.revise` or `grounding.adapt` |
 | Search distill, the closing line under a skill run (hooks, ideas, script, refine), remix decode | `utility` → `qwen3.8-flash`, thinking OFF (2026-12-07) | — |
+| Group A (12 roles: anonymous and fallback chat, analyze chat, the fallback writers, remix revise, grounding adapt/extract, checkable judge, pillars, edit agent, live decode, competitor intelligence) | → `qwen3.8-flash`, thinking OFF (2026-12-10, Part 1a-ii) | rollback per role: `QWEN_ROLE_<ROLE>=qwen3.7-flash`; sample + gate: `docs/engine/GROUP-A-MOVE-REPORT.md` |
 
 **Split out, waiting for the owner's OK with a sample (owner ruling 2026-12-07), branch
 `claude/audience-build-models`:** the audience build (`calibrate.synth` → `qwen4-max`,
-`audience.watch` → `qwen3.8-omni-flash` with thinking sent off), content pillars (`pillars`) and the
-edit agent (`edit.agent`) (→ `qwen3.8-flash`), and `enable_thinking: false` on the two omni calls
-(`omni-analysis.ts`, `profile-bake.ts`'s person-video watch, both `omni.video`). The audience build
-writes the Audience ring %, the per-group weights and the ten viewers' lens; pillars write the
-Audience page's topic chips; the edit agent was never run live. Until that branch lands they stay
-where they were: `qwen3.7-flash`, the omni calls on `qwen3.5-omni-flash`.
+`audience.watch` → `qwen3.8-omni-flash` with thinking sent off), and `enable_thinking: false` on the
+two omni calls (`omni-analysis.ts`, `profile-bake.ts`'s person-video watch, both `omni.video`). The
+audience build writes the Audience ring %, the per-group weights and the ten viewers' lens. Until that
+branch lands they stay where they were: `qwen3.7-flash`, the omni calls on `qwen3.5-omni-flash`.
+Content pillars (`pillars`) and the edit agent (`edit.agent`) moved with Group A in Part 1a-ii.
 
 **Not moved yet — each shifts numbers creators see, so each needs the owner's OK and an
 `ENGINE_VERSION` bump:** the Group B roles above, among them the ten viewers (`fold`), the Apollo judge
@@ -95,6 +95,9 @@ missing (DashScope docs; measured 2026-12-06 on the three new models: a small JS
 here; and the audience bake's watch (`enrich-signature.ts`, role `audience.watch` = `qwen3.7-flash`),
 which by the docs thinks inside its 600-token cap. All three feed numbers creators see, so they wait
 on the split-out branch.
+
+A guard test (`qwen/__tests__/thinking-explicit.test.ts`) fails on any request that does not name the
+flag; its `KNOWN_FLAGLESS` list holds the Group B sites still waiting for 1b.
 
 The sections below are history up to 2026-08-21 unless they say otherwise. Model names, file names
 and env seams in the history sections are as they were then; the roles above are what runs.
