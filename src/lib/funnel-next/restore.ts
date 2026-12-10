@@ -5,10 +5,9 @@ import { FUNNEL_WORDS } from "./words";
  * "the paid anonymous session is lost"), through POST /api/funnel/restore (final at e9d281b08): 403 `verify_email`
  * unless the session's `amr` holds `otp` / `magiclink`, or `oauth` with a Google identity holding the account's email.
  *
- * Off until the webhook writes Whop's buyer email (owner's delivery JSON): before that the move finds nothing, and
- * signing a buyer into their existing account would leave the paid anonymous session behind with no plan moved.
+ * On since part 1's webhook writes Whop's buyer email (`onTrialStarted`, 2026-12-10).
  */
-export const PLAN_MOVE_READY = false;
+export const PLAN_MOVE_READY = true;
 
 /** "Already paid? Sign in": the app's own sign-in, back to the restore page (`/audience/new?funnel=restore`). */
 export const RESTORE_SIGN_IN = `/login?next=${encodeURIComponent("/audience/new?funnel=restore")}`;

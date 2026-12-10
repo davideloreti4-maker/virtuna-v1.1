@@ -9,6 +9,7 @@ import { isGoogleOAuthAvailable } from "@/lib/auth/in-app-browser";
 import { OTP_LENGTH, sendOtp, verifyOtp } from "@/lib/auth/otp";
 import { readAnswers } from "@/lib/funnel-next/answers";
 import { sendClaimCode, verifyClaimCode } from "@/lib/funnel-next/claim-code";
+import { keepSent, readSent } from "@/lib/funnel-next/claim-sent";
 import { clearLinkMark, linkFailedHere } from "@/lib/funnel-next/link-return";
 import { reload } from "@/lib/funnel-next/navigate";
 import { PLAN_MOVE_READY, RESTORE_RETRY, RESTORE_SAID, restorePlan } from "@/lib/funnel-next/restore";
@@ -21,45 +22,8 @@ import { CardTitle, focusOnMount } from "./card-title";
 const w = FUNNEL_WORDS.account;
 
 /** `code`: Supabase sent the email-change code (the user id stays). `taken-code`: the address has an account and a
- *  sign-in code went there (the plan move, only while `PLAN_MOVE_READY`). */
+ *  sign-in code went there (the plan move, only while `PLAN_MOVE_READY`). The code on its way is kept in claim-sent.ts. */
 type Phase = "email" | "code" | "taken-code";
-type Sent = { userId: string; email: string; phase: Exclude<Phase, "email"> };
-
-/**
- * The code on its way, kept for this tab with the user it was sent for: the card mounts again while the buyer saves
- * (the pay-first build lands and the page moves to the audience; a reload, a return from the mail app), and the code
- * already sent is still the one to type. Another user's entry (or one naming none) is not theirs: a new visitor never
- * opens at the code with someone else's address. Gone once saved, or on "Use a different email".
- */
-const SENT_KEY = "attila.funnel.claim";
-
-function readSent(userId: string): Sent | null {
-  try {
-    const raw = JSON.parse(browserStorage("session")?.getItem(SENT_KEY) ?? "null") as Partial<Sent> | null;
-    if (
-      raw &&
-      raw.userId === userId &&
-      typeof raw.email === "string" &&
-      raw.email.includes("@") &&
-      (raw.phase === "code" || raw.phase === "taken-code")
-    ) {
-      return { userId, email: raw.email, phase: raw.phase };
-    }
-  } catch {
-    // An unreadable value is no code on its way.
-  }
-  return null;
-}
-
-function keepSent(sent: Sent | null): void {
-  try {
-    const store = browserStorage("session");
-    if (sent) store?.setItem(SENT_KEY, JSON.stringify(sent));
-    else store?.removeItem(SENT_KEY);
-  } catch (e) {
-    console.warn("[funnel] the code on its way not kept", e);
-  }
-}
 
 /**
  * Card 7 (spec §1 screen 7, §3): "Save your account" over the running Test (or the pay-first build). An email code
@@ -75,14 +39,28 @@ function keepSent(sent: Sent | null): void {
  * Client-only: the flow draws it once the kept answers are read, so the code on its way and the address's mark are
  * read as it mounts.
  */
-export function AccountCard({ userId, next, onDone }: { userId: string; next: string; onDone(notice?: string): Promise<boolean> }) {
+export function AccountCard({
+  userId,
+  next,
+  onDone,
+  initialEmail,
+  bare = false,
+}: {
+  userId: string;
+  next: string;
+  onDone(notice?: string): Promise<boolean>;
+  /** The address to start from (the first run's confirm sheet: the lead's email). */
+  initialEmail?: string;
+  /** Inside a sheet with its own title: no title and no lead line. */
+  bare?: boolean;
+}) {
   const id = useId();
   const emailId = `${id}-email`;
   const codeId = `${id}-code`;
   const lineId = `${id}-line`;
   const [linkFailed] = useState(linkFailedHere);
   const [kept] = useState(() => (linkFailed ? null : readSent(userId)));
-  const [email, setEmail] = useState(kept?.email ?? "");
+  const [email, setEmail] = useState(kept?.email ?? initialEmail ?? "");
   const [code, setCode] = useState("");
   const [phase, setPhase] = useState<Phase>(kept?.phase ?? "email");
   const [busy, setBusy] = useState(false);
@@ -221,10 +199,12 @@ export function AccountCard({ userId, next, onDone }: { userId: string; next: st
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <CardTitle>{w.title}</CardTitle>
-        <p className="mt-1 text-ui text-foreground-secondary">{w.lead}</p>
-      </div>
+      {!bare && (
+        <div>
+          <CardTitle>{w.title}</CardTitle>
+          <p className="mt-1 text-ui text-foreground-secondary">{w.lead}</p>
+        </div>
+      )}
       {stranded ? (
         <Button ref={focusOnMount} variant="primary" size="lg" onClick={reload}>
           {w.continue}

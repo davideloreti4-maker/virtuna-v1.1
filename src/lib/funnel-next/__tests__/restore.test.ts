@@ -31,8 +31,8 @@ describe("restorePlan", () => {
     expect(await restorePlan(answers([200, { outcome: "surprise" }]), quick)).toBe("error");
     expect(await restorePlan((async () => { throw new TypeError("network"); }) as unknown as typeof fetch, quick)).toBe("error");
   });
-  it("ships off until the webhook writes the buyer email", () => {
-    expect(PLAN_MOVE_READY).toBe(false);
+  it("on since part 1's webhook writes Whop's buyer email (funnel v3 part 2, 2026-12-10)", () => {
+    expect(PLAN_MOVE_READY).toBe(true);
   });
 });
 

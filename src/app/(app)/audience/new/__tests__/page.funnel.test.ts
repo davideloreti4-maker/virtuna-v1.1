@@ -59,17 +59,15 @@ beforeEach(() => {
   vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
 });
 
-/** `planMove`: the plan move's release switch on (`PLAN_MOVE_READY`, false until the buyer email lands), the module
- *  otherwise its own. */
+/** `planMove`: the plan move's release switch (`PLAN_MOVE_READY`, on since part 1's webhook writes the buyer email),
+ *  pinned either way so the off path stays tested; the module otherwise its own. */
 async function load(newLook = true, planMove = false) {
   vi.resetModules();
   vi.doMock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: newLook }));
-  if (planMove) {
-    vi.doMock("@/lib/funnel-next/restore", async (importOriginal) => ({
-      ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
-      PLAN_MOVE_READY: true,
-    }));
-  }
+  vi.doMock("@/lib/funnel-next/restore", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
+    PLAN_MOVE_READY: planMove,
+  }));
   vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => client() }));
   vi.doMock("next/headers", () => ({
     cookies: async () => ({ get: (name: string) => (name === "funnel_v2" && cookieOn ? { name, value: "1" } : undefined) }),

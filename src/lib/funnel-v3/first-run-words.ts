@@ -95,6 +95,12 @@ export const FIRST_RUN_WORDS = {
     taken: "This email has an account. Sign in to move your trial there.",
     /** Not in the spec's words (the spec says it must be said before they choose). */
     takenNote: "Only your trial moves. Your audience and your first result stay here.",
+    /** Not in the spec: Settings for a buyer who has not confirmed yet, the trial's cancel row (plan, spec deviation 4). */
+    settings: {
+      trialTitle: "Your trial",
+      trialLine: (email: string) => `Cancel anytime on Whop: sign in there with ${email}.`,
+      manage: "Manage on Whop",
+    },
   },
   sidebar: { building: "Building" },
   mail: {

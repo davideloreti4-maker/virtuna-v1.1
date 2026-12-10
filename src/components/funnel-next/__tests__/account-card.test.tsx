@@ -15,6 +15,11 @@ const supa = vi.hoisted(() => ({
   upsert: vi.fn(async () => ({ error: null })),
 }));
 vi.mock("@/lib/funnel-next/navigate", () => ({ goTo: vi.fn(), reload: vi.fn() }));
+// These cases are card 7 with the plan move OFF (its own file, account-card.plan-move.test.tsx, has it on).
+vi.mock("@/lib/funnel-next/restore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
+  PLAN_MOVE_READY: false,
+}));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
@@ -266,6 +271,32 @@ describe("AccountCard: a code on its way survives the card mounting again", () =
     render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(screen.getByLabelText(w.email)).toBeTruthy();
     expect(screen.queryByLabelText(w.code)).toBeNull();
+  });
+});
+
+describe("AccountCard: inside the first run's confirm sheet (initialEmail, bare)", () => {
+  it("bare: no title and no lead line (the sheet has its own title); the address to start from is filled in", () => {
+    as(SAFARI);
+    render(<AccountCard userId={USER} next="/home" onDone={vi.fn()} initialEmail="lead@example.com" bare />);
+    expect(screen.queryByRole("heading", { name: w.title })).toBeNull();
+    expect(screen.queryByText(w.lead)).toBeNull();
+    expect((screen.getByLabelText(w.email) as HTMLInputElement).value).toBe("lead@example.com");
+  });
+  it("a code already on its way wins over the address to start from: the card opens at the code for it", () => {
+    as(SAFARI);
+    sessionStorage.setItem("attila.funnel.claim", JSON.stringify({ userId: USER, email: "sent@example.com", phase: "code" }));
+    render(<AccountCard userId={USER} next="/home" onDone={vi.fn()} initialEmail="lead@example.com" bare />);
+    expect(screen.getByLabelText(w.code)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: w.otherEmail }));
+    // "Use a different email" keeps the address being typed (the one the code went to), as before.
+    expect((screen.getByLabelText(w.email) as HTMLInputElement).value).toBe("sent@example.com");
+  });
+  it("not bare: the title and the lead line, as before", () => {
+    as(SAFARI);
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: w.title })).toBeTruthy();
+    expect(screen.getByText(w.lead)).toBeTruthy();
+    expect((screen.getByLabelText(w.email) as HTMLInputElement).value).toBe("");
   });
 });
 
