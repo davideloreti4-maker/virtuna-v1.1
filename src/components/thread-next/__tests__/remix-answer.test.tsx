@@ -36,6 +36,11 @@ afterEach(() => {
 const empty = (): { state: GaugeState } => ({ state: { kind: "empty" } });
 /** The source strip: one button named after the original's handle. */
 const strip = (handle = "lacapture") => screen.getByRole("button", { name: `Built on @${handle}` });
+/**
+ * The source row's stats line, read whole: since the 2026-12-10 source row each part ("10× their average",
+ * "154K views") is its own element, so the line breaks only between parts; the words are the same.
+ */
+const statsLine = (text: string) => screen.getByText((_, el) => el?.getAttribute("data-part") === "source-stats" && el.textContent === text);
 /** The borrowed format's line as a screen reader would read it, its hidden words included. */
 const formatLine = () => document.querySelector<HTMLElement>('[data-part="format"]');
 
@@ -52,7 +57,7 @@ describe("RemixAnswer — one remix", () => {
   it("the source strip: '@handle' and '{multiplier}× {basis} · {views} views'", () => {
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
     expect(within(strip()).getByText("@lacapture")).toBeInTheDocument();
-    expect(within(strip()).getByText("10× their average · 154K views")).toBeInTheDocument();
+    expect(within(strip()).getByText((_, el) => el?.getAttribute("data-part") === "source-stats" && el.textContent === "10× their average · 154K views")).toBeInTheDocument();
   });
 
   // Design pass 2026-12-10: the original is the run's source strip, as on the hook pack and the script.
@@ -98,7 +103,7 @@ describe("RemixAnswer — one remix", () => {
   ] as const)("a stored basis %j reads as \"%s\"", (baselineLabel, line) => {
     const r = remix("A hook", { proof: proof({ handle: "lacapture", views: 154000, multiplier: 10.4, baselineLabel }) });
     render(<RemixAnswer items={[r]} hookOf={empty} />);
-    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(statsLine(line)).toBeInTheDocument();
     expect(screen.queryByText(/usual|median|typical|vs /i)).toBeNull();
   });
 
@@ -110,7 +115,7 @@ describe("RemixAnswer — one remix", () => {
   ])("its stats the source strip's way, %s", (_, numbers, expected) => {
     const r = remix("A hook", { proof: proof({ handle: "lacapture", baselineLabel: "their average", ...numbers }) });
     render(<RemixAnswer items={[r]} hookOf={empty} />);
-    expect(screen.getByText(expected)).toBeInTheDocument();
+    expect(statsLine(expected)).toBeInTheDocument();
     expect(screen.queryByText(/0 views/)).toBeNull();
   });
 
@@ -443,7 +448,7 @@ describe("RemixAnswer — several remixes", () => {
     expect(screen.getByText("“Nobody tells you the cheapest protein is in the freezer aisle”")).toBeInTheDocument();
     expect(within(strip("nia.tests")).getByText("@nia.tests")).toBeInTheDocument();
     // The stored basis said "usual"; the card never prints it (spec §3.3): it reads "their average".
-    expect(screen.getByText("3× their average · 1.2M views")).toBeInTheDocument();
+    expect(statsLine("3× their average · 1.2M views")).toBeInTheDocument();
     expect(screen.queryByText(/usual/)).toBeNull();
     expect(strip("nia.tests").contains(formatLine())).toBe(true);
     expect(formatLine()).toHaveTextContent(/^Format: Cold open, then List, then Payoff$/);
@@ -482,13 +487,13 @@ describe("RemixAnswer — several remixes", () => {
   it("under ten the multiplier keeps one decimal; from ten it is whole; views from 100K drop theirs", () => {
     const item = (multiplier: number, views: number) => remix("A hook", { proof: proof({ handle: "x", multiplier, baselineLabel: "their average", views }) });
     const { rerender } = render(<RemixAnswer items={[item(5.24, 21000)]} hookOf={empty} />);
-    expect(screen.getByText("5.2× their average · 21K views")).toBeInTheDocument();
+    expect(statsLine("5.2× their average · 21K views")).toBeInTheDocument();
     rerender(<RemixAnswer items={[item(40.2, 849100)]} hookOf={empty} />);
-    expect(screen.getByText("40× their average · 849K views")).toBeInTheDocument();
+    expect(statsLine("40× their average · 849K views")).toBeInTheDocument();
     rerender(<RemixAnswer items={[item(9.96, 1_540_000)]} hookOf={empty} />);
-    expect(screen.getByText("10× their average · 1.5M views")).toBeInTheDocument();
+    expect(statsLine("10× their average · 1.5M views")).toBeInTheDocument();
     rerender(<RemixAnswer items={[item(12, 99_940)]} hookOf={empty} />);
-    expect(screen.getByText("12× their average · 99.9K views")).toBeInTheDocument();
+    expect(statsLine("12× their average · 99.9K views")).toBeInTheDocument();
   });
 
   it("the pager says what it pages, in words, and follows the page; the words are hidden from a screen reader (the section is named)", () => {
@@ -618,8 +623,9 @@ describe("RemixAnswer — How to film it", () => {
     const button = filmButton()!;
     const row = button.parentElement!;
     expect([...row.children]).toEqual([scriptIt(), button]);
-    expect(row.className.split(/\s+/).sort()).toEqual(["md:flex", "md:gap-2", "md:items-center"]);
-    expect(button).toHaveClass("mt-1.5", "w-full", "h-10", "md:mt-0", "md:w-auto", "md:px-3.5", "md:shrink-0");
+    // One row at every size since the 2026-12-10 redesign (the primary is its words' width on a phone too).
+    expect(row.className.split(/\s+/).sort()).toEqual(["flex", "flex-wrap", "gap-2", "items-center"]);
+    expect(button).toHaveClass("h-10", "px-3.5", "shrink-0");
     expect(button.closest(".land")).toBe(scriptIt().closest(".land"));
     expect(button.closest<HTMLElement>(".land")!.style.getPropertyValue("--i")).toBe("3");
     expect(row.parentElement).toHaveClass("mt-3", "md:mt-4");

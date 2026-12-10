@@ -95,13 +95,26 @@ export interface PickRow {
  * reason (`usableWhy`, checked against that row's own hook). The number is that row's place on the card.
  */
 export function pickLine(rows: readonly PickRow[]): string | null {
+  const pick = pickOf(rows);
+  return pick ? `Attila would post hook ${pick.index + 1}. ${pick.why}` : null;
+}
+
+/**
+ * The row the line names (0-based), or null when there is no line: the card's "Pick" tag marks the same
+ * row (skill cards redesign, owner 2026-12-10), so the tag and the sentence never disagree.
+ */
+export function pickIndex(rows: readonly PickRow[]): number | null {
+  return pickOf(rows)?.index ?? null;
+}
+
+function pickOf(rows: readonly PickRow[]): { index: number; why: string } | null {
   if (rows.length < 2 || rows.every((r) => r.simulated)) return null;
-  let pick: { place: number; rank: number; row: PickRow } | null = null;
+  let pick: { index: number; rank: number; row: PickRow } | null = null;
   for (const [i, row] of rows.entries()) {
     const { rank } = row;
-    if (typeof rank === "number" && Number.isFinite(rank) && (!pick || rank < pick.rank)) pick = { place: i + 1, rank, row };
+    if (typeof rank === "number" && Number.isFinite(rank) && (!pick || rank < pick.rank)) pick = { index: i, rank, row };
   }
   if (!pick) return null;
   const why = usableWhy(pick.row.why, pick.row.text);
-  return why ? `Attila would post hook ${pick.place}. ${why}` : null;
+  return why ? { index: pick.index, why } : null;
 }

@@ -445,13 +445,13 @@ describe("ScriptAnswer — How to film it", () => {
     expect(button).toHaveTextContent(/^How to film it$/);
   });
 
-  it("its look: full width, 40 tall, 14 / 570 in the secondary ink, no fill; the sunken fill and the ink on hover and press; 6 above", () => {
+  it("its look: 40 tall, as wide as its words (14 each side), 14 / 570 in the secondary ink, no fill; the sunken fill and the ink on hover and press", () => {
     card(SCRIPT_FILMED);
     const button = filmButton()!;
     expect(button).toHaveClass(
-      "w-full",
       "h-10",
-      "mt-1.5",
+      "px-3.5",
+      "shrink-0",
       "text-reading",
       "font-[570]",
       "text-foreground-secondary",
@@ -465,23 +465,20 @@ describe("ScriptAnswer — How to film it", () => {
     expect(button.className).not.toMatch(/outline-none|focus-visible:/);
   });
 
-  // Fix round 1 (seen at 1440 wide): from md the primary is as wide as its content at the card's start,
-  // so a full-width quiet button under it sat centred across the card, far from it.
-  it("on a phone under the primary, full width, 6 above; from md on the primary's row, right of it, 8 apart, its own width", () => {
+  // Fix round 1 (seen at 1440 wide): from md the primary was as wide as its content at the card's start, so a
+  // full-width quiet button under it sat centred across the card, far from it. Since the 2026-12-10 redesign
+  // the primary is its content's width on a phone too (owner 2026-12-10), so the two share one row at every
+  // size (centred under nothing, it read as a stray line).
+  it("on the primary's row at every size, right of it, 8 apart, its own width; under it only when the row cannot hold both", () => {
     card(SCRIPT_FILMED);
     const button = filmButton()!;
     const row = button.parentElement!;
-    // One row holding the two, a row from md only: a plain block on a phone.
     expect(take().parentElement).toBe(row);
     expect([...row.children]).toEqual([take(), button]);
-    expect(row.className.split(/\s+/).sort()).toEqual(["md:flex", "md:gap-2", "md:items-center"]);
-    // The row sits in the card's footer, which keeps its margins above the primary.
-    expect(row.parentElement).toHaveClass("mt-2", "md:mt-5");
-    // The phone, as built.
-    expect(button).toHaveClass("mt-1.5", "w-full", "h-10", "justify-center");
-    // From md: no top margin, as wide as its words with 14 each side, never squeezed; centred on the
-    // primary by the row.
-    expect(button).toHaveClass("md:mt-0", "md:w-auto", "md:px-3.5", "md:shrink-0");
+    expect(row.className.split(/\s+/).sort()).toEqual(["flex", "flex-wrap", "gap-2", "items-center"]);
+    // The row sits in the card's foot, which keeps its margin above the primary.
+    expect(row.parentElement).toHaveClass("mt-3", "md:mt-4");
+    expect(button.className).not.toMatch(/(^|\s)(w-full|mt-1\.5|md:)/);
   });
 
   it("the primary is the same with and without the quiet button: its classes, and the footer around it", () => {
@@ -489,12 +486,12 @@ describe("ScriptAnswer — How to film it", () => {
     const alone = take();
     const classes = alone.className;
     // Without the quiet button the primary is the footer's only child, as before this step.
-    expect(alone.parentElement).toHaveClass("mt-2", "md:mt-5");
+    expect(alone.parentElement).toHaveClass("mt-3", "md:mt-4");
     expect(alone.parentElement!.children).toHaveLength(1);
     cleanup();
     card(SCRIPT_FILMED);
     expect(take().className).toBe(classes);
-    expect(take().parentElement!.parentElement).toHaveClass("mt-2", "md:mt-5");
+    expect(take().parentElement!.parentElement).toHaveClass("mt-3", "md:mt-4");
   });
 
   it("says whether its sheet is open: aria-expanded false, true while open, false again after", async () => {

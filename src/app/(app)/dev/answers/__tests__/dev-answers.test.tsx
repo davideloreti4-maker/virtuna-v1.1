@@ -29,18 +29,19 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     // No cost anywhere (owner 2026-11-27): not in the header, not on the primary.
     expect(screen.queryByText(/credit/i)).toBeNull();
-    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByRole("button", { name: "Test all 3" })).not.toHaveTextContent(/credit/i);
     expect(screen.getByRole("button", { name: "Follow up: More hooks" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
   });
 
   it("p4: the queue at 2 of 3", () => {
     render(<DevAnswers state="p4" skin="light" frames={null} />);
-    expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
-    // Hook 1 landed: its number as a chip, never a link (the result is in its sheet): the pack card holds no link.
+    // The header's words, the card's one progress indicator (owner 2026-12-10).
+    expect(screen.getByText("Testing 2 of 3")).toHaveAttribute("data-part", "pack-status");
+    // Hook 1 landed: its number as plain text, never a link (the result is in its sheet): the pack card holds no link.
     expect(screen.getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
     expect(within(document.querySelector<HTMLElement>('[data-answer="card"]')!).queryAllByRole("link")).toHaveLength(0);
-    expect(document.querySelector('[data-gauge="running"]')).toHaveTextContent("Testing");
+    expect(document.querySelector('[data-gauge="running"] [data-part="test-bar"]')).not.toBeNull();
     expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
   });
 
@@ -59,7 +60,7 @@ describe("/dev/answers states", () => {
     expect(screen.getByText("4 ideas for next week")).toBeInTheDocument();
     expect(screen.getByText("4 ideas")).toBeInTheDocument();
     expect(screen.getByText("Short sessions stick better.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Test all 4 on your audience" })).not.toHaveTextContent(/credit/i);
+    expect(screen.getByRole("button", { name: "Test all 4" })).not.toHaveTextContent(/credit/i);
   });
 
   it("p8: the video run, uploading done, the clock and 'Watch it run'", () => {
@@ -103,7 +104,7 @@ describe("/dev/answers states", () => {
   it("p11: the remix", () => {
     render(<DevAnswers state="p11" skin="light" frames={null} />);
     expect(screen.getByText("Remix @lacapture’s video")).toBeInTheDocument();
-    expect(screen.getByText("10× their average · 154K views")).toBeInTheDocument();
+    expect(document.querySelector('[data-part="source-stats"]')).toHaveTextContent(/^10× their average · 154K views$/);
     expect(screen.getByRole("button", { name: "Script it" })).not.toHaveTextContent(/credit/i);
   });
 
@@ -168,22 +169,28 @@ describe("/dev/answers states", () => {
     expect(within(dialog).getByRole("link", { name: "Full breakdown" })).toHaveAttribute("href", "/dev/answers?state=p7");
     expect(dialog.querySelector('[data-part="audience-number"]')).toHaveTextContent("30% would stop to watch");
     expect(within(dialog).getByText("Stop most")).toBeInTheDocument();
-    expect(within(dialog).getByRole("heading", { level: 3, name: "Built on" })).toBeInTheDocument();
+    expect(dialog.querySelector('[data-sheet="built-on"]')).toHaveTextContent(/^Built on @dij\.arc/);
+    // Tested: no Test any more; Script this one alone.
+    expect(within(dialog).queryByRole("button", { name: "Test" })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Copy" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save" })).toHaveAttribute("aria-pressed", "false");
     expect(within(dialog).getByRole("button", { name: "Script this one" })).toBeInTheDocument();
   });
 
-  it("p6b: the same hook not tested: Test on your audience, no cost shown", () => {
+  it("p6b: the same hook not tested: Script this one and the secondary Test, no cost shown", () => {
     render(<DevAnswers state="p6b" skin="light" frames={null} />);
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test on your audience" })).not.toHaveTextContent(/credit/i);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Test" })).not.toHaveTextContent(/credit/i);
+    expect(within(dialog).getByRole("button", { name: "Script this one" })).toBeInTheDocument();
   });
 
   it("p6i: an idea opened", () => {
     render(<DevAnswers state="p6i" skin="light" frames={null} />);
     const dialog = screen.getByRole("dialog", { name: "The Two-Hour Study Lie" });
-    expect(within(dialog).getByText("The take")).toBeInTheDocument();
-    expect(within(dialog).getByText("Format")).toBeInTheDocument();
+    expect(dialog.querySelector('[data-sheet="take"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-sheet="format"]')).toHaveTextContent(/^Format: /);
+    // The idea's third action, kept and quiet (reported, owner 2026-12-10).
+    expect(within(dialog).getByRole("button", { name: "Write hooks" })).toBeInTheDocument();
   });
 
   it("p6: the page holds the sheet open itself, so Escape closes it", async () => {
@@ -632,13 +639,14 @@ describe("/dev/answers: Attila's pick", () => {
 describe("/dev/answers: one proven video per run", () => {
   const strip = () => screen.getByRole("button", { name: "Built on @mealprep.daily" });
 
-  it("s3: '3 hooks', the strip under it, a Test pill on each row, no row line", () => {
+  it("s3: '3 hooks', the source row under it, no control on a row (owner 2026-12-10), 'Pick' on hook 1, no row line", () => {
     render(<DevAnswers state="s3" skin="dark" frames={null} />);
     expect(strip()).toBeInTheDocument();
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
+    expect(screen.queryAllByRole("button", { name: /^Test: / })).toHaveLength(0);
+    expect(within(screen.getAllByRole("listitem")[0]!).getByText("Pick")).toBeInTheDocument();
     expect(document.querySelectorAll('[data-part="row-proof"]')).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Test all 3" })).toBeInTheDocument();
   });
 
   it("s4: 'Testing 2 of 3'; hook 1's number, hook 2 testing over its bar, hook 3 waiting", () => {
@@ -646,8 +654,10 @@ describe("/dev/answers: one proven video per run", () => {
     expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
     const rows = screen.getAllByRole("listitem");
     expect(within(rows[0]!).getByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
-    expect(within(rows[1]!).getByText("Testing")).toBeInTheDocument();
-    expect(within(rows[2]!).getByText("Waiting")).toBeInTheDocument();
+    // Hook 2 runs: its small bar; hook 3 waits: nothing drawn, its words not dimmed.
+    expect(rows[1]!.querySelector('[data-part="row-status"] [data-part="test-bar"]')).not.toBeNull();
+    expect(rows[2]!.querySelector('[data-part="row-status"]')!.textContent).toBe("");
+    expect(within(rows[2]!).getByRole("button", { name: /^Open: / })).toHaveAccessibleDescription(/Waiting$/);
   });
 
   it("s5: every number, Best on hook 3, 'Script the best'", () => {
@@ -656,11 +666,11 @@ describe("/dev/answers: one proven video per run", () => {
     expect(screen.getByRole("button", { name: "Script the best" })).toBeInTheDocument();
   });
 
-  it("s5f: hook 2 couldn't test, its pill again; 'Test the rest'", () => {
+  it("s5f: hook 2 couldn't test, said in its column; the retry is 'Test the rest'", () => {
     render(<DevAnswers state="s5f" skin="dark" frames={null} />);
     const row = screen.getAllByRole("listitem")[1]!;
-    expect(within(row).getByText("Couldn't test")).toBeInTheDocument();
-    expect(within(row).getByRole("button", { name: /^Test: / })).toBeInTheDocument();
+    expect(within(row.querySelector<HTMLElement>('[data-part="row-status"]')!).getByText("Couldn't test")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /^Test: / })).toBeNull();
     expect(screen.getByRole("button", { name: "Test the rest" })).toBeInTheDocument();
   });
 
@@ -670,11 +680,11 @@ describe("/dev/answers: one proven video per run", () => {
     expect(strip()).toBeInTheDocument();
   });
 
-  it("s6: the sheet on the run's video: Built on with their opening, then Test on your audience", () => {
+  it("s6: the sheet on the run's video: Built on with their opening, then Script this one and Test", () => {
     render(<DevAnswers state="s6" skin="dark" frames={null} />);
     const dialog = screen.getByRole("dialog");
     expect(dialog.querySelector('[data-part="their-opening"]')).toHaveTextContent("Their opening: “Stop meal prepping on Sundays. Do this instead.”");
-    expect(within(dialog).getByRole("button", { name: "Test on your audience" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Test" })).toBeInTheDocument();
   });
 
   it("p6r: the sheet while it runs: the ring and 'Testing'", () => {
@@ -684,9 +694,9 @@ describe("/dev/answers: one proven video per run", () => {
     expect(dialog.querySelector('[data-part="audience-status"]')).toHaveTextContent(/^Testing$/);
   });
 
-  it("p6f: 'Couldn't test' and the button again", () => {
+  it("p6f: 'Couldn't test' and Test again, which it describes", () => {
     render(<DevAnswers state="p6f" skin="dark" frames={null} />);
-    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test on your audience" })).toHaveAccessibleDescription("Couldn't test");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test" })).toHaveAccessibleDescription("Couldn't test");
   });
 
   it("s10: the script's compact strip and 'Test the opening'; s10r: the opening testing", () => {

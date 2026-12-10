@@ -102,6 +102,7 @@ import { FallbackAnswer } from "./fallback-answer";
 import { LandingGroup } from "./landing-group";
 import { PackAnswer, packLastLand, type PackRow } from "./pack-answer";
 import { PackSheet } from "./pack-sheet";
+import { useAdoptDetail } from "./side-panel";
 import { CardSave } from "./sheet-actions";
 import { RemixAnswer, remixLands } from "./remix-answer";
 import { EvidenceRow, RunStatus } from "./run-status";
@@ -224,6 +225,14 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
   // animation while the next one opens. ("More" does not: it lives in the sheet's content, which
   // Radix removes on close, so a reopened sheet is folded again.)
   const [opened, setOpened] = useState<readonly number[]>([]);
+  const openRow = (index: number, trigger: HTMLElement | null) => {
+    setOpened((o) => (o.includes(index) ? o : [...o, index]));
+    setSheet({ index, open: true, trigger });
+  };
+  // Desktop side panel (owner 2026-12-10): this pack's copy after the fold (the live turn gives way to the
+  // persisted one) opens the row the panel was showing, so the panel stays (`useAdoptDetail`). No button
+  // opened it here: closing it hands the focus to no row.
+  useAdoptDetail(texts, (index) => openRow(index, null));
 
   // What a script starts from: a hook's line and its audience tag; an idea's seed hook, else its title.
   const scriptFrom = (i: number): [string, string] | null => {
@@ -268,13 +277,9 @@ function PackPart({ part, origins }: { part: Extract<AnswerPart, { kind: "hooks"
         rows={rows}
         queue={queue}
         source={source}
-        onSimulate={sim ? (key) => sim.fire(key, kind) : undefined}
         onSimulateAll={sim ? () => sim.fireAll(texts.map((text) => ({ text, kind }))) : undefined}
         onScript={scriptRow ? (i) => scriptRow(i, `${kind} ${i + 1}`) : undefined}
-        onOpen={(index, trigger) => {
-          setOpened((o) => (o.includes(index) ? o : [...o, index]));
-          setSheet({ index, open: true, trigger });
-        }}
+        onOpen={openRow}
       />
       <PackSentence kind={kind} rows={rows} />
       {opened.map((i) => (
