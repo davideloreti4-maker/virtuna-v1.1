@@ -4,6 +4,7 @@ import { recordQwenUsage } from "@/lib/billing/cost-ledger";
 import { createLogger } from "@/lib/logger";
 
 import { meteredFetch } from "./metered-fetch";
+import { retryingFetch } from "./retrying-fetch";
 import { legacyModelEnvSet } from "./roles";
 
 const log = createLogger({ module: "engine.qwen.client" });
@@ -26,16 +27,15 @@ export function getQwenClient(): OpenAI {
     if (retired.length > 0) {
       log.warn("retired model env vars are set and ignored; use QWEN_ROLE_<ROLE> (roles.ts)", { retired });
     }
-    // maxRetries:0 — every engine stage owns its own retry loop (+ circuit breaker on
-    // deepseek). The SDK default (2) stacks on top of those manual loops → up to 6 HTTP
-    // attempts on a single Omni call. Make the app the sole retry authority: predictable
-    // latency tail + cost. (Audit A2.)
-    // fetch: every call through this client lands in the usage ledger (metered-fetch.ts).
+    // maxRetries:0 — the SDK never retries; `retryingFetch` retries a 429/5xx once
+    // (retrying-fetch.ts); each stage's own loop handles parse failures.
+    // fetch: every call through this client lands in the usage ledger (metered-fetch.ts); the retry
+    // sits under the meter, so a refused first try is not metered and the retried call is, once.
     client = new OpenAI({
       apiKey,
       baseURL: DASHSCOPE_ENDPOINT,
       maxRetries: 0,
-      fetch: meteredFetch({ onUsage: recordQwenUsage }),
+      fetch: meteredFetch({ base: retryingFetch(), onUsage: recordQwenUsage }),
     });
   }
   return client;
