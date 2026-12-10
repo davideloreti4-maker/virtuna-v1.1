@@ -3,8 +3,24 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ToolId } from "@/components/app/home/composer-controls";
+import { LockedCard } from "@/components/audience-next/locked-card";
 import { viewOf } from "@/components/editor/__tests__/views";
+import { AccountCard } from "@/components/funnel-next/cards/account-card";
+import { BuildFailedCard } from "@/components/funnel-next/cards/build-failed-card";
+import { BuildingCard } from "@/components/funnel-next/cards/building-card";
+import { IsItYouCard } from "@/components/funnel-next/cards/is-it-you-card";
+import { LensCard } from "@/components/funnel-next/cards/lens-card";
+import { PayFirstCard } from "@/components/funnel-next/cards/pay-first-card";
+import { PlatformCard } from "@/components/funnel-next/cards/platform-card";
+import { TestingCard } from "@/components/funnel-next/cards/testing-card";
+import { UnreadableCard } from "@/components/funnel-next/cards/unreadable-card";
+import { UploadCard } from "@/components/funnel-next/cards/upload-card";
+import { SearchIcon as LibrarySearchIcon } from "@/components/library-next/library-icons";
+import { BAR_ROOM, PHONE_BAND } from "@/components/shell/band";
+import { EDGE_REACH, GlassButton, ScrollEdge } from "@/components/shell/glass";
 import * as ShellIcons from "@/components/shell/icons";
+import { PlaceTopBar } from "@/components/shell/place-top-bar";
+import { PushedHeader } from "@/components/shell/pushed-header";
 import { AnswerCard, AnswerFoot, AnswerPrimary, CardHeader } from "@/components/thread-next/answer-card";
 import { PulseGlyph, SmallGauge, type GaugeState } from "@/components/thread-next/answer-gauge";
 import * as AnswerIcons from "@/components/thread-next/answer-icons";
@@ -21,14 +37,24 @@ import { EvidenceRow, RunStatus } from "@/components/thread-next/run-status";
 import { CopyButton, QuietCopyButton, QuietSaveButton, SaveButton } from "@/components/thread-next/sheet-actions";
 import { StreamedAnswer } from "@/components/thread-next/streamed-text";
 import { TurnActions } from "@/components/thread-next/turn-actions";
+import { CutOffLine, TurnStatusLine } from "@/components/thread-next/turn-status-line";
+import { WebSourcesRow } from "@/components/thread-next/web-sources-row";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { applyEvent, startBuild, type BuildState } from "@/lib/audience-next/build-state";
+import type { BuildEvent } from "@/lib/audience-next/build-stream";
+import { lockedAction } from "@/lib/funnel-next/actions";
+import type { FunnelEvidence } from "@/lib/funnel-next/build";
+import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import type { RunEvidence } from "@/lib/tools/evidence";
+import type { WebSource } from "@/lib/tools/web-sources";
 import { nextFollowups } from "@/lib/thread-next/next-followups";
+import { cn } from "@/lib/utils";
 
+import { COVERS } from "../audience/dev-new-audience";
 import { DevField, type DevFieldState } from "../field/dev-field";
 import { AUDIENCES } from "../home/dev-home";
 import type { PartId } from "./catalog";
@@ -96,6 +122,46 @@ function StreamingPart() {
     return () => clearInterval(id);
   }, []);
   return <StreamedAnswer text={WORDS.slice(0, n).join("")} live />;
+}
+
+const WEB_ANSWER = `Post on **weekday evenings, 6 to 9 pm**, this week: that is when a meal-prep audience is on the app.
+
+- Tuesday and Thursday are the strongest.
+- Sunday morning is a good second slot: it is when they plan the week's food.`;
+const WEB_SOURCES: WebSource[] = [
+  { url: "https://www.tiktok.com/business/en/blog/best-time-to-post-on-tiktok", title: "Best time to post on TikTok" },
+  { url: "https://later.com/blog/best-time-to-post-on-tiktok/" },
+  { url: "https://sproutsocial.com/insights/best-times-to-post-on-tiktok/" },
+  { url: "https://blog.hootsuite.com/best-time-to-post-on-tiktok/" },
+];
+
+/** A web answer as the thread lands it: its words, the Sources row under them, then its Copy row. */
+function WebSourcesPart() {
+  return (
+    <div className="flex flex-col gap-3">
+      <StreamedAnswer text={WEB_ANSWER} live={false} />
+      <WebSourcesRow sources={WEB_SOURCES} />
+      <TurnActions copyText={WEB_ANSWER} />
+    </div>
+  );
+}
+
+/** What a turn had delivered when it ended early. */
+const CUT_SHORT = `Short answer: **the confession opening** holds longer for your audience.
+
+- It names a cost in the first second ("I wasted $400 on…"), and your viewers`;
+
+function TurnEndPart({ how }: { how: "stopped" | "cut-off" }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <StreamedAnswer text={CUT_SHORT} live={false} />
+      {how === "stopped" ? (
+        <TurnStatusLine status="stopped" turnId="gallery-stopped" resumable={false} ask="" />
+      ) : (
+        <CutOffLine onRetry={noop} />
+      )}
+    </div>
+  );
 }
 
 // ─── Field ──────────────────────────────────────────────────────────────────────────────────────
@@ -401,6 +467,295 @@ function EvidencePart() {
   );
 }
 
+// ─── Phone chrome ───────────────────────────────────────────────────────────────────────────────
+
+/** A phone-wide piece of the page's ground, where the phone's chrome floats. */
+function PhoneGround({ className, style, children }: { className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
+  return (
+    <div className={cn("relative w-[390px] max-w-full overflow-hidden rounded-3xl bg-background shadow-[var(--shadow-rest)]", className)} style={style}>
+      {children}
+    </div>
+  );
+}
+
+const PAGE_WORDS = [
+  "Short answer: the confession opening holds longer for your audience.",
+  "It names a cost in the first second (\"I wasted $400 on…\"), and your viewers stay to see if it was worth it.",
+  "A question opening asks them to do work before they care. Most of them swipe before the second line.",
+  "Try it on your next meal-prep video: open on the receipt, not on the question.",
+  "Then cut to the first container being filled, under two seconds in.",
+  "Keep the price on screen until the end: it is the reason they stay.",
+];
+
+/** The page's words, as they scroll under the chrome. */
+function PageWords({ className }: { className?: string }) {
+  return (
+    <div className={cn("flex flex-col gap-3 px-5", className)}>
+      {PAGE_WORDS.map((p) => (
+        <p key={p} className="text-prose text-foreground">
+          {p}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** The menu's glass button as `MenuButton variant="lines"` draws it (without its phone-only class and the drawer). */
+const MENU_BUTTON = (
+  <GlassButton aria-label="Open menu">
+    <ShellIcons.MenuIcon aria-hidden />
+  </GlassButton>
+);
+const NEW_CHAT_BUTTON = (
+  <GlassButton aria-label="New chat">
+    <ShellIcons.ComposeIcon aria-hidden />
+  </GlassButton>
+);
+
+const GLASS_GLYPHS = [
+  { name: "Menu", Icon: ShellIcons.MenuIcon },
+  { name: "Back", Icon: ShellIcons.BackIcon },
+  { name: "New chat", Icon: ShellIcons.ComposeIcon },
+  { name: "Search", Icon: LibrarySearchIcon },
+] as const;
+
+function GlassButtonsPart() {
+  return (
+    <div className="flex flex-col gap-5">
+      <Row label="On the ground">
+        <PhoneGround className="flex flex-wrap items-start gap-4 px-5 py-4">
+          {GLASS_GLYPHS.map(({ name, Icon }) => (
+            <Specimen key={name} name={name}>
+              <GlassButton aria-label={name}>
+                <Icon aria-hidden />
+              </GlassButton>
+            </Specimen>
+          ))}
+          <Specimen name="disabled">
+            <GlassButton aria-label="Disabled" disabled>
+              <ShellIcons.ComposeIcon aria-hidden />
+            </GlassButton>
+          </Specimen>
+        </PhoneGround>
+      </Row>
+      <Row label="Over the page's words">
+        <PhoneGround className="h-[160px] pt-4">
+          <PageWords />
+          <div className="absolute inset-x-5 top-7 flex gap-3">
+            {GLASS_GLYPHS.map(({ name, Icon }) => (
+              <GlassButton key={name} aria-label={name}>
+                <Icon aria-hidden />
+              </GlassButton>
+            ))}
+          </div>
+        </PhoneGround>
+      </Row>
+    </div>
+  );
+}
+
+/** `PlaceTopBar` is fixed to the window and hidden from 768: the transform makes this box its containing block,
+ *  and the arbitrary variant shows it at every width. */
+function TopBarGround({ children }: { children: React.ReactNode }) {
+  return (
+    <PhoneGround className="[transform:translateZ(0)] [&_[data-place-bar]]:flex" style={{ height: PHONE_BAND + 16 }}>
+      {children}
+    </PhoneGround>
+  );
+}
+
+function PlaceTopBarPart() {
+  return (
+    <div className="flex flex-col gap-5">
+      <Row label="Discover · Audience: the menu, the place's name">
+        <TopBarGround>
+          <PlaceTopBar leading={MENU_BUTTON} title="Discover" titleAs="div" />
+        </TopBarGround>
+      </Row>
+      <Row label="Library: Search at the right">
+        <TopBarGround>
+          <PlaceTopBar
+            leading={MENU_BUTTON}
+            title="Library"
+            titleAs="div"
+            trailing={
+              <GlassButton aria-label="Search">
+                <LibrarySearchIcon />
+              </GlassButton>
+            }
+          />
+        </TopBarGround>
+      </Row>
+      <Row label="Home: no name (the greeting is the heading), New chat at the right">
+        <TopBarGround>
+          <PlaceTopBar leading={MENU_BUTTON} trailing={NEW_CHAT_BUTTON} />
+        </TopBarGround>
+      </Row>
+    </div>
+  );
+}
+
+/** The shell's band on a phone: `PHONE_BAND` tall, the 44 row `BAR_ROOM` under its top, 20 from each side. */
+function Band({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn("flex flex-col px-5", className)} style={{ height: PHONE_BAND, paddingTop: BAR_ROOM }}>
+      {children}
+    </div>
+  );
+}
+
+function PushedHeaderPart() {
+  return (
+    <div className="flex flex-col gap-5">
+      <Row label="A thread: its title, who it is for">
+        <PhoneGround>
+          <Band>
+            <PushedHeader title="Hooks for a meal-prep video" subtitle="For Busy students" onBack={noop} trailing={NEW_CHAT_BUTTON} titleAs="div" />
+          </Band>
+        </PhoneGround>
+      </Row>
+      <Row label="A chat not opened from Library: the menu in Back's place; a long title cut">
+        <PhoneGround>
+          <Band>
+            <PushedHeader title="When should I post on TikTok this week for a meal-prep audience?" onBack={noop} leading={MENU_BUTTON} trailing={NEW_CHAT_BUTTON} titleAs="div" />
+          </Band>
+        </PhoneGround>
+      </Row>
+      <Row label="A screen with its own heading: no pill">
+        <PhoneGround>
+          <Band>
+            <PushedHeader title="" onBack={noop} trailing={NEW_CHAT_BUTTON} titleAs="div" />
+          </Band>
+        </PhoneGround>
+      </Row>
+    </div>
+  );
+}
+
+function ScrollEdgePart() {
+  return (
+    <div className="flex flex-col gap-5">
+      <Row label='side="top": under the header, as the shell lays it while the page is scrolled'>
+        <PhoneGround className="h-[300px]">
+          <PageWords className="pt-6" />
+          <ScrollEdge side="top" foot={`${PHONE_BAND}px`} className="absolute inset-x-0 top-0" style={{ height: PHONE_BAND + EDGE_REACH }} />
+          <Band className="absolute inset-x-0 top-0">
+            <PushedHeader title="Hooks for a meal-prep video" subtitle="For Busy students" onBack={noop} trailing={NEW_CHAT_BUTTON} titleAs="div" />
+          </Band>
+        </PhoneGround>
+      </Row>
+      <Row label='side="bottom": where Home docks its field (the field left out)'>
+        <PhoneGround className="h-[220px]">
+          <PageWords className="pt-4" />
+          <ScrollEdge side="bottom" foot="8px" className="absolute inset-x-0 bottom-0 h-[100px]" />
+        </PhoneGround>
+      </Row>
+    </div>
+  );
+}
+
+// ─── Funnel ─────────────────────────────────────────────────────────────────────────────────────
+
+const NIA = "nia.tests";
+/** The creator path's handle. */
+const MAYA = "maya.cooks";
+
+// Made-up stills standing in for the account's picture, drawn here so the preview needs no network (the covers are
+// /dev/audience's).
+const still = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+const PICTURE = still(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#c9b8a3"/><circle cx="64" cy="52" r="24" fill="#8a7563"/><ellipse cx="64" cy="118" rx="44" ry="34" fill="#8a7563"/></svg>`,
+);
+/** The stream's evidence frame as the funnel keeps it (`FunnelEvidence`). */
+const FUNNEL_EVIDENCE: FunnelEvidence = { handle: NIA, name: "Nia · meal prep on a budget", followers: 48_200, picture: PICTURE, covers: COVERS.slice(0, 6) };
+/** The route's sentence for a build that read the account and failed after it (`calibrate/route.ts`). */
+const OURS = `We read @${NIA} fine — building the audience from it is what failed. Nothing is wrong with the handle; try again.`;
+
+// The build's state by the real reducer, on made-up events in the server's own step names (as /dev/audience's).
+const BUILD_START = startBuild({ handle: NIA, type: "personal", platform: "tiktok", goalIntent: "grow", name: `@${NIA}` });
+const [READ, WATCH] = BUILD_START.plan as [string, string, string];
+const stage = (name: string, status: "active" | "done"): BuildEvent => ({ type: "stage", name, status });
+const buildAt = (events: BuildEvent[]): BuildState => events.reduce(applyEvent, BUILD_START);
+const BUILD_READING = buildAt([stage(READ, "active")]);
+const BUILD_WATCHING = buildAt([stage(READ, "active"), stage(READ, "done"), stage(WATCH, "active")]);
+const BUILD_FAILED = buildAt([stage(READ, "active"), stage(READ, "done"), stage(WATCH, "active"), { type: "error", message: OURS, unreadable: false }]);
+
+/**
+ * A card as `FunnelOverlay` draws it, without the dialog: on a phone a sheet at the screen's foot, the screen's
+ * full width; from 768 a 440 card in the middle. Over the app dimmed by the scrim (the app blurred behind it is
+ * left out).
+ */
+function FunnelSheet({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative flex flex-col justify-end overflow-hidden bg-background pt-16 max-md:-mx-4 md:items-center md:justify-center md:rounded-3xl md:px-6 md:py-14 md:shadow-[var(--shadow-rest)]">
+      <div aria-hidden className="absolute inset-0 bg-scrim" />
+      <div className="relative w-full rounded-t-4xl bg-float px-5 pb-7 pt-6 text-foreground shadow-[var(--shadow-float)] md:w-[440px] md:rounded-4xl md:p-6">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The reveal's card under the ring of a locked audience page (432: the page's column on a desk). */
+function LockedPart({ isOwn, notice }: { isOwn: boolean; notice: string | null }) {
+  return (
+    <div className="flex w-full max-w-[432px] flex-col items-center rounded-3xl bg-background pb-6 shadow-[var(--shadow-rest)]">
+      <LockedCard lock={{ action: lockedAction(isOwn), notice, onUnlock: noop }} />
+    </div>
+  );
+}
+
+/** The funnel's parts drawn in its sheet: all but the reveal's, which sits on the page. */
+type FunnelCardId = Exclude<Extract<PartId, `funnel-${string}`>, "funnel-locked-own" | "funnel-locked-creator">;
+
+function FunnelCard({ part }: { part: FunnelCardId }) {
+  switch (part) {
+    case "funnel-platform":
+      return <PlatformCard handle={NIA} onAnswer={noop} />;
+    case "funnel-is-it-you":
+      return <IsItYouCard handle={NIA} onAnswer={noop} />;
+    case "funnel-lens":
+      return <LensCard onAnswer={noop} />;
+    case "funnel-building-reading":
+      return <BuildingCard handle={NIA} isOwn state={BUILD_READING} evidence={null} ours={null} onRetry={noop} onOtherHandle={noop} />;
+    case "funnel-building":
+      return <BuildingCard handle={NIA} isOwn state={BUILD_WATCHING} evidence={FUNNEL_EVIDENCE} ours={null} onRetry={noop} onOtherHandle={noop} />;
+    case "funnel-building-ours":
+      return <BuildingCard handle={NIA} isOwn state={BUILD_FAILED} evidence={FUNNEL_EVIDENCE} ours={OURS} onRetry={noop} onOtherHandle={noop} />;
+    case "funnel-build-failed":
+      return <BuildFailedCard onRetry={noop} onOtherHandle={noop} />;
+    case "funnel-unreadable":
+      return <UnreadableCard handle={NIA} platform="tiktok" onCreator={noop} />;
+    case "funnel-pay-first-own":
+      return <PayFirstCard isOwn handle={NIA} onPay={noop} />;
+    case "funnel-pay-first-creator":
+      return <PayFirstCard isOwn={false} handle={MAYA} onPay={noop} />;
+    case "funnel-account":
+      // Drawn only: Send code changes the signed-in account's email (`updateUser`), Google links to it.
+      return (
+        <div inert>
+          <AccountCard userId="gallery" next="/dev/gallery?tab=funnel" onDone={async () => false} />
+        </div>
+      );
+    case "funnel-upload-creator":
+    case "funnel-upload-latest":
+      // Drawn only: a picked file would go to storage.
+      return (
+        <div inert>
+          <UploadCard
+            lead={part === "funnel-upload-creator" ? FUNNEL_WORDS.upload.creatorLead(MAYA) : FUNNEL_WORDS.upload.missingLatest}
+            userId="gallery"
+            onUploaded={noop}
+          />
+        </div>
+      );
+    case "funnel-testing":
+      return <TestingCard isOwn failed={false} onRetry={noop} />;
+    case "funnel-test-failed":
+      return <TestingCard isOwn failed onRetry={noop} onUpload={noop} />;
+  }
+}
+
 // ─── Marks ──────────────────────────────────────────────────────────────────────────────────────
 
 function MarksPart() {
@@ -562,6 +917,12 @@ export function GalleryPart({ part }: { part: PartId }) {
           <TurnActions copyText={PROSE} />
         </>
       );
+    case "web-sources":
+      return <WebSourcesPart />;
+    case "turn-stopped":
+      return <TurnEndPart how="stopped" />;
+    case "turn-cut-off":
+      return <TurnEndPart how="cut-off" />;
     case "streamed-live":
       return <StreamingPart />;
     case "field-rest":
@@ -604,11 +965,43 @@ export function GalleryPart({ part }: { part: PartId }) {
       return <FoldsPart />;
     case "evidence":
       return <EvidencePart />;
+    case "glass-buttons":
+      return <GlassButtonsPart />;
+    case "place-top-bar":
+      return <PlaceTopBarPart />;
+    case "pushed-header":
+      return <PushedHeaderPart />;
+    case "scroll-edge":
+      return <ScrollEdgePart />;
     case "icons":
       return <IconsPart />;
     case "type":
       return <TypePart />;
     case "colors":
       return <ColorsPart />;
+    case "funnel-locked-own":
+      return <LockedPart isOwn notice={null} />;
+    case "funnel-locked-creator":
+      return <LockedPart isOwn={false} notice={FUNNEL_WORDS.reveal.paymentFailed} />;
+    case "funnel-platform":
+    case "funnel-is-it-you":
+    case "funnel-lens":
+    case "funnel-building-reading":
+    case "funnel-building":
+    case "funnel-building-ours":
+    case "funnel-build-failed":
+    case "funnel-unreadable":
+    case "funnel-pay-first-own":
+    case "funnel-pay-first-creator":
+    case "funnel-account":
+    case "funnel-upload-creator":
+    case "funnel-upload-latest":
+    case "funnel-testing":
+    case "funnel-test-failed":
+      return (
+        <FunnelSheet>
+          <FunnelCard part={part} />
+        </FunnelSheet>
+      );
   }
 }

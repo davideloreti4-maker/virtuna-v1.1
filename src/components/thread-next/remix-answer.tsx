@@ -5,66 +5,53 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { BackIcon } from "@/components/shell/icons";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
-import { outboundUrl } from "@/lib/thread-next/outbound-url";
 import { remixBeatsOf, remixFilmOf, type RemixBeatRow, type RemixFilm } from "@/lib/thread-next/remix-film";
-import { sourceStatsOf } from "@/lib/thread-next/run-source";
 import { formatSteps } from "@/lib/thread-next/remix-steps";
 import { cn } from "@/lib/utils";
 
-import { AnswerCard, AnswerPrimary, PROSE, keepHyphens } from "./answer-card";
+import { AnswerCard, AnswerPrimary, CardHeader, PROSE, keepHyphens } from "./answer-card";
 import type { GaugeState } from "./answer-gauge";
 import { WithFilmButton } from "./film-button";
-import { RemixFilmSheet, quoted } from "./film-sheet";
+import { RemixFilmSheet } from "./film-sheet";
+import { quoted } from "@/lib/thread-next/quoted";
 import { ChevronIcon, DocIcon } from "./field-icons";
-import { ExternalIcon } from "./answer-icons";
 import { useLandedNews } from "./landed-news";
 import { ProofCover } from "./proof-cover";
 import { QuietCopyButton, useCopyText } from "./sheet-actions";
+import { SourceStrip, theirOpening } from "./source-strip";
 import { TestStatus } from "./test-status";
 import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /**
- * The remix card (spec §4.4; drawing `.scratch/next-look/part3/answers/answers.html`, `axRemix`,
- * `.src.ax-rsrc`, `.ax-rh`, `.ax-slot`, `.ax-steps`; the pager is v11's `.tq-pg`): one card for a
- * run of remix blocks, with a pager when there are several.
+ * The remix card (spec §4.4; reworked in the design pass of 2026-12-10): one card for a run of remix
+ * blocks, with a pager when there are several. Top to bottom:
  *
- * - The source row: the cover (`proof.coverUrl`, else the card's `coverUrl`; a plain tile when
- *   there is none or it fails to load), "@handle", and its stats as the source strip prints them
- *   (`sourceStatsOf`: "{multiplier}× {basis} · {views} views", the multiplier only from 3× and
- *   "100×+" from 100, never against the niche, the basis never printed as stored; no "0 views").
- *   Handles are stored without "@".
- * - The adapted hook in quotes as the headline; under it its test (`TestStatus`, the text
- *   `adaptedHook`; owner 2026-12-08), the same slot as the script's opening: the pill "Test the hook"
- *   (no cost shown), "Waiting", "Testing" over its bar, then the number as a chip and "would stop to
- *   watch" (one link to its result page when it is given one); after a failure "Couldn't test" and the
- *   pill again. The pill leaves as its test starts: focus goes to the slot's box, which stays
- *   (`useFocusHold`, final review F1; no ring: a place, not a control). What lands is said once in a
- *   polite region, "The hook: 41% would stop to watch" or "The hook: couldn't test", as the script's
- *   opening says its own; a page flip says nothing (`HookTest`, one per page).
- * - The borrowed format as up to four numbered steps (`formatSteps`) on grey discs: two columns
- *   while every step is a short label, one column on a phone when any is longer (review
- *   2026-11-23: real step names wrapped and left the grid ragged).
+ * - The header: "Remix", and at its right the adapted hook's Copy and the page's Save (as the script
+ *   card's header carries its Copy). They sat in a row of their own under the buttons, which left the
+ *   card ending on two lone icons and 40 px of nothing.
+ * - The original: the run's source strip (`SourceStrip`, as the hook pack's and the script's: the cover,
+ *   "@handle", its stats by `sourceStatsOf`; it opens the video in the app), with the borrowed format
+ *   under the stats as one line ("A dare › The reveal › The recipe", `formatSteps`). The format belongs
+ *   to the original, so it sits with it; it used to be a grid of numbered grey discs in the card's
+ *   middle, two columns spread across a desk's 720. A card with no receipt but a cover (an older block,
+ *   `coverUrl`) draws the plain row with "Original video", never a handle or numbers it does not hold.
+ * - The adapted hook in quotes as the headline; under it its test (`TestStatus`, the text `adaptedHook`;
+ *   owner 2026-12-08), the script's opening's slot: the pill "Test the hook" (no cost shown), "Waiting",
+ *   "Testing" over its bar, then the number as a chip and "would stop to watch" (a link to its result
+ *   page when it has one); after a failure "Couldn't test" and the pill again. The pill leaves as its
+ *   test starts: focus goes to the slot's box, which stays (`useFocusHold`, final review F1). What lands
+ *   is said once in a polite region; a page flip says nothing (`HookTest`, one per page).
  * - The one primary "Script it" (no cost shown): `onScript(adaptedHook)` of the page shown. With it,
- *   when the page has a decode or a plan (`remixFilmOf`), the quiet "How to film it" (second part
- *   §4, `WithFilmButton`, as on the script card), which opens that page's sheet (`RemixFilmSheet`).
- *   The page's beats are read when its sheet first opens, once (`loadBeats`, the blueprint route by
- *   default), only for a page with a `blueprintId`.
- * - Two or more remixes: the card is named "Remix 2 of 3" and a pager closes it, the dots (the
- *   current one in ink) between "Previous" and "Next" (44 to tap, disabled at either end). Built:
- *   "Remix 2 of 3" in words between the arrows instead of the dots.
- * - In a landing (thread feel §4.3, `[data-thread-landing] .land`): the source row, the headline, the slot,
- *   the steps, the button (with "How to film it") and the pager come in one after another
- *   (`remixLands`). The card itself takes its height at once.
- *
- * Geometry as drawn: the source row 10 under the card's top padding, 10 inside, radius 16 (drawn
- * 18), 5% of the ink, the cover 40 × 56 at radius 8 (drawn 9), 11 to the text (14 / 620 and 13 in
- * the secondary ink, both on 21 lines); the headline 14 above and 4 under, 18 / 26 at 620 (drawn
- * 19); the slot 2 under it; the steps two columns 12 apart, rows 26 tall 6 apart, 10 above, discs
- * 20 on the sunken tint; the primary 14 under the steps (20 on a desk, as the other cards).
+ *   when the page has a decode or a plan (`remixFilmOf`), the quiet "How to film it" (`WithFilmButton`,
+ *   as on the script card), which opens that page's sheet (`RemixFilmSheet`: the original and why it
+ *   worked, their beats beside yours with the original's stills, the shoot). The page's beats are read
+ *   when its sheet first opens, once (`loadBeats`, the blueprint route by default), only for a page with
+ *   a `blueprintId`.
+ * - Two or more remixes: a pager closes the card, "Remix 2 of 3" between "Previous" and "Next" (44 to
+ *   tap, disabled at either end).
+ * - In a landing (thread feel §4.3, `[data-thread-landing] .land`): the source, the headline, the slot,
+ *   the buttons and the pager come in one after another (`remixLands`). The card takes its height at once.
  */
-
-/** A step this long or shorter fits half the phone's card on one line ("The shot", "Visual Hook"). */
-const SHORT_STEP = 14;
 
 /**
  * The source row's markup: the cover, "@handle" and its stats. Shared with the remix's outline
@@ -75,79 +62,78 @@ export function SourceRowView({
   cover,
   handle,
   stats,
-  href,
+  detail = null,
   className,
   style,
 }: {
   cover: string | null;
   handle: string | null;
   stats: string | null;
-  /** The original post, a web address: the row becomes a link that opens it in a new tab. */
-  href?: string | null;
+  /** A line under the stats (the borrowed format). */
+  detail?: React.ReactNode;
   className?: string;
   style?: CSSProperties;
 }) {
-  const box = cn("mt-2.5 flex items-center gap-[11px] rounded-xl bg-foreground/5 p-2.5", className);
-  const body = (
-    <>
+  return (
+    <div className={cn("mt-2.5 flex items-center gap-[11px] rounded-xl bg-foreground/5 p-2.5", className)} style={style}>
       <ProofCover src={cover} />
       <div className="min-w-0 flex-1">
         {handle !== null && <p className="truncate text-reading font-[620] leading-[21px] text-foreground">@{handle}</p>}
         {stats && <p className="text-meta leading-[21px] text-foreground-secondary tabular-nums">{stats}</p>}
+        {detail && <div className="mt-0.5 text-meta leading-[18px] text-foreground-secondary">{detail}</div>}
       </div>
-      {href && <ExternalIcon size={16} aria-hidden className="shrink-0 text-foreground-muted" />}
-    </>
+    </div>
   );
-  if (!href) {
-    return (
-      <div className={box} style={style}>
-        {body}
-      </div>
-    );
-  }
-  const who = handle ? `@${handle}` : "the original video";
+}
+
+/** The borrowed format as one line, its steps apart by a small chevron: "A dare › The reveal › The recipe". */
+function FormatLine({ steps }: { steps: readonly string[] }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-part="source-link"
-      aria-label={`Watch the original: ${who}${stats ? `, ${stats}` : ""}. Opens in a new tab`}
-      className={cn(box, "transition-colors duration-150 hover:bg-foreground/8")}
-      style={style}
-    >
-      {body}
-    </a>
+    <span data-part="format" className={cn("flex flex-wrap items-center gap-x-1 gap-y-0.5", PROSE)}>
+      <span className="sr-only">Format: </span>
+      {/* The chevron rides at the END of each step but the last, so a wrapped line ends on "Tools ›" and
+          the next starts on a word, never on a chevron. */}
+      {steps.map((step, i) => (
+        <span key={i} className="inline-flex items-center gap-1">
+          <span>{step}</span>
+          {i < steps.length - 1 && (
+            <>
+              <ChevronIcon size={11} strokeWidth={2.2} aria-hidden className="shrink-0 text-foreground-muted" />
+              <span className="sr-only">, then </span>
+            </>
+          )}
+        </span>
+      ))}
+    </span>
   );
 }
 
 /**
- * The card's source row: the receipt's cover, handle and stats, and a link to the original post when
- * the receipt has its address. A card with no receipt but a cover (an older block, `coverUrl`) still
- * draws the row, the cover with the line "Original video", never a handle or numbers it does not hold.
+ * The card's original: the receipt as the run's source strip (it opens the video in the app), the
+ * borrowed format under its stats. A card with no receipt but a cover (an older block, `coverUrl`)
+ * draws the plain row with the line "Original video", never a handle or numbers it does not hold.
  */
 function SourceRow({
   proof,
   coverUrl,
+  steps,
   className,
   style,
 }: {
   proof: HookProof | null | undefined;
   coverUrl: string | null;
+  steps: readonly string[];
   className?: string;
   style?: CSSProperties;
 }) {
-  if (!proof) return <SourceRowView cover={coverUrl} handle={null} stats="Original video" href={null} className={className} style={style} />;
-  const handle = proof.handle.trim().replace(/^@+/, "");
+  const detail = steps.length > 0 ? <FormatLine steps={steps} /> : null;
+  if (!proof) return <SourceRowView cover={coverUrl} handle={null} stats="Original video" detail={detail} className={className} style={style} />;
+  // The receipt's cover, else the card's own (an older block carried it there only).
+  const shown = proof.coverUrl?.trim() ? proof : { ...proof, coverUrl };
   return (
-    <SourceRowView
-      cover={proof.coverUrl ?? coverUrl}
-      handle={handle}
-      stats={sourceStatsOf(proof)}
-      href={outboundUrl(proof.videoUrl)}
-      className={className}
-      style={style}
-    />
+    <div className={className} style={style}>
+      <SourceStrip proof={shown} detail={detail} />
+    </div>
   );
 }
 
@@ -186,9 +172,12 @@ function RemixFoot({
   read,
   onRead,
   loadBeats,
+  source,
 }: {
   film: RemixFilm | null;
   primary: React.ReactNode;
+  /** The original post (the card's receipt), which the sheet opens. */
+  source: HookProof | null;
   /** The beats this page's read found, once it has settled. */
   read: readonly RemixBeatRow[] | undefined;
   onRead: (rows: readonly RemixBeatRow[]) => void;
@@ -233,20 +222,20 @@ function RemixFoot({
     <>
       <WithFilmButton primary={primary} expanded={open === true} onOpen={openSheet} buttonRef={setButton} />
       {open !== null && (
-        <RemixFilmSheet film={film} beats={pending ? "pending" : (read ?? [])} open={open} onOpenChange={setOpen} returnFocus={button} />
+        <RemixFilmSheet film={film} beats={pending ? "pending" : (read ?? [])} source={source} open={open} onOpenChange={setOpen} returnFocus={button} />
       )}
     </>
   );
 }
 
-/** Copy of the adapted hook (as the old card's), then Save when the card is given one. */
+/** The header's quiet actions: Copy of the adapted hook (as the old card's), then Save when the card is given one. */
 function HookActions({ hook, save }: { hook: string; save?: React.ReactNode }) {
   const { copied, copy } = useCopyText(hook);
   return (
-    <div data-part="hook-actions" className="-mr-1.5 mt-1 flex items-center justify-end gap-1">
+    <span data-part="hook-actions" className="-my-1.5 -mr-1.5 flex items-center">
       <QuietCopyButton label="Copy hook" copied={copied} onCopy={copy} />
       {save}
-    </div>
+    </span>
   );
 }
 
@@ -318,10 +307,9 @@ export function remixLands(item: RemixCardBlock, paged: boolean) {
   const source = hasSource(item.props) ? next++ : null;
   const headline = next++;
   const slot = next++;
-  const steps = formatSteps(item.props.formatBorrowed).length > 0 ? next++ : null;
   const button = next++;
   const pager = paged ? next++ : null;
-  return { source, headline, slot, steps, button, pager, last: next - 1 };
+  return { source, headline, slot, button, pager, last: next - 1 };
 }
 
 export function RemixAnswer({
@@ -357,45 +345,34 @@ export function RemixAnswer({
 
   const body = (
     <>
-      {source && <SourceRow proof={proof} coverUrl={coverUrl?.trim() || null} className="land" style={landStyle(land.source ?? 0)} />}
+      <CardHeader
+        left={<b className="block text-reading font-[640] leading-[21px] text-foreground">Remix</b>}
+        right={<HookActions key={index} hook={adaptedHook} save={save?.(item, index)} />}
+      />
+      {source && (
+        <SourceRow proof={proof} coverUrl={coverUrl?.trim() || null} steps={steps} className="land" style={landStyle(land.source ?? 0)} />
+      )}
       <p
-        className={cn(
-          "land px-0.5 pb-1 text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground",
-          source ? "pt-3.5" : "pt-2.5",
-          PROSE,
-        )}
+        className={cn("land px-0.5 pb-1 text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground", source ? "pt-3.5" : "pt-1", PROSE)}
         style={landStyle(land.headline)}
       >
         {keepHyphens(quoted(adaptedHook))}
       </p>
       {/* Per page: a flip mounts the next page's test afresh, so its region starts from that page's state. */}
       <HookTest key={index} text={adaptedHook} hook={hookOf(adaptedHook)} style={landStyle(land.slot)} />
-      {steps.length > 0 && (
-        <ol
-          data-part="steps"
-          style={landStyle(land.steps ?? 0)}
-          className={cn(
-            "land m-0 grid list-none gap-x-3 gap-y-1.5 px-0.5 pb-0.5 pt-2.5",
-            // Two columns as drawn while every step is a short label; a longer one would wrap in
-            // half a phone's card and leave the grid ragged, so then one column (two from md).
-            steps.every((step) => step.length <= SHORT_STEP) ? "grid-cols-2" : "grid-cols-1 md:grid-cols-2",
-          )}
-        >
-          {steps.map((step, i) => (
-            <li key={i} className={cn("flex min-h-[26px] items-center gap-[9px] text-ui leading-5 text-foreground", PROSE)}>
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-label font-bold leading-none tabular-nums">
-                {i + 1}
-              </span>
-              <span className="min-w-0">{step}</span>
-            </li>
-          ))}
-        </ol>
+      {/* No original to sit with, or an original whose strip quotes its opening instead: the format under the
+          slot, on its own line, so it is never lost. */}
+      {(!source || (proof && theirOpening(proof))) && steps.length > 0 && (
+        <div className="land px-0.5 pt-1 text-meta leading-[18px] text-foreground-secondary" style={landStyle(land.slot)}>
+          <FormatLine steps={steps} />
+        </div>
       )}
-      <div className="land mt-3.5 md:mt-5" style={landStyle(land.button)}>
+      <div className="land mt-3 md:mt-4" style={landStyle(land.button)}>
         <RemixFoot
           // Per page, and per remix on it: a remix replaced in place starts with no read of its own running.
           key={`${index}:${key ?? ""}`}
           film={film}
+          source={proof ?? null}
           primary={
             <AnswerPrimary
               icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
@@ -409,11 +386,6 @@ export function RemixAnswer({
           }}
           loadBeats={loadBeats}
         />
-      </div>
-      {/* Quiet, under the button and flush right: the adapted hook's Copy and the page's Save. Its own
-          block, so the button's row stays as the script card's; it lands with the button. */}
-      <div className="land" style={landStyle(land.button)}>
-        <HookActions key={index} hook={adaptedHook} save={save?.(item, index)} />
       </div>
     </>
   );

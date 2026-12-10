@@ -33,6 +33,9 @@ export type PartId =
   | "edit-failed"
   | "edit-gone"
   | "streamed-answer"
+  | "web-sources"
+  | "turn-stopped"
+  | "turn-cut-off"
   | "streamed-live"
   | "field-rest"
   | "field-hooks"
@@ -54,9 +57,30 @@ export type PartId =
   | "card-anatomy"
   | "folds"
   | "evidence"
+  | "glass-buttons"
+  | "place-top-bar"
+  | "pushed-header"
+  | "scroll-edge"
   | "icons"
   | "type"
-  | "colors";
+  | "colors"
+  | "funnel-platform"
+  | "funnel-is-it-you"
+  | "funnel-lens"
+  | "funnel-building-reading"
+  | "funnel-building"
+  | "funnel-building-ours"
+  | "funnel-build-failed"
+  | "funnel-unreadable"
+  | "funnel-pay-first-own"
+  | "funnel-pay-first-creator"
+  | "funnel-locked-own"
+  | "funnel-locked-creator"
+  | "funnel-account"
+  | "funnel-upload-creator"
+  | "funnel-upload-latest"
+  | "funnel-testing"
+  | "funnel-test-failed";
 
 interface Base {
   id: string;
@@ -80,7 +104,7 @@ export interface GallerySection {
   exhibits: Exhibit[];
 }
 
-export type TabId = "overview" | "skills" | "loading" | "sheets" | "field" | "results" | "kit" | "pages";
+export type TabId = "overview" | "skills" | "loading" | "sheets" | "field" | "results" | "funnel" | "kit" | "pages";
 
 export interface GalleryTab {
   id: TabId;
@@ -138,10 +162,11 @@ const SKILLS: GallerySection[] = [
     id: "remix",
     label: "Remix",
     code: "RemixAnswer",
+    note: "\"Remix\" with Copy and Save in the header; the original as the run's source strip with its format under the stats; the hook, its test, Script it and How to film it (design pass 2026-12-10).",
     exhibits: [
       answer("p11", "One remix"),
       answer("p11b", "Three on the pager"),
-      answer("p11c", "Decode, beats and a plan", "The beats arrive after 900 ms, so the two ghost rows show first in the sheet."),
+      answer("p11c", "Decode, beats and a plan", "Press How to film it: the original and why it worked, then each beat with the original's still, Theirs beside Yours, the shot, on screen and the fix, then the shoot. The beats arrive after 900 ms, so two ghost rows show first."),
       answer("p11d", "Decode only", "The sheet is \"Why the original worked\" alone."),
     ],
   },
@@ -164,13 +189,24 @@ const SKILLS: GallerySection[] = [
   {
     id: "chat",
     label: "Chat",
-    code: "ComposedAnswer · StreamedAnswer",
+    code: "ComposedAnswer · StreamedAnswer · WebSourcesRow",
     note: "The chat's composed card, and a plain streamed answer.",
     exhibits: [
       answer("p16", "Comparison card", "Receipts, reason, two columns, a note, and the closing line under it."),
       answer("p16b", "Brief card", "Figures, beats, rows, a quote, tags and a drawer behind \"Show all\"."),
       answer("p16c", "One video, one reading", "A remix card and a comparison on the same 2.4× video both say \"154K views\"; 100×+; no \"0 views\"."),
       part("streamed-answer", "Streamed answer, done", "Markdown prose with its Copy row."),
+      part("web-sources", "Searched the web, answered", "Its sources under the words, each site a link to its page; above the Copy row."),
+    ],
+  },
+  {
+    id: "turn-end",
+    label: "A turn that did not finish",
+    code: "TurnStatusLine · CutOffLine",
+    note: "One muted line under what the turn delivered.",
+    exhibits: [
+      part("turn-stopped", "Stopped", "Stop pressed: what was on screen stays."),
+      part("turn-cut-off", "Cut off", "With Retry the rest, while the turn can be continued; once it cannot, the line alone."),
     ],
   },
   {
@@ -303,7 +339,7 @@ const SHEETS: GallerySection[] = [
     id: "film-sheets",
     label: "How to film it",
     code: "FilmSheet · RemixFilmSheet",
-    note: "Opened from its card: press \"How to film it\".",
+    note: "Opened from its card: press \"How to film it\". Both in sections: Beat by beat, The shoot (and a remix's Why the original worked first); Copy plan beside the title.",
     exhibits: [answer("p10c", "Script's sheet"), answer("p11c", "Remix's sheet")],
   },
 ];
@@ -352,6 +388,103 @@ const RESULTS: GallerySection[] = [
   },
 ];
 
+// ─── Funnel: the sign-up flow at /start, card by card ───────────────────────────────────────────
+
+const FUNNEL: GallerySection[] = [
+  {
+    id: "platform",
+    label: "Where the handle is",
+    code: "PlatformCard",
+    note: "Only when the landing's field could not tell (a bare @). Two equal answers, neither filled.",
+    exhibits: [part("funnel-platform", "TikTok or Instagram")],
+  },
+  {
+    id: "is-it-you",
+    label: "Is it you",
+    code: "IsItYouCard",
+    note: "Their own account (a personal build) or a creator they look up to (a target build).",
+    exhibits: [part("funnel-is-it-you", "Is @nia.tests you?")],
+  },
+  {
+    id: "lens",
+    label: "The goal",
+    code: "LensCard",
+    note: "The build starts with the answer.",
+    exhibits: [part("funnel-lens", "Views or sales")],
+  },
+  {
+    id: "building",
+    label: "Building",
+    code: "BuildingCard",
+    note: "The account as the stream finds it, then the build's three steps, said for the path.",
+    exhibits: [
+      part("funnel-building-reading", "Before the account is found", "\"Reading @nia.tests…\" and the first step running."),
+      part("funnel-building", "The account found", "Picture, name, followers, four covers; the second step running."),
+      part("funnel-building-ours", "Failed on our side", "The route's sentence, Try again, Use a different handle."),
+    ],
+  },
+  {
+    id: "build-failed",
+    label: "Build failed",
+    code: "BuildFailedCard",
+    note: "Ended with no audience and no sentence from the route: left past its time, refused, or its session refused twice.",
+    exhibits: [part("funnel-build-failed", "No sentence")],
+  },
+  {
+    id: "unreadable",
+    label: "Couldn't read the account",
+    code: "UnreadableCard",
+    note: "Private, unknown or no posts: a creator's @ instead. The failed read made no audience, so the free build is still theirs.",
+    exhibits: [part("funnel-unreadable", "A creator's handle instead")],
+  },
+  {
+    id: "pay-first",
+    label: "Pay first",
+    code: "PayFirstCard",
+    note: "Over the daily cap, or a second build after one that worked. One button; its words run to two or three lines on a phone.",
+    exhibits: [
+      part("funnel-pay-first-own", "Their own account"),
+      part("funnel-pay-first-creator", "A creator's", "Names the creator's audience, never \"your audience\"."),
+    ],
+  },
+  {
+    id: "reveal",
+    label: "The reveal",
+    code: "LockedCard",
+    note: "No card over the page: the audience page locks itself, and this one action sits under its ring. Drawn here alone.",
+    exhibits: [
+      part("funnel-locked-own", "Their own account"),
+      part("funnel-locked-creator", "A creator's, after a failed payment", "The notice above the button."),
+    ],
+  },
+  {
+    id: "account",
+    label: "Save your account",
+    code: "AccountCard",
+    note: "After paying, before anything else. Drawn only, nothing pressable: its buttons would change the signed-in account's email or link Google to it.",
+    exhibits: [part("funnel-account", "The email step", "Continue with Google shows outside TikTok's, Instagram's and Threads' in-app browsers.")],
+  },
+  {
+    id: "upload",
+    label: "Upload",
+    code: "UploadCard",
+    note: "Drawn only, nothing pressable: a picked file would go to storage.",
+    exhibits: [
+      part("funnel-upload-creator", "The creator path", "Their first Test is a video they upload."),
+      part("funnel-upload-latest", "Their latest post missing"),
+    ],
+  },
+  {
+    id: "testing",
+    label: "The first Test",
+    code: "TestingCard",
+    exhibits: [
+      part("funnel-testing", "Running", "Their latest post, played to the audience."),
+      part("funnel-test-failed", "Didn't finish", "Try again, and an upload instead when the Test was of their latest post."),
+    ],
+  },
+];
+
 // ─── UI kit ─────────────────────────────────────────────────────────────────────────────────────
 
 const KIT: GallerySection[] = [
@@ -383,6 +516,18 @@ const KIT: GallerySection[] = [
       part("card-actions", "Card actions", "Copy and Save, round and quiet, each before and after."),
       part("folds", "Folds", "More, Show all / Show less, the jump button."),
       part("evidence", "Evidence row", "The videos a run is reading."),
+    ],
+  },
+  {
+    id: "chrome",
+    label: "Phone chrome",
+    code: "GlassButton · PlaceTopBar · PushedHeader · ScrollEdge",
+    note: "The Claude app's top bars: glass pieces floating over the page, nothing behind them. Phone only in the app; drawn here at every width, each on a phone-wide piece of the page's ground.",
+    exhibits: [
+      part("glass-buttons", "Glass buttons", "One size, 44 round with a 22 glyph; no variants. On the ground, then over words."),
+      part("place-top-bar", "A place's top bar", "The menu, the place's name in the middle, the place's own action at the right."),
+      part("pushed-header", "Pushed header", "Back, the title in a glass pill, New chat."),
+      part("scroll-edge", "Scroll edges", "The page dims and blurs under the header, and fades toward the docked field."),
     ],
   },
   {
@@ -567,7 +712,14 @@ export const TABS: readonly GalleryTab[] = [
   { id: "sheets", label: "Sheets", blurb: "The sheets and popovers. Each opens on a press and closes as in the app (Escape, the scrim, the handle).", sections: SHEETS },
   { id: "field", label: "Field", blurb: "The message field in each state, docked as a thread docks it.", sections: FIELD },
   { id: "results", label: "Results", blurb: "The result pages a simulation opens.", sections: RESULTS },
-  { id: "kit", label: "UI kit", blurb: "The new look's parts on their own: controls, gauges, the card's anatomy, marks, icons, type and colour.", sections: KIT },
+  {
+    id: "funnel",
+    label: "Funnel",
+    blurb:
+      "The sign-up flow at /start, card by card, on @nia.tests: a sheet at the foot of the screen on a phone, a card in the middle on a desk, over the dimmed app. Nothing here sends. Not here: \"Unlocking your trial…\", which asks for the plan as it opens.",
+    sections: FUNNEL,
+  },
+  { id: "kit", label: "UI kit", blurb: "The new look's parts on their own: controls, gauges, the card's anatomy, phone chrome, marks, icons, type and colour.", sections: KIT },
   { id: "pages", label: "Pages", blurb: "Every state of every screen's dev page. Pick one to see it in the frame, or open it alone.", sections: [] },
 ];
 

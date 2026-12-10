@@ -10,12 +10,14 @@
  *   only known once it is read.
  *
  * Read from `GET /api/remix/blueprint/[id]` when the sheet first opens (`remixBeatsOf`): your version
- * of each beat, for this card's variant (`blueprintVariant`, absent: 0). Each adapted beat is matched
- * to the original beat with the same `index`, which names it by its role (Hook, Setup, Turn, Payoff,
- * Close) and gives its span ("3 to 9 s"). What to say first; then one paragraph of the shot, "On
- * screen: …" and what to do differently (`repair`). A beat with nothing to say and nothing to shoot
- * has no row. A timing that could not be read (`from_fixed_buckets`), no beats for the variant, or an
- * answer of any other shape: no rows. The answer is not trusted: it is read field by field.
+ * of each beat, for this card's variant (`blueprintVariant`, absent: 0), beside the original's. Each
+ * adapted beat is matched to the original beat with the same `index`, which names it by its role (Hook,
+ * Setup, Turn, Payoff, Close), gives its span ("3 to 9 s"), what THEY said there (their words, else their
+ * text on screen) and the still the read cut from the original at that beat (`frames`, signed). Then
+ * yours, each part on its own: what to say, the shot, your text on screen, and what to do better than
+ * the original did (`repair`). A beat with nothing to say and nothing to shoot has no row. A timing that
+ * could not be read (`from_fixed_buckets`), no beats for the variant, or an answer of any other shape:
+ * no rows. The answer is not trusted: it is read field by field.
  *
  * Pure: no React, no fetch.
  */
@@ -42,12 +44,19 @@ export interface RemixBeatRow {
   name: string | null;
   /** "3 to 9 s"; null when its times cannot be read. */
   span: string | null;
+  /** What they said at this beat in the original (else their text on screen), trimmed; null when silent. */
+  theirs: string | null;
   /** What to say, trimmed (the sheet puts it in quotes); null when there are no words. */
   say: string | null;
-  /** The shot, "On screen: …" and the repair, as one paragraph; null when there is none. */
-  notes: string | null;
+  /** How to shoot it, as a sentence; null when there is none. */
+  shot: string | null;
+  /** Your text on screen, trimmed (quoted by the sheet); null when there is none. */
+  onScreen: string | null;
+  /** Where the original sagged here and what to do instead, as a sentence; null when it did not. */
+  repair: string | null;
+  /** The original's still at this beat (a signed address); null when the read cut none. */
+  frame: string | null;
 }
-
 export function remixFilmOf(props: Pick<RemixProps, "sourceDecode" | "production" | "blueprintId" | "blueprintVariant">): RemixFilm | null {
   const pattern = props.sourceDecode?.hookPattern.trim() || null;
   const turn = props.sourceDecode?.theTurn.trim() || null;
@@ -96,12 +105,17 @@ function piece(s: string): string {
   return /[.?!…]["'”’)]*$/.test(capital) ? capital : `${capital}.`;
 }
 
-function notesOf(adapted: Record<string, unknown>): string | null {
-  const shot = text(adapted.shot);
-  const onScreen = text(adapted.on_screen_text).replace(TRAILING_MARK, "");
-  const repair = text(adapted.repair);
-  const pieces = [shot, onScreen ? `On screen: ${onScreen}` : "", repair].map(piece).filter((p) => p.length > 0);
-  return pieces.length > 0 ? pieces.join(" ") : null;
+/** A sentence piece, or null when nothing is left of it. */
+const sentence = (v: unknown): string | null => piece(text(v)) || null;
+
+/** Text on screen as written (it is put in quotes, never turned into a sentence): its trailing mark dropped. */
+const onScreenOf = (v: unknown): string | null => text(v).replace(TRAILING_MARK, "") || null;
+
+/** A still's address: a signed https one, or a path on this site (the dev page's). Anything else: none. */
+function frameOf(frames: Record<string, unknown> | null, index: unknown): string | null {
+  if (!frames || typeof index !== "number") return null;
+  const url = text(frames[String(index)]);
+  return /^https:\/\//.test(url) || /^\/[^/]/.test(url) ? url : null;
 }
 
 export function remixBeatsOf(answer: unknown, variant: number): RemixBeatRow[] {
@@ -114,16 +128,20 @@ export function remixBeatsOf(answer: unknown, variant: number): RemixBeatRow[] {
   const mine = Array.isArray(scripts) ? scripts[variant] : undefined;
   if (!Array.isArray(mine)) return [];
 
+  const frames = record(root?.frames);
   const rows: RemixBeatRow[] = [];
   for (const adapted of mine.map(record)) {
     if (!adapted) continue;
     const say = text(adapted.spoken) || null;
-    const notes = notesOf(adapted);
-    if (!say && !notes) continue;
+    const shot = sentence(adapted.shot);
+    const onScreen = onScreenOf(adapted.on_screen_text);
+    const repair = sentence(adapted.repair);
+    if (!say && !shot && !onScreen && !repair) continue;
     // Matched only when both indexes are numbers: two beats without one are not the same beat.
     const index = adapted.index;
     const original = typeof index === "number" ? originals.find((b) => b.index === index) : undefined;
-    rows.push({ name: roleName(original?.role), span: spanOf(original), say, notes });
+    const theirs = text(original?.spoken) || onScreenOf(original?.on_screen_text);
+    rows.push({ name: roleName(original?.role), span: spanOf(original), theirs: theirs || null, say, shot, onScreen, repair, frame: original ? frameOf(frames, original.index) : null });
   }
   return rows;
 }

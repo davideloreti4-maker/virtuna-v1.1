@@ -486,7 +486,7 @@ describe("the script", () => {
     fireEvent.click(screen.getByRole("button", { name: "How to film it" }));
     const dialog = await screen.findByRole("dialog", { name: "How to film it" });
     expect(dialog.querySelectorAll('[data-sheet="film-beat"]')).toHaveLength(3);
-    expect(dialog.querySelectorAll('[data-sheet="film-plan"]')).toHaveLength(4);
+    expect(dialog.querySelectorAll('[data-sheet="film-plan"] [data-fact="plan"]')).toHaveLength(4);
   });
 
   it("the opening simulates as a script, and its number is looked up by the same text", async () => {
@@ -1626,7 +1626,8 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     const group = first.container.querySelector("[data-thread-landing]")!;
     expect(group).not.toBeNull();
     expect(landedOf(group)).toBe("0ms");
-    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("4");
+    // The source 0, the headline 1, the slot 2, the button 3 (the format line lands with the source).
+    expect(iOf(screen.getByRole("button", { name: /^Script it/ }).closest(".land"))).toBe("3");
     first.unmount();
 
     const now = Date.now();
