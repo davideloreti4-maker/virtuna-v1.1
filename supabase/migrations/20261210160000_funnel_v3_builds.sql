@@ -67,7 +67,10 @@ as $$
   returning *;
 $$;
 
--- A running build whose heartbeat stopped: queued once more while it has an attempt left, else failed.
+-- A running build whose heartbeat stopped. One that already saved its audience (the runner writes `audience_id` the
+-- moment the run reports `done`, before its best-effort tail and its last write) is done: running it again would
+-- scrape and pay twice. It keeps its attempts; the ready mail comes from `pick_ready_mails` (finished_at is now).
+-- Any other is queued once more while it has an attempt left, else failed.
 create or replace function public.recover_stale_audience_builds(p_stale_before timestamptz)
 returns setof public.audience_builds
 language sql
@@ -75,10 +78,11 @@ security definer
 set search_path = public, pg_temp
 as $$
   update public.audience_builds
-     set status = case when attempts < 2 then 'queued' else 'failed' end,
-         error = 'stalled',
+     set status = case when audience_id is not null then 'done' when attempts < 2 then 'queued' else 'failed' end,
+         step = case when audience_id is not null then 3 else step end,
+         error = case when audience_id is not null then null else 'stalled' end,
          heartbeat_at = now(),
-         finished_at = case when attempts < 2 then null else now() end
+         finished_at = case when audience_id is null and attempts < 2 then null else now() end
    where status = 'running' and heartbeat_at < p_stale_before
   returning *;
 $$;

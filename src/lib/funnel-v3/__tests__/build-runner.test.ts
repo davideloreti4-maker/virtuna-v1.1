@@ -4,6 +4,7 @@
  * migration's one UPDATE … WHERE status = 'queued', which Postgres runs atomically: here a synchronous check-and-set),
  * the scrape + model (`calibrateFromScrape`), pillar clustering (a model call), Resend.
  */
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeDb, type FakeDb, type Row } from "@/test/fake-db";
@@ -213,6 +214,127 @@ describe("runQueuedBuild", () => {
     // The niche search is done (step 1): with the account's plan its stage name is unknown and the ring stays dark.
     expect(h.db.rows("audience_builds")[0]).toMatchObject({ status: "queued", step: 1 });
     expectLogged(/calibration returned scrape_failed/);
+  });
+
+  describe("a build that saved its audience is never run twice", () => {
+    const isFinalDone = (p: Row) => p.status === "done";
+    const isAudienceWrite = (p: Row) => Object.keys(p).join() === "audience_id";
+    const audienceWrites = () =>
+      h.db.calls.filter((c) => c.table === "audience_builds" && c.op === "update" && isAudienceWrite(c.values as Row));
+    /** One event-loop turn: every pending microtask of the run settles (no clock time passes). */
+    const drain = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+    /**
+     * `base` (fakeDb's client by default), with the `audience_builds` updates that `match` answered by `decide` first,
+     * per matching call counted from 1: "fail" is a database error, "pass" the real write once `decide` settles.
+     */
+    function intercepted(
+      match: (patch: Row) => boolean,
+      decide: (n: number) => "fail" | "pass" | Promise<"fail" | "pass">,
+      base: SupabaseClient = h.db.client,
+    ) {
+      let n = 0;
+      type Query = { update(p: Row): unknown; then(ok: (a: unknown) => unknown, bad?: (e: unknown) => unknown): Promise<unknown> };
+      const client = {
+        ...base,
+        from(table: string) {
+          const q = base.from(table) as unknown as Query;
+          if (table !== "audience_builds") return q;
+          const update = q.update;
+          q.update = (patch: Row) => {
+            if (match(patch)) {
+              const k = ++n;
+              const then = q.then;
+              q.then = (ok, bad) =>
+                Promise.resolve(decide(k))
+                  .then((d) => (d === "fail" ? { data: null, error: { message: "connection reset" } } : then((a) => a)))
+                  .then(ok, bad);
+            }
+            return update(patch);
+          };
+          return q;
+        },
+      } as unknown as SupabaseClient;
+      return { client, calls: () => n };
+    }
+
+    it("the final write failing twice: the third try lands it, after 300 ms and 1 s", async () => {
+      vi.useFakeTimers({ now: new Date("2026-12-10T12:00:00Z") });
+      db();
+      succeeds();
+      const final = intercepted(isFinalDone, (n) => (n <= 2 ? "fail" : "pass"));
+      const run = runQueuedBuild(final.client, ID);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(final.calls()).toBe(1);
+      await vi.advanceTimersByTimeAsync(299);
+      expect(final.calls()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(final.calls()).toBe(2);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(final.calls()).toBe(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await run).toBe("done");
+      expect(final.calls()).toBe(3);
+      expect(h.db.rows("audience_builds")[0]).toMatchObject({ status: "done", error: null });
+      expect(steps()).toEqual(["build_started", "build_ready"]);
+      expectLogged(/done build's final write failed/);
+      expect(said.filter((s) => /done build's final write failed/.test(s))).toHaveLength(2);
+    });
+
+    it("the final write failing every time: thrown as before, the audience already on the row for the cron", async () => {
+      db();
+      succeeds();
+      const final = intercepted(isFinalDone, () => "fail");
+      await expect(runQueuedBuild(final.client, ID, { settleBackoffMs: [0, 0, 0] })).rejects.toThrow("audience_builds settle failed: connection reset");
+      expect(final.calls()).toBe(3);
+      const audience = h.db.rows("audiences")[0]!;
+      expect(h.db.rows("audience_builds")[0]).toMatchObject({ status: "running", audience_id: audience.id, finished_at: null });
+      expect(h.db.rows("user_settings")).toEqual([]);
+      expect(steps()).toEqual(["build_started"]);
+      expectLogged(/done build's final write failed/, /done build left running/);
+    });
+
+    it("the done event puts the audience on the row before the final write (held)", async () => {
+      db();
+      succeeds();
+      let release!: () => void;
+      const held = new Promise<"pass">((resolve) => (release = () => resolve("pass")));
+      const final = intercepted(isFinalDone, () => held);
+      const run = runQueuedBuild(final.client, ID);
+      await vi.waitFor(() => expect(final.calls()).toBe(1));
+      const audience = h.db.rows("audiences")[0]!;
+      expect(h.db.rows("audience_builds")[0]).toMatchObject({ status: "running", audience_id: audience.id });
+      release();
+      expect(await run).toBe("done");
+    });
+
+    it("the final write never goes before the audience write has landed", async () => {
+      db();
+      succeeds();
+      let release!: () => void;
+      const held = new Promise<"pass">((resolve) => (release = () => resolve("pass")));
+      const audienceWrite = intercepted(isAudienceWrite, () => held);
+      let audienceAtFinalWrite: unknown = "no final write";
+      const final = intercepted(isFinalDone, () => ((audienceAtFinalWrite = h.db.rows("audience_builds")[0]!.audience_id), "pass"), audienceWrite.client);
+      const run = runQueuedBuild(final.client, ID);
+      await vi.waitFor(() => expect(audienceWrite.calls()).toBe(1));
+      await drain();
+      expect(final.calls()).toBe(0);
+      release();
+      expect(await run).toBe("done");
+      expect(audienceAtFinalWrite).toBe(h.db.rows("audiences")[0]!.id);
+    });
+
+    it("a stale attempt's audience write never lands on a newer attempt's row", async () => {
+      db();
+      // Taken back and claimed again (attempt 2) while attempt 1 was still in its scrape.
+      succeeds(() => Object.assign(h.db.rows("audience_builds")[0]!, { status: "running", attempts: 2 }));
+      expect(await runQueuedBuild(h.db.client, ID)).toBe("superseded");
+      expect(audienceWrites()).toHaveLength(1);
+      expect(audienceWrites()[0]!.filters).toEqual(["eq:id", "eq:status", "eq:attempts"]);
+      expect(h.db.rows("audience_builds")[0]).toMatchObject({ status: "running", attempts: 2, audience_id: null });
+      expectLogged(/build settled elsewhere/);
+    });
   });
 
   describe("while it runs (fake clock)", () => {

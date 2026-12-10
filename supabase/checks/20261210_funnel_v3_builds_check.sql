@@ -56,6 +56,41 @@ begin
   assert r.status = 'failed' and r.attempts = 2 and r.finished_at is not null, 'second stall: failed';
 end $$;
 
+-- 3b. Recovery of a build that already saved its audience (stopped in its best-effort tail or its last write): done,
+--     never queued or failed, so never scraped and paid for twice; even on its last attempt, its old error cleared.
+--     Without an audience: as above. Fresh with an audience: left running. (These users have no lead: no mail here.)
+insert into auth.users (id, aud, role, email, is_anonymous, created_at, updated_at)
+values
+  ('00000000-0000-4000-8000-00000000b107', 'authenticated', 'authenticated', null, true, now(), now()),
+  ('00000000-0000-4000-8000-00000000b108', 'authenticated', 'authenticated', null, true, now(), now()),
+  ('00000000-0000-4000-8000-00000000b109', 'authenticated', 'authenticated', null, true, now(), now());
+insert into public.audiences (id, user_id, name, type, platform, mode, is_general, is_preset, signature)
+values
+  ('00000000-0000-4000-8000-00000000e107', '00000000-0000-4000-8000-00000000b107', '@fay', 'personal', 'tiktok', 'socials', false, false, '{}'::jsonb),
+  ('00000000-0000-4000-8000-00000000e109', '00000000-0000-4000-8000-00000000b109', '@hal', 'personal', 'tiktok', 'socials', false, false, '{}'::jsonb);
+insert into public.audience_builds (id, user_id, kind, platform, handle, goal, status, step, attempts, error, audience_id, started_at, heartbeat_at)
+values
+  ('00000000-0000-4000-8000-00000000c107', '00000000-0000-4000-8000-00000000b107', 'account', 'tiktok', 'fay', 'grow',
+   'running', 2, 2, 'ours', '00000000-0000-4000-8000-00000000e107', now() - interval '10 minutes', now() - interval '7 minutes'),
+  ('00000000-0000-4000-8000-00000000c108', '00000000-0000-4000-8000-00000000b108', 'account', 'tiktok', 'gus', 'grow',
+   'running', 2, 1, null, null, now() - interval '10 minutes', now() - interval '7 minutes'),
+  ('00000000-0000-4000-8000-00000000c109', '00000000-0000-4000-8000-00000000b109', 'account', 'tiktok', 'hal', 'grow',
+   'running', 2, 1, null, '00000000-0000-4000-8000-00000000e109', now() - interval '2 minutes', now() - interval '1 minute');
+do $$
+declare n int; r public.audience_builds;
+begin
+  select count(*) into n from public.recover_stale_audience_builds(now() - interval '6 minutes');
+  assert n = 2, 'the two stale rows are recovered, the fresh one is not';
+  select * into r from public.audience_builds where id = '00000000-0000-4000-8000-00000000c107';
+  assert r.status = 'done' and r.step = 3 and r.error is null and r.attempts = 2 and r.finished_at is not null
+     and r.audience_id = '00000000-0000-4000-8000-00000000e107', 'stalled with its audience saved: done, attempts kept';
+  select * into r from public.audience_builds where id = '00000000-0000-4000-8000-00000000c108';
+  assert r.status = 'queued' and r.error = 'stalled' and r.attempts = 1 and r.step = 2 and r.finished_at is null,
+    'stalled without an audience: queued once more, as before';
+  select * into r from public.audience_builds where id = '00000000-0000-4000-8000-00000000c109';
+  assert r.status = 'running' and r.error is null and r.finished_at is null, 'a fresh heartbeat: left running';
+end $$;
+
 -- 4. The ready mail: picked once, only when Home was not seen in the last 2 minutes nor since the build finished
 --    (here it finished just now, so the 2 minutes rule), only the named user's.
 insert into public.audience_builds (id, user_id, kind, platform, handle, goal, status, step, finished_at)

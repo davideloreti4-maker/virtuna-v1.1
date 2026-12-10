@@ -24,6 +24,11 @@ import { recordStep } from "./server-steps";
 const log = createLogger({ module: "funnel-v3.build-runner" });
 
 export const HEARTBEAT_MS = 30_000;
+/**
+ * The waits before each try of a `done` build's final write. The audience is saved and paid for by then: a write
+ * lost here would leave the row `running` for the cron, so it is tried three times before it fails as the others do.
+ */
+export const DONE_SETTLE_BACKOFF_MS: readonly number[] = [0, 300, 1000];
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -33,6 +38,8 @@ export type RunResult = BuildStatus | "superseded";
 export interface RunnerDeps {
   now?: () => Date;
   heartbeatMs?: number;
+  /** The waits before each try of the `done` write (at least one entry); `DONE_SETTLE_BACKOFF_MS` by default. */
+  settleBackoffMs?: readonly number[];
 }
 
 /** The pipeline's request for a build row: an own account (never the niche fallback), or a niche (described). */
@@ -66,34 +73,42 @@ export async function runClaimedBuild(db: SupabaseClient, row: AudienceBuildRow,
 
   // The run's own plan: a described build names its steps differently, and an unknown name never lights the ring.
   const { plan } = calibrationVocabulary(row.kind === "account");
+  /** A write to this run's row that is logged when it fails, never thrown. */
+  const writeQuietly = async (what: string, patch: Record<string, unknown>): Promise<void> => {
+    try {
+      const { error } = await updateOwnRow(db, row, patch);
+      if (error) log.warn(`${what} write failed`, { buildId: row.id, error: error.message });
+    } catch (e) {
+      log.warn(`${what} write failed`, { buildId: row.id, err: errText(e) });
+    }
+  };
   let progress: BuildProgress = progressOfRow(row);
-  const writer = progressWriter(async (p) => {
-    const { error } = await updateOwnRow(db, row, { ...p, heartbeat_at: clock().toISOString() });
-    if (error) log.warn("progress write failed", { buildId: row.id, error: error.message });
-  });
+  const writer = progressWriter((p) => writeQuietly("progress", { ...p, heartbeat_at: clock().toISOString() }));
   let beating: Promise<void> = Promise.resolve();
   const beat = setInterval(() => {
-    beating = (async () => {
-      const { error } = await updateOwnRow(db, row, { heartbeat_at: clock().toISOString() });
-      if (error) log.warn("heartbeat write failed", { buildId: row.id, error: error.message });
-    })().catch((e: unknown) => log.warn("heartbeat write failed", { buildId: row.id, err: errText(e) }));
+    beating = writeQuietly("heartbeat", { heartbeat_at: clock().toISOString() });
   }, deps.heartbeatMs ?? HEARTBEAT_MS);
+  // The saved audience, on the row the moment the run reports `done`: the run still has its best-effort tail to go
+  // (pillars: a model call), and a row stopped there with its audience is finished by the cron, never run again.
+  let savingAudience: Promise<void> = Promise.resolve();
 
   let outcome: CalibrationOutcome;
   try {
     outcome = await runCalibration(db, row.user_id, calibrationRequestOf(row), (e) => {
       progress = progressAfter(progress, e, plan);
       writer.push(progress);
+      if (e.event === "done") savingAudience = writeQuietly("audience id", { audience_id: e.data.audience.id });
     });
   } catch (e) {
     log.error("build run threw", { buildId: row.id, err: errText(e) });
     outcome = { kind: "error", retry: true, unreadable: false };
   } finally {
     clearInterval(beat);
-    // Nothing of the run may land after its final status: the last progress write and any heartbeat in flight.
-    await Promise.all([writer.flush(), beating]);
+    // Nothing of the run may land after its final status: the last progress write, any heartbeat in flight, the
+    // audience id.
+    await Promise.all([writer.flush(), beating, savingAudience]);
   }
-  return finishBuild(db, row, outcome, session, clock());
+  return finishBuild(db, row, outcome, session, clock(), deps.settleBackoffMs ?? DONE_SETTLE_BACKOFF_MS);
 }
 
 async function finishBuild(
@@ -102,6 +117,7 @@ async function finishBuild(
   outcome: CalibrationOutcome,
   session: string | null,
   now: Date,
+  doneBackoffMs: readonly number[],
 ): Promise<RunResult> {
   const at = now.toISOString();
   /** The last write of this run; false when the row is no longer this run's (taken back meanwhile). */
@@ -115,8 +131,24 @@ async function finishBuild(
     return true;
   };
 
+  /** `settle` for a `done` build, tried after each wait in `doneBackoffMs`; the last failure is thrown. */
+  const settleDone = async (patch: Record<string, unknown>): Promise<boolean> => {
+    let failure: unknown;
+    for (const [i, wait] of doneBackoffMs.entries()) {
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      try {
+        return await settle(patch);
+      } catch (e) {
+        failure = e;
+        log.warn("done build's final write failed", { buildId: row.id, try: i + 1, of: doneBackoffMs.length, err: errText(e) });
+      }
+    }
+    log.error("done build left running: the cron finishes it from its audience id", { buildId: row.id });
+    throw failure;
+  };
+
   if (outcome.kind === "done") {
-    if (!(await settle({ status: "done", step: 3, audience_id: outcome.audience.id, finished_at: at, error: null }))) return "superseded";
+    if (!(await settleDone({ status: "done", step: 3, audience_id: outcome.audience.id, finished_at: at, error: null }))) return "superseded";
     // The audience new chats use, as the guided build makes it in the browser (spec deviation 8).
     const { error } = await db
       .from("user_settings")
