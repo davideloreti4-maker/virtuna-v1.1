@@ -96,7 +96,7 @@ describe.each(["phone", "desk"] as const)("ReadAgainSheet (%s)", (view) => {
     const { dialog } = await openIt();
     const buttons = within(dialog)
       .getAllByRole("button")
-      .filter((b) => b.textContent !== S.close);
+      .filter((b) => (b.getAttribute("aria-label") ?? b.textContent) !== S.close);
     expect(buttons.map((b) => b.textContent)).toEqual([S.readAgain, S.cancel]);
     // Ink: the app's action fill (the primary button).
     expect(buttons[0]).toHaveClass("bg-action");

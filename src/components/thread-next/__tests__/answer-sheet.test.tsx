@@ -144,17 +144,28 @@ describe("AnswerSheet", () => {
     expect(inside).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    ["phone", false],
-    ["desktop", true],
-  ] as const)("on the %s: a Close control for a screen reader, out of sight until the keyboard reaches it, closes the sheet", async (_view, wide) => {
-    viewport(wide);
+  it("on the desktop: a Close control for a screen reader, out of sight until the keyboard reaches it, closes the sheet", async () => {
+    viewport(true);
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Open row" }));
     const dialog = await screen.findByRole("dialog", { name: TITLE });
     const close = within(dialog).getByRole("button", { name: "Close" });
     expect(close.className).toContain("sr-only");
     expect(close.className).toContain("focus-visible:not-sr-only");
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("on the phone: the Claude app's sheet, its bar holding the ✕ alone, which closes it; still named by the heading", async () => {
+    viewport(false);
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Open row" }));
+    const dialog = await screen.findByRole("dialog", { name: TITLE });
+    const bar = dialog.querySelector('[data-slot="sheet-bar"]')!;
+    const close = within(dialog).getByRole("button", { name: "Close" });
+    expect(bar.contains(close)).toBe(true);
+    expect(bar.querySelector("h2")).toBeNull();
+    expect(close.className).not.toContain("sr-only");
     fireEvent.click(close);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });

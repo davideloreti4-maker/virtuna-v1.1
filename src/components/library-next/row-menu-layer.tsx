@@ -3,10 +3,11 @@
 import * as React from "react";
 import { useId } from "react";
 
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 
@@ -14,8 +15,8 @@ import { DotsIcon } from "./library-icons";
 
 /**
  * The layer a row's More stands on, shared by Library's chat rows (`RowMenu`, whose header tells
- * the rules) and You's account rows (`AccountMenu`): the three-dot button, and on a phone a small
- * bottom sheet named for the row, from 768 a menu standing on the button. It holds no action: the
+ * the rules) and You's account rows (`AccountMenu`): the three-dot button, and on a phone the Claude app's
+ * sheet named for the row, from 768 a menu standing on the button. It holds no action: the
  * rows it shows are its children, built from `MenuRow`, `MENU_ITEM` and `MENU_PILL`.
  *
  * - More: three dots, 24 drawn on the phone (38 from 768), 44 to tap on touch. A tap focuses it
@@ -54,9 +55,24 @@ const TRIGGER_WAITS = cn(
 
 /** One row of every step, one shape: a step's rows sit where the step before had its own. */
 const ROW = "flex min-h-[52px] items-center md:min-h-11";
-/** A menu item: the whole row, its mark and its word. */
-export const MENU_ITEM =
-  "flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 text-left text-ui font-[560] text-foreground transition-colors duration-150 hover:bg-hover md:min-h-11";
+/** A phone's menu (a step with `divided`): one card of the rows, the Claude app's (owner 2026-12-10), its
+ *  hairlines from the words (53) to 20 short of the card's end, drawn as each later row's background so no row
+ *  gains a pixel (every step keeps its height). */
+const PHONE_MENU = cn(
+  "overflow-hidden rounded-3xl bg-surface",
+  "[&>[data-part=menu-row]+[data-part=menu-row]]:bg-[linear-gradient(var(--color-border),var(--color-border))]",
+  "[&>[data-part=menu-row]+[data-part=menu-row]]:bg-no-repeat",
+  "[&>[data-part=menu-row]+[data-part=menu-row]]:[background-position:53px_0]",
+  "[&>[data-part=menu-row]+[data-part=menu-row]]:[background-size:calc(100%-73px)_1px]",
+);
+/** A menu item: the whole row, its mark and its word. A phone's: the Claude app's sheet row (owner 2026-12-10,
+ *  measured): the full width of its card, 20 in, the word 17 regular (`!`: the dark weights' unlayered rule),
+ *  the mark 20 at 22 in in the light grey, the word 53 in; tinted while pressed, its focus ring inside. */
+export const MENU_ITEM = cn(
+  "flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 text-left text-ui font-[560] text-foreground transition-colors duration-150 hover:bg-hover md:min-h-11",
+  "max-md:gap-[11px] max-md:rounded-none max-md:px-5 max-md:text-lead max-md:font-normal! max-md:leading-[22px] max-md:focus-visible:-outline-offset-2! max-md:active:bg-hover",
+  "max-md:[&>svg]:ml-0.5 max-md:[&>svg]:size-5 max-md:[&>svg]:text-foreground/80",
+);
 /** A step's pill (the field, Save, the confirming Delete), inside its row. */
 export const MENU_PILL = "flex h-11 w-full items-center justify-center rounded-xl text-ui font-[600] md:h-10";
 
@@ -81,7 +97,7 @@ export interface RowMenuLayerProps {
   firstRef: React.RefObject<HTMLElement | null>;
   /** More itself. */
   triggerRef: React.RefObject<HTMLButtonElement | null>;
-  /** Hairlines between the rows (a menu); a step's pill has none. Their 1 px stays, unseen. */
+  /** A menu (rows of one kind): on a phone one card with hairlines between its rows; a step's field and pills stand on the sheet. */
   divided: boolean;
   /** A step whose first row is two lines: the desk header is 36, not 44, so the rows below keep their places. */
   shortHeader?: boolean;
@@ -138,9 +154,8 @@ export function RowMenuLayer({
           <CloseIcon strokeWidth={2.6} aria-hidden />
         </IconButton>
       </div>
-      {/* The hairlines are the menu's (rows of one kind); a step's pill has none above or below it.
-          Their 1 px stays, unseen, so every step keeps its height. */}
-      <div className={cn("max-md:divide-y", divided ? "max-md:divide-border" : "max-md:divide-transparent")}>{children}</div>
+      {/* A desk's menu has no hairlines (a phone's are the card's, `PHONE_MENU`). */}
+      <div>{children}</div>
     </>
   );
 
@@ -205,9 +220,12 @@ export function RowMenuLayer({
         aria-describedby={undefined}
         data-row-menu=""
         {...focus}
-        className="gap-0 px-4 pb-[max(34px,env(safe-area-inset-bottom))]"
+        // The Claude app's sheet (owner 2026-12-10): the row's name in its bar, the menu as one card, a
+        // step's field and pills on the sheet's ground. Every step has the same bar, so its rows still
+        // stand where the step before had its own.
+        bar={<PhoneSheetBar title={heading} onClose={onClose} />}
       >
-        {body((children) => <SheetTitle className="min-w-0 truncate text-title font-[640]">{children}</SheetTitle>)}
+        <div className={cn(divided && PHONE_MENU)}>{children}</div>
       </SheetContent>
     </Sheet>
   );
