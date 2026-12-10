@@ -1,9 +1,11 @@
 // src/lib/engine/qwen/__tests__/roles.test.ts
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ALLOWED_MODELS, LEGACY, MODEL, ROLES, legacyModelEnvSet, roleEnvKey, roleModel, type Role } from "../roles";
 
 const saved = { ...process.env };
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   process.env = { ...saved };
 });
 
@@ -68,9 +70,34 @@ describe("roles registry", () => {
     expect(roleModel("chat.anonymous")).toBe("qwen3.8-flash");
   });
 
-  it("ignores an override naming a model outside the allowlist", () => {
-    process.env[roleEnvKey("fold")] = "qwen3.6-plus";
+  it("trims a padded override before checking it", () => {
+    vi.stubEnv(roleEnvKey("pillars"), "  qwen3.8-flash\n");
+    expect(roleModel("pillars")).toBe("qwen3.8-flash");
+  });
+
+  it("treats an empty override as unset, without a warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv(roleEnvKey("lanes"), "");
+    expect(roleModel("lanes")).toBe("qwen3.7-flash");
+    vi.stubEnv(roleEnvKey("lanes"), "   ");
+    expect(roleModel("lanes")).toBe("qwen3.7-flash");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("ignores an override naming a model outside the allowlist, and warns once per key", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv(roleEnvKey("fold"), "qwen3.7-plus");
     expect(roleModel("fold")).toBe("qwen3.7-flash");
+    expect(roleModel("fold")).toBe("qwen3.7-flash");
+    expect(warn).toHaveBeenCalledTimes(1);
+    const message = String(warn.mock.calls[0]?.[0]);
+    expect(message).toContain("QWEN_ROLE_FOLD");
+    expect(message).toContain("qwen3.7-plus");
+    expect(message).toContain("qwen3.7-flash");
+  });
+
+  it("names the role when asked for one the registry does not have", () => {
+    expect(() => roleModel("no.such.role" as never)).toThrow('unknown model role "no.such.role" (roles.ts)');
   });
 
   it("lists the retired model env vars that are still set", () => {

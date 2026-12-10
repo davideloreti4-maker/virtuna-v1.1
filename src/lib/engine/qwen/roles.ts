@@ -14,7 +14,8 @@
  * roles, and only until their move.
  *
  * Override one role for a rollback: QWEN_ROLE_<ROLE>=<model> (dots become underscores, upper case),
- * e.g. QWEN_ROLE_CHAT_ANONYMOUS=qwen3.8-flash. Only allowed models are honoured.
+ * e.g. QWEN_ROLE_CHAT_ANONYMOUS=qwen3.8-flash. The value is trimmed; only allowed models are honoured,
+ * and any other value warns once and falls back to the registry's model. Full policy: docs/MODEL-POLICY.md.
  */
 
 export const MODEL = {
@@ -96,11 +97,28 @@ export function roleEnvKey(role: Role): string {
   return `QWEN_ROLE_${role.replace(/\./g, "_").toUpperCase()}`;
 }
 
-/** The model for `role`: its env override when set and allowed, else the registry's. Read at call time. */
+/** Override keys already warned about, so a rejected override warns once, not on every call. */
+const warnedOverrideKeys = new Set<string>();
+
+/**
+ * The model for `role`: its env override (trimmed) when set and allowed, else the registry's. Read at
+ * call time. An override naming a model outside ALLOWED_MODELS is ignored with one warning per key.
+ */
 export function roleModel(role: Role): string {
-  const override = process.env[roleEnvKey(role)];
-  if (override && ALLOWED_MODELS.has(override)) return override;
-  return ROLES[role].model;
+  // scripts/ is not type-checked, so an unknown role can reach here at run time.
+  if (!Object.prototype.hasOwnProperty.call(ROLES, role)) {
+    throw new Error(`unknown model role "${role}" (roles.ts)`);
+  }
+  const fallback = ROLES[role].model;
+  const key = roleEnvKey(role);
+  const override = process.env[key]?.trim();
+  if (!override) return fallback;
+  if (ALLOWED_MODELS.has(override)) return override;
+  if (!warnedOverrideKeys.has(key)) {
+    warnedOverrideKeys.add(key);
+    console.warn(`[roles] ${key}="${override}" is not an allowed model and is ignored; using ${fallback}`);
+  }
+  return fallback;
 }
 
 /** The env vars that named models before the registry. They are no longer read. */
