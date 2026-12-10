@@ -9,6 +9,8 @@
  *
  * Writes .scratch/engine-program/group-a-samples.json and prints a per-role table.
  *
+ * `chat.fallback` has two entries: open chat, and persona chat (labels `persona: …`), its live path.
+ *
  * Not sampled here: `decode.live` (decodeVideo has no caller in src/) and `chat.anonymous` (Task 5 runs
  * its gate, scripts/live-chat-anon.mjs, through a dev server).
  */
@@ -725,6 +727,33 @@ const SAMPLES: RoleSample[] = [
           { ask, platform, profileRow: null, priorTurns: [], audience: null },
           () => {},
           // The corpus pull reads the database; it runs only with GROUNDING_CHAT_PREFLIGHT=true, and is faked anyway.
+          { gatherReferences: async () => ({ references: [], toolCalls: [] }) },
+        );
+        return need(result, (r) => r.fullContent.trim().length > 0, "non-empty fullContent");
+      },
+    })),
+  },
+  {
+    // Persona and meet chat (PersonaChatDrawer) send `personaGrounding`, so this is chat.fallback's live path.
+    role: "chat.fallback",
+    asks: [
+      "why did you scroll past my last video?",
+      "would you watch a 60-second version of this?",
+      "what would make you follow me?",
+    ].map((ask) => ({
+      label: `persona: ${ask}`,
+      run: async () => {
+        const result = await runChatPipeline(
+          {
+            ask, platform: "tiktok", profileRow: null, priorTurns: [], audience: null,
+            personaGrounding: {
+              archetype: "tough_crowd",
+              personaName: "Jordan",
+              reactionToConcept: { verdict: "scroll", quote: "Another pantry tour. The first two seconds told me nothing new." },
+              conceptText: "Budget cooking: I show my whole pantry, then cook one $3 dinner from it in 10 minutes.",
+            },
+          },
+          () => {},
           { gatherReferences: async () => ({ references: [], toolCalls: [] }) },
         );
         return need(result, (r) => r.fullContent.trim().length > 0, "non-empty fullContent");
