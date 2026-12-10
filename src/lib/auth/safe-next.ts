@@ -24,7 +24,11 @@ export function safeNext(raw: string | null | undefined, origin = "https://same-
   try {
     const resolved = new URL(raw, origin);
     if (resolved.origin !== origin) return "/home";
-    return resolved.pathname + resolved.search + resolved.hash;
+    // The checks above ran on the raw string; dot segments ("/./", "/%2e%2e/") can resolve to a pathname that
+    // itself starts with "//", which the caller's `new URL(path, origin)` reads as another host. Check the output too.
+    const path = resolved.pathname + resolved.search + resolved.hash;
+    if (path.startsWith("//") || path.startsWith("/\\")) return "/home";
+    return path;
   } catch {
     return "/home";
   }

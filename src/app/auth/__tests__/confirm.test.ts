@@ -55,6 +55,12 @@ describe("GET /auth/confirm", () => {
     expect(where(await call({ token_hash: "abc", type: "magiclink", next: "//evil.example" }))).toBe("/home");
     expect(where(await call({ token_hash: "abc", type: "magiclink", next: "https://evil.example/x" }))).toBe("/home");
     expect(where(await call({ token_hash: "abc", type: "magiclink" }))).toBe("/home");
+    // Dot segments that resolve to a path starting with "//" (a host to the browser) stay on the site.
+    for (const next of ["/.//evil.example", "/%2e%2e//evil.example/login"]) {
+      const res = await call({ token_hash: "abc", type: "magiclink", next });
+      expect(new URL(res.headers.get("location")!).origin).toBe(ORIGIN);
+      expect(where(res)).toBe("/home");
+    }
   });
 
   it("no hash, or a type this route does not take: /login with the sentence, nothing verified", async () => {
