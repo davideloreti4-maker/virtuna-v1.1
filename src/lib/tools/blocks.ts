@@ -46,6 +46,17 @@ export type {
 export const MAX_CARDS = 6;
 export const CARD_LINE_CAP = 500;
 
+/**
+ * One pick in an answer to an ask-back panel (Part 2): which question (by index), the options picked (by index),
+ * and what was typed under "Other". The `answer` a user row carries (below) and the client's request body share it.
+ * Defined here, before the markdown block that holds it; its type is exported with the ask-user block further down.
+ */
+const AskPickSchema = z.object({
+  q: z.number().int().min(0).max(2),
+  options: z.array(z.number().int().min(0).max(3)).max(4),
+  other: z.string().max(500).optional(),
+});
+
 export const MarkdownBlockSchema = z.object({
   type: z.literal("markdown"),
   props: z.object({
@@ -67,6 +78,14 @@ export const MarkdownBlockSchema = z.object({
         skill: z.string().max(32),
         anchor: z.string().max(5000).optional(),
         cards: z.array(z.string().max(CARD_LINE_CAP)).max(MAX_CARDS).optional(),
+      })
+      .optional(),
+    // On a user row only (Part 2): the ask-back panel this message answers, and the picks. Read by the route
+    // (which option ran) and the thread (the panel shows as answered). Absent on every other row.
+    answer: z
+      .object({
+        askId: z.string().uuid(),
+        picks: z.array(AskPickSchema).min(1).max(3),
       })
       .optional(),
   }),
@@ -950,6 +969,56 @@ export const InputRequestBlockSchema = z.object({
 });
 
 export type InputRequestBlock = z.infer<typeof InputRequestBlockSchema>;
+
+// ─── ask-user ──────────────────────────────────────────────────────────────────
+// The ask-back panel (spec 2026-12-10-router-askback-tools §4). `origin: "model"`: the chat model called ask_user;
+// its `toolCallId` lets the next turn replay the call and the creator's answer as the tool result. `origin: "router"`:
+// the router's own panel (decide.ts); `intents` hold what each option does and `other` what typed text means. Both are
+// read back from the stored block by the server, never from a request body. Answered = a later user row whose
+// markdown carries `answer.askId` (ask-user.ts findOpenAsk). The client imports only the types below; the builders
+// and the answer's resolution live in ask-user.ts, which is server-only.
+const AskOptionSchema = z.object({ label: z.string().min(1).max(40), description: z.string().max(200) });
+const AskQuestionSchema = z.object({
+  question: z.string().min(2).max(200),
+  header: z.string().min(1).max(12),
+  options: z.array(AskOptionSchema).min(2).max(4),
+  multi: z.boolean(),
+});
+/** Caps on a router option's stored intent; `routerPanelBlock` (ask-user.ts) fits an intent to them. */
+export const ASK_INTENT_TEXT_CAP = 2000;
+export const ASK_INTENT_ANCHOR_CAP = 5000;
+const RouterIntentSchema = z.union([
+  z.object({
+    kind: z.literal("run"),
+    skill: z.enum(["ideas", "hooks", "script"]),
+    topic: z.string().max(ASK_INTENT_TEXT_CAP),
+    anchor: z.string().max(ASK_INTENT_ANCHOR_CAP).optional(),
+    count: z.number().int().min(1).max(20).optional(),
+    cards: z.array(z.string().max(CARD_LINE_CAP)).max(MAX_CARDS).optional(),
+  }),
+  z.object({ kind: z.literal("chat"), ask: z.string().max(ASK_INTENT_TEXT_CAP) }),
+]);
+export const AskUserBlockSchema = z.object({
+  type: z.literal("ask-user"),
+  props: z.object({
+    askId: z.string().uuid(),
+    origin: z.enum(["model", "router"]),
+    questions: z.array(AskQuestionSchema).min(1).max(3),
+    toolCallId: z.string().max(200).optional(),
+    intents: z.array(RouterIntentSchema).max(4).optional(),
+    other: z
+      .union([
+        z.object({ kind: z.literal("topic"), skill: z.enum(["ideas", "hooks", "script"]) }),
+        z.object({ kind: z.literal("route") }),
+      ])
+      .optional(),
+  }),
+});
+export type AskUserBlock = z.infer<typeof AskUserBlockSchema>;
+/** One pick in a panel answer: `{ q, options, other? }` (the shape the markdown `answer` stores). */
+export type AskPickProps = z.infer<typeof AskPickSchema>;
+/** A panel answer as a user row stores it and the client sends it: `{ askId, picks }`. */
+export type AskAnswerProps = NonNullable<MarkdownBlock["props"]["answer"]>;
 
 // ─── Corpus references (the chat agent's cited sources) ──────────────────────
 //

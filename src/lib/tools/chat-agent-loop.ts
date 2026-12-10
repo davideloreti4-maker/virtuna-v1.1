@@ -43,6 +43,7 @@ import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebT
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
 import { CARD_LINE_CAP, MAX_CARDS, webSourcesBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
+import { ASK_USER_TOOL, askUserBlock, newAskId, parseAskUserArgs, type AskQuestion } from "@/lib/tools/ask-user";
 import { CREATIVE_THINKING_BUDGET, creativeOn } from "@/lib/engine/qwen/creative";
 import { roleModel } from "@/lib/engine/qwen/roles";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
@@ -249,6 +250,17 @@ export interface ChatAgentPriorTurn {
    * contributes no address.
    */
   remixSheets?: Array<{ blueprintId: string; variant: number; hook: string }>;
+  /**
+   * The question panel this assistant turn showed (Part 2: the chat model's `ask_user` call), and the creator's
+   * answer as the option labels they picked, or null when their next message was not an answer. Replayed as the
+   * ask_user call and its tool result, the last thing in the turn (after any `toolRuns`). Built by
+   * chat-prior-turns.ts from the stored `ask-user` block and the answering user row.
+   */
+  askUser?: {
+    toolCallId: string;
+    questions: AskQuestion[];
+    answer: Array<{ question: string; picked: string[]; other?: string }> | null;
+  };
 }
 
 export interface ChatAgentStreamInput {
@@ -780,7 +792,12 @@ function toolUseDirective(
       "scripts (the tools above make those). A lookup takes a while, so say in a few words that you are checking before " +
       "you call it. Say where a fact came from, and never state a number the lookup did not return."
     : "";
-  return base + composeLine + groundLine + webLine;
+  // CHAT_ROUTER: the chat model's own question panel (ask_user), bound under the router only.
+  const askLine = routerMode
+    ? " ASKING BACK: call ask_user only when the answer changes what happens next and nothing you have answers it; " +
+      "one panel per turn; put the option you recommend first; after calling it, stop."
+    : "";
+  return base + composeLine + groundLine + webLine + askLine;
 }
 
 /**
@@ -799,6 +816,9 @@ function replayPriorTurn(
   boundNames: Set<string>,
 ): Array<Record<string, unknown>> {
   const runs = turn.role === "assistant" ? (turn.toolRuns ?? []).filter((r) => boundNames.has(r.name)) : [];
+  // A question panel, replayed as the ask_user call it was: only while ask_user is bound (the router), by the same
+  // rule as the runs. Unbound, the turn is its text, and the creator's answer is their next message.
+  const ask = turn.role === "assistant" && turn.askUser && boundNames.has(ASK_USER_TOOL.function.name) ? turn.askUser : null;
 
   // Skills the creator ran on their own surface, into this thread. Carried as a USER-role context
   // note rather than an assistant line for one reason: an assistant message is a template the model
@@ -831,7 +851,7 @@ function replayPriorTurn(
       : [];
 
   // A record-only turn (a skill run from the pill leaves no text row) is exactly the note.
-  if (runs.length === 0) {
+  if (runs.length === 0 && !ask) {
     return turn.text ? [...records, { role: turn.role, content: turn.text }] : records;
   }
 
@@ -874,7 +894,32 @@ function replayPriorTurn(
       }),
     });
   });
-  out.push({ role: "assistant", content: turn.text });
+  if (!ask) {
+    out.push({ role: "assistant", content: turn.text });
+    return out;
+  }
+  // The ask is always the last thing a turn did (the loop ends the turn on it): the turn's text is the message that
+  // carries the call, then the creator's answer is the call's result.
+  out.push({
+    role: "assistant",
+    content: turn.text || null,
+    tool_calls: [
+      {
+        id: ask.toolCallId,
+        type: "function",
+        function: { name: ASK_USER_TOOL.function.name, arguments: JSON.stringify({ questions: ask.questions }) },
+      },
+    ],
+  });
+  out.push({
+    role: "tool",
+    tool_call_id: ask.toolCallId,
+    content: JSON.stringify(
+      ask.answer
+        ? { answered: true, answers: ask.answer }
+        : { answered: false, note: "the creator did not answer the panel; their next message came instead" },
+    ),
+  });
   return out;
 }
 
@@ -1240,6 +1285,8 @@ export async function runChatAgentStream(
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
     ...(cardsBound ? [EMIT_CARD_TOOL] : []),
     ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
+    // CHAT_ROUTER: the chat model's question panel (free, renders a block). Under the router only.
+    ...(routerMode ? [ASK_USER_TOOL] : []),
   ];
 
   // The caller's prompt grounds voice/chat; the loop appends the tool-use directive (it owns the tools).
@@ -1320,6 +1367,10 @@ export async function runChatAgentStream(
    * malformed tree is told to write words rather than spending the round budget on retries.
    */
   let emitCardFailures = 0;
+  /** ask_user (router mode): one panel per turn; a turn that shows one ends after its round. */
+  let askedThisTurn = false;
+  /** Invalid ask_user calls this turn: the first is told what to fix, the second to ask in words. */
+  let askFailures = 0;
   /**
    * Bounds how much of a turn can disappear into retrieval. Measured cause: flash spent every round
    * of a turn searching — one ask ran the IDENTICAL query four times — and returned no answer at
@@ -2029,6 +2080,44 @@ export async function runChatAgentStream(
         continue;
       }
 
+      // ask_user (CHAT_ROUTER): the chat model's question panel. FREE, like request_input; serviced before the skill
+      // lookup so it is never mistaken for an unbound paid skill. One panel per turn; the turn ends after this round.
+      if (routerMode && call.name === ASK_USER_TOOL.function.name) {
+        if (askedThisTurn) {
+          toolCalls.push({ name: "ask_user", ran: false, note: "second panel" });
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "one panel per turn: it is already on screen" }) });
+          continue;
+        }
+        const parsed = parseAskUserArgs(call.args);
+        if (!parsed.ok) {
+          askFailures++;
+          toolCalls.push({ name: "ask_user", ran: false, note: "invalid" });
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: JSON.stringify({
+              error: parsed.error,
+              note:
+                askFailures === 1
+                  ? "fix exactly that and call ask_user once more, or ask in words"
+                  : "do not call ask_user again this turn; ask in one short sentence instead",
+            }),
+          });
+          continue;
+        }
+        const block = askUserBlock(newAskId(), parsed.questions, call.id);
+        input.onBlock(block); // live render this turn…
+        uiBlocks.push(block); // …and persist, so a reload restores the panel (the route persists uiBlocks)
+        askedThisTurn = true;
+        toolCalls.push({ name: "ask_user", ran: true });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({ shown: "question panel", note: "the creator is answering the panel; write nothing more this turn" }),
+        });
+        continue;
+      }
+
       // Phase 2: the model composed its answer as cards. FREE — no gate, no bill, no onDispatch
       // (that seam labels a run capsule, and nothing runs here). Handled before the skill lookup
       // so it can never be mistaken for an unbound paid skill and answered with the credit line.
@@ -2235,6 +2324,8 @@ export async function runChatAgentStream(
     // The `break`s above leave only this round's call loop; a stopped turn ends here, with no
     // further round and no further checkpoint read.
     if (deps.signal?.aborted) break;
+    // A question panel is on screen: the creator's answer is the next turn, so this one ends here.
+    if (askedThisTurn) break;
   }
 
   // The guarded text is what the creator SAW, so it is also what gets persisted — otherwise the

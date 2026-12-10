@@ -43,6 +43,8 @@ import { UnsupportedBlock } from './unsupported-block';
 
 // A version choice (chat regenerate and edit) is never drawn: the version resolver reads it.
 const TurnChoiceBlockRenderer = () => null;
+// The ask-back panel (Part 2, CHAT_ROUTER only): registered so its turn saves; drawn once the panel component lands.
+const AskUserBlockRenderer = () => null;
 
 // Component map: same keys as BLOCK_REGISTRY (TypeScript enforces completeness).
 // Inline here to avoid the .ts/.tsx module resolution ambiguity with block-registry.
@@ -66,6 +68,7 @@ const BLOCK_COMPONENTS: Record<BlockType, React.ComponentType<{ block: any }>> =
   "persona-chat-turn": PersonaChatTurnBlockRenderer,
   "account-read": AccountReadBlockRenderer,
   "input-request": InputRequestBlockRenderer,
+  "ask-user": AskUserBlockRenderer,
   "corpus-references": CorpusReferencesBlockRenderer,
   "brought-card": BroughtCardRenderer,
   // The composer's one card. Invoked as `<Component block={block} />` like every other renderer, and
