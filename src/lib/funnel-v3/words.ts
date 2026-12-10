@@ -62,6 +62,8 @@ export const V3_WORDS = {
     emailHelp: "Your login and the reminder go here.",
     continue: "Continue",
     cardTitle: "Start your trial",
+    /** A refused trial (`trialApplied: false`): the checkout modal's own title for it (`checkout-modal.tsx`). */
+    deniedTitle: (plan: Plan) => `Get ${plan.name}`,
     changeEmail: "Change email",
     secured: "Secured by Whop. Cancel anytime in Settings.",
     failed: "Checkout didn't open. Try again in a minute.",

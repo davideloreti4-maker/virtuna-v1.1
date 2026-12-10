@@ -10,7 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const prepared = vi.hoisted(() => ({
   ensureSession: vi.fn(),
   writeLead: vi.fn(),
-  prepareCheckout: vi.fn(),
+  // The checkout behind the sheet (Task 15): never prepared here, so the sheet's card step says it did not open.
+  prepareCheckout: vi.fn(async () => null),
+  renewCheckout: vi.fn(async () => null),
   session: "idle",
   checkout: null,
   retry: vi.fn(),
@@ -195,6 +197,44 @@ describe("FunnelV3", () => {
     expect(prepared.prepareCheckout).toHaveBeenCalled();
     prepared.session = "ready";
     fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
+    expect(window.location.search).toBe("?step=locked&pay=email");
+  });
+
+  it("the sheet (Task 15): Continue keeps the email, writes the lead, opens the card step; Change email; Esc closes", async () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", handle: "sierra", platform: "tiktok" }));
+    window.history.replaceState(null, "", "/start?step=locked");
+    prepared.session = "ready";
+    render(<FunnelV3 member={false} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
+    expect(window.location.search).toBe("?step=locked&pay=email");
+    expect(screen.getByRole("dialog", { name: "How your trial works" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: " Ana@Example.com " } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(window.location.search).toBe("?step=locked&pay=card");
+    expect(kept()).toMatchObject({ email: "ana@example.com" });
+    expect(prepared.writeLead).toHaveBeenCalledWith({ email: "ana@example.com" });
+    expect(screen.getByRole("heading", { name: "Start your trial" })).toBeTruthy();
+    await act(async () => {});
+    expect(screen.getByText("Checkout didn't open. Try again in a minute.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change email" }));
+    expect(window.location.search).toBe("?step=locked&pay=email");
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("ana@example.com");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(window.location.search).toBe("?step=locked");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Your audience is ready to build" })).toBeTruthy();
+    expect(steps()).toEqual(["locked", "checkout_email", "checkout_card", "checkout_email"]);
+  });
+
+  it("a reload on the card step reopens it with the kept email; without one, the email step", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", noAccount: true, email: "ana@example.com" }));
+    window.history.replaceState(null, "", "/start?step=locked&pay=card");
+    const { unmount } = render(<FunnelV3 member={false} />);
+    expect(screen.getByRole("heading", { name: "Start your trial" })).toBeTruthy();
+    unmount();
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", noAccount: true }));
+    render(<FunnelV3 member={false} />);
+    expect(screen.getByRole("dialog", { name: "How your trial works" })).toBeTruthy();
     expect(window.location.search).toBe("?step=locked&pay=email");
   });
 

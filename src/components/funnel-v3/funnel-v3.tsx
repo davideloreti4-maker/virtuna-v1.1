@@ -18,11 +18,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { readV3Answers, writeV3Answers, type FunnelV3Answers } from "@/lib/funnel-v3/answers";
 import { trackStep } from "@/lib/funnel-v3/events";
+import { FUNNEL_V3_RETURN_PATH } from "@/lib/funnel-v3/return";
 import { filledOf, payParamOf, previousStep, resolvePay, resolveStep, stepParamOf, v3Href, type V3Pay, type V3Step } from "@/lib/funnel-v3/steps";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { pickedPlanOf, writePickedPlan } from "@/lib/paywall/picked-plan";
 
 import { AccountScreen } from "./account-screen";
+import { CheckoutSheet } from "./checkout-sheet";
 import { GoalScreen } from "./goal-screen";
 import { LockedScreen } from "./locked-screen";
 import { usePrepared } from "./use-prepared";
@@ -50,8 +52,8 @@ function correctAddress(step: V3Step, pay: V3Pay): void {
   if (`${window.location.pathname}${window.location.search}` !== href) window.history.replaceState(null, "", href);
 }
 
-// `member` (a signed-in account without a plan) and `pay` are read by the checkout sheet (Task 15); until it lands they
-// are kept here, unread.
+// `member` (a signed-in account without a plan) is passed by the page; part 1's screens and sheet draw nothing
+// different for it (a refused trial is the prepared checkout's `trialApplied`, not this), so it stays unread here.
 function Body({ member: _member }: { member: boolean }) {
   const router = useRouter();
   const [first] = useState(() => {
@@ -63,7 +65,7 @@ function Body({ member: _member }: { member: boolean }) {
   });
   const [answers, setAnswers] = useState<FunnelV3Answers>(first.answers);
   const [step, setStep] = useState<V3Step>(first.step);
-  const [_pay, setPay] = useState<V3Pay>(first.pay);
+  const [pay, setPay] = useState<V3Pay>(first.pay);
   const [notice] = useState<"payment-failed" | null>(first.payment === "failed" ? "payment-failed" : null);
   // The answers as last written (`answer` sets it with the state): read by the popstate listener and a screen's event,
   // so the event carries the answers given on the way to it.
@@ -180,7 +182,23 @@ function Body({ member: _member }: { member: boolean }) {
         </div>
       ) : null}
       {step === "locked" ? <LockedScreen answers={answers} prepared={prepared} notice={notice} onBuild={() => go("locked", "email")} /> : null}
-      {/* Task 15 renders the checkout sheet over the locked screen here (`pay`, `member`). */}
+      {/* The checkout over the locked screen. Each step is pushed, so the browser's Back walks the sheet back; closing
+          it pushes the locked screen alone, and Back reopens the sheet. Paid: Whop may send the tab first. */}
+      {step === "locked" && pay ? (
+        <CheckoutSheet
+          pay={pay}
+          answers={answers}
+          prepared={prepared}
+          onEmail={(email) => {
+            answer({ email });
+            prepared.writeLead({ email });
+            go("locked", "card");
+          }}
+          onCard={() => go("locked", "email")}
+          onClose={() => go("locked")}
+          onPaid={() => window.location.assign(FUNNEL_V3_RETURN_PATH)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -4,7 +4,10 @@ import { useState, type CSSProperties } from "react";
 import { loadWhop } from "@whop/elements";
 import { Checkout, CheckoutElement, WhopElements, type Appearance } from "@whop/elements-react";
 
-/** What the modal says when no checkout can be shown: the server could not make one, or Whop could not load it. */
+/**
+ * What the checkout modal says when no checkout can be shown: the server could not make one, or Whop could not load
+ * it. Funnel v3's sheet says the same sentence from its own words (`V3_WORDS.checkout.failed`).
+ */
 export const CHECKOUT_FAILED = "Checkout didn’t open. Try again in a minute.";
 
 /**
@@ -17,15 +20,24 @@ export const WHOP_APPEARANCE: Appearance = { theme: { appearance: "light", accen
  * The dialog around it is white too, so the checkout is one white sheet in a dark app. The app's tokens are
  * set on `:root` for the whole page, so the new look's LIGHT values (`:root[data-look="next"]` in
  * globals.css) are re-declared on this dialog alone; its title, text and surface read them through the
- * usual utilities. Keep them in step with globals.css.
+ * usual utilities. Funnel v3's sheet also draws its own controls on it (the ink Continue, the email field,
+ * the close button), so the action, tint and focus-ring tokens are here too: a token that refers to another
+ * (`--focus-ring: var(--color-foreground)`) is resolved where it is declared, on `:root`, so it is restated
+ * with the light value, not inherited. Keep them in step with globals.css.
  */
 export const WHITE_SHEET = {
   "--color-float": "#ffffff",
   "--color-surface": "#ffffff",
+  "--color-surface-sunken": "rgba(25, 25, 24, 0.05)",
   "--color-foreground": "#191918",
   "--color-foreground-secondary": "rgba(25, 25, 24, 0.64)",
   "--color-foreground-muted": "rgba(25, 25, 24, 0.48)",
   "--color-border": "rgba(25, 25, 24, 0.1)",
+  "--color-action": "#191918",
+  "--color-action-foreground": "#ffffff",
+  "--color-hover": "rgba(25, 25, 24, 0.045)",
+  "--color-active": "rgba(25, 25, 24, 0.075)",
+  "--focus-ring": "#191918",
   colorScheme: "light",
 } as CSSProperties;
 
@@ -36,7 +48,9 @@ export const WHITE_SHEET = {
  *
  * No `returnUrl` unless the caller passes one: with one, a finished payment sends the tab there and the action
  * the paywall keeps in memory (`lib/paywall/open.ts`) is lost. Without one the buyer stays here, and `onComplete`
- * reports the payment. Only the in-app funnel passes one.
+ * reports the payment. The paywall's modal passes none; the funnels do: v2's checkout (through the modal) and v3's
+ * checkout sheet (`funnel-v3/checkout-sheet.tsx`), which also passes step 1's email as `buyerEmail`, locked.
+ * Whop's script failing to load (`onLoadError`) and the element's own error both reach `onFail`.
  * Rendered only on the client, once a session exists: `loadWhop` adds Whop's script to the page.
  */
 export function WhopCheckout({
