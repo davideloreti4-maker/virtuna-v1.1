@@ -1,0 +1,97 @@
+-- Funnel v3 (spec docs/superpowers/specs/2026-12-10-funnel-v3-checkout-design.md): the answers and the email the
+-- browser alone held before, so the server can build after payment (part 2) and send the two mails.
+
+create table if not exists public.funnel_leads (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  goal text check (goal in ('grow', 'sell')),
+  platform text check (platform in ('tiktok', 'instagram')),
+  handle text check (handle ~ '^[a-z0-9._]{1,50}$'),
+  no_account boolean not null default false,
+  email text check (email is null or (length(email) <= 254 and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$')),
+  email_at timestamptz,
+  funnel_session_id uuid,
+  paid_at timestamptz,
+  abandoned_mail_at timestamptz,
+  unsubscribed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.funnel_leads enable row level security;
+drop policy if exists "funnel_leads: own row" on public.funnel_leads;
+create policy "funnel_leads: own row" on public.funnel_leads for select to authenticated using (user_id = auth.uid());
+-- No insert/update/delete policy: only the server (service role) writes.
+revoke insert, update, delete, truncate on public.funnel_leads from anon, authenticated;
+
+create index if not exists funnel_leads_abandoned_due_idx on public.funnel_leads (email_at)
+  where email is not null and paid_at is null and abandoned_mail_at is null and unsubscribed_at is null;
+
+alter table public.user_subscriptions add column if not exists trial_reminder_sent_at timestamptz;
+
+-- The abandoned-checkout mail: picks the due rows and stamps them in one statement, so two cron runs never take the
+-- same row. Paying rule = payingRow (src/lib/billing/free-build.ts).
+create or replace function public.claim_abandoned_mails(p_before timestamptz, p_limit int)
+returns setof public.funnel_leads
+language sql
+security definer
+set search_path = public
+as $$
+  update public.funnel_leads l
+     set abandoned_mail_at = now()
+   where l.user_id in (
+     select f.user_id
+       from public.funnel_leads f
+      where f.email is not null
+        and f.email_at <= p_before
+        and f.paid_at is null
+        and f.abandoned_mail_at is null
+        and f.unsubscribed_at is null
+        and not exists (
+          select 1 from public.user_subscriptions s
+           where s.user_id = f.user_id
+             and (s.virtuna_tier in ('starter', 'pro', 'studio')
+                  or (s.trial_started_at <= now() and s.trial_ends_at > now()))
+        )
+      order by f.email_at
+      limit p_limit
+      for update skip locked
+   )
+  returning l.*;
+$$;
+
+-- The trial reminder (every $1 trial): due within 24 h, not sent. The address: the confirmed account email, else the
+-- funnel's, else Whop's buyer email.
+create or replace function public.claim_trial_reminders(p_now timestamptz, p_limit int)
+returns table (user_id uuid, trial_ends_at timestamptz, virtuna_tier text, email text)
+language sql
+security definer
+set search_path = public
+as $$
+  with due as (
+    select s.user_id
+      from public.user_subscriptions s
+     where s.trial_ends_at > p_now
+       and s.trial_ends_at <= p_now + interval '24 hours'
+       and s.trial_started_at <= p_now
+       and s.trial_reminder_sent_at is null
+     order by s.trial_ends_at
+     limit p_limit
+     for update skip locked
+  ), stamped as (
+    update public.user_subscriptions s
+       set trial_reminder_sent_at = p_now
+      from due
+     where s.user_id = due.user_id
+    returning s.user_id, s.trial_ends_at, s.virtuna_tier, s.whop_email
+  )
+  select st.user_id, st.trial_ends_at, st.virtuna_tier,
+         coalesce(
+           (select u.email from auth.users u where u.id = st.user_id and u.email_confirmed_at is not null and u.email is not null),
+           (select l.email from public.funnel_leads l where l.user_id = st.user_id and l.unsubscribed_at is null),
+           st.whop_email
+         ) as email
+    from stamped st;
+$$;
+
+revoke execute on function public.claim_abandoned_mails(timestamptz, int) from public, anon, authenticated;
+revoke execute on function public.claim_trial_reminders(timestamptz, int) from public, anon, authenticated;

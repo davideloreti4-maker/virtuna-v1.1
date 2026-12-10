@@ -1621,6 +1621,54 @@ export type Database = {
         }
         Relationships: []
       }
+      funnel_leads: {
+        Row: {
+          abandoned_mail_at: string | null
+          created_at: string
+          email: string | null
+          email_at: string | null
+          funnel_session_id: string | null
+          goal: string | null
+          handle: string | null
+          no_account: boolean
+          paid_at: string | null
+          platform: string | null
+          unsubscribed_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          abandoned_mail_at?: string | null
+          created_at?: string
+          email?: string | null
+          email_at?: string | null
+          funnel_session_id?: string | null
+          goal?: string | null
+          handle?: string | null
+          no_account?: boolean
+          paid_at?: string | null
+          platform?: string | null
+          unsubscribed_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          abandoned_mail_at?: string | null
+          created_at?: string
+          email?: string | null
+          email_at?: string | null
+          funnel_session_id?: string | null
+          goal?: string | null
+          handle?: string | null
+          no_account?: boolean
+          paid_at?: string | null
+          platform?: string | null
+          unsubscribed_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       messages: {
         Row: {
           body: Json
@@ -2853,6 +2901,7 @@ export type Database = {
           last_synced_at: string | null
           status: string
           trial_ends_at: string | null
+          trial_reminder_sent_at: string | null
           trial_started_at: string | null
           updated_at: string | null
           user_id: string
@@ -2870,6 +2919,7 @@ export type Database = {
           last_synced_at?: string | null
           status?: string
           trial_ends_at?: string | null
+          trial_reminder_sent_at?: string | null
           trial_started_at?: string | null
           updated_at?: string | null
           user_id: string
@@ -2887,6 +2937,7 @@ export type Database = {
           last_synced_at?: string | null
           status?: string
           trial_ends_at?: string | null
+          trial_reminder_sent_at?: string | null
           trial_started_at?: string | null
           updated_at?: string | null
           user_id?: string
@@ -2965,6 +3016,33 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_abandoned_mails: {
+        Args: { p_before: string; p_limit: number }
+        Returns: {
+          abandoned_mail_at: string | null
+          created_at: string
+          email: string | null
+          email_at: string | null
+          funnel_session_id: string | null
+          goal: string | null
+          handle: string | null
+          no_account: boolean
+          paid_at: string | null
+          platform: string | null
+          unsubscribed_at: string | null
+          updated_at: string
+          user_id: string
+        }[]
+      }
+      claim_trial_reminders: {
+        Args: { p_limit: number; p_now: string }
+        Returns: {
+          email: string
+          trial_ends_at: string
+          user_id: string
+          virtuna_tier: string
+        }[]
+      }
       cleanup_expired_filmstrips: { Args: never; Returns: undefined }
       compute_niche_percentiles: {
         Args: {
