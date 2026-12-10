@@ -13,6 +13,9 @@ const BARE: Readonly<Record<ActiveStep["kind"], string>> = {
   web: "Searching the web",
   page: "Reading a page",
   card: "Putting it in a card",
+  video: "Reading the video",
+  find: "Searching live for proven videos",
+  creator: "Reading their recent posts",
 };
 
 export function stepWords(step: ActiveStep): string {
@@ -27,5 +30,11 @@ export function stepWords(step: ActiveStep): string {
       return `Reading ${detail}`;
     case "card":
       return BARE.card;
+    case "video":
+      return `${BARE.video} on ${detail}`;
+    case "find":
+      return `${BARE.find}: ${detail}`;
+    case "creator":
+      return `Reading ${detail}'s recent posts`;
   }
 }

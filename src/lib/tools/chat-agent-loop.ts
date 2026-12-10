@@ -40,6 +40,9 @@ import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import type { RecipeId } from "@/lib/tools/composed-card-schema";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
+import { FIND_VIDEOS_TOOL, LIVE_TOOL_NAMES, READ_CREATOR_TOOL, READ_VIDEO_TOOL } from "@/lib/tools/live-tools/schemas";
+import { runLiveTool, type LiveToolName, type LiveToolResult, type LiveToolRunner } from "@/lib/tools/live-tools";
+import { creatorNiche } from "@/lib/kc/profile-role-map";
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
 import { CARD_LINE_CAP, MAX_CARDS, webSourcesBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
@@ -410,6 +413,12 @@ export interface ChatAgentStreamInput {
   onRevised?: (info: { blueprintId: string; variant: number }) => void;
   /** CHAT_ROUTER: the chat model is offered no generator tool; replays keep their tool runs; no pins. */
   routerMode?: boolean;
+  /**
+   * CHAT_APIFY_TOOLS (Part 2 §5): bind the live tools, read_video, find_videos and read_creator. Independent of the
+   * router; never on a turn the artefact guard covers (a sealed visitor's). Unset or false: the request is the one
+   * sent without it (no tool, no directive line).
+   */
+  liveTools?: boolean;
   /** What the router decided this turn, executed by the loop as a synthesized tool call before round 1. */
   routed?:
     | { kind: "run"; skill: string; args: SkillToolArgs; alsoAnswer: boolean }
@@ -490,6 +499,11 @@ export interface ChatAgentStreamDeps {
    * turn can make things (an `unbound` turn never gets it). `null`: not bound.
    */
   web?: WebRunner | null;
+  /**
+   * The live tools' runner (live-tools/index.ts). Unset: the real one when `input.liveTools` is on. `null`: not bound.
+   * Bound only with `input.liveTools` too, so a runner alone binds nothing.
+   */
+  live?: LiveToolRunner | null;
   maxRounds?: number;
   /** Paid-engine leash: skill invocations per turn (skills hit the paid engine). */
   maxSkillRuns?: number;
@@ -626,6 +640,8 @@ const ALSO_ANSWER_NOTE =
 const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);
 /** Source cards rendered per search — a citation, not a search-results page. */
 const MAX_REFERENCE_CARDS = 4;
+/** Live tool calls a chat turn may make (Part 2 §5): each spends the Apify plan and takes 30 to 90 seconds. */
+const MAX_LIVE_CALLS = 1;
 
 /**
  * Split the bound skills into the two things the directive has to say different sentences about.
@@ -676,6 +692,8 @@ function toolUseDirective(
   withheldOnly = false,
   /** CHAT_ROUTER: no generator is offered because the app runs them (spec §3). */
   routerMode = false,
+  /** CHAT_APIFY_TOOLS: the live tools are bound (Part 2 §5). */
+  liveTools = false,
 ): string {
   const { generators, analysis } = splitSkills(skills);
   // NAME ONLY WHAT IS BOUND. An anonymous /go visitor gets `skills: FREE_SKILL_TOOLS`, which is EMPTY
@@ -792,12 +810,19 @@ function toolUseDirective(
       "scripts (the tools above make those). A lookup takes a while, so say in a few words that you are checking before " +
       "you call it. Say where a fact came from, and never state a number the lookup did not return."
     : "";
+  // CHAT_APIFY_TOOLS: the live tools, named only when bound. Each spends the Apify plan and takes a while.
+  const liveLine = liveTools
+    ? " LIVE TOOLS: read_video reads a video from its link, find_videos searches TikTok live for proven videos when the " +
+      "library has none that fit, read_creator reads a creator's recent posts. One of them per turn at most; each takes a " +
+      "while, so say in a few words what you are doing before you call it. Use what they return, cite the creators and " +
+      "numbers they return, and never invent one."
+    : "";
   // CHAT_ROUTER: the chat model's own question panel (ask_user), bound under the router only.
   const askLine = routerMode
     ? " ASKING BACK: call ask_user only when the answer changes what happens next and nothing you have answers it; " +
       "one panel per turn; put the option you recommend first; after calling it, stop."
     : "";
-  return base + composeLine + groundLine + webLine + askLine;
+  return base + composeLine + groundLine + webLine + liveLine + askLine;
 }
 
 /**
@@ -1266,6 +1291,12 @@ export async function runChatAgentStream(
   }
   // The web tools: only for a turn that can make things, and only when `web` is on (creative.ts).
   const web: WebRunner | null = deps.web !== undefined ? deps.web : !unbound && creativeOn("web") ? runWebTool : null;
+  /**
+   * The live tools (CHAT_APIFY_TOOLS, Part 2 §5): only when the route asks (`liveTools`), never on a turn the artefact
+   * guard covers (a sealed visitor's), and independent of the router. The runner: `deps.live` when set, else the real one.
+   */
+  const live: LiveToolRunner | null =
+    !input.liveTools || guardArtefacts ? null : deps.live !== undefined ? deps.live : runLiveTool;
 
   // Built from every skill, not only the offered ones: a routed run must find its generator.
   const byName = new Map(skills.map((s) => [s.name, s]));
@@ -1285,6 +1316,7 @@ export async function runChatAgentStream(
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
     ...(cardsBound ? [EMIT_CARD_TOOL] : []),
     ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
+    ...(live ? [READ_VIDEO_TOOL, FIND_VIDEOS_TOOL, READ_CREATOR_TOOL] : []),
     // CHAT_ROUTER: the chat model's question panel (free, renders a block). Under the router only.
     ...(routerMode ? [ASK_USER_TOOL] : []),
   ];
@@ -1294,7 +1326,7 @@ export async function runChatAgentStream(
   // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
   // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
   const systemContent = withChatVoice(
-    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, offeredSkills, !!input.cardsSlot, cardsBound, !!web, withheldOnly, routerMode)}`,
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, offeredSkills, !!input.cardsSlot, cardsBound, !!web, withheldOnly, routerMode, !!live)}`,
   );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
   /**
@@ -1381,6 +1413,8 @@ export async function runChatAgentStream(
   let paidRuns = 0;
   /** Web lookups made this turn (MAX_WEB_CALLS). */
   let webCalls = 0;
+  /** Live tool calls made this turn (MAX_LIVE_CALLS). */
+  let liveCalls = 0;
   /** The turn's steps (step progress §4.2): each started step ends exactly once. */
   const steps = createStepTracker((frame) => input.onStep?.(frame));
   // A dispatched skill's end, told to the route (`onSkillEnd`). A listener's failure never costs the turn.
@@ -1797,12 +1831,14 @@ export async function runChatAgentStream(
     // with nothing composed: measured at production's 4 rounds, flash finished 1 of 6 asks that
     // way. Withdrawing the tool is what turns the final round into "compose now".
     //
-    // The web tools follow the same rule: withdrawn once this turn's lookups are spent, and on the last round.
+    // The web tools follow the same rule: withdrawn once this turn's lookups are spent, and on the last round. So do
+    // the live tools, once one ran this turn.
     const lastRound = round === maxRounds;
     const roundTools = tools.filter((t) => {
       const name = (t as { function?: { name?: string } }).function?.name ?? "";
       if (name === "search_corpus") return !(searchGovernor.exhausted() || lastRound);
       if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || lastRound);
+      if (LIVE_TOOL_NAMES.has(name)) return !(liveCalls >= MAX_LIVE_CALLS || lastRound);
       return true;
     });
     const roundToolNames = new Set(roundTools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
@@ -2270,6 +2306,74 @@ export async function runChatAgentStream(
         }
         // The model reads the answer alone, as before: the sources are the creator's.
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result.ok ? { ok: true, answer: result.answer } : result) });
+        continue;
+      }
+
+      // The live tools (live-tools/, Part 2 §5): one a turn; the runner claims the platform's daily cap before it spends.
+      // Before the skill lookup for the same reason as the web tools above.
+      if (live && LIVE_TOOL_NAMES.has(call.name)) {
+        let parsed: Record<string, unknown> = {};
+        try {
+          const raw: unknown = JSON.parse(call.args || "{}");
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) parsed = raw as Record<string, unknown>;
+        } catch {
+          /* the tool says what is missing */
+        }
+        // A second call this turn, or a call on a round that did not offer one (the last round, whose answer is the
+        // turn's last word): nothing is spent on a result no round would read.
+        const refusal =
+          liveCalls >= MAX_LIVE_CALLS
+            ? "one live tool per turn"
+            : !roundToolNames.has(call.name)
+              ? "no live tool on this round"
+              : null;
+        if (refusal) {
+          steps.done(call.step);
+          toolCalls.push({ name: call.name, ran: false, note: refusal });
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error: refusal, note: "answer from what you have" }) });
+          continue;
+        }
+        liveCalls++;
+        const kind = stepKindOf(call.name);
+        if (kind) steps.detail(call.step, stepDetail(kind, parsed));
+        let result: LiveToolResult;
+        try {
+          result = await live(call.name as LiveToolName, parsed, {
+            platform: input.context.platform,
+            niche: creatorNiche(input.context.profileRow),
+            ...(deps.signal ? { signal: deps.signal } : {}),
+          });
+        } catch (err) {
+          // The runners answer failures as data; a throw is still one failed call, never a failed turn.
+          console.warn(`[chat-agent] ${call.name} threw: ${err instanceof Error ? err.message : String(err)}`);
+          result = { ok: false, error: "the live tool failed and returned nothing" };
+        }
+        // A call that ran and came back not ok (a paused day, a link that would not open) is crossed, never ✓ done.
+        if (result.ok) steps.done(call.step);
+        else steps.fail(call.step);
+        toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
+        // Its blocks are drawn and saved with the turn, unless Stop landed while it was out. Only a block the registry
+        // takes: the save re-validates every block, and one it refuses would lose the whole turn's save.
+        if (result.ok && !deps.signal?.aborted) {
+          for (const block of result.blocks ?? []) {
+            if (!validateBlock(block).ok) {
+              console.warn(`[chat-agent] ${call.name} returned a block the registry refuses (dropped)`);
+              continue;
+            }
+            input.onBlock(block); // live render this turn…
+            uiBlocks.push(block); // …and persist, or it vanishes on reload
+          }
+        }
+        // The model reads the result alone; a failure as the error and the sentence to tell the creator.
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify(
+            result.ok
+              ? result.result
+              : { error: result.error, ...(result.tell_the_creator ? { tell_the_creator: result.tell_the_creator } : {}) },
+          ),
+        });
         continue;
       }
 

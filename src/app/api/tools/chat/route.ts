@@ -91,7 +91,7 @@ import {
 } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
 import { FREE_SKILL_TOOLS, type SkillToolArgs } from "@/lib/tools/skill-dispatch";
-import { isChatRouterEnabled } from "@/lib/tools/router/flags";
+import { isChatApifyToolsEnabled, isChatRouterEnabled } from "@/lib/tools/router/flags";
 import { routeTurn } from "@/lib/tools/router/router";
 import { decideRoute, type Decision } from "@/lib/tools/router/decide";
 import { cardsOnScreen } from "@/lib/tools/router/cards-on-screen";
@@ -1235,6 +1235,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 // CHAT_ROUTER: the loop offers the model no generator and makes the router's decision itself, before
                 // round 1. The pins and riders above are folded into `routed` (its args carry the anchor and pack).
                 ...(routerOn ? { routerMode: true, ...(routedInput ? { routed: routedInput } : {}) } : {}),
+                // CHAT_APIFY_TOOLS (Part 2 §5): read_video, find_videos, read_creator. Never for a sealed visitor; the loop
+                // also refuses them on any turn its artefact guard covers. Off: no tool, no directive line.
+                liveTools: isChatApifyToolsEnabled() && !isSealedVisitor(user),
                 // Stage B (B2): bind the `cards` slot on the generator schemas (flag-gated).
                 cardsSlot: ONE_BRAIN,
                 grounding: isCorpusChatToolEnabled(),
