@@ -35,7 +35,6 @@ describe("roles registry", () => {
       utility: "qwen3.8-flash",
       "grounding.adapt": "qwen3.7-flash",
       "grounding.extract": "qwen3.7-flash",
-      "grounding.orchestrator": "qwen3.7-flash",
       "judge.checkable": "qwen3.7-flash",
       pillars: "qwen3.7-flash",
       "edit.agent": "qwen3.7-flash",

@@ -378,7 +378,7 @@ export async function gatherAndExtract(
       embedding: embeddings.get(i) ?? null,
       extractionTier: t.hookSource === "native_transcript" ? "transcript" : "caption",
       extractionVersion: `v${FACET_VOCAB_VERSION}`,
-      model: roleModel("grounding.orchestrator"),
+      model: roleModel("grounding.extract"),
       status: "extracted",
     });
 
