@@ -14,6 +14,7 @@ export const ROUTER_TIMEOUT_MS = 2500;
 const TURN_CAP = 400;
 const SUMMARY_CAP = 1200;
 const MESSAGE_CAP = 2000;
+const CARD_LINE_CAP = 200;
 
 export interface RouterContext {
   message: string;
@@ -56,8 +57,9 @@ export const ROUTER_SYSTEM = [
   '- missing: what the route needs that nothing gives: "topic" (ideas, hooks or script with no subject anywhere),',
   '  "link" (remix with no video link), "video" (test with no video), "niche" (explore with no niche or creator).',
   "  [] when nothing is missing.",
-  "- confidence: 0 to 1, how sure you are of the route. 0.9 or more for a plain request; 0.5 to 0.8 when it could",
-  "  be a request or a question; below 0.5 when it is most likely chat.",
+  "- confidence: 0 to 1, how sure you are of the route you chose. For ideas, hooks or script: 0.9 or more for a",
+  "  plain request; 0.5 to 0.75 when the message could be a request or a question. When the message is most likely",
+  "  not a request, route chat.",
   "",
   "RULES",
   "- If ARMED SKILL is not none, route MUST be that skill; fill topic, count, anchor and rewrite from the context.",
@@ -74,7 +76,7 @@ export const ROUTER_SYSTEM = [
   '"punch these up" (hooks on screen) → {"route":"hooks","topic":"","count":0,"anchor":"","rewrite":true,"source":"","also_answer":false,"missing":[],"confidence":0.9}',
   '"ideas for my bakery, and how often should I post?" → {"route":"ideas","topic":"my bakery","count":0,"anchor":"","rewrite":false,"source":"","also_answer":true,"missing":[],"confidence":0.9}',
   '"gib mir hooks über Krafttraining für Frauen" → {"route":"hooks","topic":"Krafttraining für Frauen","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.95}',
-  '"hooks?" (nothing on screen, no recent subject) → {"route":"hooks","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":["topic"],"confidence":0.85}',
+  '"hooks?" (nothing on screen, no recent subject) → {"route":"hooks","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":["topic"],"confidence":0.9}',
   '"can you remix this https://www.tiktok.com/@x/video/1" → {"route":"remix","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.96}',
   '"find viral skincare videos" → {"route":"explore","topic":"skincare","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.93}',
   '"why are my views down this month?" → {"route":"chat","topic":"","count":0,"anchor":"","rewrite":false,"source":"","also_answer":false,"missing":[],"confidence":0.8}',
@@ -93,7 +95,7 @@ export function buildRouterUserContent(ctx: RouterContext): string {
     ? ctx.recent.map((t) => `${t.role}: ${trim(t.text, TURN_CAP)}`).join("\n")
     : "none";
   const cards = ctx.cards.length
-    ? ctx.cards.map((c) => `${c.id} (${c.kind}): "${trim(c.line, 200)}"`).join("\n")
+    ? ctx.cards.map((c) => `${c.id} (${c.kind}): "${trim(c.line, CARD_LINE_CAP)}"`).join("\n")
     : "none";
   return [
     `ARMED SKILL: ${ctx.armed ?? "none"}`,

@@ -24,17 +24,33 @@ describe("routeTurn", () => {
     expect(params.messages[1].role).toBe("user");
   });
   it("returns null with the error on a bad answer, a throw and a timeout", async () => {
-    expect((await routeTurn(ctx(), { complete: async () => "nope" })).route).toBeNull();
+    expect(await routeTurn(ctx(), { complete: async () => "nope" })).toMatchObject({ route: null, error: "unparseable route" });
     const thrown = await routeTurn(ctx(), { complete: async () => { throw new Error("503"); } });
     expect(thrown).toMatchObject({ route: null, error: expect.stringContaining("503") });
+    let seen: AbortSignal | undefined;
     const slow = await routeTurn(ctx(), {
       timeoutMs: 20,
-      complete: (_p, signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))),
+      complete: (_p, signal) => {
+        seen = signal;
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+      },
     });
     expect(slow).toMatchObject({ route: null, error: expect.stringContaining("timeout") });
+    expect(seen?.aborted).toBe(true);
   });
-  it("keeps the system prompt byte-stable (cache prefix): nothing per-turn in it", () => {
-    expect(ROUTER_SYSTEM).not.toMatch(/\$\{/);
+  it("keeps the system prompt byte-stable (cache prefix): nothing per-turn in it", async () => {
+    const complete = vi.fn<RouterComplete>(async () => ok);
+    await routeTurn(ctx(), { complete });
+    await routeTurn(
+      ctx({ message: "turn the second one into a script", armed: "script", link: { platform: "instagram" },
+        recent: [{ role: "user", text: "ideas about gym" }], summary: "They film gym videos.",
+        cards: [{ id: "c1", line: "Leg day myths", kind: "idea" }] }),
+      { complete },
+    );
+    const [a, b] = complete.mock.calls.map(([p]) => (p as { messages: Array<{ role: string; content: string }> }).messages);
+    expect(a![0]!.content).toBe(b![0]!.content);
+    expect(a![0]).toEqual({ role: "system", content: ROUTER_SYSTEM });
+    expect(a![1]!.content).not.toBe(b![1]!.content);
     expect(ROUTER_SYSTEM.length).toBeGreaterThan(1500);
   });
 });
