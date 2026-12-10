@@ -8,17 +8,18 @@
  * This module imports ONLY from:
  *   - flash/* (flash-schema.ts, flash-prompts.ts)
  *   - wave3/persona-registry.ts (D-05 — data-driven personas)
- *   - qwen/client.ts (getQwenClient, QWEN_SEED, QWEN_REASONING_MODEL)
+ *   - qwen/client.ts (getQwenClient, QWEN_SEED) and qwen/roles.ts (roleModel)
  *   - utils/strip (stripModelOutput)
  * It MUST NOT import pipeline.ts, aggregator.ts, version.ts, or any wave3/fold*.ts.
  *
  * Call envelope mirrors runFold (wave3/fold.ts):
  *   getQwenClient + AbortController + temperature:0 + seed:QWEN_SEED +
  *   response_format:json_object + stripModelOutput → coerceFlashResponse → safeParse.
- * Model is resolved behind FLASH_MODEL env, defaulting to QWEN_REASONING_MODEL (qwen3.7-flash).
+ * Model is the registry's `text.read` role, read at call time.
  */
 
-import { getQwenClient, QWEN_SEED, QWEN_REASONING_MODEL } from "../qwen/client";
+import { getQwenClient, QWEN_SEED } from "../qwen/client";
+import { roleModel } from "../qwen/roles";
 import { stripModelOutput } from "../utils/strip";
 import {
   FlashResultSchema,
@@ -42,14 +43,14 @@ export type { FlashFraming, NichePanel, IntentLens, DomainLens, BehaviorLens };
 // Re-export ContentTypeSlug for convenience (D-05 callers need it for the panel)
 export type { ContentTypeSlug };
 
-// ─── Model resolution (FLASH_MODEL env seam — Open Q1 / A2) ──────────────────
-// FLASH_MODEL env lets the operator substitute a different model for testing.
-// Defaults to QWEN_REASONING_MODEL (qwen3.7-flash). 3.6-flash was retired platform-wide
+// ─── Model resolution (the registry's `text.read` role — Open Q1 / A2) ──────────
+// QWEN_ROLE_TEXT_READ lets the operator substitute a different allowed model.
+// Defaults to qwen3.7-flash (roles.ts). 3.6-flash was retired platform-wide
 // (2026-06-25): with thinking OFF the plus/flash latency gap is small while plus holds
 // persona reactions far more distinct. The SIM badge "sim1-flash" stays a PRODUCT label
 // (flash = text-only call; max = with-video) — it is NOT the underlying model id (D-09/D-10).
 
-const FLASH_MODEL = process.env.FLASH_MODEL ?? QWEN_REASONING_MODEL;
+const flashModel = () => roleModel("text.read");
 
 // ─── Timeout (mirrors fold.ts PER_CALL_TIMEOUT_MS) ───────────────────────────
 // Flash is a single bounded JSON call (~8–17s on flash models).
@@ -130,7 +131,7 @@ export async function runFlashTextMode(
       : buildGenericSystemPrompt(audienceRepaint, domain);
 
   const callParams = {
-    model: FLASH_MODEL,
+    model: flashModel(),
     messages: [
       {
         role: "system" as const,
@@ -246,7 +247,7 @@ export async function runFlashTextModeBatch(
   const systemPrompt = buildFlashBatchSystemPrompt(panel, audienceRepaint);
 
   const callParams = {
-    model: FLASH_MODEL,
+    model: flashModel(),
     messages: [
       { role: "system" as const, content: systemPrompt },
       { role: "user" as const, content: buildFlashBatchUserContent(candidates, framing, intent) },

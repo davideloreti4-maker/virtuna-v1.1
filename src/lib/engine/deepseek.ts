@@ -12,19 +12,17 @@ import {
 } from "./types";
 import { apolloSystemPrompt, PRESENT_SECTIONS } from "./apollo-core";
 import type { VideoPlatform } from "@/lib/platform/video-link";
-import { getQwenClient, QWEN_APOLLO_MODEL, QWEN_SEED } from "./qwen/client";
+import { getQwenClient, QWEN_SEED } from "./qwen/client";
+import { roleModel } from "./qwen/roles";
 import { calculateCost } from "./qwen/cost";
 import { stripModelOutput } from "./utils/strip";
 
 // NOTE: "deepseek" is a LEGACY module/stage name — this stage actually runs Qwen
-// (QWEN_APOLLO_MODEL = qwen3.7-plus) via DashScope, not DeepSeek. The pipeline
+// (the registry's `apollo` role) via DashScope, not DeepSeek. The pipeline
 // is Qwen-only. The string is kept because log dashboards + tests key off the
 // "deepseek" / "deepseek_reasoning" stage names.
 const log = createLogger({ module: "deepseek" });
 
-// Legacy constant name — resolves to QWEN_APOLLO_MODEL (qwen3.7-plus — Apollo held back from the
-// 2026-08-04 flash move on live A/B evidence; see qwen/client.ts).
-const DEEPSEEK_MODEL = QWEN_APOLLO_MODEL;
 const MAX_RETRIES = 2; // 3 total attempts
 /** A literal Knowledge Core section token, e.g. "§2.1" / "§2.0a". */
 const CITE_RE = /§\s*\d+(?:\.\d+)?[a-z]?/;
@@ -525,6 +523,8 @@ export async function reasonWithDeepSeek(
 
   const startTime = performance.now();
   const ai = getQwenClient();
+  // One read per Apollo call: every attempt, log line, Sentry tag and cost names the same model.
+  const apolloModel = roleModel("apollo");
   let lastError: Error | null = null;
   // Nudge appended to the NEXT attempt's user message (the system prefix stays byte-stable, so
   // the DashScope prefix-cache still hits). Set on whichever failure actually occurred.
@@ -553,7 +553,7 @@ export async function reasonWithDeepSeek(
         : userMessage;
       const response = await ai.chat.completions.create(
         {
-          model: DEEPSEEK_MODEL,
+          model: apolloModel,
           messages: [
             { role: "system", content: apolloSystemPrompt(context.platform) }, // byte-stable per platform
             { role: "user",   content: userContent as never },  // verbatim + sensor signals (+ video) here ONLY
@@ -595,7 +595,7 @@ export async function reasonWithDeepSeek(
           `literal section token (e.g. "§2.1 rapid context + specificity"), and so must every ` +
           `rewrite's "lever_fixed". Re-answer with the § tokens present.`;
         log.warn("Apollo cite coverage below floor — retrying", {
-          model: DEEPSEEK_MODEL, attempt, cited, floor: MIN_CITED_DIMENSIONS,
+          model: apolloModel, attempt, cited, floor: MIN_CITED_DIMENSIONS,
         });
         throw new Error(`apollo cite coverage ${cited}/${reasoning.dimensions.length}`);
       }
@@ -603,18 +603,18 @@ export async function reasonWithDeepSeek(
         // Retries exhausted. Ship the grades — they are still useful — but say so loudly
         // rather than pass an uncited read off as the framework-grounded product.
         log.error("Apollo returned an UNCITED read after retries", {
-          model: DEEPSEEK_MODEL, cited, floor: MIN_CITED_DIMENSIONS,
+          model: apolloModel, cited, floor: MIN_CITED_DIMENSIONS,
         });
         Sentry.captureMessage("Apollo cite coverage below floor after retries", {
           level: "warning",
-          tags: { stage: "deepseek_reasoning", model: DEEPSEEK_MODEL },
+          tags: { stage: "deepseek_reasoning", model: apolloModel },
           extra: { cited, floor: MIN_CITED_DIMENSIONS },
         });
       }
 
       recordSuccess();
 
-      const cost_cents = calculateCost(DEEPSEEK_MODEL, response.usage ?? undefined);
+      const cost_cents = calculateCost(apolloModel, response.usage ?? undefined);
 
       if (cost_cents > 1.0) {
         log.warn("Reasoning cost exceeds soft cap", {
@@ -628,14 +628,14 @@ export async function reasonWithDeepSeek(
         stage: "deepseek_reasoning",
         duration_ms,
         cost_cents: +cost_cents.toFixed(4),
-        model: DEEPSEEK_MODEL,
+        model: apolloModel,
       });
 
       Sentry.addBreadcrumb({
         category: "engine.deepseek",
         message: "Apollo reasoning complete",
         level: "info",
-        data: { duration_ms, cost_cents: +cost_cents.toFixed(4), model: DEEPSEEK_MODEL },
+        data: { duration_ms, cost_cents: +cost_cents.toFixed(4), model: apolloModel },
       });
 
       return { reasoning, cost_cents };
@@ -688,4 +688,4 @@ export function resetCircuitBreaker(): void {
   probeInFlight = false; // HARD-04: clear probe mutex for test isolation
 }
 
-export { DEEPSEEK_MODEL, isCircuitOpen };
+export { isCircuitOpen };

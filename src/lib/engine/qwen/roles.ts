@@ -78,7 +78,7 @@ export const ROLES = {
   lanes: { model: LEGACY.flash37, group: "groupB", where: "engine/lanes/synthesize-lanes.ts" },
   simulate: { model: LEGACY.flash37, group: "groupB", where: "tools/runners/simulate-runner.ts" },
   "pipeline.read": { model: LEGACY.flash37, group: "groupB", where: "engine/pipeline.ts (text-only read)" },
-  "sim1.read": { model: LEGACY.flash37, group: "groupB", where: "engine/stimulus/tier.ts SIM1 tier map (profile-runner)" },
+  "sim1.read": { model: LEGACY.flash37, group: "groupB", where: "engine/stimulus/tier.ts sim1ModelForTier (the profile-runner READ, both tiers)" },
   "stimulus.vision": { model: LEGACY.flash37, group: "groupB", where: "engine/stimulus/vision.ts" },
   "calibrate.synth": { model: LEGACY.flash37, group: "groupB", where: "audience/enrich-signature.ts synth" },
   "audience.watch": { model: LEGACY.flash37, group: "groupB", where: "audience/enrich-signature.ts watch" },

@@ -43,7 +43,8 @@
  */
 
 import { z } from "zod";
-import { getQwenClient, QWEN_SEED, QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { BEHAVIORAL_SYSTEM_PROMPT_FLASH } from "@/lib/engine/behavioral-core";
 import { runFlashTextMode } from "@/lib/engine/flash/run-flash-text-mode";
@@ -212,7 +213,7 @@ async function defaultPersonReact(input: PersonReactInput): Promise<PersonReacti
     '"quote": "<their first-person reaction to the message, in their own voice, max 160 chars>" }.';
 
   const params = {
-    model: QWEN_REASONING_MODEL, // text tier (Simulate is always text) — never omni.
+    model: roleModel("simulate"), // text tier (Simulate is always text) — never omni.
     messages: [
       { role: "system", content: BEHAVIORAL_SYSTEM_PROMPT_FLASH },
       { role: "user", content: user },

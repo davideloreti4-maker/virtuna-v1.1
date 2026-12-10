@@ -13,7 +13,8 @@ import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
 import type { GeminiVideoAnalysis, Wave0Result } from "../types";
 import type { StageEventCallback } from "../events";
-import { getQwenClient, QWEN_OMNI_MODEL, QWEN_SEED } from "./client";
+import { getQwenClient, QWEN_SEED } from "./client";
+import { roleModel } from "./roles";
 import { calculateCost } from "./cost";
 import { OmniAnalysisZodSchema } from "./schemas";
 import type { SegmentGrid, OmniAnalysisResult } from "./schemas";
@@ -336,7 +337,7 @@ export async function analyzeVideoWithOmni(
   opts: OmniAnalysisOptions = {},
 ): Promise<OmniAnalysisOutput> {
   const ai    = getQwenClient();
-  const model = QWEN_OMNI_MODEL;
+  const model = roleModel("omni.video");
 
   const nullAvailability = { gemini_hook: false, gemini_body: false, gemini_cta: false };
   const nullWave0: Wave0Result = { content_type: null, niche: null };

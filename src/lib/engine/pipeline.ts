@@ -21,7 +21,8 @@ import {
 import { normalizeInput } from "./normalize";
 import { textAnalysisMessages } from "./text-analysis-prompt";
 import { analyzeVideoWithOmni } from "./qwen/omni-analysis";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "./qwen/client";
+import { getQwenClient, QWEN_SEED } from "./qwen/client";
+import { roleModel } from "./qwen/roles";
 import { calculateCost } from "./qwen/cost";
 import { stripModelOutput } from "./utils/strip";
 import { reasonWithDeepSeek } from "./deepseek";
@@ -724,7 +725,7 @@ export async function runPredictionPipeline(
     try {
       return await timed("gemini_analysis", timings, async () => {
         const ai    = getQwenClient();
-        const model = QWEN_REASONING_MODEL;
+        const model = roleModel("pipeline.read");
         // Text-only analysis (no-video path). Reviewed 2026-06-25 (model policy): pin
         // determinism (temperature:0 + seed) + thinking OFF (3.7-flash defaults thinking ON →
         // latency) + a max_tokens rail (was unbounded → runaway risk). 5 factors + summaries

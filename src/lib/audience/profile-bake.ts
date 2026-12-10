@@ -25,10 +25,9 @@
 import { z } from "zod";
 import {
   getQwenClient,
-  QWEN_OMNI_MODEL,
-  QWEN_REASONING_MODEL,
   QWEN_SEED,
 } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { createServiceClient } from "@/lib/supabase/service";
 import { ARCHETYPES } from "@/lib/engine/wave3/persona-registry";
@@ -267,7 +266,7 @@ async function defaultSynthesize(input: ProfileSynthInput): Promise<ProfileSynth
     const { system, user } = buildSynthMessages(input);
     const completion = await ai.chat.completions.create(
       {
-        model: QWEN_REASONING_MODEL, // bake-once — greedy temp:0, thinking OFF (determinism lever)
+        model: roleModel("profile.bake.text"), // bake-once — greedy temp:0, thinking OFF (determinism lever)
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
@@ -448,7 +447,7 @@ async function defaultWatchPersonVideo(signedUrl: string, goal: string): Promise
   try {
     const completion = await ai.chat.completions.create(
       {
-        model: QWEN_OMNI_MODEL, // person-video ONLY — the audio/visual sensor (Pitfall 1)
+        model: roleModel("omni.video"), // person-video ONLY — the audio/visual sensor (Pitfall 1)
         messages: [
           { role: "system", content: PERSON_VIDEO_WATCH_SYSTEM },
           {

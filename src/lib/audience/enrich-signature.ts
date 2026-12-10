@@ -5,10 +5,10 @@
  *   (a) select the top ~3-5 videos by engagement (save+share weighted),
  *   (b) fetch their native subtitles (free, same scrape) — this happens BEFORE the watch,
  *       because the watcher is deaf and this is the only way speech reaches it,
- *   (c) `QWEN_WATCH_MODEL` WATCHES each video with its transcript attached → content / format /
+ *   (c) the `audience.watch` role WATCHES each video with its transcript attached → content / format /
  *       voice notes (universal — works for talkers AND silent visual creators, the Khaby class,
  *       P.13, which is precisely the class a transcript-only reading would have failed),
- *   (d) ONE `QWEN_CALIBRATE_MODEL` synthesis (greedy temp:0, thinking-mode OFF per D-01) fuses
+ *   (d) ONE `calibrate.synth` role synthesis (greedy temp:0, thinking-mode OFF per D-01) fuses
  *       stats + engagement + native subs + watchNotes
  *       → the AudienceSignature (creator persona + 10 reactors + derived weights + summary).
  *
@@ -35,10 +35,9 @@ import { uploadRehost } from "@/lib/storage/rehost-upload";
 import { VIDEO_MAX_BYTES } from "@/lib/video-file";
 import {
   getQwenClient,
-  QWEN_WATCH_MODEL,
-  QWEN_CALIBRATE_MODEL,
   QWEN_SEED,
 } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { calculateCost } from "@/lib/engine/qwen/cost";
 import { transcribeAudio, MAX_ASR_SECONDS } from "@/lib/engine/qwen/transcribe";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
@@ -105,7 +104,7 @@ export type WatchNote = z.infer<typeof WatchNoteSchema>;
 
 // Call A system prompt — BYTE-STABLE (cache prefix, D-17). Mirrors §P.14 Call A.
 //
-// The watcher is SIGHTED BUT DEAF (QWEN_WATCH_MODEL). It used to be told to "LISTEN to the
+// The watcher is SIGHTED BUT DEAF (the `audience.watch` role). It used to be told to "LISTEN to the
 // audio", which was true of omni and would now be an instruction to hallucinate: the model has
 // no audio channel, so anything it wrote under `audio` would be inferred from the picture. The
 // spoken words arrive in the user message as native subtitles instead, and `audio` is scoped to
@@ -331,7 +330,7 @@ export type EnrichStage = "watching" | "synthesizing";
 
 export interface EnrichDeps {
   /**
-   * Watch one mp4 → WatchNote (default: real DashScope call on QWEN_WATCH_MODEL).
+   * Watch one mp4 → WatchNote (default: real DashScope call on the `audience.watch` role).
    *
    * `mp4Url` is the SSRF-checked bundle record exactly as the pull returned it, with NO
    * credential on it. A private Apify record is not fetchable by a third party as it stands, and
@@ -566,6 +565,7 @@ async function watchHostedVideo(
   platform: VideoPlatform,
 ): Promise<WatchNote | null> {
   const ai = getQwenClient();
+  const watchModel = roleModel("audience.watch"); // one read: the request, its log and its cost name the same model
   const controller = new AbortController();
   const started = Date.now();
   const timer = setTimeout(() => controller.abort(), OMNI_TIMEOUT_MS);
@@ -583,7 +583,7 @@ async function watchHostedVideo(
   try {
     const completion = await ai.chat.completions.create(
       {
-        model: QWEN_WATCH_MODEL,
+        model: watchModel,
         messages: [
           { role: "system", content: watchSystemFor(platform) },
           {
@@ -608,8 +608,8 @@ async function watchHostedVideo(
       return null;
     }
     log.info("bake watch ok", {
-      model: QWEN_WATCH_MODEL,
-      cost_cents: calculateCost(QWEN_WATCH_MODEL, completion.usage ?? undefined),
+      model: watchModel,
+      cost_cents: calculateCost(watchModel, completion.usage ?? undefined),
       elapsed_ms: Date.now() - started,
     });
     return parsed.data;
@@ -684,6 +684,7 @@ async function defaultSynthesize(
   platform: VideoPlatform = "tiktok",
 ): Promise<z.infer<typeof SynthSchema>> {
   const ai = getQwenClient();
+  const synthModel = roleModel("calibrate.synth"); // one read: every attempt and its log name the same model
   // One retry (2 attempts). Before this the call was single-shot: any malformed response — an
   // arithmetic slip, a truncation, a flattened key — threw straight through to calibration.ts,
   // which reports it as `scrape_failed` AFTER the scrape is paid for. That was a real fragility
@@ -695,7 +696,7 @@ async function defaultSynthesize(
     try {
       const completion = await ai.chat.completions.create(
         {
-          model: QWEN_CALIBRATE_MODEL, // CALIBRATE: bake-once — D-01: greedy temp:0, thinking-mode OFF
+          model: synthModel, // CALIBRATE: bake-once — D-01: greedy temp:0, thinking-mode OFF
           messages: [
             { role: "system", content: synthSystemFor(platform) }, // byte-stable prefix per platform (D-17 cache)
             {
@@ -715,15 +716,15 @@ async function defaultSynthesize(
       const { value, lifted } = liftFlattenedAudience(JSON.parse(stripModelOutput(raw)));
       const parsed = SynthSchema.safeParse(value);
       if (parsed.success) {
-        if (lifted.length) log.warn("synth output was flattened — lifted", { model: QWEN_CALIBRATE_MODEL, attempt, lifted });
+        if (lifted.length) log.warn("synth output was flattened — lifted", { model: synthModel, attempt, lifted });
         return parsed.data;
       }
       lastError = parsed.error.message;
-      log.warn("synth zod failed", { model: QWEN_CALIBRATE_MODEL, attempt, lifted, error: lastError.slice(0, 300) });
+      log.warn("synth zod failed", { model: synthModel, attempt, lifted, error: lastError.slice(0, 300) });
     } catch (err) {
       // A network/abort/JSON error is retryable on the same terms as a Zod miss.
       lastError = err instanceof Error ? err.message : String(err);
-      log.warn("synth attempt threw", { model: QWEN_CALIBRATE_MODEL, attempt, error: lastError.slice(0, 300) });
+      log.warn("synth attempt threw", { model: synthModel, attempt, error: lastError.slice(0, 300) });
     } finally {
       clearTimeout(timer);
     }
@@ -765,7 +766,7 @@ export async function enrichSignature(
   // ── Fetch native subtitles for the watched set (free, no-auth tiktokLink) ─────────
   //
   // This runs BEFORE the watch, which is the whole reason the watch can be deaf. The watcher is
-  // sighted-but-deaf (QWEN_WATCH_MODEL), so the transcript is the only channel by which anything
+  // sighted-but-deaf (the `audience.watch` role), so the transcript is the only channel by which anything
   // spoken reaches it — the same arrangement the fold runs and the Wave 0 split shipped. These
   // subtitles came free with the bundle scrape that produced the mp4s; they were already being
   // fetched, just afterwards, for the synthesis payload alone. Moving the fetch costs nothing

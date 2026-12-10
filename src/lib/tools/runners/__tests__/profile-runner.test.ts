@@ -6,9 +6,9 @@
  *
  * Coverage (the <behavior> + acceptance_criteria):
  *   - Flash tier (text) → forensic null/absent, model "sim1-flash"; READ uses
- *     QWEN_REASONING_MODEL (NEVER omni — Pitfall 1).
+ *     the `sim1.read` role (NEVER omni — Pitfall 1).
  *   - Max tier (person-video) → forensic present (band word + cues), model "sim1-max"; the READ
- *     is text (the watch's signal + transcript) and also uses QWEN_REASONING_MODEL.
+ *     is text (the watch's signal + transcript) and also uses the `sim1.read` role.
  *   - D-08 isolation: the READ system message is BEHAVIORAL_SYSTEM_PROMPT_FLASH/_MAX
  *     byte-for-byte (no evidence/goal/successCriterion bytes); the untrusted data lives
  *     only in the USER message.
@@ -26,7 +26,7 @@ import {
   BEHAVIORAL_SYSTEM_PROMPT_FLASH,
   BEHAVIORAL_SYSTEM_PROMPT_MAX,
 } from "@/lib/engine/behavioral-core";
-import { QWEN_REASONING_MODEL, QWEN_OMNI_MODEL } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { ProfileReadBlockSchema } from "@/lib/tools/profile-blocks";
 import type { Stimulus } from "@/lib/engine/stimulus/types";
 
@@ -201,7 +201,7 @@ describe("runProfile — tier-gated forensic (D-03)", () => {
 });
 
 describe("runProfile — D-08 isolation + Pitfall 1 model routing", () => {
-  it("READ system carries no user bytes; flash READ uses QWEN_REASONING_MODEL (never omni)", async () => {
+  it("READ system carries no user bytes; flash READ uses the sim1.read role (never omni)", async () => {
     mockReadReturns(FLASH_READ);
     const bake = vi.fn(async () => ({ signature: makeSignature(1), subjectKind: "person" as const }));
     const saveAudience = vi.fn(async (_supabase: unknown, _input: Partial<Audience>) => makeSavedAudience("aud-3"));
@@ -215,8 +215,8 @@ describe("runProfile — D-08 isolation + Pitfall 1 model routing", () => {
     };
 
     // Pitfall 1: flash READ rides the reasoning model, NEVER omni.
-    expect(params.model).toBe(QWEN_REASONING_MODEL);
-    expect(params.model).not.toBe(QWEN_OMNI_MODEL);
+    expect(params.model).toBe(roleModel("sim1.read"));
+    expect(params.model).not.toBe(roleModel("omni.video"));
 
     const system = params.messages[0]!.content;
     const user = params.messages[1]!.content;
@@ -244,8 +244,8 @@ describe("runProfile — D-08 isolation + Pitfall 1 model routing", () => {
       messages: { role: string; content: string }[];
     };
     // The READ's input is the watch's TEXT (signal + transcript): nothing for the audio model to hear.
-    expect(params.model).toBe(QWEN_REASONING_MODEL);
-    expect(params.model).not.toBe(QWEN_OMNI_MODEL);
+    expect(params.model).toBe(roleModel("sim1.read"));
+    expect(params.model).not.toBe(roleModel("omni.video"));
     expect(params.messages[0]!.content).toBe(BEHAVIORAL_SYSTEM_PROMPT_MAX);
     expect(typeof params.messages[1]!.content).toBe("string");
   });

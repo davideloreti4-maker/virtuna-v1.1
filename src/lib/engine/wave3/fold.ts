@@ -39,7 +39,8 @@ import {
 import type { VideoPlatform } from "@/lib/platform/video-link";
 import type { PersonaSlot } from "./persona-registry";
 import { combineFoldPlays, watchedThroughFinalScene, type FoldPlay } from "./fold-plays";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "../qwen/client";
+import { getQwenClient, QWEN_SEED } from "../qwen/client";
+import { roleModel } from "../qwen/roles";
 import { stripModelOutput } from "../utils/strip";
 import type { PersonaSimulationResult, SegmentGrid, EmotionArcPoint } from "../types";
 import type { Pass2PersonaResult } from "./weighted-aggregator";
@@ -66,8 +67,8 @@ const FOLD_MAX_TOKENS = Number(process.env.FOLD_MAX_TOKENS) || 8000;
 // 10 personas DISTINCT: the old diversity collapse was a small-model + greedy + single-call
 // artifact, not a model-capability limit. thinking stays OFF — this is a SIMULATION, not a
 // reasoning task; the independence directive in fold-prompts.ts is the divergence lever.
-// Env override: FOLD_MODEL=<raw model id> for experiments.
-const FOLD_MODEL = process.env.FOLD_MODEL ?? QWEN_REASONING_MODEL;
+// The model is the registry's `fold` role, read at call time (override: QWEN_ROLE_FOLD).
+const foldModel = () => roleModel("fold");
 // FOLD_TEMPERATURE default 0 (greedy = reproducible scores). Reproducibility is no longer a
 // HARD requirement (2026-06-25); the diversity retry below auto-perturbs temperature on a
 // collapse, and this env lets the operator raise the BASE temperature if needed.
@@ -401,7 +402,7 @@ async function playFoldOnce(
   // thinking OFF (a simulation, not reasoning), the play's seed, and max_tokens capping the
   // 10-archetype × N-segment output (D-08).
   const callParams: Record<string, unknown> = {
-    model: FOLD_MODEL,
+    model: foldModel(),
     messages,
     response_format: { type: "json_object" },
     enable_thinking: false,
@@ -577,7 +578,7 @@ export async function runFold(
 
   const ai = getQwenClient();
   log.info("fold start", {
-    model: FOLD_MODEL,
+    model: foldModel(),
     segments: segments.length,
     plays: plays.length,
     // R1′b: true when a calibrated audience repaint is threaded in (vs generic archetypes).

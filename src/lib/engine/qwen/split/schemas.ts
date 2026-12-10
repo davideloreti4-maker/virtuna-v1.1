@@ -2,9 +2,9 @@
  * Zod contracts for the MODALITY SPLIT (omni stops watching).
  *
  * Today one omni call both watches and hears. The split runs two:
- *   - the VIDEO leg on QWEN_REASONING_MODEL (flash) — sighted, deaf. It OWNS the time grid,
+ *   - the VIDEO leg on the `split.video` role (flash) — sighted, deaf. It OWNS the time grid,
  *     because it is the leg that can see scene cuts.
- *   - the AUDIO leg on QWEN_OMNI_MODEL (omni) — hears an mp3 with no video attached.
+ *   - the AUDIO leg on the `split.audio` role (omni) — hears an mp3 with no video attached.
  * `merge.ts` folds the two into the shape `OmniAnalysisZodSchema` already accepts, so every
  * downstream consumer (aggregator, fold, Apollo, decode, filmstrip) is untouched by design.
  *

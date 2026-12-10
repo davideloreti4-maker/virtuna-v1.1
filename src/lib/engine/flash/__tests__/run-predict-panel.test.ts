@@ -9,7 +9,7 @@
  * Runner: `node ./node_modules/vitest/vitest.mjs run` (NEVER npm test / npx vitest).
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import type OpenAI from "openai";
 import {
   runPredictPanel,
@@ -18,7 +18,7 @@ import {
   PREDICT_SYSTEM_PROMPT,
   type PredictPanel,
 } from "../run-predict-panel";
-import { QWEN_SEED, QWEN_REASONING_MODEL } from "../../qwen/client";
+import { QWEN_SEED } from "../../qwen/client";
 
 // A sentinel that must NEVER leak into the system prompt (D-07 isolation assertion).
 const SCENARIO = "Will Acme ship the SENTINEL_ROCKET_XQ7 by Q3 2027?";
@@ -159,10 +159,13 @@ describe("runPredictPanel — the determinism envelope (TRUST-03, verbatim from 
     expect((params.response_format as { type: string }).type).toBe("json_object");
   });
 
-  it("routes to the reasoning Flash model (sighted) — never the audio sensor model", async () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("routes to the text.read role's model, read at call time — never the audio sensor model", async () => {
+    vi.stubEnv("QWEN_ROLE_TEXT_READ", "qwen3.8-flash");
     const { client, calls } = makeFakeClient(CANNED_ARRAY);
     await runPredictPanel(SCENARIO, PANEL, undefined, { client });
-    expect(calls[0]!.model).toBe(QWEN_REASONING_MODEL);
+    expect(calls[0]!.model).toBe("qwen3.8-flash");
   });
 });
 
