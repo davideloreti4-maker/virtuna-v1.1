@@ -28,6 +28,7 @@ vi.mock("../use-prepared", () => ({
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
+import { CSS } from "@/app/__tests__/next-look-css";
 import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 import { FUNNEL_V3_ANSWERS_KEY, writeV3Answers, type FunnelV3Answers } from "@/lib/funnel-v3/answers";
 
@@ -244,5 +245,15 @@ describe("FunnelV3", () => {
     render(<FunnelV3 member={false} />);
     expect(screen.getByText("Your niche")).toBeTruthy();
     expect(screen.queryByText("The payment didn't go through. Nothing was charged.")).toBeNull();
+  });
+
+  // Task 17, on a production build: body's `overflow-x: hidden` made it a scroll container, so the phone's pinned bar
+  // never stuck (the button sat after the proof). The page marks its <main>; globals.css clips body there instead.
+  // happy-dom does not lay out, so this holds the two halves together; e2e/funnel-v3.spec.ts measures the bar.
+  it("marks its <main> for the rule that lets the locked screen's bar stick", () => {
+    const { container } = render(<FunnelV3 member={false} />);
+    expect(container.querySelector("main")?.hasAttribute("data-funnel-v3")).toBe(true);
+    const rule = /body:has\(main\[data-funnel-v3\]\)\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
+    expect(rule).toMatch(/overflow-x:\s*clip;/);
   });
 });

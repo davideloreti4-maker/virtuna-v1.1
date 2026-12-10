@@ -1117,6 +1117,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* /start under FUNNEL_V3 (funnel-v3.tsx marks its <main>). `overflow-x: hidden` above makes body a scroll container
+ * that never scrolls, so the locked screen's sticky bar never stuck (production build, 2026-12-10). `clip` cuts the
+ * same overflow without making one, as the landing does. */
+body:has(main[data-funnel-v3]) {
+  overflow-x: clip;
+}
+
 /* Role-based tracking. Large type tightens, small caps open — both in em so the
  * value tracks the size. Components that already set an explicit `tracking-[…]`
  * (≈174 uppercase labels) keep winning via utility specificity; these are the

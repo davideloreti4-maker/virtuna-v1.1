@@ -38,7 +38,12 @@ const useInBrowser = () => useSyncExternalStore(stay, () => true, () => false);
 
 export function FunnelV3({ member }: { member: boolean }) {
   const inBrowser = useInBrowser();
-  return <main className="min-h-dvh bg-background text-foreground">{inBrowser ? <Body member={member} /> : null}</main>;
+  // `data-funnel-v3`: globals.css lets the locked screen's bar stick to the page's scroll on this page alone.
+  return (
+    <main data-funnel-v3="" className="min-h-dvh bg-background text-foreground">
+      {inBrowser ? <Body member={member} /> : null}
+    </main>
+  );
 }
 
 function readAddress(): { step: V3Step | null; pay: V3Pay; payment: string | null } {
