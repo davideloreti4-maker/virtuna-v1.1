@@ -47,11 +47,11 @@ describe("the logo wall", () => {
 
   it("names the platforms, the models in use and the company, each live cell with its mark where one is drawn", () => {
     const live = LOGOS.filter((c) => c.live).map((c) => c.name);
-    expect(live).toEqual(["TikTok", "Instagram", "YouTube", "Qwen", "Gemini", "Attila Labs"]);
+    expect(live).toEqual(["TikTok", "Instagram", "YouTube", "Qwen", "Attila Labs"]);
     // only the models the code calls are "Built on"
-    expect(LOGOS.filter((c) => c.kind === "model").map((c) => c.name)).toEqual(["Qwen", "Gemini"]);
+    expect(LOGOS.filter((c) => c.kind === "model").map((c) => c.name)).toEqual(["Qwen"]);
     // the company is the one the footer's © line names
     expect(WORDS.footer.copyright).toContain("Attila Labs");
-    for (const name of ["TikTok", "Instagram", "YouTube", "Qwen", "Gemini"]) expect(MARKS[name], name).toBeDefined();
+    for (const name of ["TikTok", "Instagram", "YouTube", "Qwen"]) expect(MARKS[name], name).toBeDefined();
   });
 });
