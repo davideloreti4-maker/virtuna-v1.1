@@ -21,6 +21,7 @@ import {
 } from "@/lib/tools/blocks";
 import type { RouterIntent, RouterPanel } from "@/lib/tools/router/decide";
 import type { GeneratorRoute } from "@/lib/tools/router/route-schema";
+import { plainDashes } from "@/lib/tools/plain-dashes";
 
 export interface AskQuestion {
   question: string;
@@ -78,7 +79,13 @@ export const ASK_USER_TOOL = {
   },
 } as const;
 
-const clean = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+const collapse = (v: string): string => v.replace(/\s+/g, " ").trim();
+/**
+ * One line of model-written panel copy, as the creator will read it: whitespace collapsed and no em or en dash
+ * (plain-dashes.ts, the pass emit_card's fields get). Applied before every limit below, so the stored block, the live
+ * panel and the replayed arguments are the same clean text.
+ */
+const clean = (v: unknown): string => (typeof v === "string" ? collapse(plainDashes(collapse(v))) : "");
 
 /** The model's ask_user arguments → the panel's questions, or the one thing to fix (sent back as the tool result). */
 export function parseAskUserArgs(raw: string): { ok: true; questions: AskQuestion[] } | { ok: false; error: string } {
@@ -171,6 +178,8 @@ export function parseAskAnswer(raw: unknown): AskAnswer | null {
   const r = raw as { askId?: unknown; picks?: unknown };
   if (!AskIdSchema.safeParse(r.askId).success) return null;
   if (!Array.isArray(r.picks) || r.picks.length < 1 || r.picks.length > 3) return null;
+  // One pick per question: a repeated `q` would make one question's answer two different answers.
+  if (new Set(r.picks.map((p) => (p as { q?: unknown } | null)?.q)).size !== r.picks.length) return null;
   const picks: AskPick[] = [];
   for (const p of r.picks) {
     const q = (p as { q?: unknown } | null)?.q;
@@ -225,6 +234,7 @@ export type ResolvedAnswer =
  */
 export function resolveAskAnswer(block: AskUserBlock, answer: AskAnswer): ResolvedAnswer | null {
   const { questions } = block.props;
+  if (new Set(answer.picks.map((p) => p.q)).size !== answer.picks.length) return null;
   for (const p of answer.picks) {
     const q = questions[p.q];
     if (!q) return null;

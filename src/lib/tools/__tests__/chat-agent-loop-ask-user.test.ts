@@ -90,6 +90,29 @@ describe("runChatAgentStream: ask_user", () => {
     expect(res.toolCalls).toEqual([{ name: "ask_user", ran: true }, { name: "ask_user", ran: false, note: "second panel" }]);
   });
 
+  it("nothing else the round called runs once the panel is up: a paid read is refused, not gated", async () => {
+    const onBlock = vi.fn();
+    const read: SkillTool = {
+      name: "read_concept", skillKey: "read", billable: "read", primaryArg: "draft",
+      schema: { type: "function", function: { name: "read_concept", parameters: { type: "object", properties: {} } } },
+      run: vi.fn(async () => ({ blocks: [], warnings: [] })),
+    };
+    const bill = billing();
+    const stream = scripted([[call("c1", "ask_user", modelArgs, 0), call("c2", "read_concept", JSON.stringify({ draft: "a concept" }), 1)], [text("never")]]);
+    const res = await runChatAgentStream(input({ onBlock }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks(), read], billing: bill, web: null });
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(read.run).not.toHaveBeenCalled();
+    expect(bill.gate).not.toHaveBeenCalled();
+    expect(onBlock).toHaveBeenCalledTimes(1);
+    expect(res.uiBlocks).toHaveLength(1);
+    // The request's message list is the loop's own, so it holds what was pushed after the round: one result per call.
+    const results = toolResults(stream.mock.calls[0]![0].messages as Msg[]);
+    expect(results.map((m) => m.tool_call_id)).toEqual(["c1", "c2"]);
+    expect(JSON.parse(results[1]!.content!)).toEqual({ error: "the question panel is on screen; nothing else runs this turn" });
+    expect(res.toolCalls).toEqual([{ name: "ask_user", ran: true }, { name: "read_concept", ran: false, note: "after ask_user" }]);
+  });
+
   it("is offered with its directive under the router only", async () => {
     const on = scripted([[text("ok")]]);
     await runChatAgentStream(input(), deps(on));

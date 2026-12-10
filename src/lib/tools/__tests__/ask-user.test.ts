@@ -74,6 +74,26 @@ describe("parseAskUserArgs", () => {
     if (!r.ok) expect(r.error.length).toBeGreaterThan(0);
   });
 
+  it("takes no em or en dash into the panel: question, header, labels and descriptions", () => {
+    const r = parseAskUserArgs(args([q({
+      question: "How many posts a week, 3–5 or more?",
+      header: "Pace — week",
+      options: [{ label: "Reels — short", description: "Reels — vertical" }, { label: "Lives", description: "Live – weekly" }],
+    })]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const [only] = r.questions;
+    expect(only!.question).toBe("How many posts a week, 3 to 5 or more?");
+    expect(JSON.stringify(r.questions)).not.toMatch(/[—–]/);
+    expect(only!.options[0]!.description).toMatch(/^Reels\W+vertical$/i);
+  });
+
+  it("checks the limits on the guarded text, so the stored block always fits its schema", () => {
+    // "3–5 a week" is 10 characters as written and 13 once the range reads "3 to 5": refused, never a block that
+    // fails its own header cap.
+    expect(parseAskUserArgs(args([q({ header: "3–5 a week" })]))).toEqual({ ok: false, error: "question 1: header must be 1 to 12 characters" });
+  });
+
   it("says which question is wrong, so the model can fix exactly that", () => {
     const r = parseAskUserArgs(args([q(), q({ header: "Thirteen char" })]));
     expect(r).toEqual({ ok: false, error: "question 2: header must be 1 to 12 characters" });
@@ -145,6 +165,7 @@ describe("parseAskAnswer", () => {
     ["option 4", { askId: ID, picks: [{ q: 0, options: [4] }] }],
     ["no picks", { askId: ID, picks: [] }],
     ["a pick with no option and no text", { askId: ID, picks: [{ q: 0, options: [], other: "   " }] }],
+    ["two picks for one question", { askId: ID, picks: [{ q: 0, options: [0] }, { q: 0, options: [1] }] }],
     ["nothing", null],
   ])("refuses %s", (_name, raw) => {
     expect(parseAskAnswer(raw)).toBeNull();
@@ -207,6 +228,11 @@ describe("resolveAskAnswer", () => {
   it("two options on a single-choice question resolve to nothing", () => {
     expect(resolveAskAnswer(routerBlock, { askId: ID, picks: [{ q: 0, options: [0, 1] }] })).toBeNull();
     expect(resolveAskAnswer(modelBlock, { askId: ID, picks: [{ q: 0, options: [0, 1] }] })).toBeNull();
+  });
+
+  it("two picks for the same question resolve to nothing", () => {
+    expect(resolveAskAnswer(routerBlock, { askId: ID, picks: [{ q: 0, options: [0] }, { q: 0, options: [1] }] })).toBeNull();
+    expect(resolveAskAnswer(modelBlock, { askId: ID, picks: [{ q: 1, options: [0] }, { q: 1, options: [2] }] })).toBeNull();
   });
 
   it("an option the panel does not have resolves to nothing", () => {

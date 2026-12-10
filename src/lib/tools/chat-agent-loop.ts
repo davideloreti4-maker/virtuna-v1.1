@@ -2061,6 +2061,18 @@ export async function runChatAgentStream(
       // the creator ended. Checked again for each call, since a free tool awaits.
       if (deps.signal?.aborted) break;
       if (input.grounding && call.name === "search_corpus") continue; // already serviced above
+      // A question panel is on screen this round: nothing else the round called runs (a paid analysis skill, a field,
+      // a card, a sheet rewrite, a lookup), since the creator's answer may change it. A second ask_user gets its own
+      // refusal below. Each call still gets its one tool result.
+      if (askedThisTurn && call.name !== ASK_USER_TOOL.function.name) {
+        toolCalls.push({ name: call.name, ran: false, note: "after ask_user" });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({ error: "the question panel is on screen; nothing else runs this turn" }),
+        });
+        continue;
+      }
 
       // In-thread input affordance: the model asks for what a skill needs → emit an `input-request`
       // block (the field) instead of running anything paid inline. The client renders it inline and
