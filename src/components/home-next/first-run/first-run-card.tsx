@@ -1,0 +1,72 @@
+"use client";
+
+import { useRef, useState } from "react";
+
+import { AccountScreen } from "@/components/funnel-v3/account-screen";
+import { cardOf, uploadRowOf } from "@/lib/funnel-v3/first-run-state";
+import { cn } from "@/lib/utils";
+
+import { FIRST_RUN_CARD, FirstTestCard, NicheCard, ProblemCard } from "./first-test-card";
+import { useFirstRun } from "./first-run-provider";
+
+/**
+ * The first Test card (spec part 2, "Home after paying" 3), or in its place the niche card (no account), the problem
+ * card (thin / failed), or part 1's account step inline ("Add your account instead", "Use a different @").
+ */
+export function FirstRunCard() {
+  const f = useFirstRun();
+  const [mode, setMode] = useState<"card" | "niche" | "account">("card");
+  const picker = useRef<HTMLInputElement>(null);
+  // Home never renders on the server (the shell's auth guard): the clock is safe at first render.
+  const [now] = useState(() => new Date());
+  if (!f.read) return null;
+  const fr = f.read;
+
+  if (mode === "account") {
+    return (
+      <section className={cn(FIRST_RUN_CARD, "p-4")}>
+        <AccountScreen
+          platform={fr.platform ?? undefined}
+          onDone={(a) => {
+            void f.addAccount(a).then(() => setMode("card"));
+          }}
+          onNoAccount={() => setMode("niche")}
+        />
+      </section>
+    );
+  }
+  const card = cardOf(fr, f.local, now);
+  if (mode === "niche" || card.kind === "niche") {
+    return (
+      <NicheCard
+        ready={fr.plan}
+        onGive={async (d) => {
+          const ok = await f.giveNiche(d);
+          if (ok) setMode("card");
+          return ok;
+        }}
+        onAccount={() => setMode("account")}
+      />
+    );
+  }
+  if (card.kind === "problem") {
+    return <ProblemCard problem={card.problem} onOtherHandle={() => setMode("account")} onDescribe={() => setMode("niche")} onRetry={() => void f.retryBuild()} />;
+  }
+  return (
+    <>
+      <input
+        ref={picker}
+        type="file"
+        accept="video/*"
+        hidden
+        data-first-run-picker=""
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void f.pickVideo(file);
+        }}
+      />
+      <FirstTestCard card={card} upload={uploadRowOf(fr, f.local)} onOpen={f.openResult} onRetry={f.retryTest} onPick={() => picker.current?.click()} />
+    </>
+  );
+}

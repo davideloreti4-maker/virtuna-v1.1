@@ -6,6 +6,7 @@ import { AuthGuard } from "@/components/app/auth-guard";
 import { NextShellSkeleton } from "./shell-ghosts";
 import { useCommandItems } from "@/components/app/use-command-items";
 import { GuideBuildProvider } from "@/components/guide/guide-build-provider";
+import { BuildSheet } from "@/components/home-next/first-run/build-sheet";
 import { FirstRunProvider } from "@/components/home-next/first-run/first-run-provider";
 import { GuideLayer } from "@/components/guide/guide-layer";
 import { CommandPalette } from "@/components/primitives/CommandPalette";
@@ -286,6 +287,8 @@ export function NextShell({ children }: { children: React.ReactNode }) {
               exactFirst
             />
           </div>
+          {/* The build sheet, once: the status line, the face and a toast open it on any page. */}
+          <BuildSheet />
         </FirstRunProvider>
       </GuideBuildProvider>
     </AuthGuard>
