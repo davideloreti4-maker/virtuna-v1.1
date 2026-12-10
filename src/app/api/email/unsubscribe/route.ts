@@ -36,7 +36,7 @@ const BODY: Record<Outcome, string> = {
 };
 
 const PAGE = (body: string) =>
-  `<!doctype html><meta name="viewport" content="width=device-width"><title>Attila</title><body style="font:16px/24px -apple-system,Inter,Arial,sans-serif;padding:40px 20px;max-width:480px;margin:auto">${body}</body>`;
+  `<!doctype html><meta name="viewport" content="width=device-width"><title>Attila</title><style>h1{line-height:1.2}</style><body style="font:16px/24px -apple-system,Inter,Arial,sans-serif;padding:40px 20px;max-width:480px;margin:auto">${body}</body>`;
 
 const html = (body: string, status: number) =>
   new Response(PAGE(body), { status, headers: { "content-type": "text/html; charset=utf-8" } });
