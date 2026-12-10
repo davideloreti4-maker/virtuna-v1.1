@@ -1,8 +1,8 @@
 // src/lib/run-steps/__tests__/derive.test.ts
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import type { StepKind } from "@/lib/tools/chat-steps";
 import { join } from "node:path";
+import type { StepKind } from "@/lib/tools/chat-steps";
 import {
   GROUNDING_STAGE,
   REACT_PHASES,

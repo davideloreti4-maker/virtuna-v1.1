@@ -6,12 +6,14 @@ create table if not exists public.chat_live_tool_calls (
   calls integer not null default 0 check (calls >= 0)
 );
 alter table public.chat_live_tool_calls enable row level security;
+-- RLS does not cover TRUNCATE (or the table-level grants Supabase gives every new table): only service_role touches it.
+revoke all on table public.chat_live_tool_calls from public, anon, authenticated;
 
 create or replace function public.claim_chat_live_call(p_cap integer)
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_calls integer;
