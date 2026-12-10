@@ -66,7 +66,7 @@ const defaultComplete: FoldComplete = async (system, user, signal) => {
       temperature: 0.2,
       seed: QWEN_SEED,
       max_tokens: 1_200,
-      enable_thinking: false, // DashScope extension: qwen3.8-flash thinks when the field is missing (roles.ts)
+      enable_thinking: false, // DashScope extension: qwen3.8-flash thinks when the field is missing: a small JSON call 2–3x slower, max_tokens ignored, measured 2026-12-06
     } as never,
     { signal },
   );

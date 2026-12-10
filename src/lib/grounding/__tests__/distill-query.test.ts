@@ -1,4 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
+
+// The provider client is the one I/O boundary, so it is the only thing replaced; the request the
+// default completer builds is the real code's.
+const model = vi.hoisted(() => ({ create: vi.fn() }));
+
+vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/engine/qwen/client")>()),
+  getQwenClient: () => ({ chat: { completions: { create: model.create } } }),
+}));
+
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { DISTILL_THRESHOLD, distillSearchQuery } from "../distill-query";
 
 const LONG_ASK =
@@ -6,6 +17,21 @@ const LONG_ASK =
   "lets you simulate how your personal audience will react to your video before you post it";
 
 describe("distillSearchQuery", () => {
+  /**
+   * qwen3.8-flash thinks when `enable_thinking` is missing: a small JSON call 2–3x slower, `max_tokens`
+   * ignored (measured 2026-12-06). The default request must send it off, on the utility role's model.
+   */
+  it("the default request asks the utility model, thinking off", async () => {
+    model.create.mockReset();
+    model.create.mockResolvedValue({
+      choices: [{ message: { content: '{"query": "AI audience simulation tool"}' }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    });
+    await distillSearchQuery(LONG_ASK);
+    expect(model.create).toHaveBeenCalledTimes(1);
+    expect(model.create.mock.calls[0]![0]).toMatchObject({ model: roleModel("utility"), enable_thinking: false });
+  });
+
   it("passes short queries through without calling the LLM", async () => {
     const complete = vi.fn();
     const out = await distillSearchQuery("high protein breakfast", { complete });
