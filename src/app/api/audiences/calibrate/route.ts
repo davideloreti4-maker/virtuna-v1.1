@@ -53,7 +53,7 @@ import { createLogger } from "@/lib/logger";
 import { freeBuildRefusal, payingNow } from "@/lib/billing/free-build";
 import { clientIpOf } from "@/lib/funnel-next/client-ip";
 import { PAY_FIRST_REFUSAL, spendFreeBuild } from "@/lib/funnel-next/ip-bucket";
-import { funnelModeOf, funnelOnInRequest } from "@/lib/funnel-next/switch";
+import { funnelModeOf, funnelOnInRequest, funnelV3OnInRequest } from "@/lib/funnel-next/switch";
 import { fillProfileFromBuild } from "@/lib/guide/profile-from-build";
 import { metered, noteUsageUser } from "@/lib/billing/usage-context";
 
@@ -200,11 +200,13 @@ async function handlePost(request: Request): Promise<Response> {
   if (refusal) return Response.json(refusal, { status: 402 });
 
   // ── (2c) The funnel's per-IP daily free builds (spec 2026-12-07 handle-first). A new anonymous session is a new
-  //    user, so the per-user gate above cannot cap a visitor who clears their cookies. Only while the funnel is on
-  //    for this browser, and only before payment; every build started spends one, a failed read included (each is
-  //    a scrape). Fails open, like rateLimitGuard.
+  //    user, so the per-user gate above cannot cap a visitor who clears their cookies. Only while either funnel is
+  //    on for this browser (v2 answers off while v3 is on, so v3 is asked too: a funnel_v3 cookie is no way around
+  //    the cap), and only before payment; every build started spends one, a failed read included (each is a
+  //    scrape). Fails open, like rateLimitGuard.
+  const cookieHeader = request.headers.get("cookie");
   if (
-    funnelOnInRequest(funnelModeOf(process.env.FUNNEL_V2), request.headers.get("cookie")) &&
+    (funnelOnInRequest(funnelModeOf(process.env.FUNNEL_V2), cookieHeader) || funnelV3OnInRequest(cookieHeader)) &&
     !(await payingNow(supabase, user.id)) &&
     (await spendFreeBuild(clientIpOf(request.headers))) === "over"
   ) {
