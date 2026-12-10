@@ -45,7 +45,7 @@ export function EditorHeader({ title, bare = false, canUndo, canRedo, onUndo, on
   return (
     <header
       data-part="editor-header" inert={inert}
-      className="fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex h-[calc(env(safe-area-inset-top)+var(--mobile-nav-band,46px))] shrink-0 items-center gap-2 bg-background px-4 pt-[env(safe-area-inset-top)] md:static md:z-auto md:h-[68px] md:bg-transparent md:pl-3 md:pr-7 md:pt-0"
+      className="fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex h-[calc(env(safe-area-inset-top)+var(--mobile-nav-band,46px))] shrink-0 items-center gap-2 bg-background px-4 pt-[calc(env(safe-area-inset-top)+var(--bar-room,0px))] md:static md:z-auto md:h-[68px] md:bg-transparent md:pl-3 md:pr-7 md:pt-0"
     >
       <IconButton aria-label="Back" onClick={back}>
         <BackIcon aria-hidden />

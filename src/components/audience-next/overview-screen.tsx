@@ -111,7 +111,7 @@ export function OverviewScreen({ state }: { state: OverviewState }) {
   return (
     <div data-testid="audience-overview" className="flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
       <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12">
-        <header className="flex h-11 items-center gap-3 pl-1 max-md:mt-1.5 md:h-auto md:pb-[22px] md:pl-0 md:pt-11">
+        <header className="flex h-11 items-center gap-3 pl-1 max-md:mt-3 md:h-auto md:pb-[22px] md:pl-0 md:pt-11">
           <div data-part="opener" className="flex shrink-0 md:hidden">
             <MenuButton variant="picture" />
           </div>
