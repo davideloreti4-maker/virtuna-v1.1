@@ -8,7 +8,8 @@ values
   ('00000000-0000-4000-8000-00000000f301', 'authenticated', 'authenticated', null, true, now(), now(), null),
   ('00000000-0000-4000-8000-00000000f302', 'authenticated', 'authenticated', null, true, now(), now(), null),
   ('00000000-0000-4000-8000-00000000f303', 'authenticated', 'authenticated', 'kept@example.com', false, now(), now(), now()),
-  ('00000000-0000-4000-8000-00000000f304', 'authenticated', 'authenticated', 'gone@example.com', false, now(), now(), now());
+  ('00000000-0000-4000-8000-00000000f304', 'authenticated', 'authenticated', 'gone@example.com', false, now(), now(), now()),
+  ('00000000-0000-4000-8000-00000000f305', 'authenticated', 'authenticated', 'leaving@example.com', false, now(), now(), now());
 
 -- f301: email given 2 h before "now" (due). f302: 10 min before (not yet due). f303: due by time, but on a paid plan.
 insert into public.funnel_leads (user_id, goal, platform, handle, email, email_at)
@@ -18,11 +19,13 @@ values
   ('00000000-0000-4000-8000-00000000f303', 'grow', 'tiktok', 'kept', 'lead@example.com', '2000-01-01 00:00:00+00');
 
 -- f303's $1 trial: started 50 h before "now", ends 22 h after it. f304: the same window, but the membership went
--- invalid (the webhook's went_invalid: tier 'free', status 'cancelled', the window left as it was).
-insert into public.user_subscriptions (user_id, virtuna_tier, status, is_trial, trial_started_at, trial_ends_at)
+-- invalid (the webhook's went_invalid: tier 'free', status 'cancelled', the window left as it was). f305: the same
+-- window, still active on starter, but cancelled at period end (the membership stays valid until the trial ends).
+insert into public.user_subscriptions (user_id, virtuna_tier, status, is_trial, trial_started_at, trial_ends_at, cancel_at_period_end)
 values
-  ('00000000-0000-4000-8000-00000000f303', 'starter', 'active', true, '1999-12-31 00:00:00+00', '2000-01-02 00:00:00+00'),
-  ('00000000-0000-4000-8000-00000000f304', 'free', 'cancelled', true, '1999-12-31 00:00:00+00', '2000-01-02 00:00:00+00');
+  ('00000000-0000-4000-8000-00000000f303', 'starter', 'active', true, '1999-12-31 00:00:00+00', '2000-01-02 00:00:00+00', false),
+  ('00000000-0000-4000-8000-00000000f304', 'free', 'cancelled', true, '1999-12-31 00:00:00+00', '2000-01-02 00:00:00+00', false),
+  ('00000000-0000-4000-8000-00000000f305', 'starter', 'active', true, '1999-12-31 00:00:00+00', '2000-01-02 00:00:00+00', true);
 
 do $$
 declare
@@ -45,6 +48,8 @@ begin
   assert claimed = '00000000-0000-4000-8000-00000000f303', 'a cancelled trial is never claimed';
   assert (select trial_reminder_sent_at from public.user_subscriptions where user_id = '00000000-0000-4000-8000-00000000f304')
     is null, 'the cancelled trial is not stamped';
+  assert (select trial_reminder_sent_at from public.user_subscriptions where user_id = '00000000-0000-4000-8000-00000000f305')
+    is null, 'a trial cancelled at period end is never claimed';
   assert mail = 'kept@example.com', 'the confirmed account email first';
   select count(*) into n from public.claim_trial_reminders('2000-01-01 02:00:00+00', 10);
   assert n = 0, 'a reminder is claimed once';

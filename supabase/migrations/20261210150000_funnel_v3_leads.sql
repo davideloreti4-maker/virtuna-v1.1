@@ -60,8 +60,9 @@ as $$
 $$;
 
 -- The trial reminder (every $1 trial): due within 24 h, the plan still trialing and not cancelled (went_invalid sets
--- tier 'free' + status 'cancelled'), not sent. The address: the confirmed account email, else the funnel's, else
--- Whop's buyer email.
+-- tier 'free' + status 'cancelled'; a cancel at period end keeps the row active until then, so cancel_at_period_end
+-- counts too: GET /api/settings/plan-state catches it up from Whop, the webhook and the daily sync never write it),
+-- not sent. The address: the confirmed account email, else the funnel's, else Whop's buyer email.
 create or replace function public.claim_trial_reminders(p_now timestamptz, p_limit int)
 returns table (user_id uuid, trial_ends_at timestamptz, virtuna_tier text, email text)
 language sql
@@ -76,6 +77,7 @@ as $$
        and s.trial_started_at <= p_now
        and s.status = 'active'
        and s.virtuna_tier in ('starter', 'pro', 'studio')
+       and coalesce(s.cancel_at_period_end, false) = false
        and s.trial_reminder_sent_at is null
      order by s.trial_ends_at
      limit p_limit
