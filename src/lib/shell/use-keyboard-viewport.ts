@@ -22,6 +22,34 @@ const TAP_MAX_MS = 500;
 /** The marker on a docked field's place (the composer's dock): its text fields focus without the page moving. */
 export const KEYBOARD_DOCK = "data-keyboard-dock";
 
+/** Where the keyboard's cover on this screen is remembered (see `useKeyboardViewport`, round 5). */
+const INSET_KEY = "maven-kb-inset";
+/** The first guess at the keyboard's cover, as a share of the page's height, before it has been up once on
+ *  this screen (the iPhone 17's in iOS 26.2 Safari: 337 of 714, measured). Safari's own number corrects it. */
+const KEYBOARD_GUESS = 0.47;
+/** How long a guessed keyboard may take to show up before the guess is taken back (a hardware keyboard). */
+const KEYBOARD_WAIT_MS = 900;
+
+function insetKey(): string {
+  const el = document.documentElement;
+  return `${INSET_KEY}:${screen.width}x${screen.height}:${el.clientWidth > el.clientHeight ? "l" : "p"}`;
+}
+function rememberedInset(): number | null {
+  try {
+    const v = Number(window.localStorage.getItem(insetKey()));
+    return Number.isFinite(v) && v > KEYBOARD_MIN ? v : null;
+  } catch {
+    return null;
+  }
+}
+function rememberInset(px: number): void {
+  try {
+    window.localStorage.setItem(insetKey(), String(px));
+  } catch {
+    // Storage blocked: the guess serves each time.
+  }
+}
+
 /** iOS and iPadOS (which says it is a Mac, with a touch screen): the browsers that pan the page for their keyboard. */
 function isIOS(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -60,6 +88,17 @@ function dockedField(target: EventTarget | null): HTMLTextAreaElement | HTMLInpu
  * and Safari's bars cover, the docked field rises by it (`[data-keyboard-dock]`, globals.css) and the
  * scrolling content gets as much room at its end (`data-part="keyboard-room"`), so its last line can
  * still come up above the field.
+ *
+ * Round 5 (owner 2026-12-10, "page movement when opening and closing the keyboard is not smooth"; measured
+ * in the iOS 26.2 simulator with a frame-by-frame film and a timing probe): Safari reports the keyboard
+ * once, with its final size, when it is already ~60% up (and ~500 ms after it is down), never along the
+ * way. Waiting for that left the field under the rising keyboard for a moment. And around the keyboard
+ * Safari shows a still picture of the page: after a focus, until the keyboard starts (~200 ms in the
+ * simulator; the page's second frame after the focus); after the focus leaves, for the keyboard's first
+ * ~90 ms down. So a focus on a docked field raises the field in that second frame, as the keyboard starts,
+ * by the keyboard's cover remembered from its last time up on this screen (a guess the first time;
+ * Safari's number corrects it), on the keyboard's own measured curve; going down it starts at once, on a
+ * curve that has it about where the keyboard's top is when the page shows again (globals.css).
  */
 export function useKeyboardViewport(): void {
   useEffect(() => {
@@ -71,6 +110,10 @@ export function useKeyboardViewport(): void {
     // (the frame then sat higher, cut at the top, with a gap above the toolbar: seen in the simulator).
     // The app never scrolls the page itself (the frame does), so it goes back to the top.
     let settling = false;
+    // Raised on a guess (round 5): the keyboard is on its way and Safari has not told its size yet.
+    let guessed = false;
+    let guessCheck = 0;
+    let raiseFrame = 0;
     const clear = () => {
       root.classList.remove("kb-open");
       root.style.removeProperty("--vv-top");
@@ -87,12 +130,20 @@ export function useKeyboardViewport(): void {
       const open = typing && vv.scale < 1.01 && layout - vv.height > KEYBOARD_MIN;
       if (open) {
         settling = true;
+        guessed = false;
         root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
         // The page's foot under the keyboard and Safari's bars (none of it when Safari panned the page).
-        root.style.setProperty("--kb-inset", `${Math.max(0, Math.round(layout - vv.height - vv.offsetTop))}px`);
+        const inset = Math.max(0, Math.round(layout - vv.height - vv.offsetTop));
+        root.style.setProperty("--kb-inset", `${inset}px`);
         root.classList.add("kb-open");
+        if (vv.offsetTop === 0) rememberInset(inset);
         return;
       }
+      // Raised on a guess and still typing: the keyboard is on its way, its size not told yet.
+      if (guessed && typing) return;
+      guessed = false;
+      cancelAnimationFrame(raiseFrame);
+      raiseFrame = 0;
       if (root.classList.contains("kb-open")) clear();
       // While the keyboard slides away the events keep coming: put the page back each time until
       // it stays at the top with the whole window shown again.
@@ -115,9 +166,46 @@ export function useKeyboardViewport(): void {
       if (typingInto(e.relatedTarget as Element | null)) schedule();
       else apply(false);
     };
+    const ios = isIOS();
+    // A docked field takes the focus (round 5): on iOS the keyboard comes, so the field starts rising with it,
+    // by the cover remembered for this screen (a guess the first time). Not when it is up already.
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target;
+      const layout = document.documentElement.clientHeight || window.innerHeight;
+      if (
+        ios &&
+        !root.classList.contains("kb-open") &&
+        target instanceof Element &&
+        typingInto(target) &&
+        target.closest(`[${KEYBOARD_DOCK}]`) &&
+        layout - vv.height <= KEYBOARD_MIN
+      ) {
+        guessed = true;
+        settling = true;
+        const inset = rememberedInset() ?? Math.round(layout * KEYBOARD_GUESS);
+        // The second frame: the first comes before Safari's still picture, the second as the keyboard starts.
+        cancelAnimationFrame(raiseFrame);
+        raiseFrame = requestAnimationFrame(() => {
+          raiseFrame = requestAnimationFrame(() => {
+            raiseFrame = 0;
+            if (!guessed || root.classList.contains("kb-open")) return;
+            root.style.setProperty("--vv-top", "0px");
+            root.style.setProperty("--kb-inset", `${inset}px`);
+            root.classList.add("kb-open");
+          });
+        });
+        // No keyboard after all (a hardware one): the next look at the viewport takes the guess back.
+        window.clearTimeout(guessCheck);
+        guessCheck = window.setTimeout(() => {
+          guessed = false;
+          apply();
+        }, KEYBOARD_WAIT_MS);
+      }
+      schedule();
+    };
     vv.addEventListener("resize", applyNow);
     vv.addEventListener("scroll", schedule);
-    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
 
     // The tap on a docked field (iOS only): the browser's own focus would pan the page.
@@ -147,7 +235,6 @@ export function useKeyboardViewport(): void {
         // An input type without a selection (email, number): the browser's place stays.
       }
     };
-    const ios = isIOS();
     if (ios) {
       document.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
       // Not passive: the browser's focus is cancelled here.
@@ -157,7 +244,9 @@ export function useKeyboardViewport(): void {
     return () => {
       vv.removeEventListener("resize", applyNow);
       vv.removeEventListener("scroll", schedule);
-      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusin", onFocusIn);
+      window.clearTimeout(guessCheck);
+      cancelAnimationFrame(raiseFrame);
       document.removeEventListener("focusout", onFocusOut);
       if (ios) {
         document.removeEventListener("touchstart", onTouchStart, { capture: true });

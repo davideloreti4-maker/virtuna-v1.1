@@ -13,10 +13,10 @@ import { join } from 'node:path';
 //      three pieces of glass over the page, no band behind them. Its blur is the one
 //      inline `GLASS` style object in glass.tsx, which every glass part spreads; no
 //      other shell file filters the backdrop, and the drawer (an opaque panel) none.
-//      Since owner 2026-12-10 (the Claude app's scroll edges) glass.tsx holds two more:
-//      `EDGE_BLUR_SOFT` and `EDGE_BLUR_DEEP`, the blurs of `ScrollEdge`, the page going
-//      soft under the header and in the gap under the field. Still glass.tsx only, still
-//      named objects only.
+//      Since owner 2026-12-10 (the Claude app's scroll edges) glass.tsx holds three more:
+//      `EDGE_BLUR_SOFT`, `EDGE_BLUR_DEEP` and `EDGE_BLUR_FAINT`, the blurs of `ScrollEdge`,
+//      the page going soft under the header and around the field. Still glass.tsx only,
+//      still named objects only.
 //      Lightning CSS strips `backdrop-filter` from classes, so it can only appear as
 //      an inline style (a class would silently draw nothing: refused too), which
 //      makes this greppable.
@@ -39,7 +39,7 @@ function code(file: string): string {
 /** The inline style objects that may filter the backdrop: the header's glass (owner 2026-12-09, Claude app
  *  header) and the scroll edge's blur (owner 2026-12-10). */
 const GLASS_FILE = 'glass.tsx';
-const GLASS_OBJECT = /export const (?:GLASS|EDGE_BLUR_SOFT|EDGE_BLUR_DEEP): React\.CSSProperties = \{[^}]*\};/g;
+const GLASS_OBJECT = /export const (?:GLASS|EDGE_BLUR_SOFT|EDGE_BLUR_DEEP|EDGE_BLUR_FAINT): React\.CSSProperties = \{[^}]*\};/g;
 
 /** A Tailwind backdrop utility (`backdrop-blur-xl`, …) or an arbitrary `[backdrop-…]` property. */
 const BLUR_CLASS = /\bbackdrop-|\[backdrop/;
@@ -72,6 +72,7 @@ describe('shell: tokens only', () => {
       'export const GLASS: React.CSSProperties = { backdropFilter: "blur(24px) saturate(1.6)", WebkitBackdropFilter: "blur(24px) saturate(1.6)" };',
       'export const EDGE_BLUR_SOFT: React.CSSProperties = { backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)" };',
       'export const EDGE_BLUR_DEEP: React.CSSProperties = { backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" };',
+      'export const EDGE_BLUR_FAINT: React.CSSProperties = { backdropFilter: "blur(0.75px)", WebkitBackdropFilter: "blur(0.75px)" };',
     ]);
     expect(src.replace(GLASS_OBJECT, '')).not.toMatch(/backdrop/i);
   });

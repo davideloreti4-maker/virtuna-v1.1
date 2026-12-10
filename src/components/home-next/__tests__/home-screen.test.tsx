@@ -95,15 +95,17 @@ describe("HomeScreen — greeting and field", () => {
     // reaches the page; the field itself takes taps.
     expect(dock.className).not.toMatch(/\bbg-|before:/);
     expect(dock).toHaveClass("pointer-events-none");
-    // As the Claude app's (owner 2026-12-10, measured): nothing over the page above the field; on a phone
-    // the gap under it (the dock's 8, its width) shows the page faint and soft (`ScrollEdge`). A tap on
-    // the field focuses it without Safari panning the page (`data-keyboard-dock`).
+    // As the Claude app's (owner 2026-12-10, measured): on a phone the page goes a little dim and soft from
+    // 20 above the field and fades out under it to the dock's foot, the dock's width (`ScrollEdge`). The
+    // edge lies inside the dock's box (Safari blurs a backdrop only there): the dock reaches 20 above the
+    // field on a phone, its layout as before (`-mt-5 pt-5`). A tap on the field focuses it without Safari
+    // panning the page (`data-keyboard-dock`).
     const edge = dock.querySelector<HTMLElement>('[data-part="edge-bottom"]');
     expect(edge).not.toBeNull();
-    expect(edge).toHaveClass("absolute", "-inset-x-2", "top-full", "h-2", "-z-10", "md:hidden", "pointer-events-none");
+    expect(edge).toHaveClass("absolute", "-inset-x-2", "-top-5", "-bottom-2", "-z-10", "md:hidden", "pointer-events-none");
     expect(edge!.parentElement).toContainElement(screen.getByTestId("slot"));
     expect(edge!.parentElement).toHaveClass("relative");
-    expect(dock.className).not.toMatch(/\bpt-/);
+    expect(dock).toHaveClass("-mt-5", "pt-5", "md:mt-0", "md:pt-0");
     expect(dock).toHaveAttribute("data-keyboard-dock");
     expect(screen.getByTestId("slot").parentElement).toHaveClass("pointer-events-auto");
     // The page above it grows, so the dock sits at the bottom of the screen when the page is short.

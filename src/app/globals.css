@@ -517,8 +517,12 @@
      its project and artifact cards); a floating layer sits lighter at #303030 (surface-popover:
      the message field, menus, dialogs). Text is white at .93 / .57 / .40; hover and selected are
      white 7.5% and 15% (ghost-hover, ghost-selected); the primary fill is #efefef. */
-  --color-background: #151515; /* the Claude iOS app's page, owner 2026-12-09 (was #191919) */
-  --color-sidebar: #111111; /* its menu, darker than the page, owner 2026-12-09 (was #1f1f1f) */
+  /* Desktop: the Claude desktop app's (owner 2026-12-10, per platform, measured on its screenshots): the
+     page #191919 and the sidebar lighter than the page (#232323 measured; #212121 here, two steps under it,
+     so grey text on a lit row keeps 4.5:1). The phone takes the Claude iOS app's page and menu (the
+     @media rule after this block). */
+  --color-background: #191919;
+  --color-sidebar: #212121;
   --color-surface: #1f1f1f;
   --color-float: #303030;
   --color-surface-elevated: #303030;
@@ -576,6 +580,16 @@
   --font-weight-semibold: 540;
   --font-weight-bold: 620;
   --font-weight-extrabold: 700;
+}
+
+/* The phone's page and menu, the Claude iOS app's (owner 2026-12-09, measured on its screenshots; per
+   platform since 2026-12-10): the page #151515, the menu #111111, darker than the page. From md up the
+   dark block's desktop values hold. */
+@media (max-width: 767.98px) {
+  :root[data-look="next"][data-theme="dark"] {
+    --color-background: #151515;
+    --color-sidebar: #111111;
+  }
 }
 
 /* More contrast, new look. The legacy block at the end of this file sets white hairlines on
@@ -1601,12 +1615,25 @@ body:has(> [data-app-frame]) {
 html.kb-open [data-keyboard-dock] {
   transform: translateY(calc(var(--kb-inset, 0px) * -1));
 }
+/* The keyboard's own motion, from a frame-by-frame film of it in the iOS 26.2 simulator (owner 2026-12-10,
+   "not smooth"): up in 290 ms, fast from the start (its fitted curve; the field starts with it,
+   use-keyboard-viewport, 20 ms behind so the page's first frame after Safari's still picture has the
+   field where the keyboard's top is). Down it is quick (~130 ms) and Safari shows a still picture of the page for its
+   first ~90 ms: from the moment the focus leaves, an even curve has the field about where the keyboard's
+   top is when the page shows again, then on its heels. The field and the room under the thread ride on
+   them together (the transition of the state being entered applies). */
 @media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
   [data-keyboard-dock] {
-    transition: transform 300ms var(--ease-out-quart);
+    transition: transform 200ms cubic-bezier(0.35, 0, 0.45, 1);
   }
   [data-part="keyboard-room"] {
-    transition: height 300ms var(--ease-out-quart);
+    transition: height 200ms cubic-bezier(0.35, 0, 0.45, 1);
+  }
+  html.kb-open [data-keyboard-dock] {
+    transition: transform 290ms cubic-bezier(0.36, 0.53, 0.18, 0.9) 20ms;
+  }
+  html.kb-open [data-part="keyboard-room"] {
+    transition: height 290ms cubic-bezier(0.36, 0.53, 0.18, 0.9) 20ms;
   }
 }
 /* The phone's keyboard (owner 2026-12-09, `useKeyboardViewport` in src/lib/shell). When Safari does pan

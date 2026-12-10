@@ -120,6 +120,11 @@ function FaceBlock({ face }: { face: HomeFace }) {
   );
 }
 
+/** Home's dock: the field alone, the Claude app's 8 at the phone's sides and foot. `-mt-5 pt-5` on a phone: the
+ *  bottom edge starts 20 above the field (`EDGE_LEAD`) and must lie inside the dock's box (Safari blurs a
+ *  backdrop only there), with the layout as before. */
+const DOCK = "pointer-events-none sticky bottom-0 z-[1] -mx-4 -mt-5 px-2 pt-5 pb-[8px] md:mt-0 md:px-4 md:pt-0 md:pb-[24px]";
+
 /** The tile of a row whose summary is not in yet: the plain chat mark. */
 const PLAIN_TILE: ChatTileData = { lead: "chat", frame: null, still: null };
 
@@ -228,11 +233,11 @@ export function HomeScreen({
             {!slashOpen && guide("mt-8 max-w-[560px]")}
           </div>
           {/* As Home's dock: the field alone, the Claude app's 8 at the phone's sides and foot, the
-              page faint and soft in the gap under it on a phone (`ScrollEdge`, owner 2026-12-10). */}
-          <div data-part="dock" data-keyboard-dock="" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
+              page fading out under it on a phone (`ScrollEdge`, owner 2026-12-10). */}
+          <div data-part="dock" data-keyboard-dock="" className={DOCK}>
             <div className="pointer-events-auto relative">
               {field}
-              <ScrollEdge side="bottom" className="absolute -inset-x-2 top-full h-2 -z-10 md:hidden" />
+              <ScrollEdge side="bottom" foot="8px" className="absolute -inset-x-2 -top-5 -bottom-2 -z-10 md:hidden" />
             </div>
           </div>
         </div>
@@ -305,13 +310,13 @@ export function HomeScreen({
         {/* The dock: the field alone, floating. No band behind it (owner 2026-12-09: the band cut the
             carousel off). As the Claude app's (owner 2026-12-10, measured on its screenshots): the
             page stays sharp right up to the field, shows soft through the field's light glass, and
-            in the gap under the field on a phone only faint and soft, so no card shows sharp there
-            (`ScrollEdge`). Taps outside the field go through to the page. `data-keyboard-dock`: a tap
+            under the field on a phone fading out to the page's foot, so no card shows sharp there and no
+            line shows (`ScrollEdge`). Taps outside the field go through to the page. `data-keyboard-dock`: a tap
             on the field brings the keyboard up without Safari panning the page (use-keyboard-viewport). */}
-        <div data-part="dock" data-keyboard-dock="" className="pointer-events-none sticky bottom-0 z-[1] -mx-4 px-2 pb-[8px] md:px-4 md:pb-[24px]">
+        <div data-part="dock" data-keyboard-dock="" className={DOCK}>
           <div className="pointer-events-auto relative mx-auto mt-2 w-full max-w-[720px]">
             {field}
-            <ScrollEdge side="bottom" className="absolute -inset-x-2 top-full h-2 -z-10 md:hidden" />
+            <ScrollEdge side="bottom" foot="8px" className="absolute -inset-x-2 -top-5 -bottom-2 -z-10 md:hidden" />
           </div>
         </div>
       </div>

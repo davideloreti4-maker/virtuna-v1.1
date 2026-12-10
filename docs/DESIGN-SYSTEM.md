@@ -242,7 +242,7 @@ default (owner ruling 2026-12-05; light was the default until then): the server 
 `data-theme="dark"` and the head script repaints light only when Light, or Match system on a light
 system, is stored (`src/lib/theme/theme.ts`, `DEFAULT_THEME`). The landing at `/` is dark only
 (owner 2026-12-05): page `#111111`, bands `#0a0a0a`, the app windows it shows at `#191919` (its own
-values, kept when the app's ground went to `#151515` on 2026-12-09), so they stand a step above the
+the app's desktop ground), so they stand a step above the
 page with no glow (`landing.module.css` `.root`). Until
 cut-over both exist. With the flag on, the root layout renders
 `<html data-look="next" data-theme="light|dark">` and the scoped blocks in `globals.css`
@@ -258,8 +258,8 @@ landmarks, chrome screenshots) and `scripts/next-look-compare.cjs` compares two 
 
 | Token | Role | Light | Dark |
 |---|---|---|---|
-| `--color-background` | ground | `#f9f9f7` | `#151515` |
-| `--color-sidebar` | the desktop sidebar's panel, edged by a hairline, and the phone's menu | `#f2f1ee` | `#111111` |
+| `--color-background` | ground (dark: desktop; the phone's is `#151515`) | `#f9f9f7` | `#191919` |
+| `--color-sidebar` | the desktop sidebar's panel, edged by a hairline, and the phone's menu (dark phone: `#111111`) | `#f2f1ee` | `#212121` |
 | `--color-surface` | card | `#ffffff` | `#1f1f1f` |
 | `--color-float` | floating layer: message field, popover and menu, dialog, sheet, toast (it wears the float shadow) | `#ffffff` | `#303030` |
 | `--color-surface-elevated` | raised control on a card, tooltip | `#f0efec` | `#303030` |
@@ -297,9 +297,11 @@ the message field's controls are ghosts in both. In light both fills are white. 
 that wears `--shadow-float` takes `bg-float`; a part inside it painted "the panel's colour" (a
 segment's lit option, a cut-out ring) takes it too.
 
-The dark ground and the sidebar are the Claude iOS app's (owner 2026-12-09, measured on its
-screenshots): the page `#151515`, the menu `#111111`, darker than the page, on the phone and on the
-desktop sidebar alike.
+The dark ground and the sidebar follow the platform (owner 2026-12-10: the phone is the Claude iOS app,
+the desktop the Claude desktop app, each on every screen). Desktop, measured on Claude desktop: the page
+`#191919`, the sidebar lighter than the page (`#232323` measured, `#212121` here so grey text on a lit row
+keeps 4.5:1). Phone, measured on the iOS app: the page
+`#151515`, the menu `#111111`, darker than the page (an `@media` rule after the dark block).
 
 Rules: one meaning per colour (green and coral only say "against your usual"; ink is action).
 `--color-foreground-muted` never carries information on its own. `--color-below` is for arcs,
