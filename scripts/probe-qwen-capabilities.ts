@@ -4,8 +4,11 @@
  * the request options the engine program plans to use. Real calls, a few cents. Results land in
  * .scratch/engine-program/probe-capabilities.json and are copied by hand into docs/engine/QWEN-CAPABILITIES.md.
  * Run: node --env-file=.env.local node_modules/tsx/dist/cli.mjs --tsconfig ./tsconfig.json scripts/probe-qwen-capabilities.ts
+ * Add `--only=schema|cache|thinking|image` to run one group; its results go to probe-capabilities-<group>.json,
+ * so the full run's file is kept.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
+import { crc32, deflateSync } from "node:zlib";
 import OpenAI from "openai";
 
 const ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
@@ -62,8 +65,30 @@ function obeys(text: string): { ok: boolean; detail: unknown } {
   }
 }
 
-// tsx compiles this package's scripts to CommonJS, which has no top-level await: the checks run in main().
-async function main(): Promise<void> {
+/** A size×size solid red PNG (8-bit RGB, no filter): signature, IHDR, one deflated IDAT, IEND. */
+function solidRedPng(size: number): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, "ascii"), data])));
+    return Buffer.concat([len, Buffer.from(type, "ascii"), data, crc]);
+  };
+  const ihdr = Buffer.alloc(13); // width, height, bit depth 8, colour type 2 (RGB), compression, filter, interlace 0
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 3, Buffer.from([255, 0, 0]))]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+async function schemaChecks(): Promise<void> {
   for (const [model, thinking] of [
     ["qwen4-max", false],
     ["qwen4-max", true],
@@ -82,7 +107,9 @@ async function main(): Promise<void> {
       return obeys((res as OpenAI.Chat.ChatCompletion).choices[0]?.message?.content ?? "");
     });
   }
+}
 
+async function cacheChecks(): Promise<void> {
   // ── 2. Cache on qwen4-max chat completions: implicit (automatic) vs prompt_cache_options ────────────
   // A fixed ~3,000-token prefix sent twice in a row; the second call's usage says what was read from cache.
   const PARA =
@@ -117,7 +144,9 @@ async function main(): Promise<void> {
     const u = await twice(prefixB, { prompt_cache_options: { mode: "implicit", ttl: "1h" } });
     return { ok: true, detail: u };
   });
+}
 
+async function thinkingCheck(): Promise<void> {
   // ── 3. Does qwen3.8-flash think when enable_thinking is missing? ────────────────────────────────────
   await run("default thinking · qwen3.8-flash · field missing", async () => {
     const res = (await ai.chat.completions.create({
@@ -128,12 +157,13 @@ async function main(): Promise<void> {
     const reasoning = res.choices[0]?.message?.reasoning_content ?? "";
     return { ok: true, detail: { thinks: reasoning.length > 0, reasoningChars: reasoning.length, usage: res.usage } };
   });
+}
 
+async function imageChecks(): Promise<void> {
   // ── 4. Does qwen3.8-flash take an image? (stimulus vision would move to it in 1a-ii) ───────────────
-  // An 8x8 solid red PNG, inline: no external fetch. (The plan's first copy had a broken IDAT chunk, bad CRC
-  // and a truncated deflate stream; this one was built with node:zlib and decoded back before the run.)
-  const RED_PNG =
-    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mP4z8CAFTEMLQkAKP8/wc53yE8AAAAASUVORK5CYII=";
+  // A solid red PNG, built here: no external fetch. The 2026-12-10 first run sent an 8x8 PNG, which DashScope
+  // refused ("height:8 or width:8 must be larger than 10"); 32x32 clears that minimum.
+  const RED_PNG = `data:image/png;base64,${solidRedPng(32).toString("base64")}`;
   for (const model of ["qwen3.8-flash", "qwen3.8-omni-flash"] as const) {
     await run(`image input · ${model}`, async () => {
       const res = (await ai.chat.completions.create({
@@ -154,10 +184,22 @@ async function main(): Promise<void> {
       return { ok: /red/i.test(text), detail: { text } };
     });
   }
+}
 
+const GROUPS = { schema: schemaChecks, cache: cacheChecks, thinking: thinkingCheck, image: imageChecks } as const;
+type Group = keyof typeof GROUPS;
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".length);
+if (only !== undefined && !Object.hasOwn(GROUPS, only)) throw new Error(`--only must be one of ${Object.keys(GROUPS).join(", ")}`);
+
+// tsx compiles this package's scripts to CommonJS, which has no top-level await: the checks run in main().
+async function main(): Promise<void> {
+  const groups = only ? [only as Group] : (Object.keys(GROUPS) as Group[]);
+  for (const g of groups) await GROUPS[g]();
+
+  const out = `.scratch/engine-program/probe-capabilities${only ? `-${only}` : ""}.json`;
   mkdirSync(".scratch/engine-program", { recursive: true });
-  writeFileSync(".scratch/engine-program/probe-capabilities.json", JSON.stringify(results, null, 2));
-  console.log("\nwrote .scratch/engine-program/probe-capabilities.json");
+  writeFileSync(out, JSON.stringify(results, null, 2));
+  console.log(`\nwrote ${out}`);
 }
 
 main().catch((err) => {

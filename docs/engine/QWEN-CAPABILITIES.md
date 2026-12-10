@@ -1,7 +1,8 @@
 # Qwen on DashScope International: what the engine can rely on
 
 Measured 2026-12-10 with `scripts/probe-qwen-capabilities.ts` (raw results:
-`.scratch/engine-program/probe-capabilities.json`, not committed). Re-run the probe before relying on a
+`.scratch/engine-program/probe-capabilities.json`, and `probe-capabilities-image.json` for the image re-run
+with `--only=image`; not committed). Re-run the probe before relying on a
 row older than a month. One run, one sample per check: a PASS says the option worked once, not that it
 always will.
 
@@ -14,12 +15,16 @@ always will.
 | cache · qwen4-max · no option | 2nd call cached_tokens = 2,560 of 2,806 | call 1: 0 of 2,806 cached. Usage fields seen: `prompt_tokens_details.cached_tokens`, `prompt_tokens_details.text_tokens`; no cache-write fields |
 | cache · qwen4-max · prompt_cache_options implicit 1h | 2nd call cached_tokens = 0 of 2,806; cache_write fields: `cache_write_tokens` = 2,799, `cache_creation_input_tokens` = 2,799, `cache_creation.ephemeral_1h_input_tokens` = 2,799, `cache_type` = `ephemeral`, on BOTH calls | Both calls wrote 2,799 tokens and neither read any. See "Why the option missed" below |
 | qwen3.8-flash thinks when enable_thinking is missing | yes, 127 reasoning chars | 41 reasoning tokens of 47 completion tokens, for "What is 17 * 23?" |
-| image input · qwen3.8-flash | FAIL (inconclusive) | 400 "The image length and width do not meet the model restrictions. [height:8 or width:8 must be larger than 10]": the probe's 8×8 PNG is under the 10 px minimum. The model page lists image input for this model in Singapore; not yet measured here |
-| image input · qwen3.8-omni-flash | FAIL (inconclusive) | the same 400, same cause |
+| image input · qwen3.8-flash | PASS | 32×32 solid red PNG as an inline data URL, thinking off: answered "Red" |
+| image input · qwen3.8-omni-flash | PASS | same image: answered "Red" |
+
+The image rows are from a re-run of only those two checks (`--only=image`). The first run sent an 8×8 PNG and
+both models refused it with a 400: "The image length and width do not meet the model restrictions.
+[height:8 or width:8 must be larger than 10]". So an image must be over 10 px per side.
 
 Latency per check (ms, one call each unless noted): strict qwen4-max off 6,681 · on 5,098 · qwen3.8-flash
 1,203 · omni-flash 2,354 · cache no-option (2 calls) 5,520 · cache option (2 calls) 3,924 · default thinking
-1,596 · image flash 1,995 · image omni 1,011.
+1,596 · image flash 1,590 · image omni 2,939 (image re-run).
 
 ### Why the option missed
 
@@ -75,6 +80,5 @@ Not available to us for qwen4-max or qwen3.8-flash; not published for qwen3.8-om
   prompt from cache (at qwen4-max's hit rate, which is not published). The chat-loop
   pattern (each turn extends the last) is not measured: probe it before Part 4 turns the option on, and price
   cache writes in `usageToUsd` first if it does (today it bills them at the plain input rate).
-- Stimulus vision can move to qwen3.8-flash: undecided. Both image checks were refused for the probe image's
-  size (8×8, the minimum is over 10 px per side), not for being an image. Re-run the image checks with an
-  image larger than 10 px per side before 1a-ii decides.
+- Stimulus vision can move to qwen3.8-flash: yes. It read a 32×32 inline PNG correctly with thinking off. That
+  is one image and one colour; real stimulus frames are not tested here. Keep frames over 10 px per side.
