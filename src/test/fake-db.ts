@@ -1,9 +1,9 @@
 /**
  * fake-db.ts — a small in-memory stand-in for the Supabase client, for tests of server code that reads and writes
  * several tables (the first run's build, read and mails). It keeps the parts of PostgREST that code relies on:
- * filters (eq, neq, is, not-is-null, in, lt, lte, gt, gte), order (nulls where Postgres puts them), limit,
- * single / maybeSingle, insert / upsert / update returning rows, `count` with `head`, and errors as values (never
- * thrown). Unique rules and SQL functions are given per test (`uniques`, `rpc`), so a test says which database rule
+ * filters (eq, neq, is, not-is-null, in, lt, lte, gt, gte; a null column matches none but `is`), order (nulls where
+ * Postgres puts them), limit, single / maybeSingle, insert / upsert / update / delete returning rows only after
+ * `.select()`, `count` only when `select(..., { count })` asks (with `head`), and errors as values (never thrown). Unique rules and SQL functions are given per test (`uniques`, `rpc`), so a test says which database rule
  * it leans on. Not a database: no RLS, no joins, no column checks. The real rules are proven by the SQL checks in
  * supabase/checks/.
  */
@@ -55,6 +55,8 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: FakeDbOptions = {
     let payload: Row | Row[] = {};
     let onConflict: string[] = [];
     let head = false;
+    let selected = false; // PostgREST returns written rows only when the code asked (`.select()`)
+    let counted = false; // and a count only with `select(..., { count })`
     const filters: Array<(r: Row) => boolean> = [];
     const orders: Array<{ column: string; ascending: boolean; nullsFirst: boolean }> = [];
     let limit: number | null = null;
@@ -86,7 +88,7 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: FakeDbOptions = {
           rows.push(row);
           out.push(row);
         }
-        return { data: out.map((r) => ({ ...r })), error: null };
+        return { data: selected ? out.map((r) => ({ ...r })) : null, error: null, count: counted ? out.length : null };
       }
       let hit = rows.filter((r) => filters.every((f) => f(r)));
       if (call.op === "update") for (const r of hit) Object.assign(r, payload);
@@ -102,13 +104,15 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: FakeDbOptions = {
         }
         return 0;
       });
-      const count = hit.length;
+      const count = counted ? hit.length : null;
       if (limit !== null) hit = hit.slice(0, limit);
-      return head ? { data: null, error: null, count } : { data: hit.map((r) => ({ ...r })), error: null, count };
+      return { data: head || !selected ? null : hit.map((r) => ({ ...r })), error: null, count };
     };
 
     const builder = {
       select(_columns?: string, o?: { count?: string; head?: boolean }) {
+        selected = true;
+        if (o?.count) counted = true;
         if (o?.head) head = true;
         return builder;
       },
@@ -135,14 +139,17 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: FakeDbOptions = {
         call.op = "delete";
         return builder;
       },
-      eq: (c: string, v: unknown) => filter(`eq:${c}`, (r) => (r[c] ?? null) === v),
-      neq: (c: string, v: unknown) => filter(`neq:${c}`, (r) => (r[c] ?? null) !== v),
+      eq: (c: string, v: unknown) => {
+        if (v === null) throw new Error("fake-db: use .is(col, null)"); // eq.null never matches in PostgREST
+        return filter(`eq:${c}`, (r) => (r[c] ?? null) === v);
+      },
+      neq: (c: string, v: unknown) => filter(`neq:${c}`, (r) => r[c] != null && r[c] !== v), // NULL <> x is not true
       is: (c: string, v: null) => filter(`is:${c}`, (r) => (r[c] ?? null) === v),
       not: (c: string, op: string, v: unknown) => {
         if (op !== "is" || v !== null) throw new Error(`fake-db: no not.${op}.${String(v)}`);
         return filter(`not-null:${c}`, (r) => (r[c] ?? null) !== null);
       },
-      in: (c: string, vs: readonly unknown[]) => filter(`in:${c}`, (r) => vs.includes(r[c] ?? null)),
+      in: (c: string, vs: readonly unknown[]) => filter(`in:${c}`, (r) => r[c] != null && vs.includes(r[c])),
       lt: (c: string, v: unknown) => filter(`lt:${c}`, (r) => r[c] != null && less(r[c], v)),
       lte: (c: string, v: unknown) => filter(`lte:${c}`, (r) => r[c] != null && !less(v, r[c])),
       gt: (c: string, v: unknown) => filter(`gt:${c}`, (r) => r[c] != null && less(v, r[c])),
@@ -158,14 +165,14 @@ export function fakeDb(seed: Record<string, Row[]> = {}, opts: FakeDbOptions = {
       },
       async single() {
         const a = run();
-        if (a.error) return { data: null, error: a.error };
+        if (a.error || a.data === null) return { data: null, error: a.error };
         const list = a.data as Row[];
         if (list.length !== 1) return { data: null, error: { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" } };
         return { data: list[0], error: null };
       },
       async maybeSingle() {
         const a = run();
-        if (a.error) return { data: null, error: a.error };
+        if (a.error || a.data === null) return { data: null, error: a.error };
         const list = a.data as Row[];
         if (list.length > 1) return { data: null, error: { code: "PGRST116", message: "JSON object requested, multiple (or no) rows returned" } };
         return { data: list[0] ?? null, error: null };
