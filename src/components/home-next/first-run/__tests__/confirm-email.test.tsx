@@ -113,4 +113,45 @@ describe("ConfirmEmailLine", () => {
     expect(assign).not.toHaveBeenCalled();
     expect(__funnelBuffer().filter((e) => e.payload.step === "email_confirmed")).toHaveLength(0);
   });
+
+  it("the v3 sheet moves the trial (v2's switch stays off): signed in by a sign-in code, moved, Home loads again", async () => {
+    const assign = vi.fn();
+    vi.spyOn(window.location, "assign").mockImplementation(assign);
+    const restore = vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) =>
+      String(input) === "/api/funnel/restore" ? new Response(JSON.stringify({ outcome: "moved" }), { status: 200 }) : new Response("{}", { status: 404 }),
+    );
+    window.localStorage.setItem("attila.firstRun.claim", JSON.stringify({ userId: "u1", state: "taken" }));
+    supa.updateUser.mockResolvedValue({ data: { user: null }, error: { code: "email_exists", message: "A user with this email address has already been registered" } });
+    supa.signInWithOtp.mockResolvedValue({ data: {}, error: null });
+    supa.verifyOtp.mockResolvedValue({ data: {}, error: null });
+    render(<ConfirmEmailLine email="member@example.com" userId="u1" />);
+    fireEvent.click(screen.getByRole("button", { name: W.confirm.action }));
+    fireEvent.click(await screen.findByRole("button", { name: FUNNEL_WORDS.account.send }));
+    fireEvent.change(await screen.findByLabelText(FUNNEL_WORDS.account.code), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: FUNNEL_WORDS.account.save }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/home"));
+    expect(supa.signInWithOtp).toHaveBeenCalledWith({ email: "member@example.com", options: { shouldCreateUser: true } });
+    expect(supa.verifyOtp).toHaveBeenCalledWith({ email: "member@example.com", token: "123456", type: "email" });
+    expect(restore.mock.calls.filter(([url]) => String(url) === "/api/funnel/restore")).toHaveLength(1);
+    expect(__funnelBuffer().filter((e) => e.payload.step === "email_confirmed")).toHaveLength(1);
+  });
+
+  it("the card finds the email taken on Send code (the first run's send did not): the two lines before the code is typed, and again in this tab", async () => {
+    supa.updateUser.mockResolvedValue({ data: { user: null }, error: { code: "email_exists", message: "A user with this email address has already been registered" } });
+    supa.signInWithOtp.mockResolvedValue({ data: {}, error: null });
+    render(<ConfirmEmailLine email="member@example.com" userId="u1" />);
+    fireEvent.click(screen.getByRole("button", { name: W.confirm.action }));
+    fireEvent.click(await screen.findByRole("button", { name: FUNNEL_WORDS.account.send }));
+    expect(screen.queryByText(W.confirm.takenNote)).toBeNull();
+    const code = await screen.findByLabelText(FUNNEL_WORDS.account.code);
+    expect(screen.getByText(W.confirm.taken)).toBeTruthy();
+    expect(screen.getByText(W.confirm.takenNote)).toBeTruthy();
+    expect((code as HTMLInputElement).value).toBe("");
+    // The sheet opened again in this tab (the sign-in code still on its way): the same lines over the code step.
+    cleanup();
+    render(<ConfirmEmailLine email="member@example.com" userId="u1" />);
+    fireEvent.click(screen.getByRole("button", { name: W.confirm.action }));
+    expect(await screen.findByText(W.confirm.takenNote)).toBeTruthy();
+    expect(screen.getByLabelText(FUNNEL_WORDS.account.code)).toBeTruthy();
+  });
 });

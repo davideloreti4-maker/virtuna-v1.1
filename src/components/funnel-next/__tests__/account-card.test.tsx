@@ -15,11 +15,8 @@ const supa = vi.hoisted(() => ({
   upsert: vi.fn(async () => ({ error: null })),
 }));
 vi.mock("@/lib/funnel-next/navigate", () => ({ goTo: vi.fn(), reload: vi.fn() }));
-// These cases are card 7 with the plan move OFF (its own file, account-card.plan-move.test.tsx, has it on).
-vi.mock("@/lib/funnel-next/restore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
-  PLAN_MOVE_READY: false,
-}));
+// These cases are card 7 with the plan move OFF (`planMove`'s default, and v2's switch); account-card.plan-move.test.tsx
+// has it on.
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: {
@@ -296,6 +293,16 @@ describe("AccountCard: inside the first run's confirm sheet (initialEmail, bare)
     render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
     expect(screen.getByRole("heading", { name: w.title })).toBeTruthy();
     expect(screen.getByText(w.lead)).toBeTruthy();
+    expect((screen.getByLabelText(w.email) as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("AccountCard: the plan move off (the default; v2's card 7)", () => {
+  it("a sign-in code kept on its way (the move's, from the confirm sheet) is not this card's: it opens at the email", () => {
+    as(SAFARI);
+    sessionStorage.setItem("attila.funnel.claim", JSON.stringify({ userId: USER, email: "member@example.com", phase: "taken-code" }));
+    render(<AccountCard userId={USER} next="/x" onDone={vi.fn()} />);
+    expect(screen.queryByLabelText(w.code)).toBeNull();
     expect((screen.getByLabelText(w.email) as HTMLInputElement).value).toBe("");
   });
 });

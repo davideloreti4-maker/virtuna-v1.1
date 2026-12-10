@@ -59,15 +59,17 @@ beforeEach(() => {
   vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
 });
 
-/** `planMove`: the plan move's release switch (`PLAN_MOVE_READY`, on since part 1's webhook writes the buyer email),
- *  pinned either way so the off path stays tested; the module otherwise its own. */
+/** `planMove`: v2's switch for the plan move (`PLAN_MOVE_READY`, off: only funnel v3's webhook writes the buyer email)
+ *  turned on; off, the module's own value. */
 async function load(newLook = true, planMove = false) {
   vi.resetModules();
   vi.doMock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: newLook }));
-  vi.doMock("@/lib/funnel-next/restore", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
-    PLAN_MOVE_READY: planMove,
-  }));
+  if (planMove) {
+    vi.doMock("@/lib/funnel-next/restore", async (importOriginal) => ({
+      ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
+      PLAN_MOVE_READY: true,
+    }));
+  }
   vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => client() }));
   vi.doMock("next/headers", () => ({
     cookies: async () => ({ get: (name: string) => (name === "funnel_v2" && cookieOn ? { name, value: "1" } : undefined) }),
@@ -174,7 +176,7 @@ describe("/audience/new?funnel", () => {
 });
 
 describe("/audience/new?funnel=restore ('Already paid? Sign in', signed in)", () => {
-  it("the plan move off (until the buyer email lands): the funnel's build page, as for any ?funnel", async () => {
+  it("v2's plan move off (as it ships: v2 never writes the buyer email): the funnel's build page, as for any ?funnel", async () => {
     user = { id: "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a", is_anonymous: false };
     const { Page, FunnelFlow } = await load();
     const el = (await Page(search({ funnel: "restore" }))) as El;

@@ -21,6 +21,7 @@ import {
 import type { ServerFacts } from "@/lib/funnel-next/facts";
 import { FirstTestError, latestPostUrl, runFirstTest, type FirstTestInput } from "@/lib/funnel-next/first-test";
 import { goTo } from "@/lib/funnel-next/navigate";
+import { PLAN_MOVE_READY } from "@/lib/funnel-next/restore";
 import {
   isRunning,
   PAID_GRACE_MS,
@@ -442,6 +443,7 @@ export function FunnelFlow({ facts: first, place }: { facts: ServerFacts; place:
         <AccountCard
           userId={facts.userId}
           next={place.kind === "audience" ? `/audience/${encodeURIComponent(place.audienceId)}?funnel=1` : FUNNEL_ENTRY}
+          planMove={PLAN_MOVE_READY}
           onDone={(sentence) => {
             if (sentence) setSaid(sentence);
             return saveShows();

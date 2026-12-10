@@ -6,6 +6,7 @@ import { AccountCard } from "@/components/funnel-next/cards/account-card";
 import { ReadingColumn } from "@/components/shell/reading-column";
 import { AnswerSheet } from "@/components/thread-next/answer-sheet";
 import { Button } from "@/components/ui/button";
+import { readSent } from "@/lib/funnel-next/claim-sent";
 import { FUNNEL_WORDS } from "@/lib/funnel-next/words";
 import { claimStateOf } from "@/lib/funnel-v3/claim-once";
 import { trackStep } from "@/lib/funnel-v3/events";
@@ -18,8 +19,10 @@ const DISMISS_KEY = "attila.firstRun.confirmDismissed";
 
 /**
  * The confirm sheet (spec part 2, "Confirming the email", 4-5): the account card's code step, the lead's email filled
- * in. When that email already has an account, two lines first: it does, and only the trial moves there (the audience
- * and the first result stay on this user). Confirmed or moved: Home loads again with the new session. Signed in to
+ * in. When that email already has an account, two lines before the code is typed: it does, and only the trial moves
+ * there (the audience and the first result stay on this user); known from the first run's send, from the card finding
+ * it on Send code, or from a sign-in code already on its way in this tab. The move is on here (`planMove`): funnel
+ * v3's webhook writes the buyer's Whop email, which the move finds the plan by. Confirmed or moved: Home loads again with the new session. Signed in to
  * that account but no trial moved (none found, it has a plan, the move failed): the card's sentence, said here with
  * the way to Home (never a silent close, as card 7's host does); not counted as confirmed.
  */
@@ -36,7 +39,9 @@ export function ConfirmEmailSheet({
   userId: string;
   returnFocus: HTMLElement | null;
 }) {
-  const taken = claimStateOf(userId) === "taken";
+  // The card found the address taken on Send code (the first run's send may not have).
+  const [cardTaken, setCardTaken] = useState(false);
+  const taken = cardTaken || claimStateOf(userId) === "taken" || readSent(userId)?.phase === "taken-code";
   // The plan move's sentence when no trial moved (RESTORE_SAID's, through the card's `onDone`).
   const [said, setSaid] = useState<string | null>(null);
   return (
@@ -64,6 +69,8 @@ export function ConfirmEmailSheet({
             userId={userId}
             next="/home"
             initialEmail={email}
+            planMove
+            onTaken={() => setCardTaken(true)}
             onDone={async (notice) => {
               if (notice) setSaid(notice);
               else {
