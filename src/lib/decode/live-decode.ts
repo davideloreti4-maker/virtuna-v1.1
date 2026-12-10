@@ -15,6 +15,7 @@
  */
 
 import { fetchTranscript } from "./vtt";
+import { roleModel } from "@/lib/engine/qwen/roles";
 
 export interface LiveDecode {
   hookPattern: string;
@@ -108,9 +109,9 @@ export async function decodeVideo(
       // Lazy require so importing this module never pulls the OpenAI SDK into a client
       // bundle — the same pattern `src/lib/scraping/index.ts` uses for apify-client.
       /* eslint-disable-next-line @typescript-eslint/no-require-imports */
-      const { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } = require("@/lib/engine/qwen/client");
+      const { getQwenClient, QWEN_SEED } = require("@/lib/engine/qwen/client");
       return getQwenClient().chat.completions.create({
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("decode.live"),
         seed: QWEN_SEED,
         ...params,
       });

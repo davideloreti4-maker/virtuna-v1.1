@@ -13,7 +13,7 @@ import { agentDeps } from "@/lib/edit/agent/deps";
 import { firstCut, type FirstCutResult } from "@/lib/edit/agent/first-cut";
 import { AGENT_LIMITS, change, type AgentResult } from "@/lib/edit/agent/loop";
 import type { Ask } from "@/lib/edit/agent/model";
-import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { calculateCost } from "@/lib/engine/qwen/cost";
 import { HOUSE_STYLE } from "@/lib/edit/style/house";
 import { presetOf } from "@/lib/edit/style/presets";
@@ -159,7 +159,7 @@ export async function cutTake(who: Creator, take: TakeRow, styled: Styled, begun
 function costed(ask: Ask, spent: { cost: number }): Ask {
   return async (messages, options) => {
     const answer = await ask(messages, options);
-    spent.cost += calculateCost(QWEN_REASONING_MODEL, { prompt_tokens: answer.usage.input, completion_tokens: answer.usage.output });
+    spent.cost += calculateCost(roleModel("edit.agent"), { prompt_tokens: answer.usage.input, completion_tokens: answer.usage.output });
     return answer;
   };
 }

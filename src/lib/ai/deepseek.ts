@@ -15,7 +15,7 @@ import {
 } from "./types";
 import { buildStrategyPrompt, buildRecommendationsPrompt } from "./prompts";
 import { stripModelOutput } from "../engine/utils/strip";
-import { QWEN_REASONING_MODEL } from "../engine/qwen/client";
+import { roleModel } from "../engine/qwen/roles";
 import type { QwenParams } from "../engine/qwen/creative";
 import { recordQwenUsage } from "../billing/cost-ledger";
 import { meteredFetch } from "../engine/qwen/metered-fetch";
@@ -23,7 +23,7 @@ import { meteredFetch } from "../engine/qwen/metered-fetch";
 const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 // Single source of truth — was a divergent `?? "qwen3.6-plus"` literal that drifted
 // from the central QWEN_REASONING_MODEL (qwen3.7-flash). Import the constant so it can't.
-const MODEL = QWEN_REASONING_MODEL;
+const model = () => roleModel("intelligence");
 
 let client: OpenAI | null = null;
 
@@ -56,7 +56,7 @@ async function callQwen<T>(
       : `${prompt}\n\nIMPORTANT: Your previous response was not valid JSON. Respond with ONLY valid JSON, no markdown fences, no explanation.`;
 
     const params: QwenParams = {
-      model: MODEL,
+      model: model(),
       messages: [{ role: "user", content: finalPrompt }],
       response_format: { type: "json_object" },
       // Sent explicitly (2026-12-07): the qwen3.5–3.8 series and qwen4-max think when it is missing.

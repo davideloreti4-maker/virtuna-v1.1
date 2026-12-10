@@ -31,6 +31,7 @@ import { MAX_PRINTABLE_MULTIPLIER, MIN_OUTLIER_MULTIPLIER } from "./outlier-gate
 import { assessWarrant, citableSubset, warrantFloor, warrantNote, type Warrant } from "./warrant";
 import { spokenLine } from "./spoken-line";
 import type { RetrievedExample } from "./types";
+import { roleModel } from "@/lib/engine/qwen/roles";
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 // Declared before the tool schema below, which reads them at module-init time.
@@ -277,7 +278,7 @@ export interface GatherReferencesDeps {
   retrieve?: typeof retrieveCachedExamples;
   /** The model call. Defaults to the shared Qwen client (imported lazily to keep tests network-free). */
   complete?: ChatComplete;
-  /** Model id override (defaults to QWEN_REASONING_MODEL). */
+  /** Model id override (defaults to roleModel("chat.fallback")). */
   model?: string;
   /** Deterministic seed override (defaults to QWEN_SEED). */
   seed?: number;
@@ -492,7 +493,7 @@ export async function gatherReferencesViaTool(
     // Lazy — only when not injected, so a hermetic unit test that supplies both never loads the client.
     /* eslint-disable-next-line @typescript-eslint/no-require-imports */
     const client = require("@/lib/engine/qwen/client");
-    model = model ?? client.QWEN_REASONING_MODEL;
+    model = model ?? roleModel("chat.fallback");
     seed = seed ?? client.QWEN_SEED;
   }
   const maxRounds = input.maxRounds ?? DEFAULT_MAX_ROUNDS;

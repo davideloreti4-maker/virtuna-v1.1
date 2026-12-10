@@ -36,6 +36,7 @@ import type { RunEvidence } from "@/lib/tools/evidence";
 import type { HookProof } from "@/lib/tools/blocks";
 import type { FindReport } from "@/lib/grounding/gather-for-run";
 import { isScrapeDefaultEnabled } from "@/lib/grounding/scrape-default";
+import { roleModel } from "@/lib/engine/qwen/roles";
 
 /**
  * May a CHAT-DISPATCHED generator reach for the live Apify scrape?
@@ -494,7 +495,7 @@ export async function runSkillDispatch(
   if (model === undefined || seed === undefined) {
     /* eslint-disable-next-line @typescript-eslint/no-require-imports */
     const client = require("@/lib/engine/qwen/client");
-    model = model ?? client.QWEN_REASONING_MODEL;
+    model = model ?? roleModel("chat.fallback");
     seed = seed ?? client.QWEN_SEED;
   }
   const byName = new Map(skills.map((s) => [s.name, s]));

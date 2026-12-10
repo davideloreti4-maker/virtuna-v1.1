@@ -14,8 +14,9 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { createLogger } from "@/lib/logger";
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
 import { creative } from "@/lib/engine/qwen/creative";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { stripModelOutput } from "@/lib/engine/utils/strip";
 import { z } from "zod";
 import { KNOWLEDGE_CORE } from "@/lib/engine/apollo-core";
@@ -493,11 +494,10 @@ export async function generateAdaptConcepts(input: AdaptInput): Promise<AdaptCon
 
       const completion = await ai.chat.completions.create(
         creative("remix", {
-          // Same constant as pass2.ts and pipeline.ts. It DEFAULTS to qwen3.7-flash and is
-          // env-overridable — the "qwen3.6-plus" this comment used to name has not been the
-          // default since 2026-06-06. Which model actually runs decides how much the
-          // determinism finding below transfers, so do not re-hardcode a name here.
-          model:           QWEN_REASONING_MODEL,
+          // The write.fallback role (roles.ts), used when the remix creative tool is off;
+          // creative() swaps in the write role when it is on. Which model actually runs decides
+          // how much the determinism finding below transfers, so do not re-hardcode a name here.
+          model:           roleModel("write.fallback"),
           messages: [
             { role: "system", content: ADAPT_SYSTEM_PROMPT },
             { role: "user",   content: buildAdaptUserContent(input) + extraInstruction },

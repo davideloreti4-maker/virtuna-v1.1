@@ -23,7 +23,8 @@
  * a quality gate must never take generation down with it.
  */
 
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 
 // ─── Flags ────────────────────────────────────────────────────────────────────
 
@@ -103,7 +104,7 @@ export async function judgeThesisInversion(
   try {
     const res = await getQwenClient().chat.completions.create(
       {
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("judge.checkable"),
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },

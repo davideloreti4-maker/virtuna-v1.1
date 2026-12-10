@@ -126,7 +126,7 @@ vi.mock("@/lib/chat/seed-context", () => ({
 
 import { GET, POST } from "../route";
 import { buildChatSystemContext } from "@/lib/chat/seed-context";
-import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 
 // ──────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -269,7 +269,7 @@ describe("POST /api/analyze/[id]/chat", () => {
     expect(body.error).toMatch(/cap/i);
   });
 
-  it("happy path: inserts user turn, calls Qwen with stream:true + QWEN_REASONING_MODEL + system message, inserts assistant turn", async () => {
+  it("happy path: inserts user turn, calls Qwen with stream:true + the chat.analyze role's model + system message, inserts assistant turn", async () => {
     mockGetUser.mockResolvedValue({ data: { user: TEST_USER } });
     mockCreate.mockResolvedValue(fakeStream(["Hello ", "world"]));
 
@@ -288,7 +288,7 @@ describe("POST /api/analyze/[id]/chat", () => {
     // Qwen called with stream:true and correct model
     expect(mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: QWEN_REASONING_MODEL,
+        model: roleModel("chat.analyze"),
         stream: true,
         messages: expect.arrayContaining([
           expect.objectContaining({ role: "system", content: "You are Apollo expert." }),

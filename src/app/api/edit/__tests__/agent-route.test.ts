@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase/service", () => ({ createServiceClient: vi.fn() }));
 
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { QWEN_REASONING_MODEL } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { calculateCost } from "@/lib/engine/qwen/cost";
 import { analysisOf, applyOps, type Edit, type FaceSample, type Op, type TakeAnalysis } from "@/lib/edit";
 import { agentDeps } from "@/lib/edit/agent/deps";
@@ -114,7 +114,7 @@ function roleOf(messages: Message[]): Role {
 type Canned = string | { text: string; gate?: Promise<void>; asked?: () => void; clockMs?: number; broken?: boolean } | Error;
 const USAGE = { input: 3000, output: 80 };
 /** What one canned call costs, in cents. */
-const ONE = calculateCost(QWEN_REASONING_MODEL, { prompt_tokens: USAGE.input, completion_tokens: USAGE.output });
+const ONE = calculateCost(roleModel("edit.agent"), { prompt_tokens: USAGE.input, completion_tokens: USAGE.output });
 
 const chose = (over: Record<string, unknown> = {}): string => JSON.stringify({ title: "Edit *smarter*", short: "*Smarter*", stress: [1, 4], look: "vivid", pauseMs: 200, ...over });
 const answer = (say: string, ops: unknown[]): string => JSON.stringify({ say, ops });

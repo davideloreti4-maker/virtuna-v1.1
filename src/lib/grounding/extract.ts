@@ -12,12 +12,13 @@
  * reliably filled by a later omni WATCH pass (finding #1, token-appended mp4); the
  * text tier emits them only when the caption/transcript makes them evident, else null.
  *
- * Model: QWEN_REASONING_MODEL (qwen3.7-flash), thinking-off, temp 0 + seed → deterministic
+ * Model: roleModel("grounding.extract") (roles.ts, qwen3.7-flash), thinking-off, temp 0 + seed → deterministic
  * (matches the spike + MODEL-POLICY). DashScope compatible-mode via the shared qwen client.
  * No gemini, no embeddings — pure text-in / JSON-out.
  */
 
-import { getQwenClient, QWEN_REASONING_MODEL, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";
+import { roleModel } from "@/lib/engine/qwen/roles";
 import { spokenLine } from "./spoken-line";
 import { classifyFacet, type Teardown, type HookSource, type IdeaFacet, type TeardownTemplate } from "./types";
 
@@ -190,7 +191,7 @@ export async function extractTeardowns(inputs: ExtractionInput[]): Promise<Teard
 
   const res = await ai.chat.completions.create(
     {
-      model: QWEN_REASONING_MODEL,
+      model: roleModel("grounding.extract"),
       messages: [
         { role: "system", content: SYSTEM },
         { role: "user", content: `${contract(inputs.length)}\n\n${buildPayload(inputs)}` },
