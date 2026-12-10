@@ -21,6 +21,25 @@ const read: SkillTool = {
   run: vi.fn(async () => ({ blocks: [], warnings: [] })),
 };
 const text = (s: string): StreamChunk => ({ choices: [{ delta: { content: s } }] });
+const toolCall = (name: string, args: unknown): StreamChunk => ({
+  choices: [{ delta: { tool_calls: [{ index: 0, id: "c1", function: { name, arguments: JSON.stringify(args) } }] } }],
+});
+/** One valid card per recipe (composed-card-schema.ts RECIPES), so a refusal is the router's, never a validation error. */
+const CARDS = {
+  "hook-set": { recipe: "hook-set", deliverable: { kind: "line", text: "I tried meal prep for 30 days." }, body: [{ kind: "note", text: "Say it fast." }] },
+  "idea-set": {
+    recipe: "idea-set", deliverable: { kind: "claim", text: "A week of cheap dinners" },
+    body: [{ kind: "beats", items: [{ label: "Open", text: "The receipt." }, { label: "Close", text: "The total." }] }],
+  },
+  script: {
+    recipe: "script", deliverable: { kind: "claim", text: "Meal prep in one take" },
+    body: [{ kind: "script_timeline", lines: [{ t: "0-3s", text: "Thirty days." }, { t: "3-9s", text: "Here is the list." }] }],
+  },
+  comparison: {
+    recipe: "comparison", deliverable: { kind: "claim", text: "Reels reach, carousels keep" },
+    body: [{ kind: "comparison", columns: [{ title: "Reels", points: ["Reach"] }, { title: "Carousels", points: ["Saves"] }] }],
+  },
+} as const;
 function scripted(rounds: StreamChunk[][]) {
   let i = 0;
   const fn = vi.fn(async (_p: Record<string, unknown>) => {
@@ -35,13 +54,16 @@ const input = (over: Partial<ChatAgentStreamInput> = {}): ChatAgentStreamInput =
   systemPrompt: "sys", onToken: vi.fn(), onBlock: vi.fn(), routerMode: true, ...over,
 });
 /** The request messages, as far as these tests read them. */
-type Msg = { role?: string; tool_call_id?: string; tool_calls?: Array<{ id?: string; function?: { name?: string } }> };
+type Msg = { role?: string; content?: string | null; tool_call_id?: string; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> };
 const names = (p: Record<string, unknown>) => ((p.tools as { function?: { name?: string } }[]) ?? []).map((t) => t.function?.name);
 
 describe("runChatAgentStream [router mode]", () => {
   it("offers no generator, keeps analysis skills and request_input, never pins", async () => {
-    const stream = scripted([[text("Sure.")]]);
-    await runChatAgentStream(input(), { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks(), read], billing: billing(), web: null });
+    // A chip's pin and the prose-call pin both name a bound generator; under the router neither may reach tool_choice.
+    const stream = scripted([[text('generate_hooks(topic="meal prep")')], [text("Sure.")]]);
+    await runChatAgentStream(input({ forceSkill: "hooks", proseCallPin: "hooks" }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks(), read], billing: billing(), web: null });
+    expect(stream).toHaveBeenCalledTimes(1);
     const p = stream.mock.calls[0]![0];
     expect(names(p)).not.toContain("generate_hooks");
     expect(names(p)).toContain("read_concept");
@@ -99,15 +121,28 @@ describe("runChatAgentStream [router mode]", () => {
     const res = await runChatAgentStream(
       input({ onBlock, routed: { kind: "field", action: "remix", prefill: "https://www.tiktok.com/@a/video/7000000000000000000" } }),
       { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
-    expect(onBlock).toHaveBeenCalledWith(expect.objectContaining({ type: "input-request", props: expect.objectContaining({ action: "remix" }) }));
+    expect(onBlock).toHaveBeenCalledWith(expect.objectContaining({
+      type: "input-request",
+      props: expect.objectContaining({ action: "remix", prefill: "https://www.tiktok.com/@a/video/7000000000000000000" }),
+    }));
     expect(res.uiBlocks).toHaveLength(1);
+    // The synthesized request_input call and its route_1 result, in that order, like a model call's pair.
+    const msgs = stream.mock.calls[0]![0].messages as Msg[];
+    const at = msgs.findIndex((m) => m.tool_calls?.[0]?.id === ROUTED_CALL_ID);
+    expect(msgs[at]!.tool_calls![0]!.function).toMatchObject({ name: "request_input" });
+    expect(JSON.parse(msgs[at]!.tool_calls![0]!.function!.arguments!)).toEqual({ action: "remix", value: "https://www.tiktok.com/@a/video/7000000000000000000" });
+    expect(msgs[at + 1]).toMatchObject({ role: "tool", tool_call_id: ROUTED_CALL_ID });
+    expect(msgs[at + 1]!.content).toContain("input field");
   });
 
   it("a router panel ends the turn with its block and no model call", async () => {
     const block = { type: "ask-user", props: { askId: "00000000-0000-4000-8000-000000000001" } };
+    const onBlock = vi.fn();
     const stream = scripted([[text("never")]]);
-    const res = await runChatAgentStream(input({ routed: { kind: "ask", block } }),
+    const res = await runChatAgentStream(input({ onBlock, routed: { kind: "ask", block } }),
       { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    expect(onBlock).toHaveBeenCalledTimes(1);
+    expect(onBlock).toHaveBeenCalledWith(block);
     expect(stream).not.toHaveBeenCalled();
     expect(res.uiBlocks).toEqual([block]);
     expect(res.text).toBe("");
@@ -154,6 +189,57 @@ describe("runChatAgentStream [router mode]", () => {
     expect(onBlock).not.toHaveBeenCalled();
     expect(stream).not.toHaveBeenCalled();
     expect(res).toEqual({ text: "", skillRuns: [], uiBlocks: [], toolCalls: [{ name: "generate_hooks", ran: false, note: "stopped" }] });
+  });
+
+  it("a generator the model calls on its own runs nothing: no gate, no run, and the next round reads the refusal", async () => {
+    const hooks = makeHooks();
+    const bill = billing();
+    const onBlock = vi.fn();
+    const stream = scripted([[toolCall("generate_hooks", { topic: "meal prep" })], [text("The buttons under this answer make them.")]]);
+    const res = await runChatAgentStream(input({ onBlock }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [hooks], billing: bill, web: null });
+    expect(bill.gate).not.toHaveBeenCalled();
+    expect(hooks.run).not.toHaveBeenCalled();
+    expect(onBlock).not.toHaveBeenCalled();
+    expect(stream).toHaveBeenCalledTimes(2);
+    const round2 = stream.mock.calls[1]![0].messages as Msg[];
+    const refusal = round2.find((m) => m.role === "tool" && m.tool_call_id === "c1")!;
+    expect(refusal.content).toContain("the app makes ideas, hooks and scripts; this tool cannot be called");
+    expect(res.toolCalls).toEqual([{ name: "generate_hooks", ran: false, note: "router: not offered" }]);
+    expect(res.skillRuns).toEqual([]);
+  });
+
+  it.each(["hook-set", "idea-set", "script"] as const)("a composed %s card renders nothing under the router", async (recipe) => {
+    const onBlock = vi.fn();
+    const stream = scripted([[toolCall("emit_card", { cards: [CARDS[recipe]] })], [text("The buttons under this answer make them.")]]);
+    const res = await runChatAgentStream(input({ onBlock, composedCards: true }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    expect(onBlock).not.toHaveBeenCalled();
+    expect(res.uiBlocks).toEqual([]);
+    expect(res.toolCalls).toEqual([{ name: "emit_card", ran: false, note: `router: ${recipe} not offered` }]);
+    const round2 = stream.mock.calls[1]![0].messages as Msg[];
+    expect(round2.find((m) => m.role === "tool")!.content).toContain("the app makes ideas, hooks and scripts; compose other answers only");
+    expect(JSON.stringify(stream.mock.calls[0]![0].messages)).toContain("This never makes ideas, hooks or scripts: the app makes those.");
+  });
+
+  it("another recipe still renders under the router", async () => {
+    const onBlock = vi.fn();
+    const stream = scripted([[toolCall("emit_card", { cards: [CARDS.comparison] })], [text("Reels for reach.")]]);
+    const res = await runChatAgentStream(input({ onBlock, composedCards: true }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    expect(onBlock).toHaveBeenCalledWith(expect.objectContaining({ type: "composed-card", props: expect.objectContaining({ recipe: "comparison" }) }));
+    expect(res.uiBlocks).toHaveLength(1);
+    expect(res.toolCalls).toEqual([{ name: "emit_card", ran: true }]);
+  });
+
+  it("with the router off a composed hook-set still renders and the compose line is unchanged", async () => {
+    const onBlock = vi.fn();
+    const stream = scripted([[toolCall("emit_card", { cards: [CARDS["hook-set"]] })], [text("Here.")]]);
+    const res = await runChatAgentStream(input({ onBlock, composedCards: true, routerMode: false }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    expect(onBlock).toHaveBeenCalledWith(expect.objectContaining({ type: "composed-card", props: expect.objectContaining({ recipe: "hook-set" }) }));
+    expect(res.uiBlocks).toHaveLength(1);
+    expect(JSON.stringify(stream.mock.calls[0]![0].messages)).not.toContain("the app makes those");
   });
 
   it("router mode is ignored on a sealed visitor's turn", async () => {

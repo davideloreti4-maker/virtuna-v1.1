@@ -37,6 +37,7 @@ import {
 import { describeRunOutput, isChatCardsOnScreenEnabled } from "@/lib/tools/on-screen";
 import { SEARCH_CORPUS_TOOL, executeCorpusSearch } from "@/lib/grounding/corpus-tool";
 import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
+import type { RecipeId } from "@/lib/tools/composed-card-schema";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
@@ -606,6 +607,11 @@ const ALSO_ANSWER_TEXT_CAP = 900;
 /** The sentence a routed run's tool result gains when the creator's message also asks a question. */
 const ALSO_ANSWER_NOTE =
   "The creator's message also asks a question. Answer it first in at most three sentences, then add one short line about the cards.";
+/**
+ * The composed-card recipes that ARE the app's artefacts. Under the router only the app makes ideas, hooks and
+ * scripts, so a free `emit_card` of one of these would be the same pack by another door: it renders nothing.
+ */
+const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);
 /** Source cards rendered per search — a citation, not a search-results page. */
 const MAX_REFERENCE_CARDS = 4;
 
@@ -747,7 +753,9 @@ function toolUseDirective(
       "no bold section labels, no long bulleted essay — that structure belongs in slots, and the " +
       "creator sees the card, not your markup. After the card lands, add ONE short line and never " +
       "restate its contents. This never replaces a generator: if a paid tool above makes what they " +
-      "asked for, call that instead."
+      "asked for, call that instead." +
+      // Under the router no paid tool is named above, so the deferral alone points at nothing.
+      (routerMode ? " This never makes ideas, hooks or scripts: the app makes those." : "")
     : "";
   const groundLine = grounding
     ? " When a real, proven real-world example would make a strategy answer stronger, call search_corpus " +
@@ -1460,18 +1468,17 @@ export async function runChatAgentStream(
   /**
    * One skill call (a bound generator or analysis skill), from its args through the leash, THE GATE, the run and
    * WRITE → BILL → DELIVER, ending in the tool result the next round reads. The round loop below answers the
-   * withheld and unknown names first, then hands every other skill call here. `preset` stands in for the model's
-   * parsed arguments. "stop": the turn was stopped while the run worked, so the round runs no further call. A
-   * failed write still throws, which ends the turn (see `writing`).
+   * withheld, unknown and (under the router) unoffered names first, then hands every other skill call here with
+   * the skill it resolved. `preset` stands in for the model's parsed arguments. "stop": the turn was stopped while
+   * the run worked, so the round runs no further call. A failed write still throws, which ends the turn (see
+   * `writing`).
    */
   const runSkillCall = async (
     call: { id: string; name: string; args: string },
+    skill: SkillTool,
     round: number,
     preset?: SkillToolArgs,
   ): Promise<"ok" | "stop"> => {
-    // Always found: the round loop answers an unknown name before calling this.
-    const skill = byName.get(call.name);
-    if (!skill) return "ok";
     const args = preset ?? parseSkillArgs(call.args);
     // Stage B (B1/B2): on the round-1 PINNED call, the client-carried anchor/pack override
     // whatever the model wrote. The creator's click names an exact line ("Write the script
@@ -1690,7 +1697,7 @@ export async function runChatAgentStream(
         tool_calls: [{ id: call.id, type: "function", function: { name: call.name, arguments: call.args } }],
       });
       routedAlsoAnswer = routed.alsoAnswer;
-      await runSkillCall(call, 0, routed.args);
+      await runSkillCall(call, skill, 0, routed.args);
     }
   }
   if (routed?.kind === "field") {
@@ -2034,7 +2041,11 @@ export async function runChatAgentStream(
         } catch {
           /* handleEmitCard reports the empty shape */
         }
-        const { blocks, error } = await handleEmitCard(parsed);
+        const { blocks: composed, error } = await handleEmitCard(parsed);
+        // Under the router a card of the app's own artefacts (ROUTER_APP_RECIPES) renders nothing. Judged on the
+        // validated blocks, so the recipe read is the one that would have rendered.
+        const appRecipe = routerMode ? composed.find((b) => ROUTER_APP_RECIPES.has(b.props.recipe))?.props.recipe : undefined;
+        const blocks = appRecipe ? [] : composed;
 
         for (const block of blocks) {
           input.onBlock(block); // live render this turn…
@@ -2046,7 +2057,7 @@ export async function runChatAgentStream(
         toolCalls.push({
           name: "emit_card",
           ran: blocks.length > 0,
-          ...(error ? { note: error } : {}),
+          ...(appRecipe ? { note: `router: ${appRecipe} not offered` } : error ? { note: error } : {}),
         });
 
         if (blocks.length > 0) {
@@ -2067,6 +2078,18 @@ export async function runChatAgentStream(
         // a recipe violation is usually a one-field fix, and losing the card costs the creator the
         // structured answer. The second ends it: prose beats another round of the same tree.
         emitCardFailures++;
+        if (appRecipe) {
+          // Counts toward the one-retry rule above like any refused card; the model may still compose another recipe.
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: JSON.stringify({
+              error: "the app makes ideas, hooks and scripts; compose other answers only",
+              note: "do NOT write them in prose",
+            }),
+          });
+          continue;
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id,
@@ -2191,7 +2214,21 @@ export async function runChatAgentStream(
         });
         continue;
       }
-      if ((await runSkillCall(call, round)) === "stop") break;
+      // Under the router only the app starts a run (`routed`): a generator the model calls on its own, though it
+      // is not offered (it sees the name in a routed or replayed run), runs nothing.
+      if (routerMode && !offeredSkills.includes(skill)) {
+        toolCalls.push({ name: call.name, ran: false, note: "router: not offered" });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({
+            error: "the app makes ideas, hooks and scripts; this tool cannot be called",
+            note: "do NOT write them in prose; say in one short line that the buttons under your answer make it",
+          }),
+        });
+        continue;
+      }
+      if ((await runSkillCall(call, skill, round)) === "stop") break;
     }
     // A step whose call never ran (refused, malformed, a stopped round) ends here (step progress §4.2).
     steps.closeAll();
