@@ -154,6 +154,29 @@ describe("applyFirstRunAction", () => {
     expect(await applyFirstRunAction(thin.client, U, { action: "retry" }, NOW)).toEqual({ status: 409, error: "nothing_to_retry" });
   });
 
+  describe("a niche or an @ while the lead's build is still going: 409 build_active, the lead untouched", () => {
+    for (const status of ["queued", "running"]) {
+      it(`${status}: niche and account are refused before anything is written`, async () => {
+        const going: Row = { id: "b-go", user_id: U, kind: "account", platform: "tiktok", handle: "sierra", description: null, goal: "grow", status };
+        const before = lead({ build_id: "b-go", no_account: false, platform: "tiktok", handle: "sierra", updated_at: "2026-12-10T11:30:00Z" });
+        const db = fakeDb({ funnel_leads: [{ ...before }], audience_builds: [going] }, { uniques: { audience_builds: oneActive } });
+        expect(await applyFirstRunAction(db.client, U, { action: "niche", description: "busy parents who meal-prep" }, NOW)).toEqual({ status: 409, error: "build_active" });
+        expect(await applyFirstRunAction(db.client, U, { action: "account", platform: "instagram", handle: "other.ig" }, NOW)).toEqual({ status: 409, error: "build_active" });
+        expect(db.rows("funnel_leads")[0]).toEqual(before);
+        expect(db.rows("audience_builds")).toEqual([going]);
+        expect(fetch).not.toHaveBeenCalled();
+      });
+    }
+
+    it("a finished build (thin) does not block: the new @ is taken and built", async () => {
+      const thin: Row = { id: "b-thin", user_id: U, kind: "account", platform: "tiktok", handle: "sierra", description: null, goal: "grow", status: "thin" };
+      const db = fakeDb({ funnel_leads: [lead({ build_id: "b-thin", no_account: false, platform: "tiktok", handle: "sierra" })], audience_builds: [thin] }, { uniques: { audience_builds: oneActive } });
+      const r = await applyFirstRunAction(db.client, U, { action: "account", platform: "instagram", handle: "other.ig" }, NOW);
+      expect(r.status).toBe(202);
+      expect(db.rows("funnel_leads")[0]).toMatchObject({ platform: "instagram", handle: "other.ig", build_id: r.buildId });
+    });
+  });
+
   it("refuses a build before payment, past the cap, or without a lead", async () => {
     expect(await applyFirstRunAction(fakeDb({ funnel_leads: [lead({ paid_at: null })] }).client, U, { action: "niche", description: "busy parents" }, NOW)).toEqual({ status: 409, error: "no_plan" });
     const many = Array.from({ length: FIRST_RUN_BUILD_CAP }, (_, i) => ({ id: `b${i}`, user_id: U, status: "thin" }));

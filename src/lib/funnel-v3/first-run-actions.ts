@@ -15,6 +15,7 @@ import { readHandle } from "@/lib/funnel-next/handle";
 import { cleanNiche } from "@/lib/onboarding/answers";
 
 import { kickBuildLater, queueBuild, type QueueInput } from "./build-queue";
+import { ACTIVE_BUILD_STATUSES } from "./builds";
 import { buildRow, FIRST_TEST_GIVE_UP_MS, hasPlan } from "./first-run-read";
 import type { FirstRunAction } from "./first-run-types";
 import { readLead } from "./lead";
@@ -127,6 +128,12 @@ export async function applyFirstRunAction(
   if ((count ?? 0) >= FIRST_RUN_BUILD_CAP) return { status: 429, error: "too_many_builds" };
 
   const goal = lead.goal ?? "grow";
+  // A niche or another @ while the lead's build still goes would rewrite the lead under it, and the queue would hand
+  // back that same build (one active per user): refused before anything is written.
+  if (a.action === "niche" || a.action === "account") {
+    const current = lead.build_id ? await buildRow(db, userId, lead.build_id) : null;
+    if (current && ACTIVE_BUILD_STATUSES.includes(current.status)) return { status: 409, error: "build_active" };
+  }
   let input: QueueInput;
   if (a.action === "niche") {
     await update({ no_account: true });
