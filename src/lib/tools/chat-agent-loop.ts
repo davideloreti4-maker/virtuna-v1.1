@@ -395,7 +395,20 @@ export interface ChatAgentStreamInput {
    * never remounts it. Nothing calls this yet — Task 5 wires the call.
    */
   onRevised?: (info: { blueprintId: string; variant: number }) => void;
+  /** CHAT_ROUTER: the chat model is offered no generator tool; replays keep their tool runs; no pins. */
+  routerMode?: boolean;
+  /** What the router decided this turn, executed by the loop as a synthesized tool call before round 1. */
+  routed?:
+    | { kind: "run"; skill: string; args: SkillToolArgs; alsoAnswer: boolean }
+    | { kind: "field"; action: string; prefill?: string }
+    | { kind: "ask"; block: unknown };
 }
+
+/**
+ * The id of the tool call the loop synthesizes for a routed decision (`routed`): the assistant message that
+ * carries it and the tool result that answers it share it, as a model call's do.
+ */
+export const ROUTED_CALL_ID = "route_1";
 
 export interface ChatAgentStreamResult {
   /** The full streamed assistant text (for persistence as a markdown turn). */
@@ -585,6 +598,14 @@ const DEFAULT_MAX_SKILL_RUNS = 2;
  * a re-answer cannot fit. Pre-tool rounds are uncapped — refusals and plain chat need prose.
  */
 const POST_TOOL_TEXT_CAP = 600;
+/**
+ * The same budget on a turn whose routed run comes with a question (`routed.alsoAnswer`): the closing round
+ * answers it first, in at most three sentences, then adds the line about the cards.
+ */
+const ALSO_ANSWER_TEXT_CAP = 900;
+/** The sentence a routed run's tool result gains when the creator's message also asks a question. */
+const ALSO_ANSWER_NOTE =
+  "The creator's message also asks a question. Answer it first in at most three sentences, then add one short line about the cards.";
 /** Source cards rendered per search — a citation, not a search-results page. */
 const MAX_REFERENCE_CARDS = 4;
 
@@ -605,6 +626,21 @@ function splitSkills(skills: readonly SkillTool[]): { generators: string[]; anal
 }
 
 /**
+ * The analysis skills' sentence. They score what the creator ALREADY wrote, so it is stated apart from the
+ * eagerness rule (which is about making content): the trigger is possession of the exact text, and the failure
+ * mode is paraphrasing it rather than being too slow to call. Said the same way with or without generators.
+ */
+function analysisLine(analysis: readonly string[]): string {
+  return (
+    `You also have ${analysis.join(" / ")} for judging writing the creator ALREADY has ` +
+    "(pass the `draft` — their exact words, or a line from a card already on screen, copied " +
+    "verbatim). Call it when they ask how something specific would land and you HAVE the " +
+    "text; never paraphrase or invent the text, and when you do not have it, ask for it " +
+    "with request_input instead. "
+  );
+}
+
+/**
  * The tool-use directive the loop appends to the caller's system prompt. The loop OWNS this because it
  * owns the tools — the caller's prompt (e.g. KC_CHAT_SYSTEM_PROMPT) grounds voice/chat but says nothing
  * about the bound tools, so without this the model just writes the content inline instead of calling a
@@ -620,6 +656,8 @@ function toolUseDirective(
   web = false,
   /** No generator bound because each already ran in this answer (a paying creator's resume). */
   withheldOnly = false,
+  /** CHAT_ROUTER: no generator is offered because the app runs them (spec §3). */
+  routerMode = false,
 ): string {
   const { generators, analysis } = splitSkills(skills);
   // NAME ONLY WHAT IS BOUND. An anonymous /go visitor gets `skills: FREE_SKILL_TOOLS`, which is EMPTY
@@ -645,16 +683,8 @@ function toolUseDirective(
             "'punch them up'), pass those exact lines in the tool's `cards` argument, copied " +
             "verbatim from cards_on_screen — never run a fresh generation that ignores them. "
           : "") +
-        // The analysis skills score what the creator ALREADY wrote. Stated separately because the
-        // eagerness rule above is about making content: the trigger here is possession of the exact
-        // text, and the failure mode is paraphrasing it rather than being too slow to call.
-        (analysis.length > 0
-          ? `You also have ${analysis.join(" / ")} for judging writing the creator ALREADY has ` +
-            "(pass the `draft` — their exact words, or a line from a card already on screen, copied " +
-            "verbatim). Call it when they ask how something specific would land and you HAVE the " +
-            "text; never paraphrase or invent the text, and when you do not have it, ask for it " +
-            "with request_input instead. "
-          : "")
+        // The analysis skills score what the creator ALREADY wrote (`analysisLine`).
+        (analysis.length > 0 ? analysisLine(analysis) : "")
       : withheldOnly
         ? // Nothing generative is bound because every content tool already ran in this answer (a resume
           // of a cut-off turn). The creator has paid; "needs a plan" would be false.
@@ -662,6 +692,15 @@ function toolUseDirective(
           "screen. No content tool is available while you finish it. Do NOT make more content: no tool " +
           "call for it, and no ideas, hooks or script written out in prose. Finish the answer in words " +
           "from where it stopped; if the creator wants another run, they can send a new message. "
+      : routerMode
+        ? // CHAT_ROUTER: the router decided before this model spoke, and a run it chose is already in this
+          // conversation as a tool call with its result. The creator has paid; "needs a plan" would be false.
+          "The app makes ideas, hooks and scripts, not you: when the creator asks for one, the app runs it before you " +
+          "speak and its cards are shown to them, and you see it in this conversation as a tool call with its result. " +
+          "You have no tool that makes them and you never write them yourself in prose: no hook lines, no idea list, no " +
+          "script, not even one as an example. If they want one made and nothing ran this turn, say in one short line that " +
+          "the buttons under your answer make it. " +
+          (analysis.length > 0 ? analysisLine(analysis) : "")
       : // Nothing generative is bound (an anonymous visitor). Say so honestly instead of silently
         // becoming the generator yourself — writing the pack in prose IS delivering the paid product.
         // The wording is deliberately concrete: "offer the thinking instead" ALONE was read as licence to
@@ -1153,6 +1192,14 @@ export async function runChatAgentStream(
    * not told about it, and a call to it anyway renders nothing.
    */
   const cardsBound = !!input.composedCards && !guardArtefacts;
+  /**
+   * CHAT_ROUTER (`routerMode`): the router decided this turn before the model speaks, and a run it chose is
+   * the loop's own synthesized call (`routed`). Never on a turn the artefact guard covers: a sealed visitor's
+   * turn keeps today's guarded path, and its `routed` is ignored.
+   */
+  const routerMode = !!input.routerMode && !guardArtefacts;
+  /** Under the router the chat model is offered no generator: the app runs those (spec §3). */
+  const offeredSkills = routerMode ? skills.filter((s) => (s.primaryArg ?? "topic") !== "topic") : skills;
 
   let model = deps.model;
   let seed = deps.seed;
@@ -1167,13 +1214,14 @@ export async function runChatAgentStream(
   // The web tools: only for a turn that can make things, and only when `web` is on (creative.ts).
   const web: WebRunner | null = deps.web !== undefined ? deps.web : !unbound && creativeOn("web") ? runWebTool : null;
 
+  // Built from every skill, not only the offered ones: a routed run must find its generator.
   const byName = new Map(skills.map((s) => [s.name, s]));
   // request_input is always bound (free — it just shows an inline field); the corpus tool only when
   // grounding is on (naming an unbound tool invites a call that can't be serviced).
   // Stage B (B2): with the cards slot on, each GENERATOR schema gains the `cards` parameter so a
   // "rewrite these" can carry the pack — analysis skills (draft-primary) are untouched.
   const tools = [
-    ...skills.map((s) =>
+    ...offeredSkills.map((s) =>
       input.cardsSlot && (s.primaryArg ?? "topic") === "topic" ? withCardsSlot(s.schema) : s.schema,
     ),
     REQUEST_INPUT_TOOL,
@@ -1191,23 +1239,31 @@ export async function runChatAgentStream(
   // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
   // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
   const systemContent = withChatVoice(
-    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, cardsBound, !!web, withheldOnly)}`,
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, offeredSkills, !!input.cardsSlot, cardsBound, !!web, withheldOnly, routerMode)}`,
   );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
+  /**
+   * Under the router a past generator run still replays as the tool exchange it was, though the generator is not
+   * offered now: the chat model must see what made the cards it talks about. Probed 2026-12-10: DashScope accepts
+   * a replayed `tool_calls` naming a tool not in `tools`, on qwen3.8-flash and qwen4-max.
+   */
+  const replayNames = routerMode ? new Set([...boundNames, ...skills.map((s) => s.name)]) : boundNames;
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: systemContent },
     // The rolling summary, when the chat has one: before every prior turn, after the byte-stable system prompt.
     ...(input.threadSummary?.trim() ? [{ role: "user", content: summaryNote(input.threadSummary) }] : []),
-    ...(input.priorTurns ?? []).flatMap((t, i) => replayPriorTurn(t, i, boundNames)),
+    ...(input.priorTurns ?? []).flatMap((t, i) => replayPriorTurn(t, i, replayNames)),
     { role: "user", content: input.ask },
   ];
 
   // The creator's own choice, resolved against what is actually bound. An unbound or unknown key
   // resolves to null and the turn runs exactly as it did before — never an error, and never a tool
-  // name in `tool_choice` that is absent from `tools` (which the API would reject).
-  const pinnedTool = input.forceSkill
-    ? (skills.find((s) => s.skillKey === input.forceSkill)?.name ?? null)
-    : null;
+  // name in `tool_choice` that is absent from `tools` (which the API would reject). Never under the router: it
+  // offers no generator, so a pinned generator name would be exactly that (the route folds the choice into `routed`).
+  const pinnedTool =
+    input.forceSkill && !routerMode
+      ? (skills.find((s) => s.skillKey === input.forceSkill)?.name ?? null)
+      : null;
 
   /**
    * THE CONVERSATION, handed DOWN to a skill (2026-08-10).
@@ -1324,13 +1380,18 @@ export async function runChatAgentStream(
    * `tools` (which the API would reject).
    */
   const proseCallTool =
-    input.proseCallPin && !pinnedTool
+    input.proseCallPin && !pinnedTool && !routerMode
       ? (skills.find((s) => s.skillKey === input.proseCallPin)?.name ?? null)
       : null;
   /** The pin for the NEXT round, set by the prose-call branch below. Round 1 is `pinnedTool`'s. */
   let pinNextRound: string | null = null;
   /** At most once per turn — this is what makes a pin/prose-call loop impossible. */
   let alreadyProsePinned = false;
+  /**
+   * The routed run came with a question (`routed.alsoAnswer`): its tool result asks the closing round to answer it
+   * first, and the closing budgets widen to ALSO_ANSWER_TEXT_CAP. Set only when the routed run is made.
+   */
+  let routedAlsoAnswer = false;
 
   /**
    * The request_input field (see REQUEST_INPUT_TOOL), serviced for one call: an `input-request` block for a
@@ -1547,6 +1608,8 @@ export async function runChatAgentStream(
       // cannot see. See card-lines.ts for why this is safe HERE and was not safe in the
       // generator's bundle (§12.1) — narrator vs generator, opposite jobs.
       const onScreen = isChatCardsOnScreenEnabled() ? describeRunOutput(blocks) : null;
+      // The routed run whose message also asks a question: one more sentence on whichever note goes out.
+      const alsoAnswer = call.id === ROUTED_CALL_ID && routedAlsoAnswer ? ` ${ALSO_ANSWER_NOTE}` : "";
       messages.push({
         role: "tool",
         tool_call_id: call.id,
@@ -1568,7 +1631,7 @@ export async function runChatAgentStream(
                   "these are the cards the creator can NOW SEE, in order. Reply with ONE short " +
                   "closing line that refers to them by their own words, never by number. Name the " +
                   "strongest and why, or point at the next step. They are ALREADY on screen: never re-list them, " +
-                  "and never present them as something you are producing now.",
+                  "and never present them as something you are producing now." + alsoAnswer,
               }
             : onScreen?.kind === "results"
               ? {
@@ -1577,12 +1640,12 @@ export async function runChatAgentStream(
                     "this is the RESULT the creator can NOW SEE, already rendered. Reply with ONE " +
                     "short closing line that builds on it — what it means for them, or the next " +
                     "step. Never restate it in full, never re-render the numbers, and never say " +
-                    "anything that contradicts it.",
+                    "anything that contradicts it." + alsoAnswer,
                 }
               : {
                   note:
                     "cards are shown to the creator; reply with ONE short closing line and do NOT " +
-                    "restate or rewrite the cards' content in prose",
+                    "restate or rewrite the cards' content in prose" + alsoAnswer,
                 }),
         }),
       });
@@ -1599,6 +1662,56 @@ export async function runChatAgentStream(
     }
     return "ok";
   };
+
+  /**
+   * THE ROUTED DECISION (CHAT_ROUTER), before round 1. The router chose this turn's action before the model
+   * speaks, and the loop makes it as a tool call of its own, through the same code a model call takes: a run
+   * through `runSkillCall` (leash, gate, write, bill, deliver), a field through `showInputField`. The call and its
+   * result sit in `messages` like any other, so round 1 is the closing round: it relays a refused gate or a failed
+   * run exactly as it would for a call the model made. A router panel is the whole answer: the turn ends with its
+   * block and no model call. A turn stopped before this runs nothing (the round loop's own rule: no run is admitted
+   * and no free tool runs once Stop landed); stopped during the run, round 1's check ends the turn.
+   */
+  const routed = routerMode && !deps.signal?.aborted ? input.routed : undefined;
+  if (routed?.kind === "ask") {
+    input.onBlock(routed.block);
+    uiBlocks.push(routed.block);
+    toolCalls.push({ name: "ask_user", ran: true, note: "router" });
+    return { text: "", skillRuns, uiBlocks, toolCalls };
+  }
+  if (routed?.kind === "run") {
+    // An unknown or unoffered key (a resume that withheld it) makes nothing: the model then just answers.
+    const skill = skills.find((s) => s.skillKey === routed.skill);
+    if (skill) {
+      const call = { id: ROUTED_CALL_ID, name: skill.name, args: JSON.stringify(routed.args) };
+      messages.push({
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: call.id, type: "function", function: { name: call.name, arguments: call.args } }],
+      });
+      routedAlsoAnswer = routed.alsoAnswer;
+      await runSkillCall(call, 0, routed.args);
+    }
+  }
+  if (routed?.kind === "field") {
+    messages.push({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: ROUTED_CALL_ID,
+          type: "function",
+          function: {
+            name: "request_input",
+            arguments: JSON.stringify({ action: routed.action, ...(routed.prefill ? { value: routed.prefill } : {}) }),
+          },
+        },
+      ],
+    });
+    showInputField(ROUTED_CALL_ID, routed.action, routed.prefill);
+  }
+  /** The closing budget once cards are on screen: wider when the routed run's message also asks a question. */
+  const closingCap = routedAlsoAnswer ? ALSO_ANSWER_TEXT_CAP : POST_TOOL_TEXT_CAP;
 
   for (let round = 1; round <= maxRounds; round++) {
     // Turn durability (§4.2, §4.4): the route reads the Stop flag here, and a stopped turn starts no
@@ -1685,7 +1798,7 @@ export async function runChatAgentStream(
     // of any origin, because `emit_card` routes composed cards to `uiBlocks` and a composed pack
     // duplicates itself in prose exactly the way a generated one does.
     const cardsAlreadyDelivered = cardsDelivered;
-    const textCap = skillRuns.some((r) => r.blocks.length > 0) ? POST_TOOL_TEXT_CAP : Infinity;
+    const textCap = skillRuns.some((r) => r.blocks.length > 0) ? closingCap : Infinity;
     let roundText = "";
     /**
      * Withholds a malformed tool call so the creator never reads it (prose-call.ts). Created only
@@ -2125,7 +2238,7 @@ export async function runChatAgentStream(
   // reach down to ~600 to bite the search-and-answer turns it protects.
   const closingLine = (() => {
     const closing = stripLeakedReasoning(postCardText);
-    return closing.length > POST_TOOL_TEXT_CAP ? "" : closing;
+    return closing.length > closingCap ? "" : closing;
   })();
   const answer = cardsDelivered ? closingLine : capRunawayProse(stripLeakedReasoning(fullText));
   // ⚠️ The unbound exit gets the SAME treatment, not just the strip. It short-circuits `answer`
