@@ -34,6 +34,9 @@ create unique index if not exists audience_builds_one_active
   on public.audience_builds (user_id) where status in ('queued', 'running');
 -- The cron's two reads: queued rows by their last touch, running rows by their heartbeat.
 create index if not exists audience_builds_status_heartbeat_idx on public.audience_builds (status, heartbeat_at);
+-- Every row by its user (the index above covers active rows only): the build count's read, the cascade of a user's
+-- delete, the RLS policy's filter.
+create index if not exists audience_builds_user_id_idx on public.audience_builds (user_id);
 
 alter table public.audience_builds enable row level security;
 drop policy if exists "audience_builds: own rows" on public.audience_builds;
@@ -52,6 +55,8 @@ alter table public.funnel_leads
   add column if not exists first_result_seen_at timestamptz,
   add column if not exists ready_mail_at timestamptz,
   add column if not exists last_seen_at timestamptz;
+-- The lead by its build: the ready mail's join, and `on delete set null` when a build row goes.
+create index if not exists funnel_leads_build_id_idx on public.funnel_leads (build_id);
 
 -- The claim: one statement, so two callers never run one build twice. A second UPDATE waits on the row lock and
 -- then re-checks `status = 'queued'`, which no longer holds.
