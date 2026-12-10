@@ -1,0 +1,124 @@
+/** @vitest-environment happy-dom */
+/**
+ * FunnelV3 (plan funnel v3 part 1, Task 12): goal → account → locked, rendered for real with the real local storage,
+ * address (happy-dom's history) and events (`__funnelBuffer`). Stand-ins only at the edges: the router (Back to the
+ * landing) and `usePrepared` (Task 13: the anonymous session and the lead writes, both network).
+ */
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const prepared = vi.hoisted(() => ({
+  ensureSession: vi.fn(),
+  writeLead: vi.fn(),
+  prepareCheckout: vi.fn(),
+  session: "idle",
+  checkout: null,
+  retry: vi.fn(),
+}));
+vi.mock("../use-prepared", () => ({ usePrepared: () => prepared }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
+import { FUNNEL_V3_ANSWERS_KEY } from "@/lib/funnel-v3/answers";
+
+import { FunnelV3 } from "../funnel-v3";
+
+const steps = () => __funnelBuffer().filter((e) => e.event === "funnel_step").map((e) => e.payload.step);
+const kept = () => JSON.parse(localStorage.getItem(FUNNEL_V3_ANSWERS_KEY) ?? "null");
+const bar = () => screen.getByRole("progressbar");
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/start");
+  __resetFunnel();
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+describe("FunnelV3", () => {
+  it("goal → account → locked, one funnel_step per screen, the address follows", async () => {
+    render(<FunnelV3 member={false} />);
+    expect(screen.getByRole("heading", { name: "What do you want from your next post?" })).toBeTruthy();
+    expect(bar().getAttribute("aria-valuenow")).toBe("1");
+    fireEvent.click(screen.getByRole("radio", { name: /More views/ }));
+    expect(prepared.ensureSession).toHaveBeenCalled();
+    await act(async () => void vi.advanceTimersByTime(400));
+    expect(window.location.search).toBe("?step=account");
+    expect(bar().getAttribute("aria-valuenow")).toBe("2");
+    fireEvent.change(screen.getByLabelText("Your @"), { target: { value: "@sierra" } });
+    expect(screen.getByText("@sierra")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(window.location.search).toBe("?step=locked");
+    expect(steps()).toEqual(["goal", "account", "locked"]);
+    expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ goal: "grow" }));
+    expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ handle: "sierra", platform: "tiktok" }));
+    expect(kept()).toEqual({ goal: "grow", handle: "sierra", platform: "tiktok" });
+  });
+
+  it("I don't have an account yet goes on without a handle", async () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "sell" }));
+    window.history.replaceState(null, "", "/start?step=account");
+    render(<FunnelV3 member={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "I don't have an account yet" }));
+    expect(window.location.search).toBe("?step=locked");
+    expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ noAccount: true }));
+    expect(kept()).toEqual({ goal: "sell", noAccount: true });
+    expect(__funnelBuffer().at(-1)?.payload).toMatchObject({ step: "locked", goal: "sell", noAccount: true });
+  });
+
+  it("an address past the first unanswered question is corrected", () => {
+    window.history.replaceState(null, "", "/start?step=locked");
+    render(<FunnelV3 member={false} />);
+    expect(window.location.search).toBe("?step=goal");
+  });
+
+  it("Continue stays disabled until the handle reads", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow" }));
+    window.history.replaceState(null, "", "/start?step=account");
+    render(<FunnelV3 member={false} />);
+    expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("a pasted link that is not a profile says so under the field; Continue stays off", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow" }));
+    window.history.replaceState(null, "", "/start?step=account");
+    render(<FunnelV3 member={false} />);
+    const field = screen.getByLabelText("Your @");
+    fireEvent.change(field, { target: { value: "tiktok.com/" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.paste(field);
+    fireEvent.change(field, { target: { value: "https://www.instagram.com/p/C1abc/" } });
+    expect(screen.getByRole("alert").textContent).toBe("That doesn't look like a handle. Type it as it shows on your profile.");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "sierra" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("a profile link sets the platform; Back walks to the goal, and from the goal to the landing", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow" }));
+    window.history.replaceState(null, "", "/start?step=account");
+    render(<FunnelV3 member={false} />);
+    fireEvent.change(screen.getByLabelText("Your @"), { target: { value: "instagram.com/sierra.eats" } });
+    expect(screen.getByRole("radio", { name: "Instagram" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("Instagram · Attila reads your latest videos")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(window.location.search).toBe("?step=goal");
+    expect(screen.getByRole("radio", { name: /More views/ })).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("a kept visit opens at its first open screen", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", handle: "sierra", platform: "tiktok" }));
+    render(<FunnelV3 member={false} />);
+    expect(window.location.search).toBe("?step=locked");
+    expect(steps()).toEqual(["locked"]);
+  });
+});
