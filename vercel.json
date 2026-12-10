@@ -10,6 +10,9 @@
     "src/app/api/tools/chat/route.ts": {
       "maxDuration": 300,
       "supportsCancellation": true
+    },
+    "src/app/api/cron/funnel-mail/route.ts": {
+      "maxDuration": 60
     }
   },
   "crons": [
@@ -24,6 +27,10 @@
     {
       "path": "/api/cron/sweep-orphan-videos",
       "schedule": "0 4 * * 0"
+    },
+    {
+      "path": "/api/cron/funnel-mail",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
