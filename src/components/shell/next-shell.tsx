@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/app/auth-guard";
 import { NextShellSkeleton } from "./shell-ghosts";
@@ -126,11 +126,12 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   // The top scroll edge shows only while something is under the header (owner 2026-12-10, the Claude app: its
   // page at rest is not dimmed under its bar; iOS draws the edge once the content scrolls under it). Read off
   // <main>'s scroll and a chat's own scroller (`data-page-scroller`, a chat scrolls inside the composer), caught
-  // on the way down to them (a scroll does not bubble), and again on every new screen.
-  const mainRef = useRef<HTMLElement>(null);
+  // on the way down to them (a scroll does not bubble), and again on every new screen. <main> held in state, not a
+  // ref: on a fresh load AuthGuard draws the skeleton first, so <main> is not there when the shell mounts, and with
+  // a ref the listener was never set until the next screen (the edge stayed off on the first page).
+  const [main, setMain] = useState<HTMLElement | null>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const main = mainRef.current;
     if (!main) return;
     const read = () => {
       const inner = main.querySelector<HTMLElement>("[data-page-scroller]");
@@ -139,7 +140,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
     read();
     main.addEventListener("scroll", read, { passive: true, capture: true });
     return () => main.removeEventListener("scroll", read, { capture: true });
-  }, [pathname, threadOpen]);
+  }, [main, pathname, threadOpen]);
 
   return (
     <AuthGuard fallback={<NextShellSkeleton />}>
@@ -223,7 +224,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
             )}
 
             <main
-              ref={mainRef}
+              ref={setMain}
               className={cn(
                 "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
                 // A place's last row scrolls clear of the phone's home indicator: the four screens pad
