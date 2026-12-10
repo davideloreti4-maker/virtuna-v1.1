@@ -66,6 +66,13 @@ describe("progressAfter", () => {
     expect(insecure.latest_cover_url).toBeNull();
   });
 
+  it("the literal 'https://' prefix only, as the table's check is (`like 'https://%'`, case-sensitive)", () => {
+    const shouted = progressAfter(NONE, evidence([{ coverUrl: "HTTPS://cdn.example/c.jpg" }], { avatarUrl: "Https://cdn.example/a.jpg" }), PLAN);
+    expect(shouted.avatar_url).toBeNull();
+    expect(shouted.latest_cover_url).toBeNull();
+    expect(shouted.videos_read).toBe(1);
+  });
+
   it("a later, smaller partial never lowers the count or blanks the face", () => {
     const first = progressAfter(NONE, evidence([{ coverUrl: null }, { coverUrl: null }, { coverUrl: null }]), PLAN);
     const later = progressAfter(first, evidence([{ coverUrl: null }], { avatarUrl: "", displayName: "" }), PLAN);

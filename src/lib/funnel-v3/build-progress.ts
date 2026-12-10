@@ -22,8 +22,10 @@ export interface BuildProgress {
 
 export const PROGRESS_MIN_GAP_MS = 1000;
 
+/** The table's check is the literal, case-sensitive prefix (`like 'https://%'`): `HTTPS://…` parses as https but
+ *  would fail the whole progress write, so it is dropped here. */
 const https = (v: unknown): string | null => {
-  if (typeof v !== "string" || v === "") return null;
+  if (typeof v !== "string" || !v.startsWith("https://")) return null;
   try {
     return new URL(v).protocol === "https:" ? v : null;
   } catch {
