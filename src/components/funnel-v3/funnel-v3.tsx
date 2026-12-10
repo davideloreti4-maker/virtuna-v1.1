@@ -11,7 +11,7 @@
  * - Storage and the address exist only in the browser: the server and hydration's first pass draw the ground alone,
  *   then the body reads both once, in its state's first value.
  * - One `funnel_step` per screen shown. What runs behind the screens (the session, the lead, the checkout) is
- *   `usePrepared`'s; nothing here waits on the network.
+ *   `usePrepared`'s; nothing here waits on the network. The kept answers belong to the session's user once it resolves.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -64,10 +64,22 @@ function Body({ member: _member }: { member: boolean }) {
   const [step, setStep] = useState<V3Step>(first.step);
   const [_pay, setPay] = useState<V3Pay>(first.pay);
   const [_notice] = useState<"payment-failed" | null>(first.payment === "failed" ? "payment-failed" : null);
-  const prepared = usePrepared(answers);
   // The answers as last written (`answer` sets it with the state): read by the popstate listener and a screen's event,
   // so the event carries the answers given on the way to it.
   const latest = useRef(first.answers);
+  // When the session resolves, its user owns the kept answers: usePrepared tags them, and drops answers another user
+  // left in this browser. The screen then shows what is kept, back at the first question it leaves open.
+  const prepared = usePrepared(answers, (next) => {
+    latest.current = next;
+    setAnswers(next);
+    const at = readAddress();
+    const s = resolveStep(at.step, next);
+    const p = resolvePay(at.pay, s, next);
+    if (s === at.step && p === at.pay) return;
+    setStep(s);
+    setPay(p);
+    correctAddress(s, p);
+  });
   const body = useRef<HTMLDivElement>(null);
   const shownStep = useRef(first.step);
 

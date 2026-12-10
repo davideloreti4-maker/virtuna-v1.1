@@ -14,13 +14,20 @@ const prepared = vi.hoisted(() => ({
   session: "idle",
   checkout: null,
   retry: vi.fn(),
+  /** What the flow hands the hook for the answers kept when the session resolves (Task 13). */
+  onAnswers: undefined as ((answers: FunnelV3Answers) => void) | undefined,
 }));
-vi.mock("../use-prepared", () => ({ usePrepared: () => prepared }));
+vi.mock("../use-prepared", () => ({
+  usePrepared: (_answers: FunnelV3Answers, onAnswers?: (answers: FunnelV3Answers) => void) => {
+    prepared.onAnswers = onAnswers;
+    return prepared;
+  },
+}));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
-import { FUNNEL_V3_ANSWERS_KEY } from "@/lib/funnel-v3/answers";
+import { FUNNEL_V3_ANSWERS_KEY, writeV3Answers, type FunnelV3Answers } from "@/lib/funnel-v3/answers";
 
 import { FunnelV3 } from "../funnel-v3";
 
@@ -140,6 +147,34 @@ describe("FunnelV3", () => {
     expect(screen.getByRole("radio", { name: /More views/ }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("another user's kept answers, dropped when the session resolves: the flow forgets them and goes back to the goal", () => {
+    const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ userId: B, goal: "grow", handle: "bea", platform: "instagram" }));
+    render(<FunnelV3 member={false} />);
+    expect(window.location.search).toBe("?step=locked");
+    // What usePrepared does when user A's session resolves (its own test covers the tagging).
+    act(() => prepared.onAnswers!(writeV3Answers(localStorage, { userId: A })));
+    expect(window.location.search).toBe("?step=goal");
+    expect(screen.getByRole("heading", { name: "What do you want from your next post?" })).toBeTruthy();
+    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    expect(steps()).toEqual(["locked", "goal"]);
+    expect(kept()).toEqual({ userId: A });
+  });
+
+  it("this visitor's answers, tagged when the session resolves: the screen stays, the answers carry on", () => {
+    const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow" }));
+    window.history.replaceState(null, "", "/start?step=account");
+    render(<FunnelV3 member={false} />);
+    act(() => prepared.onAnswers!(writeV3Answers(localStorage, { userId: A })));
+    expect(window.location.search).toBe("?step=account");
+    expect(steps()).toEqual(["account"]);
+    fireEvent.click(screen.getByRole("button", { name: "I don't have an account yet" }));
+    expect(kept()).toEqual({ userId: A, goal: "grow", noAccount: true });
+    expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ noAccount: true, goal: "grow" }));
   });
 
   it("a kept visit opens at its first open screen", () => {
