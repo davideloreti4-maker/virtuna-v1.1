@@ -1143,6 +1143,14 @@ export async function runChatAgentStream(
    * a free tier would have switched the guard off silently.
    */
   const guardArtefacts = sealed || (unbound && !withheldOnly);
+  /**
+   * Composed cards, only on a turn the artefact guard does not cover. The guard reads streamed prose; a
+   * card is a block, so on a sealed (anonymous /go) turn `emit_card` carried the paid pack past it —
+   * measured 2026-12-10 with scripts/live-chat-anon.mjs: qwen3.8-flash composed 5 hook cards and a script
+   * card for an anonymous visitor, qwen3.7-flash one hook card. Such a turn is not offered the tool, is
+   * not told about it, and a call to it anyway renders nothing.
+   */
+  const cardsBound = !!input.composedCards && !guardArtefacts;
 
   let model = deps.model;
   let seed = deps.seed;
@@ -1172,7 +1180,7 @@ export async function runChatAgentStream(
     // only from the remix_sheets data block.
     REVISE_REMIX_TOOL,
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
-    ...(input.composedCards ? [EMIT_CARD_TOOL] : []),
+    ...(cardsBound ? [EMIT_CARD_TOOL] : []),
     ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
   ];
 
@@ -1181,7 +1189,7 @@ export async function runChatAgentStream(
   // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
   // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
   const systemContent = withChatVoice(
-    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, composing, !!web, withheldOnly)}`,
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, cardsBound, !!web, withheldOnly)}`,
   );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
   const messages: Array<Record<string, unknown>> = [
@@ -1542,7 +1550,7 @@ export async function runChatAgentStream(
         // Row ids only when a composed card could carry one — see ROW_ID_NOTE in corpus-tool.ts.
         // A grounded turn with cards off sends exactly the payload it sends today.
         const res = await executeCorpus(parsed, input.context.platform, round, retrieve, {
-          includeRowIds: !!input.composedCards,
+          includeRowIds: cardsBound,
         });
         steps.done(call.step);
         return { id: call.id, refusal: undefined, content: res.content, citable: res.citable ?? [], record: res.record };
@@ -1689,7 +1697,7 @@ export async function runChatAgentStream(
       // Phase 2: the model composed its answer as cards. FREE — no gate, no bill, no onDispatch
       // (that seam labels a run capsule, and nothing runs here). Handled before the skill lookup
       // so it can never be mistaken for an unbound paid skill and answered with the credit line.
-      if (input.composedCards && call.name === "emit_card") {
+      if (cardsBound && call.name === "emit_card") {
         let parsed: unknown = {};
         try {
           parsed = JSON.parse(call.args || "{}");

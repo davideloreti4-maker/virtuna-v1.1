@@ -3,8 +3,8 @@
  * the moment a bound tool's name streams in, says the model's own words once its arguments are complete, and
  * ends exactly once on every path; a web lookup's sources become a saved block while the model reads the
  * answer alone. The model stream, the web runner and the corpus executor are the scripted I/O boundaries.
- * And F-1 on every path (§4.5): a composed turn saves only the words streamed after its first card, for an
- * anonymous visitor too, so live, the early-exit save and the done save read the same.
+ * And F-1 on every path (§4.5): a turn saves only the words streamed after its first card, for an anonymous
+ * visitor too, so live, the early-exit save and the done save read the same.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -15,6 +15,7 @@ import {
   type StreamingChatComplete,
 } from "@/lib/tools/chat-agent-loop";
 import type { StepFrame } from "@/lib/tools/chat-steps";
+import type { SkillTool } from "@/lib/tools/skill-dispatch";
 import { TurnRecord } from "@/lib/tools/turn-record";
 import type { WebRunner } from "@/lib/tools/web-tool";
 
@@ -67,6 +68,24 @@ const deps = (streamComplete: StreamingChatComplete, over: Partial<ChatAgentStre
   web: null,
   ...over,
 });
+
+/**
+ * A paying creator's turn binds a generator. `deps` binds none, which the loop treats as a turn its artefact
+ * guard covers, and such a turn is offered no `emit_card` (a card carried the paid pack past the guard), so
+ * a card's step is measured on a paying turn. Never called here, so it needs no billing.
+ */
+const PAYING = {
+  skills: [
+    {
+      name: "generate_hooks",
+      skillKey: "hooks",
+      billable: "hooks",
+      schema: { type: "function", function: { name: "generate_hooks", parameters: { type: "object", properties: {} } } },
+      run: vi.fn(),
+    } as unknown as SkillTool,
+  ],
+  sealedVisitor: false,
+} satisfies Partial<ChatAgentStreamDeps>;
 
 const SOURCE = { url: "https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools", title: "Camera tools" };
 const BRIEF = { cards: [{ recipe: "brief", deliverable: { kind: "claim", text: "Ship it ugly." }, body: [{ kind: "bullets", items: ["Post before it is ready."] }] }] };
@@ -162,7 +181,7 @@ describe("runChatAgentStream [steps]", () => {
     const { events, input } = recorder();
     const stream = scripted([[nameChunk(0, "c1", "emit_card"), argsChunk(0, BRIEF)], [textChunk("That's the brief.")]], events);
 
-    await runChatAgentStream(input({ composedCards: true }), deps(stream));
+    await runChatAgentStream(input({ composedCards: true }), deps(stream, PAYING));
 
     expect(events).toEqual(["step 1:0 active", "block composed-card", "step 1:0 done"]);
   });
@@ -170,7 +189,7 @@ describe("runChatAgentStream [steps]", () => {
   it("a card that fails its recipe still ends its step", async () => {
     const { frames, input } = recorder();
     const stream = scripted([[nameChunk(0, "c1", "emit_card"), argsChunk(0, { cards: [] })], [textChunk("In words, then.")]], []);
-    await runChatAgentStream(input({ composedCards: true }), deps(stream));
+    await runChatAgentStream(input({ composedCards: true }), deps(stream, PAYING));
     expect(donesOf(frames)).toEqual(["1:0"]);
   });
 
@@ -226,20 +245,39 @@ describe("runChatAgentStream [F-1 for an anonymous visitor]", () => {
     const { input } = recorder();
     const res = await runChatAgentStream(
       input({ composedCards: true, onToken: (d) => rec.text(d), onBlock: (b) => rec.block(b) }),
-      deps(scripted(rounds, []), over),
+      // As the route does: a skill run's cards reach the record at delivery (`persistRun`), not as blocks.
+      deps(scripted(rounds, []), { persistRun: async (run) => rec.runPersisted(run.blocks, run.skillKey), ...over }),
     );
     const early = rec.rowsFor("stopped", TURN).find((r) => (r.blocks[0] as { type: string }).type === "markdown");
     return { saved: res.text.trim(), early: (early?.blocks[0] as { props: { text: string } } | undefined)?.props.text };
   }
 
-  it("a sealed visitor's composed turn saves only the words after its card, as the screen and an early exit do", async () => {
-    const rounds = [[textChunk(PRE), nameChunk(0, "c1", "emit_card"), argsChunk(0, BRIEF)], [textChunk("That's the brief.")]];
-    const sealed = await turn(rounds, { sealedVisitor: true });
-    expect(sealed.saved).toBe("That's the brief.");
-    expect(sealed.early).toBe("That's the brief.");
-    // A paying creator's words-only resume (the bound exit) saves the same.
-    const paying = await turn(rounds, { generatorsWithheld: true, sealedVisitor: false });
+  it("a sealed visitor's turn saves only the words after its card, as the screen and an early exit do", async () => {
+    // A sealed turn is offered no emit_card (2026-12-10: a composed card carried the paid pack past the
+    // artefact guard), so its card here comes from a free skill bound for it, a free tier's shape. The cut
+    // on this exit is the same one.
+    const FREE_READ = {
+      name: "score_hook",
+      skillKey: "score",
+      primaryArg: "draft",
+      schema: { type: "function", function: { name: "score_hook", parameters: { type: "object", properties: {} } } },
+      run: async () => ({ blocks: [{ type: "hook-card", props: { hookLine: "x" } }], warnings: [] }),
+    } as unknown as SkillTool;
+    const read = [[textChunk(PRE), nameChunk(0, "c1", "score_hook"), argsChunk(0, { draft: "x" })], [textChunk("That's the read.")]];
+    const sealed = await turn(read, { sealedVisitor: true, skills: [FREE_READ] });
+    expect(sealed.saved).toBe("That's the read.");
+    expect(sealed.early).toBe("That's the read.");
+    // A paying creator's words-only resume (the bound exit) cuts a composed card's turn the same way.
+    const composed = [[textChunk(PRE), nameChunk(0, "c1", "emit_card"), argsChunk(0, BRIEF)], [textChunk("That's the brief.")]];
+    const paying = await turn(composed, { generatorsWithheld: true, sealedVisitor: false });
     expect(paying.saved).toBe("That's the brief.");
+  });
+
+  it("a sealed visitor's emit_card call lands no card, so all its prose is kept", async () => {
+    const rounds = [[textChunk(PRE), nameChunk(0, "c1", "emit_card"), argsChunk(0, BRIEF)], [textChunk("In words, then.")]];
+    const { saved, early } = await turn(rounds, { sealedVisitor: true });
+    expect(saved).toBe("It costs 3 to 5 euros, so here it is.\n\nIn words, then.");
+    expect(early).toBe(saved);
   });
 
   it("a sealed visitor's turn with no card keeps all its prose", async () => {
