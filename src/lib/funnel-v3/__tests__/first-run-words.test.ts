@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+
+import { FIRST_RUN_WORDS as W } from "../first-run-words";
+
+/** Every string the words make, functions called with sample answers. */
+function leaves(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (typeof v === "function") {
+    const out: string[] = [];
+    for (const arg of [9, 1, "sierra", null]) {
+      try {
+        const s = (v as (a: unknown) => unknown)(arg);
+        if (typeof s === "string") out.push(s);
+      } catch {
+        /* this sample is not this function's */
+      }
+    }
+    return out;
+  }
+  if (v && typeof v === "object") return Object.values(v).flatMap(leaves);
+  return [];
+}
+
+describe("FIRST_RUN_WORDS", () => {
+  it("never says Simulate or simulate (simulated is the only form)", () => {
+    for (const s of leaves(W)) expect(s, s).not.toMatch(/\bsimulate\b/i);
+  });
+
+  it("the spec's lines, word for word", () => {
+    expect(W.status.startingTrial).toBe("Starting your trial…");
+    expect(W.status.building).toBe("Building your audience");
+    expect(W.status.read(9)).toBe("Building your audience · 9 videos read");
+    expect(W.status.read(1)).toBe("Building your audience · 1 video read");
+    expect(W.status.ready).toBe("Your 1,000 simulated viewers are ready");
+    expect(W.status.fromNiche).toBe("Building your audience from your niche");
+    expect(W.status.thin("sierra")).toBe("We couldn't read @sierra. It may be private or have no posts yet.");
+    expect(W.status.failed).toBe("That's on our side. Try again.");
+    expect(W.status.stillBuilding).toBe("Still building…");
+    expect(W.card.title(W.goal.grow)).toBe("Your first Test · More views");
+    expect(W.card.waits).toBe("Runs when your audience is ready");
+    expect(W.card.playing).toBe("Playing it to your simulated audience");
+    expect(W.upload.title).toBe("Test a video you haven't posted");
+    expect(W.upload.afterLatest).toBe("Runs after your latest post");
+    expect(W.upload.ready).toBe("Play it to your 1,000 simulated viewers");
+    expect(W.toast.trial).toBe("Trial started · $1 paid");
+    expect(W.toast.ready).toBe("Your simulated audience is ready");
+    expect(W.toast.result).toBe("Your first result is in");
+    expect(W.sheet.background).toBe("It keeps building in the background, even if you close Attila. We'll email you when it's ready.");
+    expect(W.niche.placeholder).toBe("e.g. busy parents who meal-prep");
+    expect(W.confirm.line).toBe("Confirm your email to keep your account");
+    expect(W.mail.built("sierra")).toBe("1,000 simulated viewers, built from @sierra's videos.");
+    expect(W.mail.otherDevice).toBe("On another device? Use the button in our 'Confirm your email' message to sign in there.");
+  });
+
+  it("the rest of the spec's lines, word for word (split where the spec joins two with ' · ')", () => {
+    expect(W.goal.sell).toBe("More sales");
+    expect(W.status.read(1200)).toBe("Building your audience · 1,200 videos read");
+    expect([W.problem.otherHandle, W.problem.describe, W.problem.tryAgain]).toEqual(["Use a different @", "Describe your niche instead", "Try again"]);
+    expect([W.card.latestPost, W.card.firstVideo, W.card.addOne, W.card.open]).toEqual(["Your latest post", "Your first video", "Add one to test it on them", "Open"]);
+    expect([W.card.said, W.card.watchEnd, W.card.got]).toEqual(["Attila said", "watch to the end", "It got"]);
+    // Today's TestingCard / upload words (src/lib/funnel-next/words.ts), as the spec says.
+    expect([W.card.failed, W.card.tryAgain]).toEqual(["The Test didn't finish.", "Try again"]);
+    expect([W.niche.title, W.niche.submit, W.niche.account]).toEqual(["What's your niche?", "Build my audience", "Add your account instead"]);
+    expect(W.toast.view).toBe("View");
+    expect(W.toast.held).toBe("Runs when your audience is ready");
+    expect(`${W.sheet.viewers} ${W.sheet.viewersWord}`).toBe("1,000 simulated viewers");
+    expect([W.sheet.lookAround, W.sheet.playing, W.sheet.done]).toEqual(["Look around", "Your latest post is playing to them now.", "Done"]);
+    expect([W.sheet.resultIn, W.sheet.seeResult]).toEqual(["Your first result is in. It's on Home.", "See your first result"]);
+    expect(W.sidebar.building).toBe("Building");
+    expect(W.confirm.action).toBe("Enter code");
+    expect(W.confirm.taken).toBe("This email has an account. Sign in to move your trial there.");
+    expect([W.mail.subject, W.mail.button]).toEqual(["Your audience is ready", "See your audience"]);
+    expect(W.mail.latest).toBe("Open Attila to see what it says about your latest post.");
+    // No handle (a described build): part 1's own sentence for it (V3_WORDS.locked.readyLine).
+    expect(W.mail.built(null)).toBe("1,000 simulated viewers, built from your niche.");
+  });
+});
