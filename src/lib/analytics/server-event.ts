@@ -10,9 +10,9 @@ import type { FunnelEvent } from "./funnel-events";
  *
  * `origin` is "server", not a host: there is no beacon request whose Host header `POST /api/funnel` would read, and
  * NULL already means "recorded before 2026-08-13, unknown". A traffic query that keeps only the production host must
- * also keep `origin = 'server'`, or `trial_started` reads as zero. It is also the provenance: `POST /api/funnel`
- * accepts every `FUNNEL_EVENTS` name, so a browser can send a `trial_started` too, but its row carries a host. Count the
- * server's events with `origin = 'server'`.
+ * also keep `origin = 'server'`, or `trial_started` reads as zero. It is also the provenance: `POST /api/funnel` drops
+ * `SERVER_ONLY_EVENTS` (`trial_started`), and any other name a browser sends carries a host, so `origin = 'server'`
+ * picks out the server's own rows.
  */
 export async function recordServerEvent(
   db: SupabaseClient,

@@ -70,6 +70,13 @@ export const FUNNEL_EVENTS = [
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
 
 /**
+ * Recorded by the server alone (`recordServerEvent`, `lib/analytics/server-event.ts`), never by a browser.
+ * `POST /api/funnel` is anonymous and drops these names as it drops unknown ones: a beaconed `trial_started` would
+ * forge the paid count.
+ */
+export const SERVER_ONLY_EVENTS = ["trial_started"] as const satisfies readonly FunnelEvent[];
+
+/**
  * 🔴 Declared, but CANNOT FIRE — their only emitter is mounted by no route.
  *
  * These three live in `beats.ts`, the walkthrough's guided rail. The walkthrough was built as S1
