@@ -45,9 +45,12 @@ describe("onTrialStarted queues the build", () => {
   });
 
   it("a queue failure never fails the grant (part 1's stamps stand)", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const db = fakeDb({ funnel_leads: [lead()], user_subscriptions: [{ user_id: U, whop_email: null }] }, { failOn: { audience_builds: { message: "down" } } });
     await expect(onTrialStarted(db.client, U, NOW)).resolves.toBeUndefined();
     expect(db.rows("funnel_leads")[0]!.paid_at).toBe(NOW.toISOString());
+    // The queue's own try catches it (not the grant's outer one), and says so.
+    expect(error).toHaveBeenCalledWith("[funnel-v3] build not queued on the grant", expect.any(Error));
+    expect(error).not.toHaveBeenCalledWith("[funnel-v3] onTrialStarted failed", expect.anything());
   });
 });
