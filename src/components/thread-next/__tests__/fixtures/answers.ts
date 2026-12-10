@@ -721,6 +721,29 @@ export const BLUEPRINT_ANSWER = {
   sourceUrl: null,
 };
 
+/** What the original said at each of `BLUEPRINT_ANSWER`'s beats (made up): words, else text on screen only (the turn). */
+const ORIGINAL_SAID: readonly { spoken: string | null; on_screen_text: string | null }[] = [
+  { spoken: "Jake, if you scroll past this, I’m eating your leftover pizza.", on_screen_text: null },
+  { spoken: "Three ingredients. One pan. Ten minutes.", on_screen_text: "3 ingredients" },
+  { spoken: null, on_screen_text: "Wait for it…" },
+  { spoken: "And that’s dinner for the whole week.", on_screen_text: null },
+  { spoken: "Your move, Jake.", on_screen_text: null },
+];
+
+/**
+ * `BLUEPRINT_ANSWER` read from a video with words (design pass 2026-12-10): the original's beats carry
+ * what was said in them, and the read cut a still at three of them (paths on this site, made up; the
+ * turn has none), so the sheet shows their beat beside yours.
+ */
+export const BLUEPRINT_ANSWER_SAID = {
+  ...BLUEPRINT_ANSWER,
+  blueprint: {
+    ...BLUEPRINT_ANSWER.blueprint,
+    beats: BLUEPRINT_ANSWER.blueprint.beats.map((beat, i) => ({ ...beat, ...ORIGINAL_SAID[i] })),
+  },
+  frames: { "0": "/frames/bp-fixture-01/0.jpg", "1": "/frames/bp-fixture-01/1.jpg", "4": "/frames/bp-fixture-01/4.jpg" },
+};
+
 /**
  * Account reads shaped like a real run (`src/lib/account-read/account-read.ts`), not like the
  * hand-written `accountRead()` above: every scraped post most viewed first, `working` and `fix` as

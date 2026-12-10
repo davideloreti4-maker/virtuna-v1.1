@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { PROSE } from "./answer-card";
 import { ChevronIcon } from "./field-icons";
-import { quoted } from "./film-sheet";
+import { quoted } from "@/lib/thread-next/quoted";
 import { ProofCover } from "./proof-cover";
 
 /**
@@ -31,7 +31,21 @@ export function theirOpening(proof: HookProof): string | null {
   return line ? quoted(line) : null;
 }
 
-export function SourceStrip({ proof, compact = false, className }: { proof: HookProof; compact?: boolean; className?: string }) {
+export function SourceStrip({
+  proof,
+  compact = false,
+  detail = null,
+  nested = false,
+  className,
+}: {
+  proof: HookProof;
+  compact?: boolean;
+  /** A line under the stats when the source has no opening to quote (the remix card's borrowed format). */
+  detail?: React.ReactNode;
+  /** Inside a sheet: its preview stands a layer above that sheet (`AnswerSheet`'s `nested`). */
+  nested?: boolean;
+  className?: string;
+}) {
   const ids = useId();
   // The preview stays drawn while it closes (`open` goes first), so it fades out whole.
   const [preview, setPreview] = useState<{ open: boolean; from: HTMLElement | null } | null>(null);
@@ -41,7 +55,9 @@ export function SourceStrip({ proof, compact = false, className }: { proof: Hook
   const opening = theirOpening(proof);
   const statsId = `${ids}-stats`;
   const openingId = `${ids}-opening`;
-  const described = [stats ? statsId : null, opening ? openingId : null].filter(Boolean).join(" ");
+  const detailId = `${ids}-detail`;
+  const shownDetail = opening ? null : detail;
+  const described = [stats ? statsId : null, opening ? openingId : null, shownDetail ? detailId : null].filter(Boolean).join(" ");
   return (
     <>
       <button
@@ -106,10 +122,16 @@ export function SourceStrip({ proof, compact = false, className }: { proof: Hook
               )}
             </>
           )}
-          {opening && (
+          {opening ? (
             <span id={openingId} data-part="source-opening" className="block truncate text-meta leading-[18px] text-foreground-secondary">
               {opening}
             </span>
+          ) : (
+            shownDetail && (
+              <span id={detailId} data-part="source-detail" className="mt-0.5 block text-meta leading-[18px] text-foreground-secondary">
+                {shownDetail}
+              </span>
+            )
           )}
         </span>
         <ChevronIcon size={14} strokeWidth={2.1} aria-hidden className="shrink-0 text-foreground-muted" />
@@ -120,6 +142,7 @@ export function SourceStrip({ proof, compact = false, className }: { proof: Hook
           open={preview.open}
           onOpenChange={(open) => setPreview((p) => (p ? { ...p, open } : p))}
           returnFocus={preview.from}
+          nested={nested}
         />
       )}
     </>

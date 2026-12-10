@@ -1,8 +1,9 @@
 /** @vitest-environment happy-dom */
 
 /**
- * The actions the new look dropped without a written decision, and their return: a remix's Copy, source
- * link and Save; a script's and an account read's Save; the account's video links; an idea sheet's
+ * The actions the new look dropped without a written decision, and their return: a remix's Copy, its
+ * way to the original (since the design pass of 2026-12-10 the run's source strip and its in-app
+ * preview, which links the post) and Save; a script's and an account read's Save; the account's video links; an idea sheet's
  * "Built on" (was "Proven") and "Write hooks". Real cards, real sheet, real saved-items hooks; the stand-ins are the two
  * I/O edges: `fetch` (every call is recorded, none answered) and the clipboard.
  */
@@ -90,21 +91,40 @@ describe("the remix card", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copied"));
   });
 
-  it("the source row links to the original post in a new tab", () => {
+  // Design pass 2026-12-10: the card's original is the run's source strip. It opens the video in the app
+  // (the Home carousel's preview, without Remix), and the preview links the post in a new tab.
+  it("the source strip opens the original in the app; the preview offers the original post in a new tab", async () => {
     render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} />);
-    const link = screen.getByRole("link", { name: /^Watch the original: @lacapture, 10× their average · 154K views/ });
+    expect(screen.queryByRole("link")).toBeNull();
+    const strip = screen.getByRole("button", { name: "Built on @lacapture" });
+    expect(strip).toHaveAttribute("aria-haspopup", "dialog");
+    expect(strip).toHaveAccessibleDescription(/^10× their average · 154K views/);
+    expect(strip).toHaveTextContent("@lacapture");
+    fireEvent.click(strip);
+    const preview = screen.getByRole("dialog", { name: "Video by @lacapture" });
+    // A path on this site names no platform.
+    const link = within(preview).getByRole("link", { name: /^Open the original/ });
     expect(link).toHaveAttribute("href", "/clips/lacapture");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    expect(link).toHaveTextContent("@lacapture");
+    expect(link).toHaveTextContent("(opens in a new tab)");
+    expect(within(preview).getByText("154K")).toBeInTheDocument();
+    // The run is already its remix: no Remix in its preview.
+    expect(within(preview).queryByRole("button", { name: /Remix/ })).toBeNull();
+    fireEvent.keyDown(preview, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(strip);
   });
 
-  it("a receipt with no address is a row, not a link; an address that is not a web one is no link either", () => {
+  it("a receipt with no address: the strip still opens the preview, which has no link; an address that is not a web one is no link either", () => {
     render(<RemixAnswer items={[remix("A", { proof: proof({ handle: "a", views: 1000 }) })]} hookOf={empty} />);
-    expect(screen.getByText("@a")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Built on @a" }));
+    expect(screen.getByRole("dialog", { name: "Video by @a" })).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
     cleanup();
     render(<RemixAnswer items={[remix("A", { proof: proof({ handle: "a", videoUrl: "javascript:alert(1)" }) })]} hookOf={empty} />);
+    fireEvent.click(screen.getByRole("button", { name: "Built on @a" }));
+    expect(screen.getByRole("dialog", { name: "Video by @a" })).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
 
@@ -122,7 +142,7 @@ describe("the remix card", () => {
     expect(screen.queryByText("Original video")).toBeNull();
   });
 
-  it("has no accessibility violations with the link and the actions", async () => {
+  it("has no accessibility violations with the strip and the actions", async () => {
     const { container } = render(<RemixAnswer items={[REMIX_CAMERA]} hookOf={empty} save={() => <button type="button" aria-label="Save" />} />);
     expect((await axe(container)).violations).toEqual([]);
   });

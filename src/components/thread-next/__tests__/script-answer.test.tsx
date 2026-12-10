@@ -419,8 +419,11 @@ describe("ScriptAnswer — How to film it", () => {
   const filmButton = () => screen.queryByRole("button", { name: "How to film it" });
   const take = () => screen.getByRole("button", { name: "Add your take" });
   const card = (block: typeof SCRIPT_AI) => render(<ScriptAnswer block={block} opener={{ state: empty }} onAddTake={() => {}} />);
-  const rowsOf = (dialog: HTMLElement, kind: "film-beat" | "film-plan") => [...dialog.querySelectorAll<HTMLElement>(`[data-sheet="${kind}"]`)];
+  const rowsOf = (dialog: HTMLElement, kind: "film-beat") => [...dialog.querySelectorAll<HTMLElement>(`[data-sheet="${kind}"]`)];
   const text = (row: HTMLElement, selector: string) => row.querySelector(selector)?.textContent ?? null;
+  /** The shoot's rows as [name, value] (design pass 2026-12-10: a list of names and values under "The shoot"). */
+  const planOf = (dialog: HTMLElement) =>
+    [...dialog.querySelectorAll('section[data-sheet="film-plan"] dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent ?? null]);
 
   it("a script with neither cues nor a plan has no button: the footer holds 'Add your take' alone", () => {
     card(SCRIPT_AI);
@@ -519,22 +522,21 @@ describe("ScriptAnswer — How to film it", () => {
       const dialog = await screen.findByRole("dialog", { name: "How to film it" });
       const beatRows = rowsOf(dialog, "film-beat");
       // Only the beats that have a cue: Hook, Turn and the CTA (Setup and Payoff have none).
-      expect(beatRows.map((r) => text(r, "h3"))).toEqual(["Hook", "Turn", "Call to action"]);
+      expect(beatRows.map((r) => text(r, "h4"))).toEqual(["Hook", "Turn", "Call to action"]);
       expect(beatRows.map((r) => text(r, '[data-part="film-span"]'))).toEqual(["0 to 3 s", "8 to 14 s", "20 to 24 s"]);
       expect(beatRows.map((r) => text(r, "p"))).toEqual(
         SCRIPT_FILMED.props.beats.filter((b) => b.filming).map((b) => b.filming),
       );
-      const planRows = rowsOf(dialog, "film-plan");
       const plan = SCRIPT_FILMED.props.production!;
-      expect(planRows.map((r) => [text(r, "h3"), text(r, "p")])).toEqual([
+      expect(planOf(dialog)).toEqual([
         ["Shots", plan.shots],
-        ["Text on screen", plan.onScreenText],
+        ["On screen", plan.onScreenText],
         ["Setup", plan.setup],
         ["Edit", plan.edit],
       ]);
-      expect(beatRows.at(-1)!.compareDocumentPosition(planRows[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // Nothing in it costs anything: no button of its own (only the shell's Close for a screen reader).
-      expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["Close"]);
+      expect(beatRows.at(-1)!.compareDocumentPosition(dialog.querySelector('section[data-sheet="film-plan"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Nothing in it costs anything: no button of its own; the heading's Copy plan, and the shell's Close for a screen reader.
+      expect(within(dialog).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Copy plan", "Close"]);
 
       fireEvent.keyDown(dialog, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -547,7 +549,7 @@ describe("ScriptAnswer — How to film it", () => {
     fireEvent.click(filmButton()!);
     const dialog = await screen.findByRole("dialog", { name: "How to film it" });
     expect(rowsOf(dialog, "film-beat")).toHaveLength(0);
-    expect(rowsOf(dialog, "film-plan").map((r) => text(r, "h3"))).toEqual(["Shots", "Text on screen", "Setup"]);
+    expect(planOf(dialog).map(([name]) => name)).toEqual(["Shots", "On screen", "Setup"]);
   });
 
   it("cues without a plan: the beat rows alone", async () => {
@@ -555,11 +557,11 @@ describe("ScriptAnswer — How to film it", () => {
     fireEvent.click(filmButton()!);
     const dialog = await screen.findByRole("dialog", { name: "How to film it" });
     const [row] = rowsOf(dialog, "film-beat");
-    expect(text(row!, "h3")).toBe("Call to action");
+    expect(text(row!, "h4")).toBe("Call to action");
     // A timing that cannot be read: no span.
     expect(row!.querySelector('[data-part="film-span"]')).toBeNull();
     expect(text(row!, "p")).toBe("Point at the follow button.");
-    expect(rowsOf(dialog, "film-plan")).toHaveLength(0);
+    expect(dialog.querySelector('[data-sheet="film-plan"]')).toBeNull();
   });
 
   it("has no axe violations with the button", async () => {

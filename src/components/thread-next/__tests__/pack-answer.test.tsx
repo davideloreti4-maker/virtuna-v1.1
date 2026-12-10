@@ -490,11 +490,15 @@ describe("PackAnswer — built on one video (spec 2026-12-07 §2.1)", () => {
   // The shared fixture's address is relative ("Open the original"); the platform's name needs its own.
   const TIKTOK_RUN_SOURCE = { ...RUN_SOURCE, videoUrl: "https://www.tiktok.com/@mealprep.daily/video/7400000000000000001" };
 
-  it("the strip on top, then '3 hooks on its shape': one button 'Built on @handle' with the proof line and their opening", () => {
+  it("the header '3 hooks' first, then the strip, then the rows (no hairline over the first): one button 'Built on @handle' with the proof line and their opening", () => {
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} source={RUN_SOURCE} onOpen={() => {}} />);
     const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
     expect(strip.closest('[data-answer="card"]')).not.toBeNull();
-    expect(strip.compareDocumentPosition(screen.getByText("3 hooks on its shape")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const header = screen.getByText("3 hooks");
+    expect(header.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const firstRow = document.querySelector('[data-row="0"]')!;
+    expect(strip.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(firstRow.closest("ol")!.className).toContain("[&>li:first-child]:border-t-0");
     expect(within(strip).getByText("14× their followers · 2.1M views")).toBeInTheDocument();
     expect(within(strip).getByText("“Stop meal prepping on Sundays. Do this instead.”")).toBeInTheDocument();
   });
@@ -507,14 +511,13 @@ describe("PackAnswer — built on one video (spec 2026-12-07 §2.1)", () => {
     screen.getAllByRole("button", { name: /^Open: / }).forEach((open, i) => expect(open).toHaveAccessibleDescription(`Hook ${i + 1}`));
   });
 
-  it("the header's words: on its shape, in its format, singular; the plain count without a source", () => {
-    expect(packHeader("hook", 5, true)).toBe("5 hooks on its shape");
-    expect(packHeader("hook", 1, true)).toBe("1 hook on its shape");
-    expect(packHeader("idea", 4, true)).toBe("4 ideas in its format");
-    expect(packHeader("idea", 1, true)).toBe("1 idea in its format");
-    expect(packHeader("hook", 5, false)).toBe("5 hooks");
+  it("the header's words: the count, singular for one, the same with a source or without", () => {
+    expect(packHeader("hook", 5)).toBe("5 hooks");
+    expect(packHeader("hook", 1)).toBe("1 hook");
+    expect(packHeader("idea", 4)).toBe("4 ideas");
+    expect(packHeader("idea", 1)).toBe("1 idea");
     render(<PackAnswer kind="idea" rows={IDEAS_4.map((b) => ({ key: b.props.title, text: b.props.title, sub: b.props.angle, state: empty }))} queue={null} source={RUN_SOURCE} />);
-    expect(screen.getByText("4 ideas in its format")).toBeInTheDocument();
+    expect(screen.getByText("4 ideas")).toBeInTheDocument();
   });
 
   it("its tap opens the in-app preview over the pack, with no Remix", () => {
