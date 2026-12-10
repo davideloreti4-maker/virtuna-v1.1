@@ -532,6 +532,83 @@ export type Database = {
           },
         ]
       }
+      audience_builds: {
+        Row: {
+          attempts: number
+          audience_id: string | null
+          avatar_url: string | null
+          created_at: string
+          description: string | null
+          display_name: string | null
+          error: string | null
+          finished_at: string | null
+          goal: string
+          handle: string | null
+          heartbeat_at: string
+          id: string
+          kind: string
+          latest_cover_url: string | null
+          platform: string
+          started_at: string | null
+          status: string
+          step: number
+          user_id: string
+          videos_read: number
+        }
+        Insert: {
+          attempts?: number
+          audience_id?: string | null
+          avatar_url?: string | null
+          created_at?: string
+          description?: string | null
+          display_name?: string | null
+          error?: string | null
+          finished_at?: string | null
+          goal?: string
+          handle?: string | null
+          heartbeat_at?: string
+          id?: string
+          kind: string
+          latest_cover_url?: string | null
+          platform: string
+          started_at?: string | null
+          status?: string
+          step?: number
+          user_id: string
+          videos_read?: number
+        }
+        Update: {
+          attempts?: number
+          audience_id?: string | null
+          avatar_url?: string | null
+          created_at?: string
+          description?: string | null
+          display_name?: string | null
+          error?: string | null
+          finished_at?: string | null
+          goal?: string
+          handle?: string | null
+          heartbeat_at?: string
+          id?: string
+          kind?: string
+          latest_cover_url?: string | null
+          platform?: string
+          started_at?: string | null
+          status?: string
+          step?: number
+          user_id?: string
+          videos_read?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audience_builds_audience_id_fkey"
+            columns: ["audience_id"]
+            isOneToOne: false
+            referencedRelation: "audiences"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audiences: {
         Row: {
           avatar_url: string | null
@@ -1624,50 +1701,76 @@ export type Database = {
       funnel_leads: {
         Row: {
           abandoned_mail_at: string | null
+          build_id: string | null
           created_at: string
           email: string | null
           email_at: string | null
+          first_result_id: string | null
+          first_result_seen_at: string | null
+          first_test_started_at: string | null
           funnel_session_id: string | null
           goal: string | null
           handle: string | null
+          last_seen_at: string | null
           no_account: boolean
           paid_at: string | null
           platform: string | null
+          ready_mail_at: string | null
           unsubscribed_at: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
           abandoned_mail_at?: string | null
+          build_id?: string | null
           created_at?: string
           email?: string | null
           email_at?: string | null
+          first_result_id?: string | null
+          first_result_seen_at?: string | null
+          first_test_started_at?: string | null
           funnel_session_id?: string | null
           goal?: string | null
           handle?: string | null
+          last_seen_at?: string | null
           no_account?: boolean
           paid_at?: string | null
           platform?: string | null
+          ready_mail_at?: string | null
           unsubscribed_at?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           abandoned_mail_at?: string | null
+          build_id?: string | null
           created_at?: string
           email?: string | null
           email_at?: string | null
+          first_result_id?: string | null
+          first_result_seen_at?: string | null
+          first_test_started_at?: string | null
           funnel_session_id?: string | null
           goal?: string | null
           handle?: string | null
+          last_seen_at?: string | null
           no_account?: boolean
           paid_at?: string | null
           platform?: string | null
+          ready_mail_at?: string | null
           unsubscribed_at?: string | null
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "funnel_leads_build_id_fkey"
+            columns: ["build_id"]
+            isOneToOne: false
+            referencedRelation: "audience_builds"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       messages: {
         Row: {
@@ -3020,15 +3123,21 @@ export type Database = {
         Args: { p_before: string; p_limit: number }
         Returns: {
           abandoned_mail_at: string | null
+          build_id: string | null
           created_at: string
           email: string | null
           email_at: string | null
+          first_result_id: string | null
+          first_result_seen_at: string | null
+          first_test_started_at: string | null
           funnel_session_id: string | null
           goal: string | null
           handle: string | null
+          last_seen_at: string | null
           no_account: boolean
           paid_at: string | null
           platform: string | null
+          ready_mail_at: string | null
           unsubscribed_at: string | null
           updated_at: string
           user_id: string

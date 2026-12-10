@@ -1,0 +1,122 @@
+-- Proves 20261210160000_funnel_v3_builds.sql on the real schema. Everything is rolled back.
+-- Run on the owner's word in the Supabase SQL editor, after 20261210150000_funnel_v3_leads.sql.
+begin;
+
+insert into auth.users (id, aud, role, email, is_anonymous, created_at, updated_at)
+values
+  ('00000000-0000-4000-8000-00000000b101', 'authenticated', 'authenticated', null, true, now(), now()),
+  ('00000000-0000-4000-8000-00000000b102', 'authenticated', 'authenticated', 'other@example.com', false, now(), now());
+
+insert into public.funnel_leads (user_id, goal, platform, handle, email, paid_at)
+values ('00000000-0000-4000-8000-00000000b101', 'grow', 'tiktok', 'sierra', 'buyer@example.com', now());
+
+-- 1. One active build per user; the inputs match the kind.
+insert into public.audience_builds (id, user_id, kind, platform, handle, goal)
+values ('00000000-0000-4000-8000-00000000c101', '00000000-0000-4000-8000-00000000b101', 'account', 'tiktok', 'sierra', 'grow');
+
+do $$
+begin
+  begin
+    insert into public.audience_builds (user_id, kind, platform, handle, goal)
+    values ('00000000-0000-4000-8000-00000000b101', 'account', 'tiktok', 'sierra', 'grow');
+    assert false, 'a second active build for the same user must be refused';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.audience_builds (user_id, kind, platform, handle, description, goal)
+    values ('00000000-0000-4000-8000-00000000b102', 'account', 'tiktok', 'x', 'both', 'grow');
+    assert false, 'an account build carries no description';
+  exception when check_violation then null;
+  end;
+end $$;
+
+-- 2. The claim: the first caller takes the row, the second takes nothing.
+do $$
+declare n int;
+begin
+  select count(*) into n from public.claim_audience_build('00000000-0000-4000-8000-00000000c101');
+  assert n = 1, 'the first claim takes the queued row';
+  select count(*) into n from public.claim_audience_build('00000000-0000-4000-8000-00000000c101');
+  assert n = 0, 'a second claim finds it running and takes nothing';
+  assert (select attempts from public.audience_builds where id = '00000000-0000-4000-8000-00000000c101') = 1, 'one attempt';
+  assert (select status from public.audience_builds where id = '00000000-0000-4000-8000-00000000c101') = 'running', 'running';
+end $$;
+
+-- 3. Recovery: silent for 6 minutes, back to the queue once; silent again, failed.
+update public.audience_builds set heartbeat_at = now() - interval '7 minutes'
+ where id = '00000000-0000-4000-8000-00000000c101';
+do $$
+declare r public.audience_builds;
+begin
+  select * into r from public.recover_stale_audience_builds(now() - interval '6 minutes');
+  assert r.status = 'queued' and r.error = 'stalled' and r.heartbeat_at > now() - interval '1 minute', 'first stall: queued again';
+  perform public.claim_audience_build(r.id);
+  update public.audience_builds set heartbeat_at = now() - interval '7 minutes' where id = r.id;
+  select * into r from public.recover_stale_audience_builds(now() - interval '6 minutes');
+  assert r.status = 'failed' and r.attempts = 2 and r.finished_at is not null, 'second stall: failed';
+end $$;
+
+-- 4. The ready mail: picked once, only when Home was not seen in the last 2 minutes, only the named user's.
+insert into public.audience_builds (id, user_id, kind, platform, handle, goal, status, step, finished_at)
+values ('00000000-0000-4000-8000-00000000c102', '00000000-0000-4000-8000-00000000b101', 'account', 'tiktok', 'sierra', 'grow', 'done', 3, now());
+update public.funnel_leads
+   set build_id = '00000000-0000-4000-8000-00000000c102', last_seen_at = now() - interval '30 seconds'
+ where user_id = '00000000-0000-4000-8000-00000000b101';
+do $$
+declare n int;
+begin
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', null);
+  assert n = 0, 'Home seen 30 s ago: no mail (the toast says it)';
+  update public.funnel_leads set last_seen_at = now() - interval '3 minutes'
+   where user_id = '00000000-0000-4000-8000-00000000b101';
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', '00000000-0000-4000-8000-00000000b102');
+  assert n = 0, 'another user''s pick takes nothing';
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', '00000000-0000-4000-8000-00000000b101');
+  assert n = 1, 'not seen for 3 minutes: one mail';
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', null);
+  assert n = 0, 'never twice';
+end $$;
+
+-- 5. What the runner writes with the service role (here: the editor's role, which bypasses RLS as the service role
+--    does) lands on the buyer and on no one else, as each user's own session reads it.
+insert into public.connected_accounts (id, user_id, platform, handle)
+values ('00000000-0000-4000-8000-00000000d101', '00000000-0000-4000-8000-00000000b101', 'tiktok', 'sierra');
+insert into public.audiences (id, user_id, name, type, platform, mode, is_general, is_preset, source_account_id, signature)
+values ('00000000-0000-4000-8000-00000000e101', '00000000-0000-4000-8000-00000000b101', '@sierra', 'personal', 'tiktok',
+        'socials', false, false, '00000000-0000-4000-8000-00000000d101', '{}'::jsonb);
+insert into public.account_posts (account_id, user_id, platform, handle, post_id, posted_at, is_pinned, views)
+values ('00000000-0000-4000-8000-00000000d101', '00000000-0000-4000-8000-00000000b101', 'tiktok', 'sierra', '7391',
+        now() - interval '1 day', false, 604);
+update public.audience_builds set audience_id = '00000000-0000-4000-8000-00000000e101'
+ where id = '00000000-0000-4000-8000-00000000c102';
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000b101","role":"authenticated","is_anonymous":true}', true);
+do $$
+begin
+  assert (select count(*) from public.audience_builds) = 2, 'the buyer reads their two builds';
+  assert (select count(*) from public.audiences where id = '00000000-0000-4000-8000-00000000e101') = 1, 'the audience is theirs';
+  assert (select count(*) from public.connected_accounts where id = '00000000-0000-4000-8000-00000000d101') = 1, 'the account is theirs';
+  assert (select views from public.account_posts where post_id = '7391') = 604, 'the post is theirs';
+  assert (select build_id from public.funnel_leads) = '00000000-0000-4000-8000-00000000c102', 'their lead points at the done build';
+  begin
+    update public.audience_builds set status = 'done';
+    assert false, 'a user never writes a build';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000b102","role":"authenticated"}', true);
+do $$
+begin
+  assert (select count(*) from public.audience_builds) = 0, 'another user sees no build';
+  assert (select count(*) from public.audiences where id = '00000000-0000-4000-8000-00000000e101') = 0, 'nor the audience';
+  assert (select count(*) from public.account_posts where post_id = '7391') = 0, 'nor the post';
+  begin
+    perform public.claim_audience_build('00000000-0000-4000-8000-00000000c101');
+    assert false, 'a user never claims a build';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+rollback;
