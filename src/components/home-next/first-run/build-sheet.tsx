@@ -21,8 +21,9 @@ const STEP_WORD = { done: AUDIENCE_STRINGS.stepDone, now: AUDIENCE_STRINGS.stepN
 /**
  * The build sheet (spec part 2; the v6 board's sheet): the face with its ring ("1,000 simulated viewers" in it once
  * ready), the three steps with their marks, the line, the evidence card (own account only), one ink button. A bottom
- * sheet on a phone, the centred dialog 560 wide from 768 (`AnswerSheet`). When nothing builds, `sheetOf` gives the
- * status line and "Done" only.
+ * sheet on a phone, the centred dialog 560 wide from 768 (`AnswerSheet`). When nothing builds (`sheet.stopped`: no
+ * build yet, a thin build, a failed one not retried) the status line is the title and "Done" the whole sheet: no ring,
+ * no steps, no promise.
  */
 export function BuildSheetView({
   open,
@@ -42,38 +43,42 @@ export function BuildSheetView({
 }) {
   return (
     <AnswerSheet open={open} onOpenChange={onOpenChange} title={sheet.title} returnFocus={returnFocus}>
-      <div className="mt-4">
-        <BuildingRing
-          lit={sheet.lit}
-          face={face}
-          centre={
-            sheet.ready ? (
-              <>
-                <span className="text-stat font-bold leading-8 tracking-[-0.045em] text-foreground tabular-nums">{W.viewers}</span>
-                <span className="text-meta text-foreground-secondary">{W.viewersWord}</span>
-              </>
-            ) : undefined
-          }
-        />
-      </div>
-      <ol className="mt-5 flex flex-col gap-3 px-1">
-        {sheet.steps.map((s) => (
-          <li
-            key={s.name}
-            data-step={s.at}
-            className={cn("flex items-center gap-3 text-ui", s.at === "next" ? "text-foreground-secondary" : "text-foreground", s.at === "now" && "font-semibold")}
-          >
-            <StepMark at={s.at} />
-            <span className="min-w-0 break-words">{s.name}</span>
-            <span className="sr-only"> ({STEP_WORD[s.at]})</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-4 px-1 text-meta text-foreground-secondary">{sheet.line}</p>
-      {sheet.evidence && (
-        <div className="mt-4">
-          <EvidenceCard whose="your" count={sheet.evidence.count} covers={sheet.evidence.covers} />
-        </div>
+      {!sheet.stopped && (
+        <>
+          <div className="mt-4">
+            <BuildingRing
+              lit={sheet.lit}
+              face={face}
+              centre={
+                sheet.ready ? (
+                  <>
+                    <span className="text-stat font-bold leading-8 tracking-[-0.045em] text-foreground tabular-nums">{W.viewers}</span>
+                    <span className="text-meta text-foreground-secondary">{W.viewersWord}</span>
+                  </>
+                ) : undefined
+              }
+            />
+          </div>
+          <ol className="mt-5 flex flex-col gap-3 px-1">
+            {sheet.steps.map((s) => (
+              <li
+                key={s.name}
+                data-step={s.at}
+                className={cn("flex items-center gap-3 text-ui", s.at === "next" ? "text-foreground-secondary" : "text-foreground", s.at === "now" && "font-semibold")}
+              >
+                <StepMark at={s.at} />
+                <span className="min-w-0 break-words">{s.name}</span>
+                <span className="sr-only"> ({STEP_WORD[s.at]})</span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-4 px-1 text-meta text-foreground-secondary">{sheet.line}</p>
+          {sheet.evidence && (
+            <div className="mt-4">
+              <EvidenceCard whose="your" count={sheet.evidence.count} covers={sheet.evidence.covers} />
+            </div>
+          )}
+        </>
       )}
       <Button type="button" variant="primary" size="lg" className="mt-5 w-full" onClick={() => onAction(sheet.button.action)}>
         {sheet.button.label}

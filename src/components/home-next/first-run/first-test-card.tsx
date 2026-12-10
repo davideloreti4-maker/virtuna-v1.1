@@ -34,8 +34,14 @@ export const FIRST_RUN_CARD = "overflow-hidden rounded-2xl bg-surface shadow-[va
 const TILE = "min-w-0 rounded-xl bg-surface-sunken px-3 pb-2 pt-2";
 const LABEL = "text-meta text-foreground-secondary";
 const FIGURE = "mt-0.5 text-heading font-bold leading-7 tracking-[-0.03em] text-foreground tabular-nums";
-/** The board's 16 / 21 at 600: the title role at the board's line. */
-const TITLE = "text-title font-semibold leading-[21px] text-foreground";
+/**
+ * On a phone too short for the whole result (the head, this card with its tiles, the skills card: 645 of room), the
+ * two tiles give way: the ring, the sentence and Open stay. A query on Home's first-run page (`home-screen.tsx`,
+ * `FIRST_RUN_PAGE`), as the carousel's `CAROUSEL_TIGHT` is on its own room.
+ */
+const TILES_TIGHT = "[@container_first-run-page_(max-height:644.98px)]:hidden";
+/** The board's 16 / 21 at 600: the title role at the board's line. A first-run card's own label too. */
+export const FIRST_RUN_CARD_TITLE = "text-title font-semibold leading-[21px] text-foreground";
 
 /** The latest post's cover once the build has read it; until then the play mark (never a placeholder picture). */
 function Cover({ src }: { src: string | null }) {
@@ -99,12 +105,12 @@ export function FirstTestCard({ card, upload, onOpen, onRetry, onPick }: FirstTe
           <div className="mt-3 flex items-center gap-3">
             {card.completion !== null && <ResultRing completion={card.completion} />}
             <span className="min-w-0 flex-1">
-              {card.headline && <span className={cn("block", TITLE)}>{card.headline}</span>}
+              {card.headline && <span className={cn("block", FIRST_RUN_CARD_TITLE)}>{card.headline}</span>}
               <span className={cn("block", LABEL, card.headline && "mt-0.5")}>{card.title}</span>
             </span>
           </div>
           {card.completion !== null && (
-            <dl className="mt-3 grid grid-cols-2 gap-2">
+            <dl className={cn("mt-3 grid grid-cols-2 gap-2", TILES_TIGHT)}>
               <div className={TILE}>
                 <dt className={LABEL}>{W.card.said}</dt>
                 <dd className={FIGURE}>{card.completion}%</dd>
@@ -125,7 +131,7 @@ export function FirstTestCard({ card, upload, onOpen, onRetry, onPick }: FirstTe
           <Cover src={card.cover} />
           <span role="status" aria-live="polite" className="min-w-0 flex-1">
             <span className={cn("block", LABEL)}>{card.head}</span>
-            <span className={cn("block", TITLE)}>{card.title}</span>
+            <span className={cn("block", FIRST_RUN_CARD_TITLE)}>{card.title}</span>
             <span className={cn("mt-px block", LABEL)}>{card.line}</span>
           </span>
           {card.running && <Spinner />}
@@ -238,7 +244,7 @@ export function NicheCard({
         }
       }}
     >
-      <label htmlFor={id} className={TITLE}>
+      <label htmlFor={id} className={FIRST_RUN_CARD_TITLE}>
         {W.niche.title}
       </label>
       <div className={FIELD_BOX}>

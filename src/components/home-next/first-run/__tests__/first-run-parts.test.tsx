@@ -13,6 +13,8 @@ import type { FirstRunBuild, FirstRunData, FirstRunTest } from "@/lib/funnel-v3/
 import { FIRST_RUN_WORDS as W } from "@/lib/funnel-v3/first-run-words";
 import { V3_WORDS } from "@/lib/funnel-v3/words";
 
+import { AccountScreen } from "@/components/funnel-v3/account-screen";
+
 import { BuildSheet } from "../build-sheet";
 import { FirstRunCard } from "../first-run-card";
 import { FirstRunFace, FirstRunStatus } from "../first-run-head";
@@ -79,7 +81,9 @@ describe("FirstRunCard", () => {
     render(<FirstRunCard />);
     expect(screen.getByLabelText(W.niche.title)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: W.niche.account }));
-    expect(screen.getByRole("heading", { name: V3_WORDS.account.title })).toBeTruthy();
+    // Part 1's step, compact: the card's label names it; no second h1 on Home.
+    expect(screen.getByRole("region", { name: V3_WORDS.account.title })).toBeTruthy();
+    expect(document.querySelectorAll("h1, h2")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: V3_WORDS.account.noAccount }));
     expect(screen.getByLabelText(W.niche.title)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: W.niche.account }));
@@ -94,7 +98,7 @@ describe("FirstRunCard", () => {
     use(fr({}, { status: "thin" }));
     render(<FirstRunCard />);
     fireEvent.click(screen.getByRole("button", { name: W.problem.otherHandle }));
-    expect(screen.getByRole("heading", { name: V3_WORDS.account.title })).toBeTruthy();
+    expect(screen.getByRole("region", { name: V3_WORDS.account.title })).toBeTruthy();
     cleanup();
     const run = use(fr({}, { status: "failed" }));
     render(<FirstRunCard />);
@@ -117,24 +121,39 @@ describe("FirstRunCard", () => {
     expect(run.pickVideo).toHaveBeenCalledWith(file);
   });
 
-  it("the result: Open opens it", () => {
+  it("the result: Open opens it; its tiles give way on a short phone (a query on the first-run page)", () => {
     const run = use(fr({}, { status: "done", step: 3 }, { status: "done", subject: "latest", resultId: "r1", headline: "A third leave by 0:03.", completion: 30, views: 604 }));
-    render(<FirstRunCard />);
+    const { container } = render(<FirstRunCard />);
     expect(screen.getByText("A third leave by 0:03.")).toBeTruthy();
+    expect(container.querySelector("dl")!.className).toContain("[@container_first-run-page_(max-height:644.98px)]:hidden");
     fireEvent.click(screen.getByRole("button", { name: W.card.open }));
     expect(run.openResult).toHaveBeenCalledTimes(1);
   });
 });
 
+describe("AccountScreen, part 1's step", () => {
+  it("as on /start by default: its h1 and line, filling the screen; compact for a card: neither", () => {
+    const { container, rerender } = render(<AccountScreen onDone={vi.fn()} onNoAccount={vi.fn()} />);
+    expect(screen.getByRole("heading", { level: 1, name: V3_WORDS.account.title })).toBeTruthy();
+    expect(screen.getByText(V3_WORDS.account.line)).toBeTruthy();
+    expect(container.querySelector("form")!.className).toContain("flex-1");
+    rerender(<AccountScreen compact onDone={vi.fn()} onNoAccount={vi.fn()} />);
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByText(V3_WORDS.account.line)).toBeNull();
+    expect(container.querySelector("form")!.className).not.toContain("flex-1");
+    expect(screen.getByRole("button", { name: V3_WORDS.account.continue })).toBeTruthy();
+  });
+});
+
 describe("BuildSheet", () => {
-  it("closed: no sheet; a thin build: the status line and Done only, which closes", () => {
+  it("closed: no sheet; a thin build: the status line as the title and Done only, which closes", () => {
     use(fr({}, { status: "thin" }));
     const { rerender } = render(<BuildSheet />);
     expect(screen.queryByRole("heading")).toBeNull();
     const run = use(fr({}, { status: "thin" }), { sheetOpen: true });
     rerender(<BuildSheet />);
-    expect(screen.getByRole("heading", { name: W.sheet.building })).toBeTruthy();
-    expect(screen.getByText(W.status.thin("sierra"))).toBeTruthy();
+    expect(screen.getByRole("heading", { name: W.status.thin("sierra") })).toBeTruthy();
+    expect(document.querySelector("[data-building-ring]")).toBeNull();
     expect(document.querySelector("[data-evidence]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: W.sheet.done }));
     expect(run.closeSheet).toHaveBeenCalledTimes(1);

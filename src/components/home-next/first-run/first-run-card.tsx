@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { AccountScreen } from "@/components/funnel-v3/account-screen";
 import { cardOf, uploadRowOf } from "@/lib/funnel-v3/first-run-state";
+import { V3_WORDS } from "@/lib/funnel-v3/words";
 import { cn } from "@/lib/utils";
 
-import { FIRST_RUN_CARD, FirstTestCard, NicheCard, ProblemCard } from "./first-test-card";
+import { FIRST_RUN_CARD, FIRST_RUN_CARD_TITLE, FirstTestCard, NicheCard, ProblemCard } from "./first-test-card";
 import { useFirstRun } from "./first-run-provider";
 
 /**
@@ -17,15 +18,21 @@ export function FirstRunCard() {
   const f = useFirstRun();
   const [mode, setMode] = useState<"card" | "niche" | "account">("card");
   const picker = useRef<HTMLInputElement>(null);
+  const accountTitle = useId();
   // Home never renders on the server (the shell's auth guard): the clock is safe at first render.
   const [now] = useState(() => new Date());
   if (!f.read) return null;
   const fr = f.read;
 
   if (mode === "account") {
+    // Part 1's step, compact: the card's label names it (as the niche card's does), no second h1 on Home.
     return (
-      <section className={cn(FIRST_RUN_CARD, "p-4")}>
+      <section data-first-run-account="" aria-labelledby={accountTitle} className={cn(FIRST_RUN_CARD, "flex flex-col gap-3 p-4")}>
+        <p id={accountTitle} className={FIRST_RUN_CARD_TITLE}>
+          {V3_WORDS.account.title}
+        </p>
         <AccountScreen
+          compact
           platform={fr.platform ?? undefined}
           onDone={(a) => {
             void f.addAccount(a).then(() => setMode("card"));

@@ -121,7 +121,7 @@ describe("the upload row", () => {
 describe("the build sheet", () => {
   it("building: the steps with their marks, the background line, Look around, the evidence", () => {
     expect(sheetOf(fr({}, { step: 1, videosRead: 12, coverUrl: "https://cdn.example/c.jpg" }), NO_LOCAL)).toEqual({
-      title: "Building your audience", ready: false, lit: 3,
+      title: "Building your audience", stopped: false, ready: false, lit: 3,
       steps: [
         { name: CALIBRATION_PLAN[0], at: "done" },
         { name: CALIBRATION_PLAN[1], at: "now" },
@@ -147,7 +147,7 @@ describe("the build sheet when nothing builds: the status line, no promise, the 
 
   it("no build yet: a buyer without an account before their niche, or before the plan lands", () => {
     expect(sheetOf(fr({ noAccount: true, handle: null }, null), NO_LOCAL)).toEqual({
-      title: W.sheet.building, ready: false, lit: 0,
+      title: W.status.nicheFirst, stopped: true, ready: false, lit: 0,
       steps: CALIBRATION_PLAN_DESCRIBED.map((name) => ({ name, at: "next" })),
       line: W.status.nicheFirst, button: DONE, evidence: null,
     });
@@ -171,6 +171,17 @@ describe("the build sheet when nothing builds: the status line, no promise, the 
   it("a failed build that is not retried: on our side; one that is retried still builds in the background", () => {
     expect(sheetOf(fr({}, { status: "failed" }), NO_LOCAL)).toMatchObject({ line: W.status.failed, button: DONE });
     expect(sheetOf(fr({}, { status: "queued", retrying: true }), NO_LOCAL)).toMatchObject({ line: W.sheet.background, button: { label: W.sheet.lookAround, action: "close" } });
+  });
+
+  it("stopped exactly when nothing builds; then the status line is the title (no promise of a build)", () => {
+    const thin = "We couldn't read @sierra. It may be private or have no posts yet.";
+    expect(sheetOf(fr({ plan: false }, null), NO_LOCAL)).toMatchObject({ stopped: true, title: W.status.startingTrial });
+    expect(sheetOf(fr({}, { status: "thin" }), NO_LOCAL)).toMatchObject({ stopped: true, title: thin, line: thin });
+    expect(sheetOf(fr({}, { status: "failed" }), NO_LOCAL)).toMatchObject({ stopped: true, title: W.status.failed });
+    expect(sheetOf(fr({}, { status: "failed", retrying: true }), NO_LOCAL)).toMatchObject({ stopped: false, title: W.sheet.building });
+    expect(sheetOf(fr({}, { status: "queued", retrying: true }), NO_LOCAL)).toMatchObject({ stopped: false, title: W.sheet.building });
+    expect(sheetOf(fr({}, { status: "running", step: 2 }), NO_LOCAL)).toMatchObject({ stopped: false, title: W.sheet.building });
+    expect(sheetOf(fr({}, { status: "done", step: 3 }), NO_LOCAL)).toMatchObject({ stopped: false, title: W.sheet.ready });
   });
 });
 

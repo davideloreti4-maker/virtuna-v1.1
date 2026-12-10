@@ -150,6 +150,13 @@ const HOME_DOCK_PHONE = "max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md
 const HOME_DOCK_ROOM = "max-md:pb-[72px]";
 /** The same room with a quiet line over the field (`aboveField`, its 44 row): the line never lies over the page. */
 const HOME_DOCK_ROOM_LINE = "max-md:pb-[116px]";
+/**
+ * The first run's page on a phone. Its card does not give way as the carousel does, so the page centres only what
+ * fits (`safe`): taller than the room, it starts at the top, under the band <main> keeps free for the top bar, and
+ * what does not fit is cut at its foot, above the field (the skills card, which clips its own content), never under
+ * the menu. It is the room the result card's tiles ask about (`first-test-card.tsx`, `first-run-page`).
+ */
+const FIRST_RUN_PAGE = "max-md:justify-center-safe max-md:[container-type:size] max-md:[container-name:first-run-page]";
 /** The carousel's card width on the phone's Home: what the room left under the card allows (the card is 2 by 3;
  *  92 = the section's head, its row's padding and the card's Remix under it), 120 to 152 (its width elsewhere). With
  *  less room than a 120 card needs (180 tall + 92 around it: a small phone) the carousel is not drawn rather than cut
@@ -305,7 +312,7 @@ export function HomeScreen({
             the bottom of the screen when the page is shorter than it. On a phone it starts in the band
             the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
             not in a row of its own above it (owner 2026-12-09). */}
-        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM)}>
+        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun && FIRST_RUN_PAGE)}>
           {/* The first run: its face (the build ring round the picture, a button that opens the build sheet) above
               the greeting from md up, as the face is. */}
           {firstRun ? (

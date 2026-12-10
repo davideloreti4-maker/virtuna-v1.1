@@ -18,7 +18,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const BUILDING: SheetView = {
-  title: "Building your audience", ready: false, lit: 3,
+  title: "Building your audience", stopped: false, ready: false, lit: 3,
   steps: [{ name: CALIBRATION_PLAN[0]!, at: "done" }, { name: CALIBRATION_PLAN[1]!, at: "now" }, { name: CALIBRATION_PLAN[2]!, at: "next" }],
   line: W.sheet.background, button: { label: "Look around", action: "close" }, evidence: { count: 12, covers: [] },
 };
@@ -46,5 +46,19 @@ describe("BuildSheetView", () => {
     expect(screen.getByText("simulated viewers")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "See your first result" }));
     expect(onAction).toHaveBeenCalledWith("result");
+  });
+
+  it("stopped: the status line is the title; no ring, no steps, no line under them; Done closes", () => {
+    const onAction = vi.fn();
+    const thin = W.status.thin("sierra");
+    render(
+      <BuildSheetView open onOpenChange={vi.fn()} sheet={{ ...BUILDING, title: thin, stopped: true, lit: 0, line: thin, button: { label: W.sheet.done, action: "close" }, evidence: null }} face={{ initial: "S", picture: null }} onAction={onAction} />,
+    );
+    expect(screen.getByRole("heading", { name: thin })).toBeTruthy();
+    expect(screen.getAllByText(thin)).toHaveLength(1);
+    expect(document.querySelector("[data-building-ring]")).toBeNull();
+    expect(document.querySelectorAll("[data-step]")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: W.sheet.done }));
+    expect(onAction).toHaveBeenCalledWith("close");
   });
 });

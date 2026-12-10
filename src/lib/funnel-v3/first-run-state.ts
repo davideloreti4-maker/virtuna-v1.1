@@ -171,6 +171,8 @@ export function uploadRowOf(fr: FirstRunData, local: FirstRunLocal): UploadRowVi
 
 export interface SheetView {
   title: string;
+  /** Nothing builds (no build yet, a thin build, a failed one not retried): the sheet is its title and Done. */
+  stopped: boolean;
   ready: boolean;
   lit: number;
   steps: Array<{ name: string; at: "done" | "now" | "next" }>;
@@ -184,7 +186,8 @@ export interface SheetView {
  * theirs while it runs: the read names the subject only once the result is in.
  *
  * When nothing builds (no build yet: before the plan lands or before a niche is given; a thin build; a failed one not
- * retried, which gets no retry and no mail) the sheet makes no promise: the status line, and the close button only.
+ * retried, which gets no retry and no mail) the sheet makes no promise (`stopped`): the status line is its title, then
+ * the close button only; no ring, no steps.
  */
 export function sheetOf(fr: FirstRunData, local: FirstRunLocal): SheetView {
   const b = fr.build;
@@ -210,7 +213,8 @@ export function sheetOf(fr: FirstRunData, local: FirstRunLocal): SheetView {
               ? W.card.playing
               : W.sheet.readyNoAccount;
   return {
-    title: ready ? W.sheet.ready : W.sheet.building,
+    title: stopped ? line : ready ? W.sheet.ready : W.sheet.building,
+    stopped,
     ready,
     lit: litOf(fr),
     steps: plan.map((name, i) => ({ name, at: i < step ? "done" : i === step && going ? "now" : "next" })),

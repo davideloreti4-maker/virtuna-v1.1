@@ -16,17 +16,22 @@ type Platform = "tiktok" | "instagram";
  * card. A pasted profile link sets the switch (`readHandle`); a link that is not a profile says so under the field
  * once it was pasted or the field was left (a handle never holds a "/"). Nothing is fetched. Continue sits directly
  * under the field, so it stays above the phone keyboard (no `Push` on this screen), dimmed until the handle reads.
+ *
+ * `compact`: the same step inside a card on Home's first run (part 2): no step title (its h1, its line, its top
+ * margin; the card names the step) and no growing to fill a screen.
  */
 export function AccountScreen({
   handle: kept,
   platform: keptPlatform,
   onDone,
   onNoAccount,
+  compact = false,
 }: {
   handle?: string;
   platform?: Platform;
   onDone(a: { handle: string; platform: Platform }): void;
   onNoAccount(): void;
+  compact?: boolean;
 }) {
   const id = useId();
   const errorId = `${id}-e`;
@@ -40,15 +45,15 @@ export function AccountScreen({
   return (
     <form
       noValidate
-      className="flex flex-1 flex-col"
+      className={compact ? "flex flex-col" : "flex flex-1 flex-col"}
       onSubmit={(e) => {
         e.preventDefault();
         if (!read) return setChecked(true);
         onDone({ handle: read.handle, platform: read.platform ?? platform });
       }}
     >
-      <StepTitle title={W.title} line={W.line} />
-      <div role="radiogroup" className="mt-6 grid grid-cols-2 rounded-2xl bg-surface-sunken p-1">
+      {!compact && <StepTitle title={W.title} line={W.line} />}
+      <div role="radiogroup" className={cn("grid grid-cols-2 rounded-2xl bg-surface-sunken p-1", !compact && "mt-6")}>
         {(["tiktok", "instagram"] as const).map((p) => (
           <button
             key={p}
