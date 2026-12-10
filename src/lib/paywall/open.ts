@@ -140,7 +140,7 @@ export async function openPaywall({ reason, pending }: OpenPaywallInput): Promis
       await pending?.();
       return;
     }
-    raiseCreditWall({ message: trialRequiredMessage(), tier: "free", used: 0, limit: 0, inTrial: false, reason, cost: 0 });
+    raiseCreditWall({ message: trialRequiredMessage(), tier: "free", inTrial: false, reason });
   } finally {
     open = false;
   }

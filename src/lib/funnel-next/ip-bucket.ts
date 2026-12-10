@@ -16,7 +16,7 @@ export interface IpLimiter {
 }
 
 /**
- * The 402 a build over the cap gets: the credit wall's body (the shape `freeBuildRefusal` sends), reason
+ * The 402 a build over the cap gets: the wall's 402 body (the shape `freeBuildRefusal` sends), reason
  * `ip_daily_cap`. The funnel shows its pay-first card on any 402; every other screen that reads the build's 402
  * (`/audience/new`, Read again, the old flows) raises the wall through `reportCredit402`, never a sentence that
  * blames the handle. Its sentence types no number and no price.
@@ -25,11 +25,8 @@ export const PAY_FIRST_REFUSAL = {
   error: CREDIT_QUOTA_EXCEEDED,
   message: "Today's free builds from this connection are used. Your audience builds the moment you start.",
   tier: "free",
-  used: 0,
-  limit: 0,
   inTrial: false,
   reason: "ip_daily_cap",
-  cost: 0,
 } as const satisfies CreditQuotaExceeded & { error: string };
 
 let shared: Ratelimit | null = null;

@@ -16,15 +16,11 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
-import { BILLABLE_BY_TOOL, type ToolId } from "@/components/app/home/composer-controls";
-import { creditCost } from "@/lib/pricing";
+import type { ToolId } from "@/components/app/home/composer-controls";
 import { fieldSkillLabel, HOME_PLACEHOLDER_BY_TOOL } from "../field-copy";
 import { ThreadField, type FieldBar, type ThreadFieldProps } from "../thread-field";
 
-const priceOf = (tool: ToolId): number | null => {
-  const action = BILLABLE_BY_TOOL[tool];
-  return action ? creditCost(action) : null;
-};
+const priceOf = (_tool: ToolId): number | null => null;
 
 function home(over: Partial<FieldBar> = {}): FieldBar {
   return {

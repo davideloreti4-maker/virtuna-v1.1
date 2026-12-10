@@ -61,7 +61,6 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import { Composer } from "../composer";
-import { CREDIT_COSTS } from "@/lib/pricing";
 import { dropCardToRemixBlocks } from "@/lib/surfaces/drop-seed";
 
 // A socials audience so the skills panel renders the creator registry.
@@ -193,16 +192,15 @@ describe("composer v8 (flag on)", () => {
     });
   });
 
-  it("arming the Max Test puts the real price on the model chip", async () => {
+  it("arming the Max Test puts no price on the model chip (no skill shows a price since the usage meter)", async () => {
     renderWithClient(<Composer />);
     fireEvent.click(await screen.findByTestId("composer-skill-pill"));
     fireEvent.click(screen.getByText("A real video"));
     fireEvent.click(screen.getByRole("button", { name: "Use" }));
     await waitFor(() => {
-      expect(screen.getByTestId("sim-model-selector").textContent).toContain(
-        `${CREDIT_COSTS.score} cr`,
-      );
+      expect(screen.getByTestId("composer-armed-skill")).toHaveAttribute("data-skill", "test");
     });
+    expect(screen.getByTestId("sim-model-selector").textContent).not.toMatch(/\bcr\b|·/);
   });
 
   it("the room is the ATTACHED DOCK again <xl (owner ruling 2026-08-11); both retired v8 shapes are gone", async () => {

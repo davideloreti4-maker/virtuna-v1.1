@@ -1,4 +1,4 @@
-import { PLANS, TRIAL, creditsLabel } from "@/lib/pricing";
+import { PLANS, TRIAL, usageLabel } from "@/lib/pricing";
 import { Section } from "../section";
 import { Reveal } from "../reveal";
 import { PrimaryCta, TRIAL_MICROCOPY } from "../cta";
@@ -19,7 +19,7 @@ import { PrimaryCta, TRIAL_MICROCOPY } from "../cta";
  */
 
 const TRIAL_BULLETS = [
-  `${TRIAL.credits} credits — enough for 5 full video reads`,
+  "Every skill, on your own videos",
   "Every skill unlocked: reads, hooks, ideas, scripts",
   "Personas calibrated to your niche",
   "Cancel in two taps — the total stays $1",
@@ -138,7 +138,7 @@ export function Pricing() {
                 </span>
               </div>
               <p className="mt-1.5 text-[12px] leading-[1.5] text-[color:var(--lp-fg-3)]">
-                {creditsLabel(plan)}
+                {usageLabel(plan)}
               </p>
             </div>
           ))}

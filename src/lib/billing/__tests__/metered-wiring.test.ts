@@ -21,6 +21,7 @@ const sourceFiles = (dir: string) =>
 const METERED_ROUTES = [
   "account-read/route.ts",
   "analyze/route.ts",
+  "analyze/[id]/chat/route.ts",
   "audiences/calibrate/route.ts",
   "discover/route.ts",
   "tools/chat/route.ts",
@@ -41,7 +42,7 @@ const METERED_ROUTES = [
 /** Reads the verdict to show a balance; makes no model call or scrape. */
 const VERDICT_ONLY = ["subscription/route.ts"];
 
-const BILLING_CALL = /creditGate\(|getCreditQuotaVerdict\(|checkCreditQuota\(|freeBuildRefusal\(|recordUsage\(|billUsage\(/;
+const BILLING_CALL = /creditGate\(|chatGate\(|getCreditQuotaVerdict\(|checkCreditQuota\(|freeBuildRefusal\(|recordUsage\(|billUsage\(/;
 
 describe("metering guard", () => {
   it.each(METERED_ROUTES)("%s exports POST through metered()", (rel) => {

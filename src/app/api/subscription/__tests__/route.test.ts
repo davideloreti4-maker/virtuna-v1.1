@@ -32,12 +32,12 @@ vi.mock("@/lib/supabase/service", () => ({
 
 import { GET } from "../route";
 
-/** GET /api/subscription under BILLING_METER=usd: a percentage and a reset instant, never dollars (spec §4.5). */
+/** GET /api/subscription: a percentage and a reset instant, never dollars (spec §4.5). */
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-09T15:00:00Z"));
-  // Unset, not inherited from the shell: "the default" below must really be the default.
+  // The flag no longer exists: unset, the meter still answers.
   vi.stubEnv("BILLING_METER", "");
   vi.stubEnv("BILLING_ENFORCE_QUOTA", "true");
   vi.stubEnv("VERCEL_ENV", "");
@@ -52,32 +52,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("credits (the default) — unchanged", () => {
-  it("returns the credit block and never reads the dollar ledger", async () => {
-    const body = await (await GET()).json();
-    expect(body.usage).toHaveProperty("used");
-    expect(body.usage).toHaveProperty("limit");
-    expect(body.usage).toHaveProperty("remaining");
-    expect(db.rpcCalls).toBe(0);
-  });
-  it("the credit block field for field, in its order", async () => {
-    const body = await (await GET()).json();
-    expect(Object.keys(body.usage)).toEqual(["used", "limit", "remaining", "enforced", "inTrial", "renewsAt", "periodStart"]);
-    expect(body.usage).toEqual({
-      used: 0,
-      limit: 500,
-      remaining: 500,
-      enforced: true,
-      inTrial: false,
-      renewsAt: null,
-      periodStart: "2026-12-01T00:00:00.000Z",
-    });
-  });
-});
-
-describe("usd", () => {
-  beforeEach(() => vi.stubEnv("BILLING_METER", "usd"));
-
+describe("the usage block", () => {
   it("a Creator at $1.30: exactly the four fields, 74%, next Monday", async () => {
     db.spend = 1.3;
     const body = await (await GET()).json();

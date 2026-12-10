@@ -1,7 +1,8 @@
 /**
  * Tests for /api/analyze/[id]/chat route — GET history + POST streaming Qwen chat.
  *
- * Covers: 401 unauthed, 400 empty/long message, 429 cap + rate limit, 404 unknown analysis,
+ * Covers: 401 unauthed, 403 sealed anonymous visitor, 402 usage wall, 400 empty/long message,
+ *         429 cap + rate limit, 404 unknown analysis, chat delivered only on a saved answer,
  *         happy-path POST (inserts user turn, calls Qwen stream, inserts assistant turn, SSE frames),
  *         GET returns ordered messages.
  */
@@ -25,6 +26,7 @@ function createSupabaseMock(overrides: {
   recentCount?: number;
   insertError?: unknown;
   historyRows?: unknown[];
+  subscription?: Record<string, unknown> | null;
 } = {}) {
   return {
     auth: { getUser: mockGetUser },
@@ -92,6 +94,14 @@ function createSupabaseMock(overrides: {
         };
       }
 
+      if (table === "user_subscriptions") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({ maybeSingle: vi.fn().mockResolvedValue({ data: overrides.subscription ?? null, error: null }) })),
+          })),
+        };
+      }
+
       return {};
     }),
   };
@@ -112,6 +122,14 @@ vi.mock("@/lib/engine/qwen/client", () => ({
     },
   })),
 }));
+
+// The cost ledger's delivery write is an I/O boundary (it updates usage_costs rows): spy on it so
+// a test can see whether the route counts the turn toward the user's week.
+const { mockMarkDelivered } = vi.hoisted(() => ({ mockMarkDelivered: vi.fn(async (_action: string) => {}) }));
+vi.mock("@/lib/billing/cost-ledger", async (importOriginal) => {
+  const ledger = await importOriginal<typeof import("@/lib/billing/cost-ledger")>();
+  return { ...ledger, markDelivered: mockMarkDelivered };
+});
 
 // Mock seed-context (returns a short string for speed)
 vi.mock("@/lib/chat/seed-context", () => ({
@@ -200,6 +218,54 @@ describe("POST /api/analyze/[id]/chat", () => {
     expect(res.status).toBe(401);
   });
 
+  it("a signed-in user with no plan is refused with the wall's 402 before anything is saved or asked", async () => {
+    vi.stubEnv("BILLING_ENFORCE_QUOTA", "true");
+    mockGetUser.mockResolvedValue({ data: { user: TEST_USER } });
+    const res = await POST(makePostRequest({ message: "Why did it flop?" }), makeParams());
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({ error: "credit_quota_exceeded", reason: "allowance", percentUsed: 100 });
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("an anonymous /go visitor is walled with 403 verdict_sealed before anything is saved or asked", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: "anon-user-id", is_anonymous: true } } });
+    const res = await POST(makePostRequest({ message: "Who stopped watching?" }), makeParams());
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "verdict_sealed" });
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("a saved answer marks the chat turn delivered", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: TEST_USER } });
+    mockCreate.mockResolvedValue(fakeStream(["Saved ", "answer"]));
+
+    const res = await POST(makePostRequest({ message: "Why flop?" }), makeParams());
+    expect(await res.text()).toContain("event: done");
+
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ role: "assistant", content: "Saved answer" }));
+    expect(mockMarkDelivered).toHaveBeenCalledTimes(1);
+    expect(mockMarkDelivered).toHaveBeenCalledWith("chat");
+  });
+
+  it("an answer that failed to save is not marked delivered", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: TEST_USER } });
+    mockCreate.mockResolvedValue(fakeStream(["Lost ", "answer"]));
+    // The user turn saves; the assistant turn's insert fails.
+    mockInsert
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: { message: "insert failed" } });
+
+    const res = await POST(makePostRequest({ message: "Why flop?" }), makeParams());
+    await res.text();
+
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+    expect(mockInsert).toHaveBeenLastCalledWith(expect.objectContaining({ role: "assistant", content: "Lost answer" }));
+    expect(mockMarkDelivered).not.toHaveBeenCalled();
+  });
+
   it("returns 400 for empty message", async () => {
     mockGetUser.mockResolvedValue({ data: { user: TEST_USER } });
     const res = await POST(makePostRequest({ message: "" }), makeParams());
@@ -261,6 +327,8 @@ describe("POST /api/analyze/[id]/chat", () => {
             insert: mockInsert,
           };
         }
+        // The usage gate's tier read (no plan row) — same answer as the shared fake.
+        if (table === "user_subscriptions") return createSupabaseMock().from(table);
         return {};
       }),
     } as unknown as typeof supabaseMockImpl;
