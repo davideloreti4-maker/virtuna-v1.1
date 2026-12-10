@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { decideRoute, type DecideInput } from "@/lib/tools/router/decide";
+import type { Route } from "@/lib/tools/router/route-schema";
+
+const route = (over: Partial<Route> = {}): Route => ({
+  route: "hooks", topic: "meal prep", count: null, source: null, anchor: null, rewrite: false,
+  also_answer: false, missing: [], confidence: 0.9, ...over,
+});
+const base = (over: Partial<DecideInput> = {}): DecideInput => ({
+  route: route(), armed: null, rawAsk: "5 hooks about meal prep", cards: [], link: null,
+  niche: null, lastUserText: null, fallbackGuess: null, ...over,
+});
+const cards = [
+  { id: "c1", line: "Cook once, eat all week", kind: "idea" as const },
+  { id: "c2", line: "The 3 dollar lunch", kind: "idea" as const },
+];
+
+describe("decideRoute", () => {
+  it("runs a confident skill route with nothing missing", () => {
+    expect(decideRoute(base({ route: route({ count: 5 }) }))).toEqual({
+      kind: "run", skill: "hooks", args: { topic: "meal prep", count: 5 }, alsoAnswer: false,
+    });
+  });
+  it("carries also_answer", () => {
+    const d = decideRoute(base({ route: route({ also_answer: true }) }));
+    expect(d).toMatchObject({ kind: "run", alsoAnswer: true });
+  });
+  it("sends chat and low confidence to chat", () => {
+    expect(decideRoute(base({ route: route({ route: "chat" }) }))).toEqual({ kind: "chat" });
+    expect(decideRoute(base({ route: route({ confidence: 0.4 }) }))).toEqual({ kind: "chat" });
+  });
+  it("asks to confirm between 0.5 and 0.8", () => {
+    const d = decideRoute(base({ route: route({ confidence: 0.6 }) }));
+    expect(d.kind).toBe("ask");
+    if (d.kind !== "ask") return;
+    expect(d.panel.header).toBe("Next step");
+    expect(d.panel.options.map((o) => o.label)).toEqual(["Make hooks", "Just answer"]);
+    expect(d.panel.options[0]!.intent).toEqual({ kind: "run", skill: "hooks", topic: "meal prep" });
+    expect(d.panel.options[1]!.intent).toEqual({ kind: "chat", ask: "5 hooks about meal prep" });
+    expect(d.panel.other).toEqual({ kind: "route" });
+  });
+  it("offers the cards on screen when the topic is missing", () => {
+    const d = decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards }));
+    expect(d.kind).toBe("ask");
+    if (d.kind !== "ask") return;
+    expect(d.panel.question).toBe("Hooks for which one?");
+    expect(d.panel.options.map((o) => o.intent)).toEqual([
+      { kind: "run", skill: "hooks", topic: "Cook once, eat all week", anchor: "Cook once, eat all week" },
+      { kind: "run", skill: "hooks", topic: "The 3 dollar lunch", anchor: "The 3 dollar lunch" },
+    ]);
+    expect(d.panel.other).toEqual({ kind: "topic", skill: "hooks" });
+  });
+  it("uses the only card on screen as the anchor", () => {
+    const d = decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: [cards[0]!] }));
+    expect(d).toEqual({
+      kind: "run", skill: "hooks",
+      args: { topic: "Cook once, eat all week", anchor: "Cook once, eat all week" }, alsoAnswer: false,
+    });
+  });
+  it("offers the niche when there is no topic and no card", () => {
+    const d = decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), niche: "home fitness" }));
+    expect(d.kind).toBe("ask");
+    if (d.kind !== "ask") return;
+    expect(d.panel.question).toBe("Hooks about what?");
+    expect(d.panel.options[0]!.intent).toEqual({ kind: "run", skill: "hooks", topic: "home fitness" });
+  });
+  it("falls to chat with no topic, no card and no niche", () => {
+    expect(decideRoute(base({ route: route({ topic: null, missing: ["topic"] }) }))).toEqual({ kind: "chat" });
+  });
+  it("resolves the anchor card id to its exact line, and ideas take no anchor", () => {
+    const hooks = decideRoute(base({ route: route({ anchor: "c2", topic: null }), cards }));
+    expect(hooks).toMatchObject({ kind: "run", args: { topic: "The 3 dollar lunch", anchor: "The 3 dollar lunch" } });
+    const ideas = decideRoute(base({ route: route({ route: "ideas", anchor: "c2", topic: "lunch" }), cards }));
+    expect(ideas).toEqual({ kind: "run", skill: "ideas", args: { topic: "lunch" }, alsoAnswer: false });
+  });
+  it("an unknown anchor id is ignored", () => {
+    expect(decideRoute(base({ route: route({ anchor: "c9" }), cards }))).toMatchObject({ args: { topic: "meal prep" } });
+  });
+  it("rewrite carries the pack", () => {
+    const d = decideRoute(base({ route: route({ rewrite: true }), cards }));
+    expect(d).toMatchObject({ kind: "run", args: { cards: ["Cook once, eat all week", "The 3 dollar lunch"] } });
+  });
+  it("count rides only on hooks", () => {
+    expect(decideRoute(base({ route: route({ route: "script", count: 3 }) }))).toMatchObject({ args: { topic: "meal prep" } });
+    const d = decideRoute(base({ route: route({ route: "script", count: 3 }) }));
+    expect(d.kind === "run" && "count" in d.args).toBe(false);
+  });
+  it("an armed skill always wins, reading only topic and count from the router", () => {
+    const d = decideRoute(base({ armed: "script", route: route({ route: "chat", topic: "gym myths", confidence: 0.1 }) }));
+    expect(d).toEqual({ kind: "run", skill: "script", args: { topic: "gym myths" }, alsoAnswer: false });
+  });
+  it("an armed skill keeps the CTA anchor and the chip pack over the router's", () => {
+    const d = decideRoute(base({ armed: "hooks", armedAnchor: "Clicked line", armedCards: ["a", "b"], route: route({ anchor: "c1" }), cards }));
+    expect(d).toMatchObject({ args: { anchor: "Clicked line", cards: ["a", "b"] } });
+  });
+  it("an armed skill with no router answer falls back to the last user text", () => {
+    const d = decideRoute(base({ armed: "ideas", route: null, lastUserText: "budget travel" }));
+    expect(d).toEqual({ kind: "run", skill: "ideas", args: { topic: "budget travel" }, alsoAnswer: false });
+  });
+  it("a failed router with a regex guess asks to confirm, without one goes to chat", () => {
+    expect(decideRoute(base({ route: null, fallbackGuess: "hooks" })).kind).toBe("ask");
+    expect(decideRoute(base({ route: null }))).toEqual({ kind: "chat" });
+  });
+  it("field routes give the prefilled field", () => {
+    expect(decideRoute(base({ route: route({ route: "remix", topic: null }), link: "https://www.tiktok.com/@a/video/1" })))
+      .toEqual({ kind: "field", action: "remix", prefill: "https://www.tiktok.com/@a/video/1" });
+    expect(decideRoute(base({ route: route({ route: "explore", topic: "skincare" }) })))
+      .toEqual({ kind: "field", action: "explore", prefill: "skincare" });
+    expect(decideRoute(base({ route: route({ route: "account", topic: null, confidence: 0.6 }) })))
+      .toEqual({ kind: "field", action: "account" });
+    expect(decideRoute(base({ route: route({ route: "test", topic: null, missing: ["video"] }) })))
+      .toEqual({ kind: "field", action: "test" });
+  });
+  it("panel copy holds the limits: header ≤ 12, question ends with ?, 2 to 4 options, no dashes", () => {
+    const panels = [
+      decideRoute(base({ route: route({ confidence: 0.6 }) })),
+      decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: [...cards, ...cards, ...cards] })),
+      decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), niche: "x".repeat(80) })),
+    ];
+    for (const d of panels) {
+      expect(d.kind).toBe("ask");
+      if (d.kind !== "ask") continue;
+      expect(d.panel.header.length).toBeLessThanOrEqual(12);
+      expect(d.panel.question.endsWith("?")).toBe(true);
+      expect(d.panel.options.length).toBeGreaterThanOrEqual(2);
+      expect(d.panel.options.length).toBeLessThanOrEqual(4);
+      expect(JSON.stringify(d.panel)).not.toMatch(/[–—]/);
+      for (const o of d.panel.options) expect(o.label.length).toBeLessThanOrEqual(40);
+    }
+  });
+});
