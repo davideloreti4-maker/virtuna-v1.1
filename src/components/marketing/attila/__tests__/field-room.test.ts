@@ -28,6 +28,9 @@ describe("FieldRoom's script (marks <html> while the funnel is on, before the fi
     ["funnel_v2=", false],
     ["my_funnel_v2=1", false],
     ["", false],
+    // v3 replaces the handle-first funnel: no room for v2's field while v3 is on.
+    ["funnel_v2=1; funnel_v3=1", false],
+    ["funnel_v3=1", false],
   ])("cookie %j: marked %s, as the page's own switch reads it", (jar, on) => {
     for (const c of jar.split("; ").filter(Boolean)) document.cookie = `${c}; path=/`;
     run();
