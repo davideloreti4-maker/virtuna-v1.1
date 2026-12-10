@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CREDIT_COSTS } from "@/lib/pricing";
+import type { BillableAction } from "@/lib/pricing";
 
 /**
  * THE WIRING GUARD — every paid route must gate BEFORE spend and bill ON delivery.
@@ -13,13 +13,14 @@ import { CREDIT_COSTS } from "@/lib/pricing";
  * `creditGate` line from one of eleven routes, which the route's own green suite would
  * never notice — enforcement is off in tests, so nothing fails when billing vanishes.
  *
- * FREE routes are listed too, as a decision, not an omission: chat is free ON PURPOSE (the
- * glue of the product), and the test fails if someone starts billing it without moving it to
- * the paid list.
+ * FREE routes are listed too, as a decision, not an omission: the test fails if someone starts
+ * billing one without moving it to the paid list. Chat is on neither list: its turn is metered by
+ * `chatGate` (spec 2026-12-08 rule 1) and the skills its agent dispatches by their own gates, each
+ * pinned by its own test below.
  *
  * ⚠️ `react/route.ts` was on that free list until 2026-07-28. It is a real Flash panel run,
  * and the `＋ Test something of your own` door promotes it to a primary action, so the owner
- * priced it at 1 credit under its own `react` key. Moving it here is the guard's whole point
+ * made it a billable action under its own `react` key. Moving it here is the guard's whole point
  * working in the other direction: the list is where a pricing decision is written down.
  */
 
@@ -27,7 +28,7 @@ const ROOT = join(__dirname, "../../../app/api/tools");
 const API_ROOT = join(__dirname, "../../../app/api");
 
 /** route file (relative to `api/tools`) → the action it must gate + bill as. */
-const PAID_ROUTES: Record<string, keyof typeof CREDIT_COSTS> = {
+const PAID_ROUTES: Record<string, BillableAction> = {
   "hooks/route.ts": "hooks",
   "ideas/route.ts": "ideas",
   "ideas/develop/route.ts": "develop",
@@ -47,11 +48,11 @@ const PAID_ROUTES: Record<string, keyof typeof CREDIT_COSTS> = {
  *
  * The list emptied out from BOTH ends on 2026-07-28, which is the guard working as intended —
  * it is where a pricing decision gets written down:
- *   - `react/route.ts` moved UP to the paid list (a real Flash panel run, priced at 1 credit).
+ *   - `react/route.ts` moved UP to the paid list (a real Flash panel run, a billable action).
  *   - `chat/route.ts` moved OUT to its own test below. A blanket "no billUsage in this file"
- *     assertion was the wrong shape for it: the conversation is free by decision, but the agent
- *     it runs dispatches PAID skills, and the assertion is satisfied just as well by the meter
- *     being MISSING as by it being deliberately absent. Both halves are pinned separately now.
+ *     assertion was the wrong shape for it: the agent it runs dispatches PAID skills, and the
+ *     assertion is satisfied just as well by the meter being MISSING as by it being deliberately
+ *     absent. Both halves (the turn's `chatGate`, the skills' gates) are pinned separately now.
  */
 const FREE_ROUTES = ["test/card/route.ts"];
 
@@ -61,7 +62,7 @@ const FREE_ROUTES = ["test/card/route.ts"];
  * `ROOT` above is `api/tools`, so for as long as that was the only path scanned, this guard could
  * not see a paid route anywhere else in `api/` no matter how expensive it was. `/api/account-read`
  * sat outside it running TWO Apify scrapes per call, ungated and unbilled, with `account` not even
- * a key in CREDIT_COSTS — flagged across six sessions and invisible to the one test whose whole
+ * a billable action — flagged across six sessions and invisible to the one test whose whole
  * job is catching exactly that. The guard was not failing; it was looking in one directory.
  *
  * Add a paid route here the moment it lives outside `api/tools`. A guard that covers one folder
@@ -73,18 +74,18 @@ const FREE_ROUTES = ["test/card/route.ts"];
  * metered — verified at `analyze/route.ts:420` (gate) and `:908`/`:1174` (bill) — just not by
  * this mechanism. Asserting the wrong pair here would produce a red test for correct code.
  */
-const PAID_ROUTES_OUTSIDE_TOOLS: Record<string, keyof typeof CREDIT_COSTS> = {
+const PAID_ROUTES_OUTSIDE_TOOLS: Record<string, BillableAction> = {
   "account-read/route.ts": "account",
   "discover/route.ts": "discover",
 };
 
 /** Every paid route, wherever it lives: [absolute path, action, display name]. */
-const ALL_PAID_ROUTES: Array<[string, keyof typeof CREDIT_COSTS, string]> = [
+const ALL_PAID_ROUTES: Array<[string, BillableAction, string]> = [
   ...Object.entries(PAID_ROUTES).map(
-    ([file, action]) => [join(ROOT, file), action, `tools/${file}`] as [string, keyof typeof CREDIT_COSTS, string],
+    ([file, action]) => [join(ROOT, file), action, `tools/${file}`] as [string, BillableAction, string],
   ),
   ...Object.entries(PAID_ROUTES_OUTSIDE_TOOLS).map(
-    ([file, action]) => [join(API_ROOT, file), action, file] as [string, keyof typeof CREDIT_COSTS, string],
+    ([file, action]) => [join(API_ROOT, file), action, file] as [string, BillableAction, string],
   ),
 ];
 
@@ -124,41 +125,35 @@ describe("every paid tool route gates and bills", () => {
     });
   }
 
-  it("the free chat route does not hand an ANONYMOUS visitor the paid skills", () => {
-    // Chat is free by decision, but the agent loop can DISPATCH paid skills (ideas/hooks/script)
-    // in-process — the pipelines behind three gated routes. For an anonymous /go visitor that is the
-    // trial wall's back door: the demo entitles one Test, so the route must bind the free-only
-    // registry. (For a real CUSTOMER those runs are now gated + billed too — the test below.)
+  it("the chat route does not hand an ANONYMOUS visitor the paid skills", () => {
+    // An anonymous /go visitor's chat turn is not gated, but the agent loop can DISPATCH paid skills
+    // (ideas/hooks/script) in-process — the pipelines behind three gated routes. For that visitor it
+    // is the trial wall's back door: the demo entitles one Test, so the route must bind the free-only
+    // registry. (For a real CUSTOMER the turn is metered by `chatGate` and those runs are gated +
+    // billed too — the test below.)
     const src = readFileSync(join(ROOT, "chat/route.ts"), "utf8");
     expect(src).toContain("FREE_SKILL_TOOLS");
     expect(src).toContain("isSealedVisitor(user)");
   });
 
-  it("chat/route.ts is free to TALK to, but charges for the skills its agent dispatches", () => {
-    // The two halves of this route pull in opposite directions and both matter:
+  it("chat/route.ts meters the turn through its own gate, and the skills its agent dispatches through theirs", () => {
+    // The two halves of this route are metered by two different gates, and both matter:
     //
-    //   the TURN is free      — under `credits` (the default): chat is the glue of the product;
-    //                           admission-pricing a sentence would make the thread hostile, so no
-    //                           credit is charged for the conversation. Under `usd` (BILLING_METER,
-    //                           phase 2) the turn is gated by `chatGate` against the weekly dollar
-    //                           meter, like every skill.
-    //   the SKILLS are not    — ideas/hooks/script hit the same paid engine as their own routes. For
+    //   the TURN              — gated by `chatGate` against the weekly usage meter, like every skill;
+    //                           an anonymous /go visitor is never gated.
+    //   the SKILLS            — ideas/hooks/script hit the same paid engine as their own routes. For
     //                           months they ran here with no gate and no ledger row, so the identical
-    //                           pack cost 1 credit from the skill pill and 0 from chat. That made
+    //                           pack was metered from the skill pill and free from chat. That made
     //                           deleting the pill a pricing change, not a UI change.
     //
     // A single "no billUsage in this file" assertion cannot tell those apart — it passes loudest
     // exactly when the meter is missing. So pin each half to what it must actually contain.
     const src = readFileSync(join(ROOT, "chat/route.ts"), "utf8");
 
-    // No admission price on the conversation itself — a gate on a LITERAL action would be one.
-    expect(src, "the chat turn itself must stay free").not.toMatch(/creditGate\(supabase, user, "/);
-    // …under credits. Under the weekly dollar meter (owner 2026-12-08, phase 2) the turn is metered through its
-    // own gate, which reads nothing under credits; an anonymous visitor is never gated.
-    expect(src, "the chat turn is admitted by the usd meter's gate").toMatch(/chatGate\(supabase, user, log\)/);
+    expect(src, "the chat turn is metered through its own gate").toContain("chatGate(supabase, user, log)");
 
-    // …but a dispatched skill goes through the same gate + till as its own dedicated route, priced
-    // by the action the skill declares, so the two doors into the engine cannot drift apart.
+    // A dispatched skill goes through the same gate + till as its own dedicated route, tagged
+    // with the action the skill declares, so the two doors into the engine cannot drift apart.
     expect(src, "dispatched skills must be gated").toContain("creditGate(supabase, user, action)");
     expect(src, "dispatched skills must be billed").toContain("billUsage(");
     expect(src, "the loop must be handed the till").toContain("billing: skillBilling(");
@@ -199,7 +194,7 @@ describe("every paid tool route gates and bills", () => {
       join(__dirname, "../../../app/api/analyze/route.ts"),
       "utf8"
     );
-    expect(src).toContain('getCreditQuotaVerdict(supabase, user, "score", CREDITS_PER_READING');
+    expect(src).toContain('getCreditQuotaVerdict(supabase, user, "score")');
     expect(src).toContain("recordUsage(");
   });
 

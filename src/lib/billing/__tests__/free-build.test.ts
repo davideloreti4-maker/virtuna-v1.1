@@ -40,8 +40,14 @@ describe("one free audience build per account", () => {
 
   it("a second, without trial or plan, is the trial's door (402 body, reason trial_required, nothing counted)", async () => {
     const refusal = await freeBuildRefusal(fake({ audiences: FREE_AUDIENCE_BUILDS }).client as never, user, NOW);
-    expect(refusal).toMatchObject({ error: "credit_quota_exceeded", reason: "trial_required", used: 0, limit: 0, inTrial: false, cost: 0, tier: "free" });
-    expect(refusal!.message).toMatch(/^\$1 unlocks the whole platform/);
+    // The wall's one 402 shape, exactly: no credit count, no cost, and no meter fields (a funnel door carries none).
+    expect(refusal).toEqual({
+      error: "credit_quota_exceeded",
+      message: expect.stringMatching(/^\$1 unlocks the whole platform/),
+      tier: "free",
+      inTrial: false,
+      reason: "trial_required",
+    });
   });
 
   it("a plan or a running trial: never capped, and the audiences are not even counted", async () => {

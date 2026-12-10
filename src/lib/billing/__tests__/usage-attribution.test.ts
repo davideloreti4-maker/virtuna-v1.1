@@ -2,10 +2,15 @@
  * THE ATTRIBUTION SEAMS, run for real: the gate names the user and action (`getCreditQuotaVerdict`,
  * quota.ts) and the till marks them delivered (`recordUsage`, record-usage.ts). Every billing route
  * but chat and calibrate is attributed only through these two lines. Only I/O is faked: the gate's
- * Supabase client, the till's service client and the ledger's writer.
+ * Supabase client, the meter's spend read, the till's service client and the ledger's writer.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The meter's spend read goes through the service client: nothing spent this week.
+vi.mock("@/lib/supabase/service", () => ({
+  createServiceClient: () => ({ rpc: async () => ({ data: 0, error: null }) }),
+}));
 
 import type { BillableAction } from "@/lib/pricing";
 
@@ -27,7 +32,7 @@ function memoryWriter() {
   return { writer, rows };
 }
 
-/** The gate's reads: a Pro subscriber with nothing spent this period. */
+/** The gate's read: a Pro subscriber (the meter's spend read is the service mock above). */
 function gateDb(): SupabaseClient {
   const subscription = {
     select: () => subscription,
@@ -78,8 +83,8 @@ describe("usage attribution through the gate and the till", () => {
     expect(rows[0]).toMatchObject({ user_id: "user-1", action: gated, delivered: true });
   });
 
-  // The credit write must not wait on, or depend on, the cost ledger: it is attempted first.
-  it("the credit write is attempted before the cost ledger hears of the delivery", async () => {
+  // The ledger row's write must not wait on, or depend on, the cost ledger: it is attempted first.
+  it("the ledger row is written before the cost ledger hears of the delivery", async () => {
     const { writer, rows } = memoryWriter();
     const storedAs: boolean[] = [];
     _setCostWriterForTest({
@@ -89,7 +94,7 @@ describe("usage attribution through the gate and the till", () => {
         await writer.insert(row);
       },
     });
-    // A probe cost written from inside the credit insert: the ledger must not know of the delivery yet.
+    // A probe cost written from inside the ledger row's insert: the cost ledger must not know of the delivery yet.
     const till = {
       from: () => ({
         insert: async () => {
@@ -109,13 +114,11 @@ describe("usage attribution through the gate and the till", () => {
   });
 
   it.each<[string, Array<{ code: string; message: string } | null | Error>]>([
-    ["the credit write succeeds", [null]],
-    ["the credits table is missing", [{ code: "42P01", message: "no relation" }]],
-    ["the credits column is missing and the retry succeeds", [{ code: "42703", message: "no column" }, null]],
-    ["the credits column is missing and the retry fails", [{ code: "42703", message: "no column" }, { code: "23514", message: "check" }]],
-    ["the credit write is refused", [{ code: "23514", message: "check" }]],
-    ["the credit write throws", [new Error("network down")]],
-  ])("the request's cost rows are delivered whatever the credit write does: %s", async (_, answers) => {
+    ["the ledger write succeeds", [null]],
+    ["the ledger table is missing", [{ code: "42P01", message: "no relation" }]],
+    ["the ledger write is refused", [{ code: "23514", message: "check" }]],
+    ["the ledger write throws", [new Error("network down")]],
+  ])("the request's cost rows are delivered whatever the ledger write does: %s", async (_, answers) => {
     const { writer, rows } = memoryWriter();
     _setCostWriterForTest(writer);
 

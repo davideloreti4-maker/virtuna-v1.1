@@ -332,3 +332,31 @@ sign-off".
 - **Dev:** `/dev/settings?state=usage|usage-trial|usage-full`.
 - **Not done here:** legacy flag-off screens and the credit meter's own sentences (phase 4); a refused main-chat
   *Retry* of a failed turn still drops that live turn (pre-existing, noted by the fix's author).
+
+## 12. Phase 4 as built (2026-12-10)
+
+Plan: `docs/superpowers/plans/2026-12-10-usage-meter-phase-4.md`. The weekly dollar meter is the only meter;
+`BILLING_METER` is read nowhere (an env value left in Vercel is ignored).
+
+- **Server:** `QuotaVerdict` is one shape (`percentUsed`, `resetsAt`, no `meter` / `periodStart` / credit fields);
+  `checkCreditQuota` / `getCreditQuotaVerdict` / `creditGate` / `quotaRefusalBody` lost their `cost` parameters;
+  the credit sums, the billing-period anchor and the fair-use day are deleted; `chatGate` gates every signed-in turn.
+- **Ledger:** `reading_events` still gets one row per delivered action (the entitlements count them), with
+  `credits = 0` (the column is `NOT NULL DEFAULT 10`). The column and `credits_used_since` are left in the database,
+  unused; dropping them is a later step on the owner's word.
+- **Client:** one `usage` shape, one 402 shape (no `used` / `limit` / `cost`, no `fair_use`); the wall, Settings and
+  the old-look billing section speak usage only; no skill shows a price.
+- **Pricing:** `BILLABLE_ACTIONS` replaces `CREDIT_COSTS`; plans carry no credit count; their first bullet is
+  `usageLabel`. The landing's price words no longer build the unused credit cards.
+- **Legacy analysis chat** (`/api/analyze/[id]/chat`) is gated and metered like every chat turn (§10's open item),
+  and walls a sealed anonymous visitor with 403 `verdict_sealed` (as react and discover do); a turn counts only when
+  its answer is saved.
+- **Not done here:** the old look's static copy that still names credits (unreachable in production while
+  `NEXT_PUBLIC_NEW_LOOK` is on) goes with the old look; renaming the `credit*` identifiers is not planned.
+  - Raised by the final review and left: the per-tier daily Reading ceilings in `/api/analyze` (Creator 50, Pro 150 a
+    day) were sized for the credit meter and can now bind before the weekly budget (a 429, not the wall): the owner's
+    call; the always-null `priceOf` / `picked.price` props in the new-look field (thread-field, slash-menu, composer
+    `NO_PRICE`) are left for a later cleanup.
+- **Off production:** previews and local dev now meter in dollars too (they counted credits while the flag was
+  unset). A preview or local account with no plan is walled on chat when enforcement is on; use
+  `USAGE_BUDGET_OVERRIDE_USD` (ignored in production) for a test budget.

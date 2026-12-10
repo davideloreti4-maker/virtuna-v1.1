@@ -326,11 +326,10 @@ describe("after the payment, the action the creator asked for", () => {
     const server: CreditQuotaExceeded = {
       message: "Start a plan to run a Reading.",
       tier: "free",
-      used: 0,
-      limit: 0,
       inTrial: false,
       reason: "allowance",
-      cost: 10,
+      percentUsed: 100,
+      resetsAt: null,
     };
     act(() => raiseCreditWall(server));
     const wall = await screen.findByRole("dialog");
@@ -350,11 +349,10 @@ describe("after the payment, the action the creator asked for", () => {
     const quota: CreditQuotaExceeded = {
       message: "Start a plan to run a Reading.",
       tier: "free",
-      used: 0,
-      limit: 0,
       inTrial: false,
       reason: "allowance",
-      cost: 10,
+      percentUsed: 100,
+      resetsAt: null,
     };
     render(<ReadingLimitDialog open quota={quota} onClose={onClose} />);
     const reads = planReads();

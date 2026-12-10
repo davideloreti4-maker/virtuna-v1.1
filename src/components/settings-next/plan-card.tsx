@@ -34,8 +34,8 @@ import {
  *
  * The usage: under the weekly usage meter (spec 2026-12-08 §2) one row, Claude's settings row: "This week" over
  * "Resets Monday 1:00 AM", a thin bar, "74% used" (the trial: "Your trial" over "Ends Thursday 6:12 PM"). Never a
- * credit count (owner 2026-12-09: "remove credits everywhere"): under the credit meter (until phase 4 deletes it)
- * the card says nothing about usage.
+ * credit count (owner 2026-12-09: "remove credits everywhere"): with no plan, or before the usage is read, the card
+ * says nothing about usage.
  *
  *   a plan that runs        Creator [Active] · the line · the usage row · Manage on Whop (a link, new tab)
  *   payment failed          the line in ink, "Update on Whop" (the ink button, a link), the usage in words

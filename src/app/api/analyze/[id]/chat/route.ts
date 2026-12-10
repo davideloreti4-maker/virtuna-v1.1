@@ -11,6 +11,7 @@
  *   - Per-analysis cap + per-user rate limit (T-00u-02)
  *   - user_id set server-side from session, never from body (T-00u-05)
  *   - Qwen/DashScope only — no Claude/Gemini/DeepSeek (T-00u-04)
+ *   - Metered like every chat turn: gated before anything is saved (spec 2026-12-08 rule 1), its model calls attributed and delivered on the saved answer
  */
 
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +19,11 @@ import { getQwenClient } from "@/lib/engine/qwen/client";
 import { roleModel } from "@/lib/engine/qwen/roles";
 import { buildChatSystemContext, VALID_SCOPES } from "@/lib/chat/seed-context";
 import type { AnalysisRow, ChatScope } from "@/lib/chat/seed-context";
+import { chatGate } from "@/lib/billing/credit-gate";
+import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { markDelivered } from "@/lib/billing/cost-ledger";
+import { metered } from "@/lib/billing/usage-context";
+import { keepAlive } from "@/lib/server/keep-alive";
 
 // ── Rate limit / cap constants (Claude's discretion) ─────────────────────
 const PER_ANALYSIS_USER_CAP = 20;   // max user turns per single analysis
@@ -65,7 +71,7 @@ export async function GET(
 
 // ── POST /api/analyze/[id]/chat ─────────────────────────────────────────────
 
-export async function POST(
+async function handlePost(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -77,6 +83,17 @@ export async function POST(
   if (!user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // ── The wall (verdict-seal.ts) — an anonymous /go visitor's analysis row holds the sealed
+  // reception fields, and the chat context would hand them to the model. Refused before anything is
+  // saved or asked, as react and discover do.
+  if (isSealedVisitor(user)) {
+    return Response.json({ error: "verdict_sealed" }, { status: 403 });
+  }
+
+  // ── Usage meter — a chat turn like any other (spec 2026-12-08 rule 1): admitted before anything is saved or asked.
+  const walled = await chatGate(supabase, user);
+  if (walled) return walled;
 
   // ── Body validation ───────────────────────────────────────────────────
   let body: { message?: unknown; scope?: unknown };
@@ -227,13 +244,16 @@ export async function POST(
         }
 
         // Persist assistant turn after stream completes
-        await supabase.from("analysis_chats").insert({
+        const { error: saveErr } = await supabase.from("analysis_chats").insert({
           analysis_id: id,
           user_id: user.id,
           role: "assistant",
           content: fullContent,
           scope: scope ?? null,
         });
+        // Only a saved answer is delivered: then this turn's model cost counts toward the user's week
+        // (cost-ledger.ts). A failed save leaves the turn undelivered, as tools/chat's throwing insert does.
+        if (!saveErr) keepAlive(markDelivered("chat"));
 
         send("done", { content: fullContent });
       } catch (err) {
@@ -252,3 +272,5 @@ export async function POST(
 
   return new Response(qwenStream, { headers: sseHeaders() });
 }
+
+export const POST = metered(handlePost);

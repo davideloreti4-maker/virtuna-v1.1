@@ -17,7 +17,7 @@ function sub(over: Partial<SubscriptionInput> = {}): SubscriptionInput {
     trialUsed: true,
     cancelAtPeriodEnd: false,
     currentPeriodEnd: "2026-12-14T10:00:00.000Z",
-    usage: { limit: 500, remaining: 312, renewsAt: "2026-12-14T10:00:00.000Z" },
+    usage: { percentUsed: 38, resetsAt: "2026-12-14T00:00:00.000Z", inTrial: false },
     ...over,
   };
 }
@@ -27,14 +27,14 @@ function live(over: Partial<LiveMembership> = {}): LiveInput {
 }
 
 describe("planViewOf", () => {
-  it("paid, renewing: Creator, $49 a month, renews on the period's end, credits with their reset", () => {
+  it("paid, renewing: Creator, $49 a month, renews on the period's end, with its meter", () => {
     expect(planViewOf(sub(), live(), NOW)).toEqual<PlanView>({
       kind: "plan",
       name: "Creator",
       price: "$49 a month",
       state: "renews",
       on: "14 Dec",
-      credits: { left: 312, limit: 500, resetsOn: "14 Dec" },
+      meter: { percent: 38, resetsAt: "2026-12-14T00:00:00.000Z", inTrial: false },
     });
   });
 
@@ -46,7 +46,6 @@ describe("planViewOf", () => {
       price: "$49 a month",
       state: "renews",
       on: "14 Dec",
-      credits: null,
       meter: { percent: 74, resetsAt: "2026-11-30T00:00:00.000Z", inTrial: false },
     });
     // Out-of-range numbers are held to 0–100.
@@ -112,13 +111,13 @@ describe("planViewOf", () => {
     expect(canDelete(view)).toBe(false);
   });
 
-  it("in the $1 trial: trial, on the trial's end, the trial's credits", () => {
+  it("in the $1 trial: trial, on the trial's end, the trial's meter", () => {
     const view = planViewOf(
       sub({
         isTrial: true,
         trialEndsAt: "2026-11-29T08:00:00.000Z",
         trialUsed: true,
-        usage: { limit: 50, remaining: 30, renewsAt: "2026-11-29T08:00:00.000Z" },
+        usage: { percentUsed: 40, resetsAt: "2026-11-29T08:00:00.000Z", inTrial: true },
       }),
       live({ status: "trialing", renewsAt: "2026-11-29T08:00:00.000Z" }),
       NOW,
@@ -129,7 +128,7 @@ describe("planViewOf", () => {
       price: "$49 a month",
       state: "trial",
       on: "29 Nov",
-      credits: { left: 30, limit: 50, resetsOn: "29 Nov" },
+      meter: { percent: 40, resetsAt: "2026-11-29T08:00:00.000Z", inTrial: true },
     });
   });
 
@@ -146,27 +145,33 @@ describe("planViewOf", () => {
     expect(planViewOf(sub({ tier: "free", isTrial: true }), null, NOW)).toEqual<PlanView>({ kind: "none", trialAvailable: false });
   });
 
-  it("Studio: unlimited credits, $499 a month", () => {
+  it("Studio: its name and price, and its meter", () => {
     const view = planViewOf(
-      sub({ tier: "studio", currentPeriodEnd: "2026-12-02T00:00:00.000Z", usage: { limit: null, remaining: null, renewsAt: null } }),
+      sub({ tier: "studio", currentPeriodEnd: "2026-12-02T00:00:00.000Z", usage: { percentUsed: 0, resetsAt: "2026-12-14T00:00:00.000Z", inTrial: false } }),
       live({ renewsAt: "2026-12-02T00:00:00.000Z" }),
       NOW,
     );
-    expect(view).toEqual<PlanView>({ kind: "plan", name: "Studio", price: "$499 a month", state: "renews", on: "2 Dec", credits: "unlimited" });
+    expect(view).toEqual<PlanView>({
+      kind: "plan",
+      name: "Studio",
+      price: "$499 a month",
+      state: "renews",
+      on: "2 Dec",
+      meter: { percent: 0, resetsAt: "2026-12-14T00:00:00.000Z", inTrial: false },
+    });
   });
 
   it("Pro: its name and price", () => {
     expect(planViewOf(sub({ tier: "pro" }), null, NOW)).toMatchObject({ name: "Pro", price: "$99 a month" });
   });
 
-  it("no usage read: no credits", () => {
-    expect(planViewOf(sub({ usage: null }), null, NOW)).toMatchObject({ credits: null });
+  it("no usage read: no meter", () => {
+    expect(planViewOf(sub({ usage: null }), null, NOW)).toMatchObject({ meter: null });
   });
 
-  it("usage with no remaining count: 0 left", () => {
-    expect(planViewOf(sub({ usage: { limit: 500, remaining: null, renewsAt: null } }), null, NOW)).toMatchObject({
-      credits: { left: 0, limit: 500, resetsOn: null },
-    });
+  it("a percentage out of range is held to 0–100 and floored", () => {
+    expect(planViewOf(sub({ usage: { percentUsed: 104.7, resetsAt: null, inTrial: false } }), null, NOW)).toMatchObject({ meter: { percent: 100 } });
+    expect(planViewOf(sub({ usage: { percentUsed: 73.9, resetsAt: null, inTrial: false } }), null, NOW)).toMatchObject({ meter: { percent: 73 } });
   });
 
   it("no plan, trial unused", () => {
@@ -198,17 +203,13 @@ describe("planViewOf", () => {
   });
 
   it("a day in another year carries the year", () => {
-    const view = planViewOf(
-      sub({ currentPeriodEnd: "2027-01-03T00:00:00.000Z", usage: { limit: 500, remaining: 10, renewsAt: "2027-01-03T00:00:00.000Z" } }),
-      null,
-      NOW,
-    );
-    expect(view).toMatchObject({ on: "3 Jan 2027", credits: { left: 10, limit: 500, resetsOn: "3 Jan 2027" } });
+    const view = planViewOf(sub({ currentPeriodEnd: "2027-01-03T00:00:00.000Z" }), null, NOW);
+    expect(view).toMatchObject({ on: "3 Jan 2027" });
   });
 });
 
 describe("canDelete", () => {
-  const base = { kind: "plan", name: "Creator", price: "$49 a month", on: "14 Dec", credits: null } as const;
+  const base = { kind: "plan", name: "Creator", price: "$49 a month", on: "14 Dec" } as const;
 
   it("no plan: yes", () => {
     expect(canDelete({ kind: "none", trialAvailable: true })).toBe(true);

@@ -11,63 +11,19 @@ import { WORDS } from "./words";
  */
 export const REMINDER_EMAIL_LIVE = false;
 
-/**
- * True once a plan's seats work in the app. On 2026-12-06 they do not: an invite is a row nobody can accept
- * (`/api/team/invite` sends nothing, nothing turns "invited" into "active"), a teammate's credits are read off their
- * own subscription (`lib/billing/quota.ts`), and the Settings page production draws has no Team part. Until then the
- * page promises no seats, on a card or in the table. Flip it in the pull request that makes seats work.
- */
-export const TEAM_SEATS_LIVE = false;
-
 /** What the landing's prices are built from: `@/lib/pricing` (see priceWords), or a fixture in a test. */
 export type PricingSource = {
-  TRIAL: { price: string; days: number; credits: number };
+  TRIAL: { price: string; days: number };
   PLANS: readonly {
-    id: string; name: string; price: string; monthlyPriceUsd: number; creditsPerMonth: number | null;
-    badge?: string; highlighted?: boolean; offered?: boolean; seats?: number;
+    id: string; name: string; price: string; monthlyPriceUsd: number;
+    badge?: string; highlighted?: boolean; offered?: boolean;
   }[];
-  CREDIT_COSTS: { score: number; remix: number; script: number; hooks: number };
-  /** What a plan with no monthly count (`creditsPerMonth: null`) may spend in a day: its fair-use limit. */
-  UNLIMITED_DAILY_CREDIT_CEILING: number;
-  /** Billing (#589) adds these two; main has neither yet. */
-  ANNUAL?: { planId: string; price: string; yearlyPriceUsd: number };
+  /** Billing (#589) adds this; main does not have it yet. */
   OFFERED_PLANS?: readonly { id: string }[];
 };
 
 /** The monthly plans the landing sells: every paid plan in pricing, while pricing offers it. */
 export type LandingPlanId = "starter" | "pro" | "studio";
-
-/** One count of a card's example ("30" over "tests"). */
-export type MixPart = { count: string; what: string };
-
-/** What a plan gives, in the creator's unit: the card's main figure after the price. */
-export type Allowance = {
-  /** "50", or "Unlimited" */
-  figure: string;
-  /** "videos tested a month"; an unlimited plan: "videos tested, up to 30 a day" */
-  unit: string;
-  /** the credits behind it ("500 credits a month. Spend them on …"); an unlimited plan: what it may spend in a day */
-  credits: string;
-  /** one way to spend them that never costs more than there are: a month's credits, or an unlimited plan's day */
-  mixTitle: string;
-  mix: readonly MixPart[];
-};
-
-export type PlanCard = {
-  id: LandingPlanId | "yearly";
-  name: string; badge: string | null; saving: string | null; tagline: string;
-  price: string; per: string; struck: string | null;
-  /** The note under the price; `billingAmount`, when set, is its opening words, shown in bold ("$399" billed today). */
-  billing: string; billingAmount: string | null;
-  allowance: Allowance;
-  /** The button: its words, the plan it starts (the year: the plan paid yearly) and `startHref(plan, annual)`. */
-  action: string; plan: LandingPlanId; annual: boolean; href: string;
-  /** Under the button: this plan's terms in one line ("$1 today, then $49 a month. Cancel anytime."). */
-  terms: string;
-  ink: boolean;
-  /** The whole list on the first card ("What's included"); on a later one what it adds to the card before it. */
-  includedTitle: string; included: readonly string[];
-};
 
 /** The plan the page leads with when pricing highlights none: Pro, or the first plan without Pro. */
 export function firstPick(ids: readonly string[]): string {
@@ -80,9 +36,7 @@ export function startHref(plan?: LandingPlanId, annual = false): string {
 }
 
 export type PriceWords = {
-  trialPrice: string; trialDays: number; trialCredits: number; monthly: string;
-  /** How many videos the trial's credits test: the offer is said in these ("Test 5 videos for $1."). */
-  trialTests: number;
+  trialPrice: string; trialDays: number; monthly: string;
   headerAction: string;
   /** The action in the bar over the header (top-bar.tsx): the page's action with the product named ("Try Attila for $1"). */
   barAction: string;
@@ -90,10 +44,6 @@ export type PriceWords = {
   offerTitle: string; offerTitleEnd: string;
   reminder: { title: string; line: string } | null;
   costLast: string; afterTrialQuestion: string; afterTrialAnswer: string;
-  /** The trial terms, said once above the cards. */
-  trialLine: string;
-  /** The monthly plans pricing offers, cheapest first (Creator, Pro, Studio), then Yearly while pricing has ANNUAL. */
-  plans: readonly PlanCard[];
   /** The offer (offer.tsx, offer-card.tsx): pills over a card per monthly plan, each with its own $1 button and list. */
   card: OfferCardWords;
 };
@@ -136,131 +86,24 @@ type MonthlyPlan = SourcePlan & { id: LandingPlanId };
 
 const isLandingPlan = (p: SourcePlan): p is MonthlyPlan => p.id === "starter" || p.id === "pro" || p.id === "studio";
 
-/** 1500 → "1,500", as pricing.ts prints credit counts. */
-const num = (n: number) => n.toLocaleString("en-US");
-const usd = (n: number) => `$${num(n)}`;
-
 /**
- * The example's shares of a credit pool, in tenths: six to tests, three to remixes, what is left to scripts. Each count
- * is rounded down, so the example never costs more than the pool (500 credits: 30 tests, 15 remixes, 25 scripts).
+ * Every word on the landing that carries a price or a trial term, from `src` alone. No credits: the plans are sold in
+ * usage multiples (USAGE_MULTIPLE).
  */
-const MIX_TENTHS = { tests: 6, remixes: 3 } as const;
-
-/** Every word on the landing that carries a price, a trial term or a credit count, from `src` alone. */
-export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIVE }: { seatsLive?: boolean } = {}): PriceWords {
-  const { TRIAL, CREDIT_COSTS, ANNUAL, UNLIMITED_DAILY_CREDIT_CEILING: perDay } = src;
-  const { plans: pw, cancel } = WORDS.offer;
+export function buildPriceWords(src: PricingSource): PriceWords {
+  const { TRIAL } = src;
+  const { plans: pw } = WORDS.offer;
 
   const creator = src.PLANS.find((p) => p.id === "starter");
   if (!creator) throw new Error("pricing: the Creator plan (id starter) is missing");
   const monthly = creator.price;
-  /** how many videos a pool of credits tests */
-  const testsOf = (credits: number) => Math.floor(credits / CREDIT_COSTS.score);
   const headerAction = `Try for ${TRIAL.price}`;
   const barAction = `Try Attila for ${TRIAL.price}`;
-  const trialTests = testsOf(TRIAL.credits);
 
   const offered = new Set((src.OFFERED_PLANS ?? src.PLANS).map((p) => p.id));
   const shown = src.PLANS.filter(isLandingPlan)
     .filter((p) => offered.has(p.id))
     .sort((a, b) => a.monthlyPriceUsd - b.monthlyPriceUsd);
-
-  function mixOf(pool: number): MixPart[] {
-    const tests = Math.floor((pool * MIX_TENTHS.tests) / (10 * CREDIT_COSTS.score));
-    const remixes = Math.floor((pool * MIX_TENTHS.remixes) / (10 * CREDIT_COSTS.remix));
-    const scripts = Math.floor((pool - tests * CREDIT_COSTS.score - remixes * CREDIT_COSTS.remix) / CREDIT_COSTS.script);
-    return [
-      { n: tests, what: pw.mix.tests(tests) },
-      { n: remixes, what: pw.mix.remixes(remixes) },
-      { n: scripts, what: pw.mix.scripts(scripts) },
-    ].filter((part) => part.n > 0).map((part) => ({ count: num(part.n), what: part.what }));
-  }
-
-  /** A counted plan: its month. A plan with no count: unlimited, said with what a day of it may spend. */
-  function allowanceOf(p: SourcePlan): Allowance {
-    if (p.creditsPerMonth === null) {
-      return {
-        figure: pw.unlimited, unit: pw.testedUpTo(num(testsOf(perDay))),
-        credits: pw.creditsADay(num(perDay)),
-        mixTitle: pw.mixDay, mix: mixOf(perDay),
-      };
-    }
-    return {
-      figure: num(testsOf(p.creditsPerMonth)), unit: pw.tested,
-      credits: pw.credits(num(p.creditsPerMonth)),
-      mixTitle: pw.mixMonth, mix: mixOf(p.creditsPerMonth),
-    };
-  }
-
-  /** What every plan includes: the first card's list. */
-  const everyPlan = [
-    pw.everyPlan.audience(count(SCALE.viewersPerTest)),
-    pw.everyPlan.tests,
-    pw.everyPlan.library(count(SCALE.videos)),
-    pw.everyPlan.make,
-    pw.everyPlan.strategist,
-  ];
-
-  /** What `p` adds to `prev`, the card before it: more tests, then (once real) its seats, then its support. */
-  function plusOf(p: MonthlyPlan, prev: MonthlyPlan): string[] {
-    const lines: string[] = [];
-    if (p.creditsPerMonth === null) {
-      lines.push(
-        prev.creditsPerMonth === null
-          ? pw.noLimit(num(testsOf(perDay)))
-          : pw.noLimitVs(num(testsOf(perDay)), prev.name, num(testsOf(prev.creditsPerMonth))),
-      );
-    } else if (prev.creditsPerMonth !== null && p.creditsPerMonth > prev.creditsPerMonth) {
-      const times = p.creditsPerMonth / prev.creditsPerMonth;
-      lines.push(
-        Number.isInteger(times)
-          ? pw.moreTimes(times, num(testsOf(p.creditsPerMonth)))
-          : pw.moreTests(num(testsOf(p.creditsPerMonth) - testsOf(prev.creditsPerMonth)), prev.name),
-      );
-    }
-    if (seatsLive && (p.seats ?? 1) > (prev.seats ?? 1)) lines.push(pw.seats(num(p.seats ?? 1)));
-    if (p.id === "pro") lines.push(pw.prioritySupport);
-    if (p.id === "studio") lines.push(pw.dedicatedSupport);
-    return lines;
-  }
-
-  const cards: PlanCard[] = shown.map((p, i) => {
-    const prev = shown[i - 1];
-    return {
-      id: p.id, name: p.name, badge: p.badge ?? null, saving: null, tagline: pw.who[p.id],
-      price: p.price, per: pw.per, struck: null, billing: pw.afterTrial(TRIAL.price), billingAmount: null,
-      allowance: allowanceOf(p),
-      action: headerAction, plan: p.id, annual: false, href: startHref(p.id),
-      terms: `${pw.terms(TRIAL.price, p.price)} ${cancel}.`,
-      ink: p.highlighted ?? p.id === "pro",
-      ...(prev
-        ? { includedTitle: pw.plusTitle(prev.name), included: plusOf(p, prev) }
-        : { includedTitle: pw.includedTitle, included: everyPlan }),
-    };
-  });
-
-  // The year: one plan (ANNUAL.planId) paid at once, no trial.
-  const base = ANNUAL && src.PLANS.find((p) => p.id === ANNUAL.planId);
-  if (ANNUAL && !base) throw new Error(`pricing: ANNUAL names plan ${ANNUAL.planId}, which is not in PLANS`);
-  if (base && !isLandingPlan(base)) throw new Error(`pricing: ANNUAL names plan ${base.id}, which the landing does not sell`);
-  if (ANNUAL && base && isLandingPlan(base)) {
-    const saving = usd(base.monthlyPriceUsd * 12 - ANNUAL.yearlyPriceUsd);
-    cards.push({
-      id: "yearly", name: pw.yearly.name, badge: null, saving: pw.yearly.saving(saving), tagline: pw.yearly.tagline(base.name),
-      price: usd(Math.floor(ANNUAL.yearlyPriceUsd / 12)), per: pw.per, struck: base.price,
-      billing: pw.yearly.billedToday(ANNUAL.price), billingAmount: ANNUAL.price,
-      allowance: allowanceOf(base),
-      action: pw.yearly.action, plan: base.id, annual: true, href: startHref(base.id, true),
-      terms: pw.yearly.terms,
-      ink: false,
-      includedTitle: pw.plusTitle(base.name),
-      included: [
-        pw.yearly.less(saving, base.name),
-        // a plan with no monthly count has nothing to refill
-        ...(base.creditsPerMonth === null ? [] : [pw.yearly.refill(num(base.creditsPerMonth))]),
-      ],
-    });
-  }
 
   /** the monthly plans as the answer after the trial lists them: "$49 a month for Creator, $99 for Pro" */
   const planPrices = (shown.length ? shown : [creator])
@@ -296,15 +139,11 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
 
   return {
     card,
-    trialPrice: TRIAL.price, trialDays: TRIAL.days, trialCredits: TRIAL.credits, monthly,
-    trialTests,
+    trialPrice: TRIAL.price, trialDays: TRIAL.days, monthly,
     headerAction,
     barAction,
     offerTitle: WORDS.offer.title,
     offerTitleEnd: WORDS.offer.titleEnd(TRIAL.price),
-    trialLine: `${TRIAL.price} gets you ${TRIAL.days} days and ${num(TRIAL.credits)} credits, enough to test ${trialTests} videos. After that, the plan you picked below. Cancel before the ${TRIAL.days} days end and you’ve paid ${TRIAL.price}, nothing more.`,
-
-    plans: cards,
     reminder: REMINDER_EMAIL_LIVE
       ? { title: "We remind you before you pay.", line: "We email you two days before you pay. Cancel anytime." }
       : null,
@@ -317,18 +156,14 @@ export function buildPriceWords(src: PricingSource, { seatsLive = TEAM_SEATS_LIV
 }
 
 /**
- * The live page's price words, from `@/lib/pricing`. ANNUAL and OFFERED_PLANS are read off the module at run time:
- * main does not export them yet, and the page shows the year (and drops what is not offered) by itself once billing
- * (#589) merges. That pull request marks Studio `offered: false`: its card and column leave the page with that merge.
+ * The live page's price words, from `@/lib/pricing`. OFFERED_PLANS is read off the module at run time: main does not
+ * export it yet, and the page drops what is not offered by itself once billing (#589) merges.
  */
 export function priceWords(): PriceWords {
   const mod = pricing as Record<string, unknown>;
   return buildPriceWords({
     TRIAL: pricing.TRIAL,
     PLANS: pricing.PLANS,
-    CREDIT_COSTS: pricing.CREDIT_COSTS,
-    UNLIMITED_DAILY_CREDIT_CEILING: pricing.UNLIMITED_DAILY_CREDIT_CEILING,
-    ANNUAL: mod.ANNUAL as PricingSource["ANNUAL"],
     OFFERED_PLANS: mod.OFFERED_PLANS as PricingSource["OFFERED_PLANS"],
   });
 }

@@ -731,18 +731,11 @@ describe("Home: the final fix round", () => {
   });
 
   it("A4: an account with no plan shows no balance on Home (its skills still run)", async () => {
-    subscriptionFixture = { tier: "free", isTrial: false, usage: { used: 0, limit: 0, remaining: 0, enforced: false, inTrial: false, renewsAt: null, periodStart: null } };
+    subscriptionFixture = { tier: "free", isTrial: false, usage: { percentUsed: 100, resetsAt: null, enforced: false, inTrial: false } };
     await renderHome();
-    await waitFor(() => expect(requests("/api/subscription").length).toBeGreaterThan(0));
     await settle(50);
     expect(screen.getByTestId("home-next").querySelector('[data-part="credits"]')).toBeNull();
     expect(screen.queryByText("0 credits")).toBeNull();
-  });
-
-  it("A4, since the weekly usage meter: a paid plan shows no balance on Home (credit meter)", async () => {
-    subscriptionFixture = { tier: "starter", isTrial: false, usage: { used: 470, limit: 500, remaining: 30, enforced: true, inTrial: false, renewsAt: null, periodStart: null } };
-    await renderHome();
-    expect(screen.queryByText(/credits?$/)).toBeNull();
   });
 
   it("A4, since the weekly usage meter: a paid plan shows no balance on Home (usage meter)", async () => {

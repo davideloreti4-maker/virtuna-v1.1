@@ -1,9 +1,8 @@
 /**
  * THE WEEKLY METER — a hidden dollar budget per plan, drawn down by what each delivered action really cost
- * (spec docs/superpowers/specs/2026-12-08-usage-meter-design.md §4.5; phase 2).
+ * (spec docs/superpowers/specs/2026-12-08-usage-meter-design.md §4.5). The only meter since phase 4.
  *
- * Inert until BILLING_METER=usd: under `credits` (the default) nothing here is called. Users see only a
- * percentage and a reset instant, never dollars, which is why this module is server-only.
+ * Users see only a percentage and a reset instant, never dollars, which is why this module is server-only.
  */
 import "server-only";
 
@@ -17,19 +16,12 @@ import { TRIAL_BUDGET_USD, WEEKLY_BUDGET_USD } from "./budgets";
 import { deploymentEnv } from "./cost-ledger";
 import type { TrialWindow } from "./quota";
 
-export type BillingMeter = "credits" | "usd";
-
-/** Which meter decides admission: `credits` until the owner sets BILLING_METER=usd (with phase 3's UI). */
-export function billingMeter(): BillingMeter {
-  return process.env.BILLING_METER === "usd" ? "usd" : "credits";
-}
-
 const isProduction = (): boolean => process.env.VERCEL_ENV === "production";
 
 /**
  * Whose rows count (owner, 2026-12-08). Production counts production rows, always. Any other deployment counts
  * its own, so a local or preview test never reads or moves a customer's meter. `USAGE_METER_ENV` lets a local
- * server read production rows for the pre-flip probe; production ignores it.
+ * server read production rows for a probe of real spend from a local server; production ignores it.
  */
 export function meterEnv(): string {
   if (isProduction()) return "production";

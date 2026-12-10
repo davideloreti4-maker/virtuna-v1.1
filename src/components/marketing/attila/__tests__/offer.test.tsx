@@ -10,23 +10,20 @@ import { count, SCALE } from "../scale";
 afterEach(cleanup);
 
 const PLANS = [
-  { id: "starter", name: "Creator", price: "$49", monthlyPriceUsd: 49, creditsPerMonth: 500, seats: 1 },
-  { id: "pro", name: "Pro", price: "$99", monthlyPriceUsd: 99, creditsPerMonth: 1500, seats: 1, badge: "Best value", highlighted: true },
-  { id: "studio", name: "Studio", price: "$499", monthlyPriceUsd: 499, creditsPerMonth: null, seats: 5 },
+  { id: "starter", name: "Creator", price: "$49", monthlyPriceUsd: 49 },
+  { id: "pro", name: "Pro", price: "$99", monthlyPriceUsd: 99, badge: "Best value", highlighted: true },
+  { id: "studio", name: "Studio", price: "$499", monthlyPriceUsd: 499 },
 ];
-const COSTS = { score: 10, remix: 10, script: 2, hooks: 1 };
-/** main today: Creator, Pro and Studio, all sold, no year. */
-const MAIN: PricingSource = { TRIAL: { price: "$1", days: 3, credits: 50 }, PLANS, CREDIT_COSTS: COSTS, UNLIMITED_DAILY_CREDIT_CEILING: 300 };
+/** main today: Creator, Pro and Studio, all sold. */
+const MAIN: PricingSource = { TRIAL: { price: "$1", days: 3 }, PLANS };
 /** Values no real plan has, so nothing drawn can be a typed number. */
 const ODD: PricingSource = {
-  TRIAL: { price: "$2", days: 14, credits: 250 },
+  TRIAL: { price: "$2", days: 14 },
   PLANS: [
-    { id: "starter", name: "Solo", price: "$50", monthlyPriceUsd: 50, creditsPerMonth: 700 },
-    { id: "pro", name: "Max", price: "$120", monthlyPriceUsd: 120, creditsPerMonth: 2800, badge: "Top", highlighted: true },
-    { id: "studio", name: "Team", price: "$600", monthlyPriceUsd: 600, creditsPerMonth: null },
+    { id: "starter", name: "Solo", price: "$50", monthlyPriceUsd: 50 },
+    { id: "pro", name: "Max", price: "$120", monthlyPriceUsd: 120, badge: "Top", highlighted: true },
+    { id: "studio", name: "Team", price: "$600", monthlyPriceUsd: 600 },
   ],
-  CREDIT_COSTS: { score: 20, remix: 15, script: 3, hooks: 2 },
-  UNLIMITED_DAILY_CREDIT_CEILING: 440,
 };
 
 const offer = () => document.querySelector<HTMLElement>("[data-offer-card]")!;

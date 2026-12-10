@@ -4,29 +4,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import type { NumenTier } from "@/lib/whop/config";
 
 /**
- * The credit balance: `usage` under the credit meter (`BILLING_METER` unset; phase 4 deletes it). Present whether
- * or not enforcement is switched on (`enforced`). See lib/billing/quota.ts.
+ * `usage` from GET /api/subscription: the weekly usage meter (spec 2026-12-08 §2). A percentage and a reset time,
+ * never dollars or credits.
  */
-export interface CreditUsage {
-  used: number;
-  /** null = unlimited (Studio, outside a trial). */
-  limit: number | null;
-  /** null = unlimited. Never negative. */
-  remaining: number | null;
-  /** Whether hitting the limit would actually block (BILLING_ENFORCE_QUOTA). */
-  enforced: boolean;
-  /** Whether the 5-Reading $1-trial pool is what's being measured. */
-  inTrial: boolean;
-  /** When the allowance resets — the renewal date, or the day the trial converts. */
-  renewsAt: string | null;
-  periodStart: string | null;
-}
-
-/**
- * The weekly usage meter: `usage` under `BILLING_METER=usd` (spec 2026-12-08 §2, decision D1). A percentage and
- * a reset time, never dollars or credits.
- */
-export interface MeterUsage {
+export interface UsageData {
   /** 0–100, floored; 100 exactly when the next metered action is refused. */
   percentUsed: number;
   /** When this usage resets (ISO): next Monday 00:00 UTC, or the trial's end. Null with no plan. */
@@ -35,19 +16,6 @@ export interface MeterUsage {
   enforced: boolean;
   /** The trial's one pool, not a plan's week. */
   inTrial: boolean;
-}
-
-/** Either meter's `usage`. The server sends one shape or the other; tell them apart with `isMeterUsage`. */
-export type UsageData = CreditUsage | MeterUsage;
-
-/** Is this the weekly meter's shape? Read by field, as the server decides the meter per deploy. */
-export function isMeterUsage(usage: UsageData | null | undefined): usage is MeterUsage {
-  return !!usage && typeof (usage as Partial<MeterUsage>).percentUsed === "number";
-}
-
-/** The credit meter's balance, or null under the weekly meter (or none). For the credit-only readers. */
-export function creditUsage(usage: UsageData | null | undefined): CreditUsage | null {
-  return usage && !isMeterUsage(usage) ? usage : null;
 }
 
 interface SubscriptionData {

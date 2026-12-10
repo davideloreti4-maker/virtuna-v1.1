@@ -4,28 +4,13 @@ import { useState } from "react";
 import { CreditCard, ExternalLink, Calendar, Check } from "lucide-react";
 import { CheckoutModal } from "@/components/app/checkout-modal";
 import { Button } from "@/components/ui";
-import { creditUsage, useSubscription, type CreditUsage } from "@/hooks/use-subscription";
-import {
-  PLANS,
-  TRIAL,
-  getPlan,
-  isPaidPlanId,
-  creditsLabel,
-  creditsRemainingLabel,
-  type PaidPlanId,
-} from "@/lib/pricing";
+import { useSubscription } from "@/hooks/use-subscription";
+import { PLANS, TRIAL, getPlan, isPaidPlanId, usageLabel, type PaidPlanId } from "@/lib/pricing";
 import type { NumenTier } from "@/lib/whop/config";
 
 /**
- * BILLING — the plan, and the balance.
- *
- * The balance is the point. A customer buys "500 credits a month" and until now had no way to
- * see how many were left: the number existed only inside the quota check, on the server.
- *
- * It renders whenever they have something to spend (a plan, or a trial pool) — NOT gated on
- * `usage.enforced`. Enforcement decides whether we BLOCK; it has nothing to do with whether a
- * customer may see what they bought. A `free` user has no balance to show at all (allowance 0,
- * by design — there is no free plan), so they get the plans instead of a dispiriting "0 of 0".
+ * BILLING — the plan, and the plans to choose from (the old look; the new look's Settings is
+ * components/settings-next).
  *
  * Everything here reads from src/lib/pricing.ts. The old hardcoded grid had drifted badly: it
  * listed a "Free" plan that does not exist, omitted Studio entirely, and sold the plans on
@@ -68,7 +53,6 @@ export function BillingSection() {
   const {
     tier,
     status,
-    usage: anyUsage,
     isTrial,
     trialUsed,
     currentPeriodEnd,
@@ -92,17 +76,13 @@ export function BillingSection() {
   }
 
   const plan = isPaidPlanId(tier) ? getPlan(tier) : null;
-  // Something to spend = a paid plan, or a trial pool. `free` has neither.
-  // The credit meter's balance only (this legacy screen has no row for the weekly usage meter).
-  const usage = creditUsage(anyUsage);
-  const hasBalance = usage !== null && (plan !== null || isTrial);
 
   return (
     <div className="space-y-8">
       <div>
         <h2 className="text-lg font-medium text-foreground">Billing</h2>
         <p className="mt-1 text-sm text-foreground-secondary">
-          Your plan, and the credits it buys.
+          Your plan, and its usage.
         </p>
       </div>
 
@@ -146,7 +126,7 @@ export function BillingSection() {
                 trialled, converted and cancelled. Only the first still has a dollar coming. */}
             {tier === "free" && !trialUsed && (
               <p className="mt-2 text-sm text-foreground-secondary">
-                Start any plan for {TRIAL.price} — {TRIAL.credits} credits over {TRIAL.days} days.
+                Start any plan for {TRIAL.price} for {TRIAL.days} days.
               </p>
             )}
           </div>
@@ -160,9 +140,6 @@ export function BillingSection() {
           )}
         </div>
       </div>
-
-      {/* The balance */}
-      {hasBalance && usage && <UsageCard usage={usage} planName={plan?.name ?? null} />}
 
       {/* Plans — the meter is the headline, because it is what they are buying. */}
       <div className={CARD} style={CARD_STYLE}>
@@ -193,7 +170,7 @@ export function BillingSection() {
                   {p.price}
                   <span className="text-foreground-muted">{p.priceSuffix}</span>
                 </p>
-                <p className="mt-1 text-xs text-foreground-muted">{creditsLabel(p)}</p>
+                <p className="mt-1 text-xs text-foreground-muted">{usageLabel(p)}</p>
                 {!isCurrent && (
                   <Button
                     type="button"
@@ -240,71 +217,6 @@ export function BillingSection() {
             void refetch();
           }}
         />
-      )}
-    </div>
-  );
-}
-
-/**
- * The balance, counted DOWN. "380 of 500 credits left" answers the question a customer actually
- * has; "12 used" makes them do the subtraction themselves.
- */
-function UsageCard({ usage, planName }: { usage: CreditUsage; planName: string | null }) {
-  const unlimited = usage.limit === null;
-  const remaining = usage.remaining ?? 0;
-  const pctUsed =
-    unlimited || !usage.limit ? 0 : Math.min(100, (usage.used / usage.limit) * 100);
-
-  // Running out IS genuine semantic state, so it earns a score-zone token. Above that
-  // threshold the meter stays neutral — a progress bar is not a place for brand colour.
-  const zone =
-    unlimited || usage.limit === null
-      ? { bar: "bg-foreground-secondary", text: "text-foreground" }
-      : remaining === 0
-        ? { bar: "bg-error", text: "text-error" }
-        : remaining <= Math.max(1, usage.limit * 0.2)
-          ? { bar: "bg-warning", text: "text-warning" }
-          : { bar: "bg-foreground-secondary", text: "text-foreground" };
-
-  return (
-    <div className={CARD} style={CARD_STYLE}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-sm text-foreground-secondary">
-          {usage.inTrial ? "Trial credits" : "Credits this period"}
-        </span>
-        {usage.renewsAt && (
-          <span className="text-xs text-foreground-muted">
-            {usage.inTrial ? "Plan starts" : "Resets"} {formatDate(usage.renewsAt)}
-          </span>
-        )}
-      </div>
-
-      <p className={`mt-2 text-2xl font-semibold ${zone.text}`}>{creditsRemainingLabel(usage)}</p>
-
-      {!unlimited && (
-        <div
-          className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]"
-          role="progressbar"
-          aria-valuenow={usage.used}
-          aria-valuemin={0}
-          aria-valuemax={usage.limit ?? 0}
-          aria-label="Credits used"
-        >
-          <div className={`h-full rounded-full ${zone.bar}`} style={{ width: `${pctUsed}%` }} />
-        </div>
-      )}
-
-      {usage.inTrial && planName && (
-        <p className="mt-3 text-xs text-foreground-muted">
-          Your {planName} allowance starts when the trial converts.
-        </p>
-      )}
-      {!usage.enforced && (
-        // Honesty beats a tidy number: while the flag is off nothing is actually blocked, and
-        // anyone reading this page deserves to know the meter is running but not armed.
-        <p className="mt-3 text-xs text-foreground-muted">
-          Limits aren&apos;t enforced yet — you won&apos;t be blocked at zero.
-        </p>
       )}
     </div>
   );
