@@ -89,6 +89,10 @@ const INERT: FirstRun = {
 
 const Ctx = createContext<FirstRun>(INERT);
 
+/** For tests of a component that reads the first run: give it one without the network. */
+export const FirstRunContext = Ctx;
+export const INERT_FIRST_RUN: FirstRun = INERT;
+
 export const useFirstRun = (): FirstRun => useContext(Ctx);
 
 /** True the first time `key` is seen in `store` (a toast or an event said once). */
