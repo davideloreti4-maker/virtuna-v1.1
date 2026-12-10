@@ -1,7 +1,7 @@
 # Handoff — engine program (2026-12-10)
 
 Read this, then the project memory file `proven-video-engine-2026-12-10.md` (owner rulings, verbatim).
-Worktree `~/virtuna-engine-v2`, branch `claude/engine-1a-ii` (cut from main `e4c1d6f7d`). `.env.local` is
+Worktree `~/virtuna-engine-v2`, branch `claude/engine-part2` (cut from main `e596fc184`, the 1a-ii squash merge). `.env.local` is
 present there (the owner copied it); never open, print or copy it.
 
 ## The program (owner-approved 2026-12-10)
@@ -9,8 +9,8 @@ present there (the owner copied it); never open, print or copy it.
 | Part | What | Spec | State |
 |---|---|---|---|
 | 1a-i | Model registry, guard, cache metering, retry, dead Gemini/DeepSeek removed | `docs/superpowers/specs/2026-12-10-three-models-design.md` | **MERGED + LIVE** (#736, `e4c1d6f7d`) |
-| 1a-ii | Group A moves to the three models, explicit thinking flags | same, §3.3 Group A; plan `docs/superpowers/plans/2026-12-10-part1a-ii-group-a-moves.md` | **BUILT, PR open, owner OK owed** — 10 of 12 roles on 3.8-flash; `chat.anonymous` + `grounding.extract` held on 3.7-flash; report `docs/engine/GROUP-A-MOVE-REPORT.md` |
-| 2 | Router owns skill choice, Claude-style ask-back panel, Apify tools (free plan, capped) | `…-router-askback-tools-design.md` | after 1a-ii |
+| 1a-ii | Group A moves to the three models, explicit thinking flags | same, §3.3 Group A; plan `docs/superpowers/plans/2026-12-10-part1a-ii-group-a-moves.md` | **MERGED** (#739 squash, `e596fc184`, 2026-12-10 16:29 UTC; prod deploy check owed) — 10 of 12 roles on 3.8-flash; `chat.anonymous` + `grounding.extract` held on 3.7-flash; report `docs/engine/GROUP-A-MOVE-REPORT.md` |
+| 2 | Router owns skill choice, Claude-style ask-back panel, Apify tools (free plan, capped) | `…-router-askback-tools-design.md` | **NEXT — write the plan** |
 | 3 | Lock maps, pick by transferability, Qwen writes + code measures the copy | `…-proven-video-engine-design.md` | after 2 |
 | 4 | Chat proof on every claim + CHAT v2 prompt | same | after 3 |
 | 1b | Group B (scoring) moves, one owner-approved 5-input sample per group | three-models §3.3 Group B | beside 3 |
@@ -20,19 +20,28 @@ Only models allowed: `qwen4-max`, `qwen3.8-flash`, `qwen3.8-omni-flash` (+ `text
 until its 5-reel test). Everything is named in `src/lib/engine/qwen/roles.ts`; `MODEL-POLICY.md` explains the
 `QWEN_ROLE_<ROLE>` override.
 
-## Part 1a-ii outcome (2026-12-10)
+## Part 1a-ii outcome (2026-12-10) — merged, owner rulings applied
 
-Built on `claude/engine-1a-ii`; the report the owner reads is `docs/engine/GROUP-A-MOVE-REPORT.md`. Owner calls owed:
-1. **Merge** (merge = deploy).
-2. **`chat.anonymous` model** (report §3.1): (a) `qwen4-max` ~$30 / 1,000 visitor turns, best answers; (b) `qwen3.8-flash`
-   after an anonymous "prose, never lists" directive (its lists get blanked by the guard: 11 holes in 5 answers);
-   (c) stay on `qwen3.7-flash`. Recommendation: (a) if funnel traffic is near, else (b) inside Part 4.
-3. **Persona chat for anonymous visitors** (report §3.3): now closed (guarded answer, out of character). Follow-up
-   options: guard inside the persona path, or hide the drawer for visitors.
-Found and fixed on the way: anonymous visitors got hook/script CARDS through `emit_card` (on 3.7-flash in prod too);
-anonymous persona requests reached the unguarded `runChatPipeline`. Still open on main: `CHAT_AGENT_DISPATCH=false`
-would send every visitor turn down that unguarded pipeline — never flip it without a guard there.
-`grounding.extract` waits for Part 3 (3.8-flash paraphrased the connective words of hook templates 3/3).
+Report: `docs/engine/GROUP-A-MOVE-REPORT.md`. Owner (12-10): "go with your recommendation" →
+1. **Merged** as a squash (#739, `e596fc184`).
+2. **`chat.anonymous` stays on `qwen3.7-flash` for now**: there are no real users yet. It moves to `qwen3.8-flash` inside Part 4,
+   with an anonymous "answer in prose, never lists" directive, and must be re-measured with the 5 strategy asks and
+   `scripts/live-chat-anon.mjs`. Today's 3.8-flash lists get blanked by the guard (11 holes in 5 answers).
+3. **Persona chat stays closed to anonymous visitors.** Follow-up (small, before real funnel traffic): run the artefact
+   guard inside the persona path (`runChatPipeline`), so visitors keep the viewer's voice; then let them back in.
+4. `grounding.extract` stays on `qwen3.7-flash` until Part 3 (3.8-flash paraphrased hook-template connective words 3/3).
+
+**First thing in the next session: the post-deploy check owed.** `attilalabs.com` answers 200, and once there is traffic:
+`select model, action, count(*), sum(cached_input_tokens) from usage_costs where env='production' and created_at > '2026-12-10 16:29+00' group by 1,2;`
+Expect `qwen3.8-flash` on Group A actions, and `qwen3.7-flash` only on held/Group B roles. The query also closes the 1a-i
+open item on `cached_input_tokens`.
+
+🔴 Never use `CHAT_AGENT_DISPATCH=false` as a rollback: every visitor turn would go to the unguarded `runChatPipeline`.
+
+Deferred from the 1a-ii reviews (none blocks): the thinking guard sees only `{model, messages}` literals; the sample
+script's `ok` is loose for `judge.checkable` and `write.fallback`; `model-allowlist.test.ts` takes ~2.8 s (give it a
+timeout); sealed turns still get the composing round/token budget; `vtt.ts:11` and `docs/mockups/discover-rework-*`
+name real creator handles (pre-existing).
 
 ## Part 1a-ii: what the plan must cover
 
