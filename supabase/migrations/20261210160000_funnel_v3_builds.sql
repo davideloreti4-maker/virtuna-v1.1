@@ -83,8 +83,9 @@ as $$
   returning *;
 $$;
 
--- The ready mail's pick and stamp in one statement: a done build, Home not seen since p_seen_before, never sent,
--- not unsubscribed. p_user null: every due lead (the cron); else that user's (the runner).
+-- The ready mail's pick and stamp in one statement: a done build, Home not seen since p_seen_before nor since the
+-- build finished (whoever watched it finish got the toast, so a later cron never mails them), never sent, not
+-- unsubscribed. least() skips a null finished_at. p_user null: every due lead (the cron); else that user's (the runner).
 create or replace function public.pick_ready_mails(p_seen_before timestamptz, p_user uuid default null)
 returns table (user_id uuid, email text, handle text, no_account boolean, funnel_session_id uuid, build_id uuid)
 language sql
@@ -99,7 +100,7 @@ as $$
      and l.ready_mail_at is null
      and l.unsubscribed_at is null
      and l.email is not null
-     and (l.last_seen_at is null or l.last_seen_at < p_seen_before)
+     and (l.last_seen_at is null or l.last_seen_at < least(p_seen_before, b.finished_at))
      and (p_user is null or l.user_id = p_user)
   returning l.user_id, l.email, l.handle, l.no_account, l.funnel_session_id, l.build_id;
 $$;

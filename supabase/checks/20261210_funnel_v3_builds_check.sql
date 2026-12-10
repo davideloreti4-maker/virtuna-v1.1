@@ -56,7 +56,8 @@ begin
   assert r.status = 'failed' and r.attempts = 2 and r.finished_at is not null, 'second stall: failed';
 end $$;
 
--- 4. The ready mail: picked once, only when Home was not seen in the last 2 minutes, only the named user's.
+-- 4. The ready mail: picked once, only when Home was not seen in the last 2 minutes nor since the build finished
+--    (here it finished just now, so the 2 minutes rule), only the named user's.
 insert into public.audience_builds (id, user_id, kind, platform, handle, goal, status, step, finished_at)
 values ('00000000-0000-4000-8000-00000000c102', '00000000-0000-4000-8000-00000000b101', 'account', 'tiktok', 'sierra', 'grow', 'done', 3, now());
 update public.funnel_leads
@@ -75,6 +76,26 @@ begin
   assert n = 1, 'not seen for 3 minutes: one mail';
   select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', null);
   assert n = 0, 'never twice';
+end $$;
+
+-- 4b. Watched it finish: Home seen after the build finished means the toast said it, so a later cron never mails.
+insert into auth.users (id, aud, role, email, is_anonymous, created_at, updated_at)
+values ('00000000-0000-4000-8000-00000000b103', 'authenticated', 'authenticated', null, true, now(), now());
+insert into public.audience_builds (id, user_id, kind, platform, handle, goal, status, step, finished_at)
+values ('00000000-0000-4000-8000-00000000c103', '00000000-0000-4000-8000-00000000b103', 'account', 'tiktok', 'bo', 'grow',
+        'done', 3, now() - interval '10 minutes');
+insert into public.funnel_leads (user_id, goal, platform, handle, email, paid_at, build_id, last_seen_at)
+values ('00000000-0000-4000-8000-00000000b103', 'grow', 'tiktok', 'bo', 'watcher@example.com', now(),
+        '00000000-0000-4000-8000-00000000c103', now() - interval '5 minutes');
+do $$
+declare n int;
+begin
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', '00000000-0000-4000-8000-00000000b103');
+  assert n = 0, 'finished 10 min ago, Home seen 5 min ago: watched it finish, no mail';
+  update public.funnel_leads set last_seen_at = now() - interval '11 minutes'
+   where user_id = '00000000-0000-4000-8000-00000000b103';
+  select count(*) into n from public.pick_ready_mails(now() - interval '2 minutes', '00000000-0000-4000-8000-00000000b103');
+  assert n = 1, 'finished 10 min ago, Home last seen 11 min ago: not seen since it finished, one mail';
 end $$;
 
 -- 5. What the runner writes with the service role (here: the editor's role, which bypasses RLS as the service role
