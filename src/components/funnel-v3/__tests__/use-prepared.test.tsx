@@ -5,7 +5,7 @@
  * sign-in (`ensureAnonymousSession`), Whop's script loader and `fetch`.
  */
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const ensureAnonymousSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/anonymous", () => ({ ensureAnonymousSession: () => ensureAnonymousSession() }));
@@ -226,6 +226,34 @@ describe("usePrepared", () => {
     await act(async () => result.current.ensureSession());
     expect(kept()).toEqual({ userId: USER_A });
     expect(onAnswers).toHaveBeenCalledWith({ userId: USER_A });
+  });
+
+  // Final review: with no local storage the tag kept only the id, and the flow went back to the goal.
+  it("no local storage, or one that throws: the session's tag keeps the flow's answers", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    ensureAnonymousSession.mockResolvedValue({ ok: true, userId: USER_A, created: true });
+    const answers = { goal: "grow" as const, handle: "sierra", platform: "tiktok" as const };
+    const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("SecurityError");
+    });
+    onTestFinished(() => blocked.mockRestore());
+    const onA = vi.fn();
+    const a = renderHook(() => usePrepared(answers, onA));
+    await act(async () => a.result.current.ensureSession());
+    expect(onA).toHaveBeenCalledWith({ ...answers, userId: USER_A });
+    blocked.mockRestore();
+    const deny = () => {
+      throw new Error("SecurityError");
+    };
+    const throwing = vi
+      .spyOn(window, "localStorage", "get")
+      .mockReturnValue({ getItem: deny, setItem: deny, removeItem: deny, clear: deny, key: deny, length: 0 } as unknown as Storage);
+    onTestFinished(() => throwing.mockRestore());
+    const onB = vi.fn();
+    const b = renderHook(() => usePrepared({ goal: "sell", noAccount: true }, onB));
+    await act(async () => b.result.current.ensureSession());
+    expect(onB).toHaveBeenCalledWith({ goal: "sell", noAccount: true, userId: USER_A });
   });
 
   it("answers kept for the same user stay as they are", async () => {

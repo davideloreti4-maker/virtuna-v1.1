@@ -6,7 +6,8 @@
  * - The step is in the address (`?step=goal|account|locked`, the sheet adds `&pay=email|card`): going on pushes it, so
  *   the browser's Back walks the screens; the header's Back replaces it, and on the goal goes to the landing. An address
  *   past the first unanswered question shows that question (`resolveStep`), and the address is corrected.
- * - The answers live in local storage (`attila.funnel.v3`); a reload reopens the furthest screen they allow.
+ * - The answers live in local storage (`attila.funnel.v3`); a reload reopens the furthest screen they allow. Without a
+ *   working store they live in this page alone (`latest`), and each write builds on them.
  * - A plan picked on the landing (`?plan=&cycle=`) is kept for the checkout before the address is rewritten.
  * - Storage and the address exist only in the browser: the server and hydration's first pass draw the ground alone,
  *   then the body reads both once, in its state's first value.
@@ -127,7 +128,8 @@ function Body({ member: _member }: { member: boolean }) {
   }, [step]);
 
   const answer = (patch: Partial<Record<keyof FunnelV3Answers, unknown>>) => {
-    const next = writeV3Answers(browserStorage("local"), patch);
+    // The answers in memory are the base when the store gives nothing back (no local storage, or one that throws).
+    const next = writeV3Answers(browserStorage("local"), patch, latest.current);
     latest.current = next;
     setAnswers(next);
     return next;

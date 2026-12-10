@@ -39,22 +39,36 @@ function clean(raw: unknown): FunnelV3Answers {
   return out;
 }
 
-export function readV3Answers(store: Pick<Storage, "getItem"> | null): FunnelV3Answers {
-  if (!store) return {};
+/** What the store gives back; null when it gives nothing: no store (blocked, a private window), a read that throws,
+ *  nothing kept (also what a store that refuses every write reads back) or a value that is not JSON. */
+function keptIn(store: Pick<Storage, "getItem"> | null): FunnelV3Answers | null {
+  if (!store) return null;
   try {
-    return clean(JSON.parse(store.getItem(FUNNEL_V3_ANSWERS_KEY) ?? "null"));
+    const raw = store.getItem(FUNNEL_V3_ANSWERS_KEY);
+    return raw === null ? null : clean(JSON.parse(raw));
   } catch {
-    return {};
+    return null;
   }
+}
+
+export function readV3Answers(store: Pick<Storage, "getItem"> | null): FunnelV3Answers {
+  return keptIn(store) ?? {};
 }
 
 /** Merges a patch: an `undefined` value removes that answer; a value that is not an answer removes it too, and is
  *  logged. A patch carrying another user's valid id starts clean; answers kept with no user id are this browser's
  *  own, written before the session existed, and the first id adopts them. The owner tag stays unless a patch carries
  *  a different valid id (an `undefined` or invalid one never strips it). A store that refuses to write keeps the
- *  answers for this page only, and says so in the log. */
-export function writeV3Answers(store: Store | null, patch: Partial<Record<keyof FunnelV3Answers, unknown>>): FunnelV3Answers {
-  const kept = readV3Answers(store);
+ *  answers for this page only, and says so in the log.
+ *
+ *  `fallback`: the caller's answers in memory, the base when the store gives nothing back (`keptIn`). Without it, a
+ *  page with no working store would keep only each write's own patch, and lose the earlier answers. */
+export function writeV3Answers(
+  store: Store | null,
+  patch: Partial<Record<keyof FunnelV3Answers, unknown>>,
+  fallback?: FunnelV3Answers,
+): FunnelV3Answers {
+  const kept = keptIn(store) ?? clean(fallback);
   const valid = clean(patch);
   const otherUser = valid.userId !== undefined && kept.userId !== undefined && kept.userId !== valid.userId;
   const merged: Record<string, unknown> = { ...(otherUser ? {} : kept) };

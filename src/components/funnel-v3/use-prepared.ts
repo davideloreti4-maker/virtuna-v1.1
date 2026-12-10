@@ -23,9 +23,10 @@ export type PreparedCheckout = { id: string; trialApplied: boolean; planId: Paid
  *
  * The session's user owns the answers kept in this browser: when it resolves, they are tagged with that user, and
  * answers kept for another user (a shared browser) are dropped. `onAnswers` gets what is kept then, so the flow shows
- * it. `ensureAnonymousSession` reuses a session that exists (a signed-in member keeps theirs).
+ * it; with no working store, the flow's `answers` are what is tagged. `ensureAnonymousSession` reuses a session that
+ * exists (a signed-in member keeps theirs).
  */
-export function usePrepared(_answers: FunnelV3Answers, onAnswers?: (answers: FunnelV3Answers) => void) {
+export function usePrepared(answers: FunnelV3Answers, onAnswers?: (answers: FunnelV3Answers) => void) {
   const [session, setSession] = useState<State>("idle");
   const [checkoutState, setCheckoutState] = useState<State>("idle");
   const [checkout, setCheckout] = useState<PreparedCheckout | null>(null);
@@ -36,8 +37,10 @@ export function usePrepared(_answers: FunnelV3Answers, onAnswers?: (answers: Fun
   const checkoutGen = useRef(0);
   const whopLoaded = useRef(false);
   const onAnswersRef = useRef(onAnswers);
+  const answersRef = useRef(answers);
   useEffect(() => {
     onAnswersRef.current = onAnswers;
+    answersRef.current = answers;
   });
 
   /** The visit's one session run; a failed run is forgotten, so the next caller asks again. */
@@ -51,7 +54,7 @@ export function usePrepared(_answers: FunnelV3Answers, onAnswers?: (answers: Fun
         setSession("failed");
         return false;
       }
-      onAnswersRef.current?.(writeV3Answers(browserStorage("local"), { userId: r.userId }));
+      onAnswersRef.current?.(writeV3Answers(browserStorage("local"), { userId: r.userId }, answersRef.current));
       setSession("ready");
       return true;
     })();

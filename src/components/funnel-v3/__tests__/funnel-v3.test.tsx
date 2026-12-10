@@ -5,7 +5,7 @@
  * landing) and `usePrepared` (Task 13: the anonymous session and the lead writes, both network).
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const prepared = vi.hoisted(() => ({
   ensureSession: vi.fn(),
@@ -18,10 +18,13 @@ const prepared = vi.hoisted(() => ({
   retry: vi.fn(),
   /** What the flow hands the hook for the answers kept when the session resolves (Task 13). */
   onAnswers: undefined as ((answers: FunnelV3Answers) => void) | undefined,
+  /** The answers the flow hands the hook on its last render (the tag's base when the store cannot give them back). */
+  answers: {} as FunnelV3Answers,
 }));
 vi.mock("../use-prepared", () => ({
-  usePrepared: (_answers: FunnelV3Answers, onAnswers?: (answers: FunnelV3Answers) => void) => {
+  usePrepared: (answers: FunnelV3Answers, onAnswers?: (answers: FunnelV3Answers) => void) => {
     prepared.onAnswers = onAnswers;
+    prepared.answers = answers;
     return prepared;
   },
 }));
@@ -37,9 +40,17 @@ vi.mock("@/components/checkout/whop-checkout", async (o) => ({
 import { CSS } from "@/app/__tests__/next-look-css";
 import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 import { FUNNEL_V3_ANSWERS_KEY, writeV3Answers, type FunnelV3Answers } from "@/lib/funnel-v3/answers";
+import { browserStorage } from "@/lib/onboarding/browser-storage";
 
 import { FunnelV3 } from "../funnel-v3";
 
+/** A storage whose every read and write throws (a blocked one, as some in-app browsers have). */
+const throwingStorage = () => {
+  const deny = () => {
+    throw new Error("SecurityError");
+  };
+  return { getItem: deny, setItem: deny, removeItem: deny, clear: deny, key: deny, length: 0 } as unknown as Storage;
+};
 const steps = () => __funnelBuffer().filter((e) => e.event === "funnel_step").map((e) => e.payload.step);
 const kept = () => JSON.parse(localStorage.getItem(FUNNEL_V3_ANSWERS_KEY) ?? "null");
 const bar = () => screen.getByRole("progressbar");
@@ -188,6 +199,42 @@ describe("FunnelV3", () => {
     expect(kept()).toEqual({ userId: A, goal: "grow", noAccount: true });
     expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ noAccount: true, goal: "grow" }));
   });
+
+  // Final review: with no local storage (blocked, a private window) or one that throws, each answer kept only its own
+  // patch: the goal was gone by the account step's lead write, and the session's tag sent the flow back to the goal.
+  for (const [name, block] of [
+    [
+      "no local storage",
+      () => [
+        vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+          throw new Error("SecurityError");
+        }),
+      ],
+    ],
+    ["a local storage that throws", () => [vi.spyOn(window, "localStorage", "get").mockReturnValue(throwingStorage())]],
+  ] as const) {
+    it(`${name}: the answers carry across the screens and the session's tag`, async () => {
+      const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      const spies = [vi.spyOn(console, "warn").mockImplementation(() => {}), ...block()];
+      onTestFinished(() => {
+        for (const spy of spies) spy.mockRestore();
+      });
+      render(<FunnelV3 member={false} />);
+      fireEvent.click(screen.getByRole("radio", { name: /More views/ }));
+      await act(async () => void vi.advanceTimersByTime(400));
+      fireEvent.change(screen.getByLabelText("Your @"), { target: { value: "@sierra" } });
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(window.location.search).toBe("?step=locked");
+      expect(prepared.writeLead).toHaveBeenLastCalledWith(expect.objectContaining({ handle: "sierra", platform: "tiktok", goal: "grow" }));
+      expect(prepared.answers).toEqual({ goal: "grow", handle: "sierra", platform: "tiktok" });
+      // What usePrepared does when the session resolves (its own test covers it): the flow's answers are the base.
+      act(() => prepared.onAnswers!(writeV3Answers(browserStorage("local"), { userId: A }, prepared.answers)));
+      expect(window.location.search).toBe("?step=locked");
+      expect(screen.getByRole("heading", { name: "Your audience is ready to build" })).toBeTruthy();
+      expect(screen.getByText("@sierra")).toBeTruthy();
+      expect(prepared.answers).toEqual({ goal: "grow", handle: "sierra", platform: "tiktok", userId: A });
+    });
+  }
 
   it("a kept visit opens at its first open screen", () => {
     localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow", handle: "sierra", platform: "tiktok" }));
