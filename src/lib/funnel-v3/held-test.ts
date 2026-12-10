@@ -9,6 +9,11 @@
  *
  * A hold answers false when nothing was kept (the upload did not go, the link is not one /api/analyze takes, this
  * browser keeps nothing): the composer then leaves the Test in the field rather than clearing it for nothing.
+ *
+ * The entry keeps the user it was held for (`setHeldUser`, the session's, which the first-run provider sets from its
+ * read): one browser can hold two accounts in turn (a shared laptop, a sign-out and in), and one account's held Test
+ * must never run on another's audience. Another user's entry (or one naming none) is no held Test once the user is
+ * known, and is cleared; before the user is known, an entry is read only if it names no user either.
  */
 import { nanoid } from "nanoid";
 
@@ -26,6 +31,8 @@ export const HELD_TTL_MS = 20 * 60 * 60_000;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 let holdOn = false;
+/** Whose held Test this browser reads and writes now; null while not known. */
+let heldUser: string | null = null;
 
 /** A link /api/analyze takes (`parseVideoLink`, the rule the composer and the route share), or a stored upload. */
 function valid(t: unknown): t is HeldTest {
@@ -37,16 +44,24 @@ function valid(t: unknown): t is HeldTest {
 
 export function readHeld(store: Storage | null = browserStorage("local"), now: number = Date.now()): HeldTest | null {
   try {
-    const raw = JSON.parse(store?.getItem(KEY) ?? "null") as { test?: unknown; at?: unknown } | null;
-    if (!raw || typeof raw.at !== "number" || now - raw.at > HELD_TTL_MS || !valid(raw.test)) return null;
+    const raw = JSON.parse(store?.getItem(KEY) ?? "null") as { test?: unknown; at?: unknown; userId?: unknown } | null;
+    if (!raw) return null;
+    const owner = typeof raw.userId === "string" ? raw.userId : null;
+    if (owner !== heldUser) {
+      // Not this user's: never theirs to run. Cleared once we know who reads (quietly: it reads as nothing either way).
+      if (heldUser !== null) store?.removeItem(KEY);
+      return null;
+    }
+    if (typeof raw.at !== "number" || now - raw.at > HELD_TTL_MS || !valid(raw.test)) return null;
     return raw.test;
   } catch {
     return null;
   }
 }
 
+/** Held for the user known now (`setHeldUser`). */
 export function writeHeld(test: HeldTest, store: Storage | null = browserStorage("local"), now: number = Date.now()): void {
-  store?.setItem(KEY, JSON.stringify({ test, at: now }));
+  store?.setItem(KEY, JSON.stringify({ test, at: now, userId: heldUser }));
   emit();
 }
 
@@ -70,6 +85,13 @@ export function setFirstRunHold(on: boolean): void {
 
 export function firstRunHoldOn(): boolean {
   return holdOn;
+}
+
+/** The session's user (the first-run provider's, from its read), or null while not known; a change is heard. */
+export function setHeldUser(userId: string | null): void {
+  if (heldUser === userId) return;
+  heldUser = userId;
+  emit();
 }
 
 /**

@@ -1,0 +1,387 @@
+/** @vitest-environment happy-dom */
+/**
+ * The first-run provider (spec part 2, D4 "the browser runs it"). Real: the provider, the read hook, the plan wait,
+ * the view rules, runFirstTest, latestPostUrl, the held store, the claim, the events (`__funnelBuffer`). Stood in for:
+ * the network (`fetch`, by address), the router, and Supabase's browser client (the claim's `updateUser`, the upload's
+ * storage call).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+
+import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
+import type { FirstRunData, FirstRunRead } from "@/lib/funnel-v3/first-run-types";
+import { clearHeld, firstRunHoldOn, holdLinkForFirstRun, readHeld, setHeldUser, writeHeld } from "@/lib/funnel-v3/held-test";
+import { PLAN_WAIT } from "@/lib/paywall/open";
+import { QUIET_MS } from "@/lib/paywall/use-plan-landed";
+import { resultHref } from "@/lib/result/href";
+import { renderWithClient } from "@/test/render-with-client";
+
+const h = vi.hoisted(() => ({
+  read: null as unknown,
+  calls: [] as Array<{ url: string; method: string; body: unknown }>,
+  /** /api/analyze's answers in turn; the last one stays. */
+  analyze: [] as Array<{ status: number; body: unknown }>,
+  latest: { status: 200, body: {} as unknown },
+  plan: true,
+  updateUser: vi.fn(async () => ({ data: { user: { id: "u1", new_email: "a@b.co" } }, error: null })),
+  upload: vi.fn(async (..._args: unknown[]) => ({ error: null })),
+  push: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({
+    auth: { updateUser: h.updateUser, getUser: async () => ({ data: { user: { id: "u1" } } }) },
+    from: () => ({ upsert: async () => ({ error: null }) }),
+    storage: { from: () => ({ upload: h.upload }) },
+  }),
+}));
+
+import { FirstRunProvider, useFirstRun } from "../first-run-provider";
+
+const LATEST = "https://www.tiktok.com/@sierra/video/7391234567890123456";
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input);
+  const method = init?.method ?? "GET";
+  let body: unknown = null;
+  try {
+    body = init?.body ? JSON.parse(String(init.body)) : null;
+  } catch {
+    body = String(init?.body); // the analytics beacon's text, say
+  }
+  h.calls.push({ url, method, body });
+  if (url.startsWith("/api/funnel/first-run")) {
+    if (method === "GET") return json(h.read);
+    // As the server does: a start makes the read say "running"; a failure makes it "ready" again (never once a result
+    // is named); a result named makes it "done".
+    const { action, resultId } = JSON.parse(String(init!.body)) as { action: string; resultId?: string };
+    const read = h.read as FirstRunRead;
+    const fr = read.firstRun;
+    if (fr && fr.test.resultId === null) {
+      if (action === "test_started") fr.test = { ...fr.test, status: "running" };
+      if (action === "test_failed") fr.test = { ...fr.test, status: "ready" };
+      if (action === "test_done") fr.test = { ...fr.test, status: "done", subject: "latest", resultId: resultId!, headline: "A third leave by 0:03.", completion: 20 };
+    }
+    return new Response(null, { status: 204 });
+  }
+  if (url.startsWith("/api/account-posts/latest")) return json(h.latest.body, h.latest.status);
+  if (url === "/api/threads/new") return json({ threadId: "t1" });
+  if (url.startsWith("/api/threads/")) return json({});
+  if (url === "/api/analyze") {
+    const answer = (h.analyze.length > 1 ? h.analyze.shift() : h.analyze[0]) ?? { status: 200, body: {} };
+    return json(answer.body, answer.status);
+  }
+  if (url.startsWith("/api/subscription")) return json(h.plan ? { tier: "starter", isTrial: true } : { tier: "free", isTrial: false });
+  return json({}, 404);
+});
+
+const base: FirstRunData = {
+  plan: true, goal: "grow", platform: "tiktok", handle: "sierra", noAccount: false,
+  build: { id: "b1", kind: "account", status: "done", step: 3, videosRead: 12, avatarUrl: null, displayName: "Sierra Lane", coverUrl: null, audienceId: "aud-1", handle: "sierra", retrying: false },
+  test: { status: "ready", subject: null, resultId: null, headline: null, completion: null, views: null, postedAt: null },
+  email: { address: "a@b.co", confirmed: true, pending: false },
+};
+const readOf = (over: Partial<FirstRunData> = {}, userId = "u1"): FirstRunRead => ({ userId, confirm: null, firstRun: { ...base, ...over } });
+const sent = (path: string) => h.calls.filter((c) => c.url.startsWith(path));
+const posts = () => sent("/api/funnel/first-run").filter((c) => c.method === "POST");
+const actions = () => posts().map((c) => (c.body as { action: string }).action);
+const reads = () => sent("/api/funnel/first-run").filter((c) => c.method === "GET");
+const analyzed = () => sent("/api/analyze").map((c) => c.body as { input_mode: string; video_url?: string; video_storage_path?: string });
+const steps = () => __funnelBuffer().filter((e) => e.event === "funnel_step").map((e) => e.payload.step);
+
+function Probe() {
+  const f = useFirstRun();
+  return (
+    <div>
+      <p data-testid="probe">
+        {JSON.stringify({
+          plan: f.read?.plan ?? null,
+          test: f.read?.test.status ?? null,
+          failure: f.local.testFailure,
+          uploadFirst: f.local.uploadFirst,
+          held: f.local.held,
+          extra: f.local.extraRunning,
+          sheet: f.sheetOpen,
+        })}
+      </p>
+      <button type="button" onClick={f.refresh}>refresh</button>
+      <button type="button" onClick={f.retryTest}>retry</button>
+      <button type="button" onClick={() => void f.pickVideo(new File(["bytes"], "take.mp4", { type: "video/mp4" }))}>pick</button>
+      <button type="button" onClick={f.openResult}>open</button>
+    </div>
+  );
+}
+const mount = () => renderWithClient(<FirstRunProvider><Probe /></FirstRunProvider>);
+type ProbeView = { plan: boolean | null; test: string | null; failure: string | null; uploadFirst: boolean; held: unknown; extra: boolean; sheet: boolean };
+const probe = () => JSON.parse(screen.getByTestId("probe").textContent ?? "{}") as ProbeView;
+/** A moment for what would follow (the toast's own clock ticks in it, so inside `act`). */
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+
+beforeEach(() => {
+  document.cookie = "funnel_v3=1; path=/";
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/home");
+  h.calls = [];
+  h.analyze = [{ status: 200, body: {} }];
+  h.latest = { status: 200, body: { url: LATEST, coverUrl: null, postedAt: "2026-12-09T10:00:00.000Z", views: 604 } };
+  h.plan = true;
+  h.updateUser.mockClear();
+  h.upload.mockClear();
+  h.push.mockClear();
+  __resetFunnel();
+  vi.stubGlobal("fetch", fetchStub);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  clearHeld();
+  setHeldUser(null);
+  vi.unstubAllGlobals();
+  document.cookie = "funnel_v3=; path=/; max-age=0";
+});
+
+describe("FirstRunProvider", () => {
+  it("v3 off for this browser: no read at all, every field inert", async () => {
+    document.cookie = "funnel_v3=; path=/; max-age=0";
+    h.read = readOf();
+    mount();
+    await settle();
+    expect(sent("/api/funnel/first-run")).toEqual([]);
+    expect(probe()).toMatchObject({ plan: null, test: null, failure: null });
+    expect(firstRunHoldOn()).toBe(false);
+  });
+
+  it("without the provider every field is inert", () => {
+    renderWithClient(<Probe />);
+    expect(probe()).toEqual({ plan: null, test: null, failure: null, uploadFirst: false, held: null, extra: false, sheet: false });
+  });
+
+  it("audience ready, no Test yet: runs the first Test once on the latest post, the lead stamped first", async () => {
+    h.read = readOf();
+    mount();
+    await waitFor(() => expect(sent("/api/analyze")).toHaveLength(1));
+    // The Test's own requests and the lead's stamp, in order (the reads and the analytics beacon left out).
+    const flow = h.calls.filter((c) => /^\/api\/(account-posts|threads|analyze)/.test(c.url) || (c.url.startsWith("/api/funnel/first-run") && c.method === "POST"));
+    expect(flow.map((c) => `${c.method} ${c.url.split("?")[0]}`)).toEqual([
+      "GET /api/account-posts/latest",
+      "POST /api/funnel/first-run",
+      "POST /api/threads/new",
+      "PATCH /api/threads/t1",
+      "POST /api/analyze",
+    ]);
+    expect(sent("/api/analyze")[0]!.body).toMatchObject({ input_mode: "video_url", video_url: LATEST });
+    expect(actions()).toEqual(["test_started"]);
+    fireEvent.click(screen.getByRole("button", { name: "refresh" }));
+    await settle();
+    expect(sent("/api/analyze")).toHaveLength(1);
+    // A run that answered no id is not a failure: the read says "running" (until its give-up).
+    expect(probe()).toMatchObject({ test: "running", failure: null });
+  });
+
+  it("the run names its result: test_done with that id, then the read; the hold is off once the Test is sent", async () => {
+    h.analyze = [{ status: 200, body: { id: "r1" } }];
+    h.read = readOf();
+    mount();
+    await waitFor(() => expect(actions()).toEqual(["test_started", "test_done"]));
+    expect(posts()[1]!.body).toEqual({ action: "test_done", resultId: "r1" });
+    const doneAt = h.calls.indexOf(posts()[1]!);
+    await waitFor(() => expect(h.calls.slice(doneAt + 1).some((c) => c.method === "GET" && c.url.startsWith("/api/funnel/first-run"))).toBe(true));
+    await waitFor(() => expect(probe().test).toBe("done"));
+    expect(firstRunHoldOn()).toBe(false);
+    expect(await screen.findByText("Your first result is in")).toBeTruthy();
+    expect(steps()).toEqual(["home_first_run", "first_test_sent"]);
+  });
+
+  it("a latest post that is a photo: test_failed, the card becomes the upload for good, no second run", async () => {
+    h.read = readOf();
+    h.analyze = [{ status: 422, body: { cause: "postIsPhoto" } }];
+    mount();
+    await waitFor(() => expect(probe().failure).toBe("untestable"));
+    expect(probe().uploadFirst).toBe(true);
+    expect(actions()).toEqual(["test_started", "test_failed"]);
+    fireEvent.click(screen.getByRole("button", { name: "refresh" }));
+    await settle();
+    expect(sent("/api/analyze")).toHaveLength(1);
+  });
+
+  it("no latest post: no_latest, the upload is the first Test, nothing stamped", async () => {
+    h.read = readOf();
+    h.latest = { status: 404, body: { error: "no_posts" } };
+    mount();
+    await waitFor(() => expect(probe().failure).toBe("no_latest"));
+    expect(probe().uploadFirst).toBe(true);
+    expect(actions()).toEqual([]);
+    expect(sent("/api/analyze")).toHaveLength(0);
+  });
+
+  it("the upload after a refused latest post fails: 'failed', the same video held again; Try again plays that video, not the latest post", async () => {
+    h.read = readOf();
+    h.analyze = [
+      { status: 422, body: { cause: "postIsPhoto" } },
+      { status: 500, body: {} },
+      { status: 200, body: { id: "r2" } },
+    ];
+    mount();
+    await waitFor(() => expect(probe().failure).toBe("untestable"));
+
+    fireEvent.click(screen.getByRole("button", { name: "pick" }));
+    await waitFor(() => expect(sent("/api/analyze")).toHaveLength(2));
+    await waitFor(() => expect(probe().failure).toBe("failed"));
+    const second = analyzed()[1]!;
+    expect(second).toMatchObject({ input_mode: "video_upload", video_storage_path: expect.stringMatching(/^u1\/[\w-]+\.mp4$/) });
+    // Still the upload card (uploadFirst kept); the same video is held for Try again; nothing runs on its own.
+    expect(probe().uploadFirst).toBe(true);
+    expect(readHeld()).toEqual({ kind: "upload", storagePath: second.video_storage_path, platform: "tiktok" });
+    expect(actions()).toEqual(["test_started", "test_failed", "test_started", "test_failed"]);
+    await settle();
+    expect(sent("/api/analyze")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(sent("/api/analyze")).toHaveLength(3));
+    expect(analyzed()[2]).toMatchObject({ input_mode: "video_upload", video_storage_path: second.video_storage_path });
+    await waitFor(() => expect(actions().slice(-2)).toEqual(["test_started", "test_done"]));
+    expect(sent("/api/account-posts/latest")).toHaveLength(1);
+    expect(probe().uploadFirst).toBe(true);
+  });
+
+  it("an upload that is itself refused: 'failed' (never the latest post's line), not held again", async () => {
+    setHeldUser("u1");
+    writeHeld({ kind: "upload", storagePath: "u1/take.mp4", platform: "tiktok" });
+    h.read = readOf({ noAccount: true, platform: null, handle: null, build: { ...base.build!, kind: "described", handle: null } });
+    h.analyze = [{ status: 422, body: { cause: "postIsPhoto" } }];
+    mount();
+    await waitFor(() => expect(probe().failure).toBe("failed"));
+    expect(analyzed()[0]).toMatchObject({ input_mode: "video_upload", video_storage_path: "u1/take.mp4" });
+    expect(readHeld()).toBeNull();
+    expect(probe().uploadFirst).toBe(false);
+    expect(sent("/api/account-posts/latest")).toHaveLength(0);
+  });
+
+  it("a link from the field as the first video: failed, held again (never the latest post's line)", async () => {
+    setHeldUser("u1");
+    holdLinkForFirstRun("https://www.tiktok.com/@sierra/video/7000000000000000001");
+    h.read = readOf({ noAccount: true, platform: null, handle: null, build: { ...base.build!, kind: "described", handle: null } });
+    h.analyze = [{ status: 500, body: {} }];
+    mount();
+    await waitFor(() => expect(probe().failure).toBe("failed"));
+    expect(analyzed()[0]).toMatchObject({ input_mode: "video_url", video_url: "https://www.tiktok.com/@sierra/video/7000000000000000001" });
+    expect(readHeld()).toEqual({ kind: "link", url: "https://www.tiktok.com/@sierra/video/7000000000000000001" });
+    expect(probe().uploadFirst).toBe(false);
+    await settle();
+    expect(sent("/api/analyze")).toHaveLength(1);
+  });
+
+  it("the hold is on while the audience builds", async () => {
+    h.read = readOf({ build: { ...base.build!, status: "running", step: 1, audienceId: null }, test: { ...base.test, status: "waiting" } });
+    mount();
+    await waitFor(() => expect(firstRunHoldOn()).toBe(true));
+    expect(sent("/api/analyze")).toHaveLength(0);
+  });
+
+  it("a held video goes right after the first Test, then it is no longer held", async () => {
+    setHeldUser("u1");
+    holdLinkForFirstRun("https://www.tiktok.com/@sierra/video/7000000000000000001");
+    h.read = readOf();
+    mount();
+    await waitFor(() => expect(sent("/api/analyze")).toHaveLength(2));
+    expect(analyzed().map((c) => c.video_url)).toEqual([LATEST, "https://www.tiktok.com/@sierra/video/7000000000000000001"]);
+    expect(readHeld()).toBeNull();
+    expect(await screen.findByText("Your video's result is in")).toBeTruthy();
+  });
+
+  it("a Test another account held in this browser never runs on this audience", async () => {
+    setHeldUser("u0");
+    holdLinkForFirstRun("https://www.tiktok.com/@other/video/7000000000000000009");
+    setHeldUser(null);
+    h.read = readOf();
+    mount();
+    await waitFor(() => expect(sent("/api/analyze")).toHaveLength(1));
+    await settle();
+    expect(analyzed().map((c) => c.video_url)).toEqual([LATEST]);
+    expect(window.localStorage.getItem("attila.firstRun.held")).toBeNull();
+  });
+
+  it("a video picked while the audience builds is held for it (\"Runs when your audience is ready\")", async () => {
+    h.read = readOf({ build: { ...base.build!, status: "running", step: 1, audienceId: null }, test: { ...base.test, status: "waiting" } });
+    mount();
+    await waitFor(() => expect(firstRunHoldOn()).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "pick" }));
+    expect(await screen.findByText("Runs when your audience is ready")).toBeTruthy();
+    expect(readHeld()).toMatchObject({ kind: "upload", platform: "tiktok" });
+    expect(probe().held).toMatchObject({ kind: "upload" });
+    expect(sent("/api/analyze")).toHaveLength(0);
+  });
+
+  it("an unconfirmed email: the claim code is asked once", async () => {
+    h.read = readOf({ build: { ...base.build!, status: "running", audienceId: null }, test: { ...base.test, status: "waiting" }, email: { address: "a@b.co", confirmed: false, pending: false } });
+    mount();
+    await waitFor(() => expect(h.updateUser).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "refresh" }));
+    await settle();
+    expect(h.updateUser).toHaveBeenCalledTimes(1);
+    expect(h.updateUser).toHaveBeenCalledWith({ email: "a@b.co" });
+  });
+
+  it("the first result in: one toast; opening it stamps it, counts it and goes to the result", async () => {
+    h.read = readOf({ test: { ...base.test, status: "done", subject: "latest", resultId: "r1", headline: "A third leave by 0:03.", completion: 20 } });
+    mount();
+    expect(await screen.findByText("Your first result is in")).toBeTruthy();
+    // One at a time: the ready toast of the same read gave way.
+    expect(screen.queryByText("Your simulated audience is ready")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "open" }));
+    expect(h.push).toHaveBeenCalledWith(resultHref("r1"));
+    await waitFor(() => expect(actions()).toEqual(["result_seen"]));
+    expect(steps()).toContain("first_result_seen");
+  });
+
+  it("the audience ready: its toast once per build in this browser; View opens the sheet", async () => {
+    h.read = readOf({ test: { ...base.test, status: "running" } });
+    const first = mount();
+    expect(await screen.findByText("Your simulated audience is ready")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    await waitFor(() => expect(probe().sheet).toBe(true));
+    first.unmount();
+    mount();
+    await waitFor(() => expect(probe().test).toBe("running"));
+    await settle();
+    expect(screen.queryByText("Your simulated audience is ready")).toBeNull();
+  });
+
+  it("before the plan: the plan wait asks (not the read's poll); the read follows when it lands; the paying tab's toast", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    window.history.replaceState(null, "", "/home?funnel=paid");
+    h.plan = false;
+    h.read = readOf({ plan: false, build: null, test: { ...base.test, status: "waiting" } });
+    mount();
+    await waitFor(() => expect(probe().plan).toBe(false));
+    expect(reads().map((c) => c.url)).toEqual(["/api/funnel/first-run?paid=1"]);
+    expect(firstRunHoldOn()).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs + 1);
+    });
+    expect(reads()).toHaveLength(1);
+    const asked = sent("/api/subscription").length;
+    expect(asked).toBeGreaterThan(1);
+
+    h.plan = true;
+    h.read = readOf({ build: { ...base.build!, status: "queued", step: 0, videosRead: 0, audienceId: null }, test: { ...base.test, status: "waiting" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(QUIET_MS);
+    });
+    await waitFor(() => expect(probe().plan).toBe(true));
+    expect(reads().length).toBeGreaterThanOrEqual(2);
+    expect(reads().every((c) => c.url === "/api/funnel/first-run?paid=1")).toBe(true);
+    expect(await screen.findByText("Trial started · $1 paid")).toBeTruthy();
+    expect(steps()).toEqual(["home_first_run", "trial_ready"]);
+    // Landed: the plan wait asks no more.
+    const after = sent("/api/subscription").length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * QUIET_MS);
+    });
+    expect(sent("/api/subscription").length).toBe(after);
+  });
+});

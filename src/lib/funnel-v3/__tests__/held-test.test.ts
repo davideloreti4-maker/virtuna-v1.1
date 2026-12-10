@@ -17,6 +17,7 @@ import {
   holdUploadForFirstRun,
   readHeld,
   setFirstRunHold,
+  setHeldUser,
   subscribeHeld,
   writeHeld,
 } from "../held-test";
@@ -24,6 +25,7 @@ import {
 afterEach(() => {
   clearHeld();
   setFirstRunHold(false);
+  setHeldUser(null);
   upload.mockClear();
   vi.restoreAllMocks();
 });
@@ -82,16 +84,71 @@ describe("the held Test", () => {
   });
 
   it("a browser that cannot keep it holds nothing (the field keeps the Test)", () => {
-    vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+    const full = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
       throw new DOMException("full", "QuotaExceededError");
     });
     expect(holdLinkForFirstRun("https://www.tiktok.com/@a/video/1")).toBe(false);
     expect(readHeld()).toBeNull();
+    // `restoreAllMocks` does not reach happy-dom's storage: given back here, or the next write fails too.
+    full.mockRestore();
   });
 
   it("an upload whose storage call throws holds nothing", async () => {
     upload.mockRejectedValueOnce(new Error("offline"));
     expect(await holdUploadForFirstRun(new File(["b"], "a.mp4", { type: "video/mp4" }), "tiktok")).toBe(false);
     expect(readHeld()).toBeNull();
+  });
+});
+
+// One browser, two accounts (a shared laptop, a sign-out and in): a Test held for one is never run on the other's
+// audience. The entry keeps the user it was held for (the session's, from the first-run read); another user's is no
+// held Test, and is cleared.
+describe("the held Test is the user's who held it", () => {
+  const link = "https://www.tiktok.com/@a/video/1";
+
+  it("another user's entry is not theirs: ignored, and cleared", () => {
+    setHeldUser("u1");
+    holdLinkForFirstRun(link);
+    expect(readHeld()).toEqual({ kind: "link", url: link });
+    setHeldUser("u2");
+    expect(readHeld()).toBeNull();
+    expect(window.localStorage.getItem("attila.firstRun.held")).toBeNull();
+    setHeldUser("u1");
+    expect(readHeld()).toBeNull();
+  });
+
+  it("before the user is known, a user's entry is not read, and is kept", () => {
+    setHeldUser("u1");
+    holdLinkForFirstRun(link);
+    setHeldUser(null);
+    expect(readHeld()).toBeNull();
+    setHeldUser("u1");
+    expect(readHeld()).toEqual({ kind: "link", url: link });
+  });
+
+  it("an entry that names no user is nobody's once a user is known", () => {
+    window.localStorage.setItem("attila.firstRun.held", JSON.stringify({ test: { kind: "link", url: link }, at: Date.now() }));
+    setHeldUser("u1");
+    expect(readHeld()).toBeNull();
+    expect(window.localStorage.getItem("attila.firstRun.held")).toBeNull();
+  });
+
+  it("an upload is held for the user it was held for", async () => {
+    setHeldUser("u1");
+    expect(await holdUploadForFirstRun(new File(["b"], "a.mp4", { type: "video/mp4" }), "tiktok")).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem("attila.firstRun.held")!)).toMatchObject({ userId: "u1" });
+    setHeldUser("u2");
+    expect(readHeld()).toBeNull();
+  });
+
+  it("a change of user is heard (the provider reads its held Test again); the same user is not", () => {
+    const heard = vi.fn();
+    const stop = subscribeHeld(heard);
+    setHeldUser("u1");
+    setHeldUser("u1");
+    expect(heard).toHaveBeenCalledTimes(1);
+    setHeldUser("u2");
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
   });
 });
