@@ -1,10 +1,10 @@
 /**
  * D-06 subject-text formula for corpus retrieval, model-free.
  *
- * Single source of truth for the embedding subject text used at backfill time
- * (scripts/embed-corpus.ts) and predict time (retrieval-stage.ts).
- * buildSubjectText MUST produce byte-identical output across paths — cosine
- * similarity is only meaningful when both sides go through this function.
+ * Single source of truth for the embedding subject text. Its one caller today is predict time
+ * (retrieval-stage.ts): scripts/embed-corpus.ts no longer embeds (its --backfill is disabled until
+ * the M2 corpus re-embed). Whatever embeds the corpus next MUST build its text here too —
+ * cosine similarity is only meaningful when both sides go through this function.
  *
  * Moved here verbatim from retrieval/embedder.ts (the Gemini embedder, a stub that
  * always threw) when that file was deleted on 2026-12-10.
