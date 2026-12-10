@@ -136,4 +136,47 @@ describe("progressWriter", () => {
     await w.flush();
     expect(writes).toEqual([2]);
   });
+
+  it("writes one at a time, in order, and flush waits until the last one has landed", async () => {
+    const started: number[] = [];
+    const landed: number[] = [];
+    const release: Array<() => void> = [];
+    const w = progressWriter(
+      (p) =>
+        new Promise<void>((resolve) => {
+          started.push(p.videos_read);
+          release.push(() => {
+            landed.push(p.videos_read);
+            resolve();
+          });
+        }),
+    );
+
+    w.push({ ...NONE, videos_read: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual([1]);
+
+    // The gap is over, so push 2 is due at once — but it may not start while write 1 is still in flight.
+    await vi.advanceTimersByTimeAsync(1000);
+    w.push({ ...NONE, videos_read: 2 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual([1]);
+
+    let flushed = false;
+    const flushing = w.flush().then(() => {
+      flushed = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(flushed).toBe(false);
+
+    release[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual([1, 2]);
+    expect(flushed).toBe(false);
+
+    release[1]!();
+    await flushing;
+    expect(flushed).toBe(true);
+    expect(landed).toEqual([1, 2]);
+  });
 });
