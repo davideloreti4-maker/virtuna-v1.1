@@ -36,6 +36,7 @@ const kept = () => JSON.parse(localStorage.getItem(FUNNEL_V3_ANSWERS_KEY) ?? "nu
 const bar = () => screen.getByRole("progressbar");
 
 beforeEach(() => {
+  prepared.session = "idle";
   localStorage.clear();
   window.history.replaceState(null, "", "/start");
   __resetFunnel();
@@ -192,6 +193,7 @@ describe("FunnelV3", () => {
     expect(screen.getByText("@sierra")).toBeTruthy();
     expect(screen.getAllByText("The payment didn't go through. Nothing was charged.").length).toBeGreaterThan(0);
     expect(prepared.prepareCheckout).toHaveBeenCalled();
+    prepared.session = "ready";
     fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
     expect(window.location.search).toBe("?step=locked&pay=email");
   });

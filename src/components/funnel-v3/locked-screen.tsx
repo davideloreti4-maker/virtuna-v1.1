@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Handbag, InstagramLogo, Lock, Play, TiktokLogo, TrendUp } from "@phosphor-icons/react";
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
+import { Check, Handbag, InstagramLogo, Lock, Play, TiktokLogo, TrendUp, User } from "@phosphor-icons/react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { PaleRing } from "@/components/audience-next/ring-card";
 import { FLOP_TO_VIRAL } from "@/components/marketing/attila/flop-to-viral-data";
@@ -59,8 +59,10 @@ function Row({ tile, title, line, mark }: { tile: ReactNode; title: string; line
  *   two columns and the action again after it; nothing pinned.
  * - The price words follow the prepared checkout's plan, else the plan picked on the landing (`readPickedPlan`, default
  *   Creator); a refused trial (`trialApplied: false`) says the plan's price instead (`lockedPrice`).
- * - The checkout is prepared once this screen shows (`prepareCheckout` is memoised). The button opens the checkout
- *   sheet and never waits; after a failed session it asks for the session again, and the checkout with it.
+ * - The checkout is prepared once this screen shows (`prepareCheckout` is memoised). With the session made, the button
+ *   opens the checkout sheet at once. Pressed while the session is still being made, it waits: the button's spinner and
+ *   "Getting your trial ready", then the sheet, once, when the session is made. After a failed session it asks for the
+ *   session again (and the checkout with it), and that press waits the same way.
  * - The account row keys on `noAccount`: "I don't have an account yet" keeps an earlier platform in the answers.
  */
 export function LockedScreen({
@@ -87,10 +89,22 @@ export function LockedScreen({
   useEffect(() => void prepareCheckout(), [prepareCheckout]);
 
   const failed = prepared.session === "failed";
-  const busy = prepared.session === "pending" || prepared.session === "idle";
+  // A press made before the session exists: kept, and shown as waiting while the session is being made.
+  const [pressed, setPressed] = useState(false);
+  const waiting = pressed && (prepared.session === "pending" || prepared.session === "idle");
+  const onBuildRef = useRef(onBuild);
+  useEffect(() => {
+    onBuildRef.current = onBuild;
+  });
+  // The kept press opens the sheet when the session is made: [pressed, session] reaches (true, "ready") once, as a
+  // press with the session made opens the sheet itself and keeps nothing.
+  useEffect(() => {
+    if (pressed && prepared.session === "ready") onBuildRef.current();
+  }, [pressed, prepared.session]);
   const press = () => {
-    if (!failed) return onBuild();
-    prepared.retry();
+    if (prepared.session === "ready") return onBuild();
+    setPressed(true);
+    if (failed) prepared.retry();
     void prepareCheckout();
   };
   /** The button and its price line; the sentences over it (`sentences` hides them where the action repeats). */
@@ -106,7 +120,13 @@ export function LockedScreen({
           {W.failed}
         </p>
       ) : null}
-      <Button variant="primary" size="xl" className="w-full" onClick={press} aria-busy={busy || undefined}>
+      {/* Read out once, by the screen's own status line. */}
+      {waiting ? (
+        <p aria-hidden className="mb-3 text-ui text-foreground-secondary">
+          {W.preparing}
+        </p>
+      ) : null}
+      <Button variant="primary" size="xl" className="w-full" onClick={press} loading={waiting}>
         {price.button}
       </Button>
       <p className="mt-2 text-center text-meta text-foreground-secondary">{price.line}</p>
@@ -120,6 +140,9 @@ export function LockedScreen({
     // The negative bottom margin meets the page's own bottom padding (funnel-v3.tsx), so the pinned bar's box reaches
     // the page's bottom edge and the bar never lifts off it at the end of the scroll.
     <div className="flex flex-1 flex-col -mb-[calc(env(safe-area-inset-bottom)+28px)] md:-mb-16 lg:mb-0">
+      <p role="status" className="sr-only">
+        {waiting ? W.preparing : null}
+      </p>
       <div className="mt-7 grid grid-cols-1 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-x-24">
         <div className="lg:col-start-2 lg:row-start-1 lg:self-end">
           <h1 tabIndex={-1} style={TITLE_TRACKING} className="text-3xl font-bold leading-[35px] text-foreground outline-none lg:text-[44px] lg:leading-[52px]">
@@ -153,11 +176,11 @@ export function LockedScreen({
           <ul className="mt-2 rounded-3xl bg-surface shadow-[var(--shadow-rest)]">
             <Row
               tile={
-                <span className={cn(tileRound, "relative rounded-full text-ui font-[640]")}>
-                  {(handle ?? W.accountTitle(null))[0]!.toUpperCase()}
+                <span aria-hidden className={cn(tileRound, "relative rounded-full text-ui font-[640]")}>
+                  {handle ? handle[0]!.toUpperCase() : <User size={19} />}
                   {named ? (
                     <span className="absolute -bottom-0.5 -right-0.5 flex size-[17px] items-center justify-center rounded-full bg-background text-foreground ring-2 ring-surface">
-                      <PlatformLogo aria-hidden size={10} weight="fill" />
+                      <PlatformLogo size={10} weight="fill" />
                     </span>
                   ) : null}
                 </span>

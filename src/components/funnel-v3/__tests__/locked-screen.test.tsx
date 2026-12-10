@@ -24,6 +24,8 @@ const prepared = (over: Record<string, unknown> = {}) => ({
 
 const PAYMENT_FAILED = "The payment didn't go through. Nothing was charged.";
 const SESSION_FAILED = "Something went wrong on our side. Try again.";
+const PREPARING = "Getting your trial ready";
+const buttons = () => screen.getAllByRole("button", { name: /Build my audience for \$1/ }) as HTMLButtonElement[];
 
 /** Each sentence sits over a button (the action's own), with only the other sentences between them. */
 const overAButton = (text: string) =>
@@ -114,8 +116,71 @@ describe("LockedScreen", () => {
     const p = prepared();
     render(<LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={p as never} notice={null} onBuild={onBuild} />);
     fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
-    expect(onBuild).toHaveBeenCalled();
+    expect(onBuild).toHaveBeenCalledTimes(1);
     expect(p.retry).not.toHaveBeenCalled();
+    expect(screen.queryByText(PREPARING)).toBeNull();
+  });
+
+  it("an untouched button is never marked busy, even while the session is being made", () => {
+    render(<LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={prepared({ session: "pending" }) as never} notice={null} onBuild={() => {}} />);
+    for (const b of buttons()) {
+      expect(b.getAttribute("aria-busy")).toBeNull();
+      expect(b.disabled).toBe(false);
+    }
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("a press while the session is still being made waits (spinner, 'Getting your trial ready'), then opens the sheet once", () => {
+    const onBuild = vi.fn();
+    const p = prepared({ session: "pending" });
+    // A new callback on every render, as the flow passes it.
+    const ui = (session: string) => <LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={{ ...p, session } as never} notice={null} onBuild={() => onBuild()} />;
+    const { rerender } = render(ui("pending"));
+    fireEvent.click(buttons()[0]!);
+    expect(onBuild).not.toHaveBeenCalled();
+    for (const b of buttons()) {
+      expect(b.getAttribute("aria-busy")).toBe("true");
+      expect(b.disabled).toBe(true);
+    }
+    expect(screen.getByRole("status").textContent).toBe(PREPARING);
+    rerender(ui("ready"));
+    expect(onBuild).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status").textContent).toBe("");
+    for (const b of buttons()) expect(b.disabled).toBe(false);
+    rerender(ui("ready"));
+    expect(onBuild).toHaveBeenCalledTimes(1);
+    // Once the session is there, a press opens the sheet at once.
+    fireEvent.click(buttons()[0]!);
+    expect(onBuild).toHaveBeenCalledTimes(2);
+  });
+
+  it("a waiting press whose session fails: the sentence and no sheet; pressed again, it asks again and opens once the session is made", () => {
+    const onBuild = vi.fn();
+    const p = prepared({ session: "pending" });
+    // A new callback on every render, as the flow passes it.
+    const ui = (session: string) => <LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={{ ...p, session } as never} notice={null} onBuild={() => onBuild()} />;
+    const { rerender } = render(ui("pending"));
+    fireEvent.click(buttons()[0]!);
+    rerender(ui("failed"));
+    expect(onBuild).not.toHaveBeenCalled();
+    expect(screen.getAllByText(SESSION_FAILED).length).toBeGreaterThan(0);
+    expect(screen.getByRole("status").textContent).toBe("");
+    for (const b of buttons()) expect(b.disabled).toBe(false);
+    fireEvent.click(buttons()[0]!);
+    expect(p.retry).toHaveBeenCalledTimes(1);
+    rerender(ui("pending"));
+    expect(screen.getByRole("status").textContent).toBe(PREPARING);
+    rerender(ui("ready"));
+    expect(onBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("the account tile's letter is not read out; no account shows no letter", () => {
+    const { unmount } = render(<LockedScreen answers={{ goal: "grow", handle: "sierra", platform: "tiktok" }} prepared={prepared() as never} notice={null} onBuild={() => {}} />);
+    expect(screen.getByText("S").closest("[aria-hidden]")).toBeTruthy();
+    unmount();
+    render(<LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={prepared() as never} notice={null} onBuild={() => {}} />);
+    expect(screen.queryByText("Y")).toBeNull();
+    expect(screen.queryByText("S")).toBeNull();
   });
 
   it("the Sierra pair: the 2M post first, the 604 one again, the @ read from the link, captions under the stills", () => {
