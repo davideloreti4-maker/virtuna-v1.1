@@ -10,7 +10,7 @@ import type { ApifyClient } from "apify-client";
 import { describe, expect, it } from "vitest";
 
 import { apifyFailureKind } from "../apify-errors";
-import { hashtagOf, IG_HASHTAG_ACTOR, searchInstagramReels } from "../instagram";
+import { hashtagOf, IG_HASHTAG_ACTOR, IG_PROFILE_ACTOR, readInstagramProfile, searchInstagramReels } from "../instagram";
 
 type ActorAnswer = { items?: unknown[]; run?: Record<string, unknown> };
 
@@ -128,5 +128,22 @@ describe("searchInstagramReels", () => {
     const { client, starts } = fakeApify({});
     expect(await searchInstagramReels("!!", 20, { client })).toEqual([]);
     expect(starts).toEqual([]);
+  });
+});
+
+describe("readInstagramProfile: one account, one profile run", () => {
+  it("asks the profile actor for the one account and returns its follower count", async () => {
+    const { client, starts } = fakeApify({ [IG_PROFILE_ACTOR]: { items: [{ username: "maker_one", followersCount: 20_000 }] } });
+    const profile = await readInstagramProfile("@Maker_One", { client });
+    expect(starts).toEqual([{ actorId: IG_PROFILE_ACTOR, input: { usernames: ["maker_one"] } }]);
+    expect(profile.followerCount).toBe(20_000);
+  });
+
+  it("an empty finished run or an error item is not_found_or_private", async () => {
+    for (const items of [[], [{ error: "not_found", errorDescription: "invented" }]]) {
+      const { client } = fakeApify({ [IG_PROFILE_ACTOR]: { items } });
+      const err = await readInstagramProfile("maker_gone", { client }).catch((e: unknown) => e);
+      expect(apifyFailureKind(err)).toBe("not_found_or_private");
+    }
   });
 });

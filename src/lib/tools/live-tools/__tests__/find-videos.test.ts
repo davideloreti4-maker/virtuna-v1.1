@@ -155,20 +155,52 @@ describe("find_videos run (a claimed slot)", () => {
     expect(sources[1]).toMatchObject({ handle: "example_creator_2", views: 300_000, multiplier: 6, baselineLabel: "vs followers" });
   });
 
-  it("hands the model only a multiplier that proves something (3x to 100x, one decimal), and only a spoken line as the hook", async () => {
+  it("hands the model a multiplier capped at 100x with one decimal, and only a spoken line as the hook", async () => {
     const rows = [
-      example(1, { multiplier: 2.4 }),
       example(2, { multiplier: 412 }),
       example(3, { multiplier: 7.456 }),
-      example(4, { multiplier: null, spokenHook: "[No spoken dialogue]", whyItWorks: "w".repeat(400) }),
+      example(4, { multiplier: 3, spokenHook: "[No spoken dialogue]", whyItWorks: "w".repeat(400) }),
     ];
     const result = await run({ query: "fountain pen care" }, ctx, { gather: gatherReturning(rows) });
     if (!result.ok) throw new Error("expected ok");
     const videos = result.result.videos as Array<Record<string, unknown>>;
-    expect(videos.map((v) => v.multiplier)).toEqual([null, 100, 7.5, null]);
-    expect(videos[3]?.hook).toBeNull();
-    expect((videos[3]?.why as string).length).toBeLessThanOrEqual(200);
+    expect(videos.map((v) => v.multiplier)).toEqual([100, 7.5, 3]);
+    expect(videos[2]?.hook).toBeNull();
+    expect((videos[2]?.why as string).length).toBeLessThanOrEqual(200);
   });
+
+  for (const platform of ["tiktok", "instagram"] as const) {
+    it(`${platform}: a row under 3x against its stated baseline is not a proven video: not in the list, the count or the card`, async () => {
+      const rows = [
+        example(1, { multiplier: 1, baselineLabel: "vs niche" }), // admitted with no follower count, on the within-search figure
+        example(2, { multiplier: 5, baselineLabel: "vs followers" }),
+        example(3, { multiplier: null }),
+        example(4, { multiplier: 2.99, baselineLabel: "vs followers" }),
+        example(5, { multiplier: 3, baselineLabel: "vs niche" }),
+      ];
+      const result = await run({ query: "fountain pen care", platform }, ctx, { gather: gatherReturning(rows) });
+      if (!result.ok) throw new Error("expected ok");
+      expect(result.result.found).toBe(2);
+      expect((result.result.videos as Array<Record<string, unknown>>).map((v) => [v.handle, v.multiplier, v.baseline])).toEqual([
+        ["example_creator_2", 5, "vs followers"],
+        ["example_creator_5", 3, "vs niche"],
+      ]);
+      const sources = (result.blocks?.[0] as { props: { sources: Array<Record<string, unknown>> } }).props.sources;
+      expect(sources.map((s) => [s.handle, s.multiplier])).toEqual([
+        ["example_creator_2", 5],
+        ["example_creator_5", 3],
+      ]);
+      expect(validateBlock(result.blocks?.[0]).ok).toBe(true);
+    });
+
+    it(`${platform}: when no row clears 3x, the answer is "no proven videos" with no card`, async () => {
+      const rows = [example(1, { multiplier: 1, baselineLabel: "vs niche" }), example(2, { multiplier: null })];
+      expect(await run({ query: "fountain pen care", platform }, ctx, { gather: gatherReturning(rows) })).toEqual({
+        ok: true,
+        result: { searched: "fountain pen care", found: 0, note: "no proven videos turned up for that search" },
+      });
+    });
+  }
 
   it("nothing found: an ok answer that says so, and no card", async () => {
     const result = await run({ query: "fountain pen care" }, ctx, { gather: gatherReturning([]) });

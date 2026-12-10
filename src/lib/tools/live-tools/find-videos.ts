@@ -9,7 +9,9 @@
  * receipts, a teardown each, and the write of the rows that meet the library bar to `outlier_teardowns`, which the
  * pipeline does itself. Instagram searches the subject as one hashtag, 20 results (the free plan's first page, the
  * probed size, 2026-12-10). The rows are written with no niche: the asking creator's niche
- * says nothing about the videos a search on a subject turned up. The model gets a compact list; the creator gets the
+ * says nothing about the videos a search on a subject turned up. Only rows 3x or more against the baseline they state
+ * are returned (a row the pipeline kept with no follower count carries the within-search figure, which can be under
+ * 1x). The model gets a compact list; the creator gets the
  * source card `search_corpus` draws (`corpusReferencesBlock`), so the numbers on screen are the rows', never the
  * model's, with no fit label: nothing measured these videos against the creator's audience.
  *
@@ -128,7 +130,11 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
     return searchFailed(platform);
   }
 
-  const { examples } = found;
+  // Only a row that is 3x or more against the baseline it states is a proven video. The pipeline keeps a row whose
+  // follower count never arrived, on the within-search figure ("vs niche"), which can be anything (1.0x measured).
+  const examples = found.examples.filter(
+    (e) => typeof e.multiplier === "number" && Number.isFinite(e.multiplier) && e.multiplier >= MIN_OUTLIER_MULTIPLIER,
+  );
   if (examples.length === 0) {
     return { ok: true, result: { searched: query, found: 0, note: "no proven videos turned up for that search" } };
   }

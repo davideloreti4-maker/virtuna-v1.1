@@ -14,7 +14,7 @@
  * semantics), the model client (extraction + embedding) and the cover re-host. The Instagram provider, the remap, the
  * gate and the writer are real. Every handle, code and link here is invented.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const model = vi.hoisted(() => ({ chat: vi.fn(), embed: vi.fn() }));
 vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
@@ -27,10 +27,12 @@ vi.mock("@/lib/engine/qwen/client", async (importOriginal) => ({
 vi.mock("@/lib/scraping/rehost-cover", () => ({ rehostCover: async () => null }));
 
 // The Apify client: each actor answers from `apify.items` (the profile actor with the accounts its run asked for);
-// every start is recorded with its input.
+// every start is recorded with its input, every abort with its run. An actor in `apify.hang` never finishes its wait.
 const apify = vi.hoisted(() => ({
   items: {} as Record<string, unknown[]>,
   starts: [] as Array<{ actorId: string; input: Record<string, unknown> }>,
+  hang: new Set<string>(),
+  aborts: [] as string[],
 }));
 vi.mock("apify-client", () => {
   const answer = (n: number) => {
@@ -51,9 +53,15 @@ vi.mock("apify-client", () => {
     run(runId: string) {
       const n = runId.split("|")[1]!;
       return {
-        waitForFinish: async () => ({ id: runId, status: "SUCCEEDED", defaultDatasetId: `ds|${n}` }),
+        waitForFinish: () =>
+          apify.hang.has(apify.starts[Number(n)]!.actorId)
+            ? new Promise(() => {})
+            : Promise.resolve({ id: runId, status: "SUCCEEDED", defaultDatasetId: `ds|${n}` }),
         get: async () => ({ id: runId, status: "SUCCEEDED", usageTotalUsd: 0 }),
-        abort: async () => ({ id: runId, status: "ABORTED" }),
+        abort: async () => {
+          apify.aborts.push(runId);
+          return { id: runId, status: "ABORTED" };
+        },
         getStreamedLog: async () => undefined,
       };
     }
@@ -67,6 +75,7 @@ vi.mock("apify-client", () => {
 import { gatherAndExtract } from "../orchestrator";
 import { fakeTeardownTable } from "./fake-teardown-table";
 import { IG_HASHTAG_ACTOR, IG_PROFILE_ACTOR } from "@/lib/scraping/instagram";
+import type { ScrapingProvider, VideoData } from "@/lib/scraping/types";
 
 function reel(code: string, owner: string, plays: number, over: Record<string, unknown> = {}) {
   return {
@@ -103,6 +112,8 @@ const usableTeardown = (i: number) => ({
 beforeEach(() => {
   vi.stubEnv("APIFY_TOKEN", "apify_api_test_token");
   apify.starts.length = 0;
+  apify.aborts.length = 0;
+  apify.hang.clear();
   apify.items = {};
   model.chat.mockReset();
   model.embed.mockReset();
@@ -174,5 +185,88 @@ describe("gatherAndExtract on Instagram", () => {
     expect(apify.starts.map((s) => s.actorId)).toEqual([IG_HASHTAG_ACTOR]);
     expect(model.chat).not.toHaveBeenCalled();
     expect(upserts).toEqual([]);
+  });
+});
+
+describe("the follower budget reaches the Instagram profile runs", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a profile run still going at 25 s is aborted, and the row goes on without a follower count (not written)", async () => {
+    vi.useFakeTimers();
+    apify.items[IG_HASHTAG_ACTOR] = [reel("IGSLOW", "maker_slow", 900_000)];
+    apify.hang.add(IG_PROFILE_ACTOR);
+    const { supabase, upserts } = fakeTeardownTable();
+
+    const gathering = gatherAndExtract({ query: "fountain pen", platform: "instagram", niche: null }, { supabase });
+    await vi.advanceTimersByTimeAsync(24_999);
+    expect(apify.starts.map((s) => s.actorId)).toEqual([IG_HASHTAG_ACTOR, IG_PROFILE_ACTOR]);
+    expect(apify.aborts).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    const { examples, stats } = await gathering;
+
+    expect(apify.aborts).toEqual(["run|1"]); // the profile run, not left running to its own 150 s wait
+    expect(stats.withFollowers).toBe(0);
+    expect(examples.map((e) => [e.handle, e.baselineLabel])).toEqual([["maker_slow", "vs niche"]]);
+    expect(upserts).toEqual([]);
+  });
+});
+
+describe("the author handle", () => {
+  /** A search result as a provider hands it over, with the author the item carries. */
+  const item = (url: string, handle: string): VideoData => ({
+    platformVideoId: `id-${handle}`,
+    videoUrl: url,
+    caption: "invented caption",
+    views: 900_000,
+    likes: 100,
+    comments: 5,
+    shares: null,
+    saves: null,
+    hashtags: [],
+    durationSeconds: 20,
+    postedAt: new Date(),
+    author: { handle, fans: 0, heart: 0, videoCount: 0 },
+  });
+  const providerOf = (videos: VideoData[]) => {
+    const scrapeProfile = vi.fn(async (handle: string) => ({ handle, followerCount: 20_000 }) as never);
+    return { provider: { scrapeVideos: async () => videos, scrapeProfile } as unknown as ScrapingProvider, scrapeProfile };
+  };
+
+  it("on Instagram comes from the item's owner, lower-cased (a reel link names no account)", async () => {
+    const { provider, scrapeProfile } = providerOf([item("https://www.instagram.com/reel/IGUPPER/", "Maker_Upper")]);
+    const { supabase, upserts } = fakeTeardownTable();
+
+    const { examples } = await gatherAndExtract({ query: "q", platform: "instagram", niche: null }, { provider, supabase });
+
+    expect(scrapeProfile).toHaveBeenCalledWith("maker_upper");
+    expect(examples.map((e) => e.handle)).toEqual(["maker_upper"]);
+    expect(upserts[0]).toMatchObject({ creator_handle: "maker_upper", follower_count: 20_000 });
+  });
+
+  it("on TikTok comes from the link only, as before: an item author is never borrowed", async () => {
+    const { provider, scrapeProfile } = providerOf([item("https://www.tiktok.com/video/1", "someone_else")]);
+    const { supabase } = fakeTeardownTable();
+
+    const { examples } = await gatherAndExtract({ query: "q", platform: "tiktok", niche: null }, { provider, supabase });
+
+    expect(scrapeProfile).not.toHaveBeenCalled();
+    expect(examples.map((e) => e.handle)).toEqual([null]);
+  });
+});
+
+describe("the default search, by platform", () => {
+  it("TikTok (named, or no platform at all) runs the TikTok search, never the Instagram one", async () => {
+    const { supabase } = fakeTeardownTable();
+    for (const platform of ["tiktok", undefined]) {
+      apify.starts.length = 0;
+      const { stats } = await gatherAndExtract({ query: "fountain pen", platform, niche: null }, { supabase });
+      expect(stats.scraped).toBe(0);
+      expect(apify.starts).toEqual([
+        { actorId: "clockworks/tiktok-scraper", input: { searchQueries: ["fountain pen"], resultsPerPage: 30 } },
+      ]);
+    }
   });
 });

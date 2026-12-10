@@ -267,6 +267,24 @@ export async function searchInstagramReels(query: string, limit: number, deps: A
   return reels;
 }
 
+/**
+ * One account's profile (its follower count), one profile run. Throws `not_found_or_private` for an empty finished run
+ * or an error item, the run's own failure otherwise. `signal`: the caller gave up (its budget); the run is aborted.
+ */
+export async function readInstagramProfile(handle: string, deps: ApifyDeps = {}, signal?: AbortSignal): Promise<ProfileData> {
+  const clean = handle.replace(/^@/, "").trim().toLowerCase();
+  const { run, items } = await runInstagramActor(
+    deps.client ?? defaultApifyClient(),
+    IG_PROFILE_ACTOR,
+    { usernames: [clean] },
+    "instagram-profile",
+    signal,
+  );
+  const first = items[0] as Record<string, unknown> | undefined;
+  if (!first || first.error !== undefined) throw nothingUsable(run, `No profile data returned for handle: ${clean}`);
+  return remapInstagramProfile(first);
+}
+
 /** A progressive nicety must never fail the build it decorates (same rule as runWithPartials). */
 function emitSafely(onPartial: ScrapePartial | undefined, partial: Parameters<ScrapePartial>[0]): void {
   if (!onPartial) return;
