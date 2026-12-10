@@ -20,7 +20,7 @@ import { DRAWER_WIDTH, Drawer } from "./drawer";
 import { EDGE_REACH, GlassButton, ScrollEdge } from "./glass";
 import { ComposeIcon } from "./icons";
 import { MenuButton } from "./menu-button";
-import { SIDE_NAV_RAIL, SIDE_NAV_WIDTH, backInHistory, backTarget, onPlaceScreen } from "./nav-config";
+import { EARN, PROFILE, SIDE_NAV_RAIL, SIDE_NAV_WIDTH, backInHistory, backTarget, onPlaceScreen } from "./nav-config";
 import { PushedHeader } from "./pushed-header";
 import { SideNav } from "./side-nav";
 import { useShellShortcuts } from "./use-shell-shortcuts";
@@ -111,6 +111,9 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   const onPlace = onPlaceScreen(pathname, threadOpen);
   // The editor draws its own header in the band: Back, Undo, Redo and Export (E19), more than the pushed header's one action.
   const ownHeader = pathname.startsWith("/edit/");
+  // The settings family (Profile, Settings, Earn): the Claude app's settings screens' bar, the name as plain text
+  // and no New chat (owner 2026-12-10).
+  const settingsPage = pathname === PROFILE.href || pathname === "/settings" || pathname === EARN.href;
   // While the list loads the title stays empty, so the header does not flash "New chat" first.
   const threadTitle = useThreadTitle();
 
@@ -212,11 +215,15 @@ export function NextShell({ children }: { children: React.ReactNode }) {
                   titleAs={inThread || pushedTitle ? "h1" : "div"}
                   onBack={back}
                   leading={menuInBand ? <MenuButton variant="lines" /> : undefined}
-                  // As in the reference: a new chat is one tap away on every pushed screen.
+                  plain={settingsPage}
+                  // As in the reference: a new chat is one tap away on every pushed screen but the settings
+                  // family's (the Claude app's settings have none).
                   trailing={
-                    <GlassButton aria-label="New chat" onClick={actions.newThread}>
-                      <ComposeIcon aria-hidden />
-                    </GlassButton>
+                    settingsPage ? undefined : (
+                      <GlassButton aria-label="New chat" onClick={actions.newThread}>
+                        <ComposeIcon aria-hidden />
+                      </GlassButton>
+                    )
                   }
                 />
               </div>

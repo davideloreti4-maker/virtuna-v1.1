@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
+import { LockSimple } from "@phosphor-icons/react";
 import { EditorActions, ErrorLine, RowButton, cancelOnEscape } from "@/components/you-next/row-parts";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +56,7 @@ export const FIELD_LABEL = "block px-0.5 text-meta font-[560] text-foreground-se
 
 export function PasswordRow(props: PasswordRowProps): React.JSX.Element {
   if (!props.open) {
-    return <RowButton label={PASSWORD} value={props.saved ? PASSWORD_SAVED : PASSWORD_LINE} onOpen={props.onOpen} buttonRef={props.buttonRef} />;
+    return <RowButton label={PASSWORD} value={props.saved ? PASSWORD_SAVED : PASSWORD_LINE} onOpen={props.onOpen} buttonRef={props.buttonRef} glyph={<LockSimple />} />;
   }
   return <PasswordEditor {...props} />;
 }
