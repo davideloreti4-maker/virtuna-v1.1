@@ -347,6 +347,8 @@ export interface ChatAgentStreamInput {
    *
    * Free, like `request_input` and `search_corpus`: `emit_card` renders an answer the model has
    * already thought of. It never reaches the gate and never bills.
+   *
+   * Bound whenever this is on, except on a turn the artefact guard covers (`cardsBound`).
    */
   composedCards?: boolean;
   /** Streamed answer tokens, in order. */
@@ -1697,6 +1699,8 @@ export async function runChatAgentStream(
       // Phase 2: the model composed its answer as cards. FREE — no gate, no bill, no onDispatch
       // (that seam labels a run capsule, and nothing runs here). Handled before the skill lookup
       // so it can never be mistaken for an unbound paid skill and answered with the credit line.
+      // On a turn the artefact guard covers, `emit_card` is not bound (`cardsBound`), so a call to it
+      // skips this branch and falls through to the unknown-skill refusal below, on purpose.
       if (cardsBound && call.name === "emit_card") {
         let parsed: unknown = {};
         try {

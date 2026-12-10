@@ -212,6 +212,24 @@ describe("runChatAgentStream [tools]", () => {
     expect(off.mock.calls[0]![4]).toEqual({ includeRowIds: false });
   });
 
+  it("asks the corpus for no row ids on a sealed grounded turn with composed cards on (no emit_card to use them)", async () => {
+    const corpus = vi.fn(async (..._args: unknown[]) => ({
+      content: JSON.stringify({ count: 1, results: [{ id: "tear-1", creator: "@x" }] }),
+      examples: [],
+      record: { round: 1, query: "budgeting", axis: "topical" as const, rows: 1 },
+    }));
+    const stream = mockStream([
+      [toolName(0, "s1", "search_corpus"), toolArgs(0, '{"query": "budgeting"}')],
+      [textChunk("ok")],
+    ]);
+    await runChatAgentStream(
+      baseInput({ grounding: true, composedCards: true }),
+      DEPS(stream, { sealedVisitor: true, skills: [], executeCorpus: corpus as never }),
+    );
+    expect(corpus).toHaveBeenCalledTimes(1);
+    expect(corpus.mock.calls[0]![4]).toEqual({ includeRowIds: false });
+  });
+
   it("runs MULTIPLE search_corpus calls in one round CONCURRENTLY, results in call order", async () => {
     // The streaming spike observed four corpus calls emitted in a single round. Each is an embed + an
     // RPC (~10s), so serialising them cost the sum before a token could resume streaming. They are

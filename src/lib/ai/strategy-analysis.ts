@@ -54,7 +54,8 @@ async function callQwen<T>(prompt: string, schema: ZodType<T>): Promise<DeepSeek
     const completion = await ai.chat.completions.create(params);
 
     const raw    = completion.choices[0]?.message?.content ?? "";
-    const result = schema.safeParse(parseJson(stripModelOutput(raw)));
+    const json   = parseJson(stripModelOutput(raw));
+    const result = schema.safeParse(json);
 
     if (result.success) {
       return {
@@ -67,7 +68,9 @@ async function callQwen<T>(prompt: string, schema: ZodType<T>): Promise<DeepSeek
     }
 
     if (attempt === 0) {
-      console.warn("Qwen response validation failed, retrying:", result.error.issues.slice(0, 3));
+      // JSON.parse never yields undefined, so undefined here means the reply was not JSON at all.
+      if (json === undefined) console.warn("Qwen reply was not JSON, retrying:", raw.slice(0, 120));
+      else console.warn("Qwen response validation failed, retrying:", result.error.issues.slice(0, 3));
     }
   }
 

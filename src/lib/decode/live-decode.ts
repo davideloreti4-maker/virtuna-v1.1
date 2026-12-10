@@ -6,8 +6,8 @@
  * formats" could not be answered from a live scrape at all — a format IS a decode.
  *
  * Reads TEXT only: the free subtitle transcript + caption + metrics. No video tokens, no audio.
- * `qwen3.7-flash` is deaf, and the subtitle track supplies the spoken words for free (71% of real
- * videos, measured 2026-08-10). The four beats mirror `engine/remix/decode-types.ts`
+ * Built when this role ran `qwen3.7-flash`, which is deaf; the subtitle track supplies the spoken words
+ * for free (71% of real videos, measured 2026-08-10), so text alone still does the job. The four beats mirror `engine/remix/decode-types.ts`
  * (hook_pattern → structure_pacing → the_turn → emotional_beat) so a live decode and a corpus row
  * are the same shape.
  *

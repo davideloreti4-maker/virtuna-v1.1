@@ -67,7 +67,7 @@ describe("competitor intelligence on the shared client", () => {
     expect(rows[0]?.model).toBe(roleModel("intelligence"));
   });
 
-  it("retries a 503 once through retryingFetch (one retry, not the SDK's two)", async () => {
+  it("recovers from one 503", async () => {
     const { explainViralVideos } = await import("../viral-explainer");
     replies = [busy, () => reply(JSON.stringify(VIRAL))];
     const out = await explainViralVideos("example_creator", 1000, []);
@@ -78,17 +78,41 @@ describe("competitor intelligence on the shared client", () => {
   it("gives up after the one retry when DashScope stays busy", async () => {
     const { analyzeHashtagGap } = await import("../viral-explainer");
     replies = [busy, busy, busy];
-    await expect(analyzeHashtagGap("example_creator", [], [], [])).rejects.toThrow();
+    await expect(analyzeHashtagGap("example_creator", [], [], [])).rejects.toMatchObject({ status: 503 });
     expect(requests).toHaveLength(2);
+    // A refused call is not billed, so nothing reaches the ledger (the first test shows a row does land).
+    await new Promise((r) => setTimeout(r, 20));
+    expect(rows).toEqual([]);
   });
 
   it("asks again once when the first reply is not JSON", async () => {
     const { analyzeStrategy } = await import("../strategy-analysis");
-    replies = [() => reply("Sure! Here is the analysis you asked for."), () => reply(JSON.stringify(STRATEGY))];
-    const out = await analyzeStrategy(CTX);
-    expect(out.analysis.overall_strategy).toBe("s");
-    expect(requests).toHaveLength(2);
-    expect(String((requests[1]?.body.messages as Array<{ content: string }> | undefined)?.[0]?.content)).toContain("not valid JSON");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      replies = [() => reply("Sure! Here is the analysis you asked for."), () => reply(JSON.stringify(STRATEGY))];
+      const out = await analyzeStrategy(CTX);
+      expect(out.analysis.overall_strategy).toBe("s");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith("Qwen reply was not JSON, retrying:", "Sure! Here is the analysis you asked for.");
+      expect(requests).toHaveLength(2);
+      expect(String((requests[1]?.body.messages as Array<{ content: string }> | undefined)?.[0]?.content)).toContain("not valid JSON");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("names the schema issues when the first reply is JSON of the wrong shape", async () => {
+    const { analyzeStrategy } = await import("../strategy-analysis");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      replies = [() => reply(JSON.stringify({ ...STRATEGY, hooks: "not a list" })), () => reply(JSON.stringify(STRATEGY))];
+      const out = await analyzeStrategy(CTX);
+      expect(out.analysis.overall_strategy).toBe("s");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith("Qwen response validation failed, retrying:", [expect.objectContaining({ path: ["hooks"] })]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("hashtag gap parses a valid reply", async () => {

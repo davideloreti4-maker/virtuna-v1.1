@@ -1247,6 +1247,9 @@ describe("change: time", () => {
     // qwen3.8-flash (the role's default since Part 1a-ii) is priced flat, so per-call pricing only shows on a
     // banded model: the role's rollback, qwen3.7-flash.
     vi.stubEnv(roleEnvKey("edit.agent"), "qwen3.7-flash");
+    // This test needs a banded-price model (TIERED_PRICING in cost.ts). Once qwen3.7-flash leaves ALLOWED_MODELS
+    // the override is ignored and this fails here: stub another banded model then.
+    expect(roleModel("edit.agent")).toBe("qwen3.7-flash");
     const usage = [{ input: 12_000, output: 400 }, { input: 40_000, output: 300 }];
     const qwen = scripted([
       { text: "{", usage: usage[0], takesMs: 2_500 },

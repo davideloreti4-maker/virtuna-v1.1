@@ -26,7 +26,7 @@ const KNOWN_FLAGLESS: Record<string, string> = {
   "lib/audience/enrich-signature.ts#watchHostedVideo": "audience.watch (Group B): flag set with its 1b sample",
   "lib/audience/profile-bake.ts#defaultWatchPersonVideo": "omni.video (Group B): flag set with its 1b sample",
   "lib/engine/qwen/omni-analysis.ts#analyzeVideoWithOmni": "omni.video (Group B): flag set with its 1b sample",
-  "lib/engine/qwen/transcribe.ts#transcribeAudio": "asr (Group B): flag set with its 1b sample",
+  "lib/engine/qwen/transcribe.ts#transcribeAudio": "asr (Group B): check qwen3-asr-flash accepts the field in its 1b sample before adding it",
 };
 
 function sourceFiles(dir: string): string[] {
@@ -66,11 +66,11 @@ function namedScope(n: ts.Node, sf: ts.SourceFile): { node: ts.Node; name: strin
   return { node: sf, name: "<module>" };
 }
 
-function namesThinking(scope: ts.Node): boolean {
+function namesThinking(scope: ts.Node, sf: ts.SourceFile): boolean {
   let found = false;
   const visit = (n: ts.Node): void => {
     if (found) return;
-    if ((ts.isPropertyAssignment(n) || ts.isShorthandPropertyAssignment(n)) && n.name.getText() === "enable_thinking") found = true;
+    if ((ts.isPropertyAssignment(n) || ts.isShorthandPropertyAssignment(n)) && propName(n, sf) === "enable_thinking") found = true;
     else if (ts.isPropertyAccessExpression(n) && n.name.text === "enable_thinking") found = true;
     else if (ts.isElementAccessExpression(n) && ts.isStringLiteral(n.argumentExpression) && n.argumentExpression.text === "enable_thinking") found = true;
     else ts.forEachChild(n, visit);
@@ -87,7 +87,7 @@ function flaglessSites(): string[] {
     const visit = (n: ts.Node): void => {
       if (isRequestLiteral(n, sf)) {
         const scope = namedScope(n, sf);
-        if (!namesThinking(scope.node)) out.add(`${relative(SRC, file)}#${scope.name}`);
+        if (!namesThinking(scope.node, sf)) out.add(`${relative(SRC, file)}#${scope.name}`);
       }
       ts.forEachChild(n, visit);
     };
@@ -107,17 +107,24 @@ describe("enable_thinking guard", () => {
     expect(Object.keys(KNOWN_FLAGLESS).filter((k) => !sites.includes(k))).toEqual([]);
   });
 
-  it("would catch a request without the flag (self-check)", () => {
-    const sf = ts.createSourceFile("x.ts", "async function f(ai){ return ai.chat.completions.create({ model: m, messages: [] }); }", ts.ScriptTarget.Latest, true);
+  /** Whether the one request literal in `code` has a named scope that names the flag. */
+  const scopeNamesThinking = (code: string): boolean => {
+    const sf = ts.createSourceFile("x.ts", code, ts.ScriptTarget.Latest, true);
     let lit: ts.ObjectLiteralExpression | undefined;
     const find = (n: ts.Node): void => { if (isRequestLiteral(n, sf)) lit = n; ts.forEachChild(n, find); };
     find(sf);
-    expect(lit).toBeDefined();
-    expect(namesThinking(namedScope(lit!, sf).node)).toBe(false);
-    const ok = ts.createSourceFile("y.ts", "function g(ai){ const p = { model: m, messages: [] }; (p as any).enable_thinking = false; return ai.create(p); }", ts.ScriptTarget.Latest, true);
-    let lit2: ts.ObjectLiteralExpression | undefined;
-    const find2 = (n: ts.Node): void => { if (isRequestLiteral(n, ok)) lit2 = n; ts.forEachChild(n, find2); };
-    find2(ok);
-    expect(namesThinking(namedScope(lit2!, ok).node)).toBe(true);
+    expect(lit, code).toBeDefined();
+    return namesThinking(namedScope(lit!, sf).node, sf);
+  };
+
+  it("would catch a request without the flag (self-check)", () => {
+    expect(scopeNamesThinking("async function f(ai){ return ai.chat.completions.create({ model: m, messages: [] }); }")).toBe(false);
+    expect(scopeNamesThinking("function g(ai){ const p = { model: m, messages: [] }; (p as any).enable_thinking = false; return ai.create(p); }")).toBe(true);
+  });
+
+  it("reads the flag written inside the literal, quoted or not, or as shorthand (self-check)", () => {
+    expect(scopeNamesThinking("function f(ai){ return ai.create({ model: m, messages: [], enable_thinking: false }); }")).toBe(true);
+    expect(scopeNamesThinking('function f(ai){ return ai.create({ model: m, messages: [], "enable_thinking": false }); }')).toBe(true);
+    expect(scopeNamesThinking("function f(ai, enable_thinking){ return ai.create({ model: m, messages: [], enable_thinking }); }")).toBe(true);
   });
 });

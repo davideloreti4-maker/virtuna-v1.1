@@ -252,19 +252,23 @@ describe("runChatAgentStream [F-1 for an anonymous visitor]", () => {
     return { saved: res.text.trim(), early: (early?.blocks[0] as { props: { text: string } } | undefined)?.props.text };
   }
 
-  it("a sealed visitor's turn saves only the words after its card, as the screen and an early exit do", async () => {
-    // A sealed turn is offered no emit_card (2026-12-10: a composed card carried the paid pack past the
-    // artefact guard), so its card here comes from a free skill bound for it, a free tier's shape. The cut
-    // on this exit is the same one.
-    const FREE_READ = {
+  /**
+   * A sealed turn is offered no emit_card (2026-12-10: a composed card carried the paid pack past the
+   * artefact guard), so a sealed turn's card comes from a free skill bound for it, a free tier's shape.
+   * Not a generator, so the turn still takes the unbound exit. Its run lands `blocks`.
+   */
+  const freeRead = (blocks: unknown[]) =>
+    ({
       name: "score_hook",
       skillKey: "score",
       primaryArg: "draft",
       schema: { type: "function", function: { name: "score_hook", parameters: { type: "object", properties: {} } } },
-      run: async () => ({ blocks: [{ type: "hook-card", props: { hookLine: "x" } }], warnings: [] }),
-    } as unknown as SkillTool;
-    const read = [[textChunk(PRE), nameChunk(0, "c1", "score_hook"), argsChunk(0, { draft: "x" })], [textChunk("That's the read.")]];
-    const sealed = await turn(read, { sealedVisitor: true, skills: [FREE_READ] });
+      run: async () => ({ blocks, warnings: [] }),
+    }) as unknown as SkillTool;
+  const READ = [[textChunk(PRE), nameChunk(0, "c1", "score_hook"), argsChunk(0, { draft: "x" })], [textChunk("That's the read.")]];
+
+  it("a sealed visitor's turn saves only the words after its card, as the screen and an early exit do", async () => {
+    const sealed = await turn(READ, { sealedVisitor: true, skills: [freeRead([{ type: "hook-card", props: { hookLine: "x" } }])] });
     expect(sealed.saved).toBe("That's the read.");
     expect(sealed.early).toBe("That's the read.");
     // A paying creator's words-only resume (the bound exit) cuts a composed card's turn the same way.
@@ -280,11 +284,10 @@ describe("runChatAgentStream [F-1 for an anonymous visitor]", () => {
     expect(early).toBe(saved);
   });
 
-  it("a sealed visitor's turn with no card keeps all its prose", async () => {
-    // The card fails its recipe, so nothing landed and nothing before it is narration.
-    const rounds = [[textChunk(PRE), nameChunk(0, "c1", "emit_card"), argsChunk(0, { cards: [] })], [textChunk("In words, then.")]];
-    const { saved, early } = await turn(rounds, { sealedVisitor: true });
-    expect(saved).toBe("It costs 3 to 5 euros, so here it is.\n\nIn words, then.");
+  it("a sealed visitor's turn whose skill lands no card keeps all its prose", async () => {
+    // The unbound exit with no card: nothing landed, so nothing before the call is narration to cut.
+    const { saved, early } = await turn(READ, { sealedVisitor: true, skills: [freeRead([])] });
+    expect(saved).toBe("It costs 3 to 5 euros, so here it is.\n\nThat's the read.");
     expect(early).toBe(saved);
   });
 });
