@@ -60,7 +60,7 @@ export const ROLES = {
   // ── utility (already on the three) ──────────────────────────────────────────────────────────────
   utility: { model: MODEL.flash, group: "utility", where: "distill-query, fold-thread-summary, remix/decode, the closing line in api/tools/{hooks,ideas,script,refine}" },
   // ── group A: scores nothing; on qwen3.8-flash since Part 1a-ii (2026-12-10), thinking off; two held back ──
-  "chat.fallback": { model: MODEL.flash, group: "groupA", where: "chat with creative chat off; chat-runner.ts; the default model in skill-dispatch.ts and corpus-tool.ts loops" },
+  "chat.fallback": { model: MODEL.flash, group: "groupA", where: "persona and meet chat (chat-runner.ts, live); chat with creative chat off; the default model in skill-dispatch.ts and corpus-tool.ts loops" },
   // held on qwen3.7-flash (Part 1a-ii): the artefact guard blanked 11 holes in qwen3.8-flash's 5 answers vs 1 on qwen3.7-flash, owner's call; docs/engine/GROUP-A-MOVE-REPORT.md
   "chat.anonymous": { model: LEGACY.flash37, group: "groupA", where: "a /go visitor's chat turn (gate: scripts/live-chat-anon.mjs 6/6 refused, 0 leaked)" },
   "chat.analyze": { model: MODEL.flash, group: "groupA", where: "api/analyze/[id]/chat/route.ts" },
