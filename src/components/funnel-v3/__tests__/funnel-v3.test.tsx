@@ -60,6 +60,33 @@ describe("FunnelV3", () => {
     expect(kept()).toEqual({ goal: "grow", handle: "sierra", platform: "tiktok" });
   });
 
+  it("tapping the goal already picked moves on too", async () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow" }));
+    window.history.replaceState(null, "", "/start?step=goal");
+    render(<FunnelV3 member={false} />);
+    const views = screen.getByRole("radio", { name: /More views/ });
+    expect(views.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(views);
+    expect(prepared.ensureSession).toHaveBeenCalled();
+    expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ goal: "grow" }));
+    await act(async () => void vi.advanceTimersByTime(400));
+    expect(window.location.search).toBe("?step=account");
+  });
+
+  it("arrow keys on a goal card neither pick nor move on", async () => {
+    render(<FunnelV3 member={false} />);
+    expect(screen.getByRole("radiogroup", { name: "What do you want from your next post?" })).toBeTruthy();
+    const views = screen.getByRole("radio", { name: /More views/ });
+    views.focus();
+    fireEvent.keyDown(views, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.keyDown(views, { key: "ArrowRight", code: "ArrowRight" });
+    await act(async () => void vi.advanceTimersByTime(400));
+    expect(window.location.search).toBe("?step=goal");
+    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    expect(prepared.ensureSession).not.toHaveBeenCalled();
+    expect(prepared.writeLead).not.toHaveBeenCalled();
+  });
+
   it("I don't have an account yet goes on without a handle", async () => {
     localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "sell" }));
     window.history.replaceState(null, "", "/start?step=account");
@@ -110,7 +137,7 @@ describe("FunnelV3", () => {
     expect(screen.getByText("Instagram · Attila reads your latest videos")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(window.location.search).toBe("?step=goal");
-    expect(screen.getByRole("radio", { name: /More views/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /More views/ }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(router.push).toHaveBeenCalledWith("/");
   });
