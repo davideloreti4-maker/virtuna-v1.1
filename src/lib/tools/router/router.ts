@@ -1,8 +1,10 @@
 // src/lib/tools/router/router.ts
 /**
  * The router (spec §3): one qwen3.8-flash call, thinking off, strict json_schema, before the chat model runs.
- * The system prompt is byte-stable so the provider's implicit cache holds it (QWEN-CAPABILITIES.md: no cache
- * option, a fixed prefix); everything per-turn goes in the user message. It never answers the creator.
+ * The system prompt is byte-stable, a fixed prefix (QWEN-CAPABILITIES.md: no cache option), and everything per-turn
+ * goes in the user message, so an implicit provider cache could hold it. None does today: every probe on 2026-12-10
+ * reported 0 cached tokens. The cost is small: about 1.7k input tokens a turn, roughly $0.0003 on flash. The
+ * answer is asked for as one-line JSON, which keeps the output near 40 tokens (latency). It never answers the creator.
  * Failure, a bad answer or the 2.5 s timeout return route null: decide.ts then falls back (ask or chat).
  */
 import { getQwenClient, QWEN_SEED } from "@/lib/engine/qwen/client";

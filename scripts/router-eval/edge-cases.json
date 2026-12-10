@@ -21,7 +21,7 @@
   },
 
   {
-    "id": "e13", "message": "make the second one a script", "expect": "script",
+    "id": "e13", "message": "make the second one a script", "expect": "script", "expectAnchor": "c2",
     "cards": [
       { "id": "c1", "line": "Three plants that survive a dark flat", "kind": "idea" },
       { "id": "c2", "line": "Repotting a monstera without killing it", "kind": "idea" },
@@ -29,7 +29,7 @@
     ]
   },
   {
-    "id": "e14", "message": "hooks for the monstera one", "expect": "hooks",
+    "id": "e14", "message": "hooks for the monstera one", "expect": "hooks", "expectAnchor": "c2",
     "cards": [
       { "id": "c1", "line": "Three plants that survive a dark flat", "kind": "idea" },
       { "id": "c2", "line": "Repotting a monstera without killing it", "kind": "idea" },
@@ -141,5 +141,21 @@
       { "id": "c1", "line": "A day in the life of the cafe's oldest cat", "kind": "idea" },
       { "id": "c2", "line": "Customers guess which cat picks them", "kind": "idea" }
     ]
-  }
+  },
+
+  { "id": "e44", "message": "how would my followers take this line: \"I quit my gym and got stronger at home\"?", "expect": "chat" },
+  { "id": "e45", "message": "do you think my audience would buy this opener: \"Your plants are not dying, they are bored\"", "expect": "chat" },
+  {
+    "id": "e46", "message": "skip the cards this time, just write the lines out for me here", "expect": "hooks", "askOk": true,
+    "recent": [
+      { "role": "user", "text": "hooks about fixing a bike puncture on the road" },
+      { "role": "assistant", "text": "Here are 3 hooks about fixing a bike puncture on the road." }
+    ],
+    "cards": [
+      { "id": "c1", "line": "Two minutes, one lever, no panic", "kind": "hook" },
+      { "id": "c2", "line": "The puncture kit nobody carries", "kind": "hook" },
+      { "id": "c3", "line": "I fixed a flat in the rain so you do not have to", "kind": "hook" }
+    ]
+  },
+  { "id": "e47", "message": "test this video against my audience https://www.tiktok.com/@example/video/7000000000000000002", "expect": "test", "link": "tiktok" }
 ]

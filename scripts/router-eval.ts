@@ -5,7 +5,7 @@
 // top-level await here.
 import { readFileSync } from "node:fs";
 import { routeTurn } from "@/lib/tools/router/router";
-import { decideRoute } from "@/lib/tools/router/decide";
+import { decideRoute, type Decision } from "@/lib/tools/router/decide";
 import { isGeneratorRoute } from "@/lib/tools/router/route-schema";
 
 interface EvalCase {
@@ -13,17 +13,31 @@ interface EvalCase {
   recent?: Array<{ role: "user" | "assistant"; text: string }>; summary?: string;
   cards?: Array<{ id: string; line: string; kind: "idea" | "hook" | "script" }>;
   link?: "tiktok" | "instagram"; niche?: string; expect: string; askOk?: boolean;
+  /** A card id: a run or panel is right only if it builds on that card's exact line. */
+  expectAnchor?: string;
 }
 
 interface Result {
   file: string; c: EvalCase; route: string | null; decision: string; skill: string | null;
-  ms: number; right: boolean; paidQuestion: boolean; asked: boolean;
+  ms: number; right: boolean; paidQuestion: boolean; asked: boolean; error: boolean;
+}
+
+/** The line a decision builds on: a run's anchor, or a panel's only run option's. A pick-card panel names none. */
+function decisionAnchor(d: Decision): string | null {
+  if (d.kind === "run") return d.args.anchor ?? null;
+  if (d.kind !== "ask") return null;
+  const runs = d.panel.options.filter((o) => o.intent.kind === "run");
+  const only = runs.length === 1 ? runs[0]!.intent : null;
+  return only?.kind === "run" ? (only.anchor ?? null) : null;
 }
 
 function summarize(results: Result[]) {
   const skillCases = results.filter((r) => r.c.expect !== "chat");
   const routedRight = skillCases.filter((r) => r.right).length / Math.max(1, skillCases.length);
   const paidQuestions = results.filter((r) => r.paidQuestion).length;
+  // Reported, not bars: a question that got a field or a panel instead of a chat answer; router errors.
+  const questionsNotChat = results.filter((r) => r.c.expect === "chat" && r.decision !== "chat" && r.decision !== "run").length;
+  const errors = results.filter((r) => r.error).length;
   const askRate = results.filter((r) => r.asked).length / Math.max(1, results.length);
   const sorted = results.map((r) => r.ms).sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
@@ -33,6 +47,8 @@ function summarize(results: Result[]) {
     questionsSentToPaidRun: `${paidQuestions} (bar 0)`,
     askBackRate: `${(askRate * 100).toFixed(1)}% (bar ≤ 15%)`,
     medianMs: `${median} (bar < 1200)`,
+    questionsNotChat,
+    errors,
     pass: routedRight >= 0.95 && paidQuestions === 0 && askRate <= 0.15 && median < 1200,
     wrong: results.filter((r) => !r.right).map((r) => ({ id: r.c.id, expect: r.c.expect, got: r.skill ?? r.decision })),
   };
@@ -63,12 +79,22 @@ async function main() {
         const skill = d.kind === "run" ? d.skill : d.kind === "field" ? d.action : null;
         const asked = d.kind === "ask";
         const paidQuestion = c.expect === "chat" && d.kind === "run";
-        const right =
+        const anchor = decisionAnchor(d);
+        const wantAnchor = c.expectAnchor ? (c.cards ?? []).find((k) => k.id === c.expectAnchor)?.line : undefined;
+        if (c.expectAnchor && wantAnchor === undefined) throw new Error(`${c.id}: expectAnchor ${c.expectAnchor} is not a card`);
+        const routeRight =
           c.expect === "chat"
             ? d.kind === "chat"
             : skill === c.expect || (asked && (c.askOk === true || isGeneratorRoute(c.expect)) && out.route?.route === c.expect);
-        results.push({ file, c, route: out.route?.route ?? null, decision: d.kind, skill, ms: out.ms, right, paidQuestion, asked });
-        console.log(JSON.stringify({ id: c.id, expect: c.expect, route: out.route?.route ?? null, conf: out.route?.confidence ?? null, decision: d.kind, skill, ms: out.ms, right, error: out.error }));
+        const right = routeRight && (wantAnchor === undefined || anchor === wantAnchor);
+        results.push({ file, c, route: out.route?.route ?? null, decision: d.kind, skill, ms: out.ms, right, paidQuestion, asked, error: !!out.error });
+        console.log(JSON.stringify({
+          id: c.id, expect: c.expect, route: out.route?.route ?? null, conf: out.route?.confidence ?? null,
+          topic: out.route?.topic ?? null, anchor: out.route?.anchor ?? null, rewrite: out.route?.rewrite ?? null,
+          also_answer: out.route?.also_answer ?? null, decision: d.kind, skill,
+          ...(c.expectAnchor ? { expectAnchor: c.expectAnchor, anchorRight: anchor === wantAnchor } : {}),
+          ms: out.ms, right, error: out.error,
+        }));
       }
     }),
   );
