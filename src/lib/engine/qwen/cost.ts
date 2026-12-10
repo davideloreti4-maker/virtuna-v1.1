@@ -73,14 +73,15 @@ const AUDIO_INPUT_RATE: Record<string, number> = {
 };
 
 /**
- * Input rates on a context-cache HIT ($/token), per model. Source: docs/engine/QWEN-CAPABILITIES.md
- * ("Cache-hit prices", read 2026-12-10 from the provider's International price page). A model with no
- * published rate is absent: its cached tokens are billed at the full input rate (today's behaviour),
- * never at a guessed discount.
+ * Input rates on an implicit context-cache HIT ($/token), per model. Source: docs/engine/QWEN-CAPABILITIES.md
+ * ("Cache-hit prices", read 2026-12-10 from the provider's International pages: the price page for
+ * qwen3.8-omni-flash, the model page for qwen3.8-flash). A model with no published rate is absent, qwen4-max
+ * included (its hit price is console-only): its cached tokens are billed at the full input rate, never at a
+ * guessed discount.
  */
 const CACHED_INPUT_RATE: Record<string, number> = {
   "qwen3.8-omni-flash": 0.016 / 1_000_000,
-  // qwen4-max, qwen3.8-flash: added from docs/engine/QWEN-CAPABILITIES.md once the probe (Part 1a-i Task 1) reads their published hit prices.
+  "qwen3.8-flash":      0.016 / 1_000_000,
 };
 
 /** The rates for one call: the band its input falls in, else the flat row; undefined when unknown. */

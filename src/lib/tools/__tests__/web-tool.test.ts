@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { _setCostWriterForTest, type CostRow } from "@/lib/billing/cost-ledger";
+import { usageToUsd } from "@/lib/engine/qwen/cost";
 import { roleModel } from "@/lib/engine/qwen/roles";
 import { MAX_WEB_CALLS, RESPONSES_URL, WEB_TIMEOUT_MS, answerOf, citedSourcesOf, runWebTool, sourcesOf, webRequest } from "../web-tool";
 import { WEB_SEARCH_REPLY } from "./fixtures/web-search-reply";
@@ -111,6 +112,25 @@ describe("runWebTool usage ledger", () => {
     expect(res).toEqual({ ok: true, answer: expect.stringContaining("€4.49"), sources: [] });
     await vi.waitFor(() => expect(rows).toHaveLength(1));
     expect(rows[0]).toMatchObject({ provider: "qwen", model: roleModel("web"), input_tokens: 1000, output_tokens: 200, estimated: false });
+  });
+
+  it("writes the Responses usage's cached input tokens as the row's cached tokens", async () => {
+    const rows = ledgerRows();
+    const usage = { input_tokens: 3000, output_tokens: 100, input_tokens_details: { cached_tokens: 2560 } };
+    await runWebTool("web_search", { question: "chicken thighs Lidl" }, { fetch: reply({ ...answered, usage }), apiKey: "k" });
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({ model: roleModel("web"), input_tokens: 3000, output_tokens: 100, cached_input_tokens: 2560, estimated: false });
+    // The row's dollars are usageToUsd's for the same usage in chat-completions terms.
+    const cost = usageToUsd(roleModel("web"), { prompt_tokens: 3000, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 2560 } });
+    expect(cost.cachedInputTokens).toBe(2560);
+    expect(rows[0]!.usd).toBeCloseTo(cost.usd, 5);
+  });
+
+  it("writes zero cached tokens when the Responses usage reports none", async () => {
+    const rows = ledgerRows();
+    await runWebTool("web_search", { question: "x" }, { fetch: reply({ ...answered, usage: { input_tokens: 1000, output_tokens: 200 } }), apiKey: "k" });
+    await vi.waitFor(() => expect(rows).toHaveLength(1));
+    expect(rows[0]).toMatchObject({ input_tokens: 1000, cached_input_tokens: 0 });
   });
 
   it("writes a reply with no usage, or a usage it cannot read, as estimated", async () => {

@@ -70,6 +70,26 @@ describe("usageToUsd — cached input", () => {
     expect(c.usd).toBeCloseTo((2_000 * 0.15 + 8_000 * 0.016 + 500 * 0.47) / M, 12);
   });
 
+  it("bills qwen3.8-flash cached input at its published $0.016/M hit rate (QWEN-CAPABILITIES.md)", () => {
+    const c = usageToUsd("qwen3.8-flash", {
+      prompt_tokens: 10_000,
+      completion_tokens: 500,
+      prompt_tokens_details: { cached_tokens: 8_000 },
+    });
+    expect(c.cachedInputTokens).toBe(8_000);
+    expect(c.usd).toBeCloseTo((2_000 * 0.15 + 8_000 * 0.016 + 500 * 0.47) / M, 12);
+  });
+
+  it("bills qwen4-max cached input at the full input rate: its hit price is not published", () => {
+    const c = usageToUsd("qwen4-max", {
+      prompt_tokens: 2_806,
+      completion_tokens: 34,
+      prompt_tokens_details: { cached_tokens: 2_560 },
+    });
+    expect(c.cachedInputTokens).toBe(2_560);
+    expect(c.usd).toBeCloseTo((2_806 * 1.5 + 34 * 4.5) / M, 12);
+  });
+
   it("bills cached tokens at the full input rate when no cache-hit rate is known", () => {
     const c = usageToUsd("qwen3.7-flash", {
       prompt_tokens: 10_000,
