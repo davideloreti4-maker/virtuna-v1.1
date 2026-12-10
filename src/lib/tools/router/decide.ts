@@ -80,7 +80,8 @@ function argsFor(skill: GeneratorRoute, d: DecideInput): SkillToolArgs {
   const card = r?.anchor ? d.cards.find((c) => c.id === r.anchor) : undefined;
   const anchor = d.armedAnchor ?? card?.line;
   const cards = d.armedCards?.length ? d.armedCards : r?.rewrite && d.cards.length > 0 ? d.cards.map((c) => c.line) : undefined;
-  const topic = r?.topic ?? anchor ?? (d.armed ? (d.lastUserText ?? d.rawAsk) : null);
+  // A rewrite of the pack with no topic runs on the pack's first line: the loop refuses a generator call with no topic.
+  const topic = r?.topic ?? anchor ?? (d.armed ? (d.lastUserText ?? d.rawAsk) : null) ?? cards?.[0] ?? null;
   const args: SkillToolArgs = {};
   if (topic) args.topic = topic;
   if (anchor && skill !== "ideas") args.anchor = anchor;
@@ -93,7 +94,7 @@ function runIntent(skill: GeneratorRoute, args: SkillToolArgs): RouterIntent {
   return {
     kind: "run",
     skill,
-    // A rewrite of the pack with no topic runs on its first line, never on "".
+    // Same fallback as argsFor: a rewrite of the pack with no topic runs on its first line, never on "".
     topic: args.topic || args.anchor || args.cards?.[0] || "",
     ...(args.anchor ? { anchor: args.anchor } : {}),
     ...(args.count ? { count: args.count } : {}),
@@ -106,10 +107,11 @@ function justAnswer(rawAsk: string): PanelOption {
 }
 
 function confirmPanel(skill: GeneratorRoute, args: SkillToolArgs, rawAsk: string): RouterPanel {
-  const subject = args.topic || args.anchor;
-  // A rewrite of the pack with no topic: the panel names the pack, never an empty topic.
-  if (!subject && args.cards?.length) {
-    const n = args.cards.length;
+  // A rewrite of the pack with no topic of its own (argsFor then runs it on the pack's first line): the panel names
+  // the pack, never an empty topic or that borrowed line.
+  const pack = args.cards;
+  if (pack?.length && !args.anchor && (!args.topic || args.topic === pack[0])) {
+    const n = pack.length;
     return {
       question: `Rewrite these ${n} ${PACK_NOUN[skill]}, or just answer?`,
       header: "Next step",
@@ -120,7 +122,7 @@ function confirmPanel(skill: GeneratorRoute, args: SkillToolArgs, rawAsk: string
       other: { kind: "route" },
     };
   }
-  const topic = clip(subject ?? "", TOPIC_IN_QUESTION_CAP);
+  const topic = clip(args.topic || args.anchor || "", TOPIC_IN_QUESTION_CAP);
   return {
     question: `${MAKE[skill]} about “${topic}”, or just answer?`,
     header: "Next step",

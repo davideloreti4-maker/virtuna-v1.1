@@ -109,6 +109,13 @@ describe("decideRoute", () => {
     const d = decideRoute(base({ route: route({ rewrite: true }), cards }));
     expect(d).toMatchObject({ kind: "run", args: { cards: ["Cook once, eat all week", "The 3 dollar lunch"] } });
   });
+  it("a confident rewrite with no topic runs on the pack's first line, so every run carries a topic", () => {
+    const d = decideRoute(base({ route: route({ topic: null, rewrite: true, confidence: 0.9 }), cards }));
+    expect(d).toEqual({
+      kind: "run", skill: "hooks",
+      args: { topic: "Cook once, eat all week", cards: ["Cook once, eat all week", "The 3 dollar lunch"] }, alsoAnswer: false,
+    });
+  });
   it("count rides only on hooks", () => {
     expect(decideRoute(base({ route: route({ route: "script", count: 3 }) }))).toMatchObject({ args: { topic: "meal prep" } });
     const d = decideRoute(base({ route: route({ route: "script", count: 3 }) }));
