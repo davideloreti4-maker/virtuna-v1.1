@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useEffect, type CSSProperties } from "react";
-import { loadWhop } from "@whop/elements";
-import { Checkout, CheckoutElement, WhopElements, type Appearance } from "@whop/elements-react";
+import { useState, useEffect } from "react";
+import { CHECKOUT_FAILED, WHITE_SHEET, WhopCheckout } from "@/components/checkout/whop-checkout";
 import {
   Dialog,
   DialogContent,
@@ -45,70 +44,6 @@ interface CheckoutModalProps {
    */
   heading?: string;
   onComplete?: () => void;
-}
-
-/** What the modal says when no checkout can be shown: the server could not make one, or Whop could not load it. */
-const CHECKOUT_FAILED = "Checkout didn’t open. Try again in a minute.";
-
-/**
- * The checkout is white, on phone and desktop: Whop's standard light checkout, unrestyled (owner, 2026-12-07,
- * after a dark version). Gray accent keeps the pay button ink, not a colour.
- */
-const WHOP_APPEARANCE: Appearance = { theme: { appearance: "light", accentColor: "gray" } };
-
-/**
- * The dialog around it is white too, so the checkout is one white sheet in a dark app. The app's tokens are
- * set on `:root` for the whole page, so the new look's LIGHT values (`:root[data-look="next"]` in
- * globals.css) are re-declared on this dialog alone; its title, text and surface read them through the
- * usual utilities. Keep them in step with globals.css.
- */
-const WHITE_SHEET = {
-  "--color-float": "#ffffff",
-  "--color-surface": "#ffffff",
-  "--color-foreground": "#191918",
-  "--color-foreground-secondary": "rgba(25, 25, 24, 0.64)",
-  "--color-foreground-muted": "rgba(25, 25, 24, 0.48)",
-  "--color-border": "rgba(25, 25, 24, 0.1)",
-  colorScheme: "light",
-} as CSSProperties;
-
-/**
- * Whop's checkout for the session `/api/whop/checkout` made, on Whop Elements (2026-12-07). The iframe this
- * replaced (`@whop/checkout`'s `WhopCheckoutEmbed`) was retired by Whop: on attilalabs.com every session in it,
- * and a bare plan too, read "This checkout is no longer available", while Elements sells the same `ch_` session.
- *
- * No `returnUrl` unless the caller passes one: with one, a finished payment sends the tab there and the action
- * the paywall keeps in memory (`lib/paywall/open.ts`) is lost. Without one the buyer stays here, and `onComplete`
- * reports the payment. Only the in-app funnel passes one.
- * Rendered only on the client, once a session exists: `loadWhop` adds Whop's script to the page.
- */
-function WhopCheckout({
-  sessionId,
-  returnUrl,
-  onPaid,
-  onFail,
-}: {
-  sessionId: string;
-  returnUrl?: string;
-  onPaid: () => void;
-  onFail: (reason: string) => void;
-}) {
-  const [elements] = useState(loadWhop);
-  return (
-    <WhopElements elements={elements} appearance={WHOP_APPEARANCE} onLoadError={(e) => onFail(e.message)}>
-      <Checkout
-        checkoutConfiguration={sessionId}
-        // The key only when set: Whop's wrapper spreads every prop into the checkout it creates.
-        {...(returnUrl ? { returnUrl } : {})}
-        onComplete={(completion) => {
-          // A saved card or a waitlist entry is not a sale.
-          if (completion.result === "payment") onPaid();
-        }}
-      >
-        <CheckoutElement onError={(e) => onFail(e.message)} />
-      </Checkout>
-    </WhopElements>
-  );
 }
 
 export function CheckoutModal({
