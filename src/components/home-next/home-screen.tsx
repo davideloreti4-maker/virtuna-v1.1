@@ -192,53 +192,94 @@ const SKILLS_UNDER_TASK_TIGHT = [
  *  it): on a tall phone the page centres what it holds in what is left (owner 2026-12-10, the card and the carousel
  *  sat high over a gap above the field).
  *
- *  With less room than a 120 card and its Remix need (272), the cards shrink to 88 and lose the Remix under them (50
- *  around them: the head and the row's padding; the card's preview still has Remix). That is Safari's page on most
- *  iPhones, its toolbar shown (659 tall on a 393 iPhone: 187 of room); at 272 the carousel was never drawn there
- *  (owner 2026-12-11, "why is the carousel on home not visible anymore?", chose smaller cards). With less room than
- *  an 88 card needs (132 tall + 50: a small phone) it is not drawn rather than cut under the field. All three are
- *  queries on the room the carousel sits in (`home-room`), so they are on its own box, inside that room. */
+ *  With less room than a 120 card and its Remix need (272), the cards shrink, down to 88, and lose the Remix under
+ *  them (50 around them: the head and the row's padding; the card's preview still has Remix). The carousel is never
+ *  hidden for height (owner 2026-12-11: "carousel ad back on mobile and desktop always"): the page gives it at least
+ *  182, what an 88 card needs (132 + 50), by its own compact form (`HOME_PAGE`). Queries on the room the carousel sits
+ *  in (`home-room`), so they are on its own box. */
 /**
- * The phone's Home page, a size container (`home-page`; the first run's is `first-run-page`), so the carousel's room can
- * be given up when the page is too short for any carousel (owner's pick 2026-12-10, the small phone: the carousel
- * hidden, the empty room closed, the greeting and the card centred). The room's own query (above) hides what it holds
- * at 182 or less, but a room cannot size itself from its own query, so it kept its 140 empty on a 375x600 (the
- * greeting and the card at the top, 172 empty under them). What the page holds above the room: the greeting 16 + 31,
- * the card 24 + 240, the room's own 20 = 331; so with 513 of page or less the room would be under 182: not drawn, and
- * the page centres the rest. With the creator's picture above the greeting (#764: 16 + 48 + 16, and the greeting's
- * own 16 goes) it holds 395, so the room goes at 577 or less: the page's own face child (`data-part="face"`) picks
- * that threshold. With the account's figures (plan 2026-12-11-home-stats-line) the picture and the figures share one
- * row (`PROFILE_ROW`, the page's `data-part="profile"` child): its 16 + the row's 48 (the picture; the figures beside
- * it are 39) + 16 under it, and the greeting's own 16 goes, as with the picture alone: 395 held, gone at 577 or less.
- * Without a picture the row is the figures' 39: 386 held, gone at 568 or less. While the figures are on their way the
- * row holds its place, so the threshold does not change under the creator. A greeting on two lines (a long name on a
- * narrow phone) needs 31 more: there the room's own query still hides the carousel, with the room kept, as before.
+ * The phone's Home page, a size container (`home-page`; the first run's is `first-run-page`). It is one screen that
+ * does not scroll, and the carousel shows at every common size (owner 2026-12-11): what the page holds above the
+ * carousel's room gives way, in this order, so the room keeps 182 (an 88 card):
+ *   1. the cards shrink to 88 (above, `CAROUSEL_TIGHT`);
+ *   2. the skills card goes compact (`COMPACT`): each row its title alone (44 instead of 60; the second line, and an
+ *      armed skill's promise line and hint, kept for a screen reader), the stage tabs stay; and the card's 24 above
+ *      becomes 16, the room's 20 becomes 12. The card is 192 instead of 240: the page holds 64 less;
+ *   3. without the figures, the picture above the greeting (`FACE_GIVES_WAY`; the menu still shows it), the
+ *      greeting's own 16 back;
+ *   4. the header's top (16), the card's (16) and the room's (12) all become 8: 20 less;
+ *   5. the card's own top and foot (8 each) become 4, its stage tabs (an armed skill's back button) 40 become 32 (the
+ *      tap area stays 44, `tap-44`), and its list sits right under them (4): 20 less, the card 172.
+ * With the account's figures (`profileRow`) the phone draws no greeting (it stays the page's heading for a screen
+ * reader): the picture and the figures are the header.
+ *
+ * What the page holds above the room (the greeting is 28 to 35 tall with the width; 35 here, the widest phone's, so
+ * the room is never short of 182 on a narrower one):
+ *                  header               card        room    held   +182 = the next step under
+ *   figures   1    16 + 48 (picture)    24 + 240    20      348    530
+ *             2    16 + 48              16 + 192    12      284    466
+ *             4     8 + 48               8 + 192     8      264    446
+ *             5     8 + 48               8 + 172     8      244    426 (the floor)
+ *   picture   1    16 + 48 + 16 + 35    24 + 240    20      399    581
+ *             2    16 + 48 + 16 + 35    16 + 192    12      335    517 (3: the picture goes)
+ *   neither   1    16 + 35              24 + 240    20      335    517
+ *             2,3  16 + 35              16 + 192    12      271    453
+ *             4     8 + 35               8 + 192     8      251    433
+ *             5     8 + 35               8 + 172     8      231    413 (the floor)
+ * The page is the window less the top band (57) and the field's room under it (72; 116 with the quiet line over the
+ * field, "Confirm your email"): 390×844 715 of page, 393×659 530, 375×667 538, 375×600 471 (427 with the line),
+ * 320×568 439, an iPhone SE in Safari (about 375×550) about 421. Under the floor the carousel's foot goes under the
+ * field (never hidden). A greeting on two lines (a long name on a narrow phone, without the figures) needs about 31
+ * more than this counts. On a phone under about 352 wide the picture leaves the figures' row (`PROFILE_FACE`): the
+ * row is the figures' 39, 9 less.
  */
 const HOME_PAGE = "max-md:[container-type:size] max-md:[container-name:home-page]";
+/** Steps 2, 4 and 5 (`HOME_PAGE`) on the skills card, the room and the greeting, at the page heights its header asks
+ *  for. Written out per threshold: Tailwind reads whole class names. Step 4's 8 is marked important (`!`): it must win
+ *  over step 2's 16 / 12 and the header's own 16, which match on the same pages. */
+const COMPACT = {
+  /** The figures' row: steps under 530, 466, 446. */
+  figures: {
+    guide:
+      "max-md:[@container_home-page_(max-height:529.98px)]:mt-4 max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-line]]:sr-only max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-row]]:py-1 max-md:[@container_home-page_(max-height:465.98px)]:mt-2! max-md:[@container_home-page_(max-height:445.98px)]:py-1 max-md:[@container_home-page_(max-height:445.98px)]:[&_[data-part=skill-bar]]:h-8 max-md:[@container_home-page_(max-height:445.98px)]:[&_ul]:mt-0",
+    room: "max-md:[@container_home-page_(max-height:529.98px)]:mt-3 max-md:[@container_home-page_(max-height:465.98px)]:mt-2!",
+    head: "",
+  },
+  /** The picture above the greeting: step 2 under 581 (3 under 517), 4 under 453, 5 under 433. */
+  picture: {
+    guide:
+      "max-md:[@container_home-page_(max-height:580.98px)]:mt-4 max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-line]]:sr-only max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-row]]:py-1 max-md:[@container_home-page_(max-height:452.98px)]:mt-2! max-md:[@container_home-page_(max-height:432.98px)]:py-1 max-md:[@container_home-page_(max-height:432.98px)]:[&_[data-part=skill-bar]]:h-8 max-md:[@container_home-page_(max-height:432.98px)]:[&_ul]:mt-0",
+    room: "max-md:[@container_home-page_(max-height:580.98px)]:mt-3 max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
+    head: "max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
+  },
+  /** Neither, the greeting alone: steps under 517, 453, 433. */
+  greeting: {
+    guide:
+      "max-md:[@container_home-page_(max-height:516.98px)]:mt-4 max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-line]]:sr-only max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-row]]:py-1 max-md:[@container_home-page_(max-height:452.98px)]:mt-2! max-md:[@container_home-page_(max-height:432.98px)]:py-1 max-md:[@container_home-page_(max-height:432.98px)]:[&_[data-part=skill-bar]]:h-8 max-md:[@container_home-page_(max-height:432.98px)]:[&_ul]:mt-0",
+    room: "max-md:[@container_home-page_(max-height:516.98px)]:mt-3 max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
+    head: "max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
+  },
+} as const;
+/** Without the figures, the picture above the greeting gives way under 517 of page (step 3 above); the greeting then
+ *  takes its own 16 under the top bar. */
+const FACE_GIVES_WAY = "max-md:[@container_home-page_(max-height:516.98px)]:hidden";
+const HEAD_AFTER_FACE_GAVE_WAY = "max-md:[@container_home-page_(max-height:516.98px)]:mt-4";
 /** The picture, the greeting and the figures (`data-part="profile"`). Desktop: a column, as the page drew them before
  *  (the picture, the greeting, the figures under it). Phone: the picture (order 1) and the figures (order 2) in one
- *  row, centred as a group, 16 apart; the greeting (order 3) a line of its own under them, 16 below; 16 under the top
- *  bar, as the picture's own row was. */
+ *  row, centred as a group, 16 apart, 16 under the top bar (8 at step 4, `HOME_PAGE`); the greeting is not drawn there
+ *  (`max-md:sr-only`, still the page's heading). */
 const PROFILE_ROW =
-  "flex flex-col max-md:mt-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-center max-md:gap-x-4 max-md:gap-y-4";
+  "flex flex-col max-md:mt-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-center max-md:gap-x-4 max-md:gap-y-4 max-md:[@container_home-page_(max-height:465.98px)]:mt-2!";
 /** The picture in that row gives way on a page under 320 wide (a phone under about 352): the row needs the picture's 48,
  *  16 and the figures' 255 at their widest (YouTube's "Subscribers"), and wrapped the figures would add a line the
- *  room thresholds do not count. The figures stay; the menu still shows the picture. */
+ *  page's arithmetic does not count. The figures stay; the menu still shows the picture. */
 const PROFILE_FACE = "max-md:order-1 max-md:mb-0 max-md:@max-[320px]:hidden";
-/** The room gone: on a page too short for it (`HOME_PAGE`; a taller threshold when the page holds the picture, or the
- *  row of the picture and the figures), or when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing,
- *  the room's inner box is empty). */
-const CAROUSEL_ROOM_GONE = [
-  "max-md:[@container_home-page_(max-height:512.98px)]:hidden",
-  "max-md:in-[[data-part=page]:has(>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
-  "max-md:in-[[data-part=page]:has(>[data-part=profile])]:[@container_home-page_(max-height:567.98px)]:hidden",
-  "max-md:in-[[data-part=page]:has(>[data-part=profile]>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
-  "max-md:has-[>:empty]:hidden",
-].join(" ");
+/** The room gone only when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing,
+ *  the room's inner box is empty). Never for height. */
+const CAROUSEL_ROOM_GONE = "max-md:has-[>:empty]:hidden";
 const CAROUSEL_TIGHT = [
   "[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,calc((100cqh_-_50px)*2/3),120px)]",
   "[@container_home-room_(max-height:271.98px)]:[&_[data-part=remix-go]]:hidden",
-  "[@container_home-room_(max-height:181.98px)]:hidden",
 ].join(" ");
 const CAROUSEL_FIT =
   "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:max-h-[320px] max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)] " +
@@ -386,6 +427,8 @@ export function HomeScreen({
   // The account's figures are drawn (or hold their place): on a phone the picture and the figures share one row
   // (`PROFILE_ROW`). Not in the first run (its status line is under the greeting).
   const profileRow = !firstRun && (stats !== null || statsPending);
+  // The skills card's compact form, at the page height this header asks for (`HOME_PAGE`). Not in the first run.
+  const compact = firstRun ? null : profileRow ? COMPACT.figures : face ? COMPACT.picture : COMPACT.greeting;
   // On a phone 16 under the top bar (the picture's 16 when it is there). No line under the greeting (owner 2026-12-10:
   // "remove the earned line"); in the first run, its status line.
   const head = (
@@ -393,8 +436,11 @@ export function HomeScreen({
       data-part="head"
       className={cn(
         "flex items-center gap-3 px-1",
-        // In the figures' row: a line of its own under the picture and the figures on a phone, no margin of its own.
-        profileRow ? "max-md:order-3 max-md:basis-full" : ["md:mt-0", (firstRun || !face) && "mt-4"],
+        // In the figures' row: not drawn on a phone (the picture and the figures are the header; still the page's
+        // heading for a screen reader), drawn from md up. Under the picture: its own 16 back when the picture gives way.
+        profileRow
+          ? "max-md:sr-only"
+          : ["md:mt-0", firstRun || !face ? "mt-4" : HEAD_AFTER_FACE_GAVE_WAY, compact?.head],
       )}
     >
       {/* Phone: the greeting alone, centred (owner 2026-12-11: "center the headline"). The creator's picture
@@ -435,14 +481,14 @@ export function HomeScreen({
               {firstRun.face}
             </div>
           ) : (
-            !profileRow && face && <FaceBlock face={face} className="max-md:mt-4" />
+            !profileRow && face && <FaceBlock face={face} className={cn("max-md:mt-4", FACE_GIVES_WAY)} />
           )}
           {profileRow ? (
             // The account's figures (plan 2026-12-11-home-stats-line). Phone: the picture at the left of the three
-            // figures in one row, centred as a group, the greeting under it (owner 2026-12-11, a TikTok / Instagram
-            // profile's header), in place of the picture's own row. Desktop: as without them, the picture above the
-            // greeting, then the figures under it. One order in the page (picture, greeting, figures), so a screen
-            // reader hears the greeting first; the phone's row is drawn by `order`.
+            // figures in one row, centred as a group (owner 2026-12-11, a TikTok / Instagram profile's header), in place
+            // of the picture's own row, and no greeting drawn (owner 2026-12-11: the carousel always; it stays the
+            // page's heading). Desktop: as without them, the picture above the greeting, then the figures under it. One
+            // order in the page (picture, greeting, figures), so a screen reader hears the greeting first.
             <div data-part="profile" className={PROFILE_ROW}>
               {face && <FaceBlock face={face} className={PROFILE_FACE} />}
               {head}
@@ -457,12 +503,12 @@ export function HomeScreen({
 
           {/* Every skill, by stage, under the greeting, scrolling with the page; from md up in the
               field's 720. It stays while the "/" list is open: that opens over the field. */}
-          {guide(firstRun ? `mt-4 md:mx-auto md:mt-4 md:max-w-[720px] ${SKILLS_UNDER_TASK_TIGHT}` : "mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
+          {guide(firstRun ? `mt-4 md:mx-auto md:mt-4 md:max-w-[720px] ${SKILLS_UNDER_TASK_TIGHT}` : `mt-6 md:mx-auto md:mt-8 md:max-w-[720px] ${compact?.guide ?? ""}`)}
 
           {/* The remix carousel (owner 2026-11-26), in the field's column. On a phone it takes the room left above
               the field, its cards sized to it (`CAROUSEL_FIT`). Not in the first run: its card is in its place. */}
           {remixes && !firstRun && (
-            <div className={cn("mx-auto mt-5 w-full max-w-[720px] md:mt-8", CAROUSEL_FIT)}>
+            <div className={cn("mx-auto mt-5 w-full max-w-[720px] md:mt-8", CAROUSEL_FIT, compact?.room)}>
               <div className={CAROUSEL_TIGHT}>{remixes}</div>
             </div>
           )}

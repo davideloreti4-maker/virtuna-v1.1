@@ -533,9 +533,9 @@ describe("HomeScreen — one screen on a phone (owner 2026-12-10: \"users should
   it("the carousel takes the room left, up to what its widest cards need; the page centres the rest", () => {
     const { container } = render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
     const tight = screen.getByTestId("carousel").parentElement!;
-    // Hidden only under what its smallest card needs (88 wide: 132 tall + 50 around it), not under a 120 card's 272.
-    expect(tight.className).toContain("[@container_home-room_(max-height:181.98px)]:hidden");
-    expect(tight.className).not.toContain("(max-height:271.98px)]:hidden");
+    // Never hidden for height (owner 2026-12-11: "carousel ad back on mobile and desktop always"): the page keeps the
+    // room an 88 card needs by its compact form (home-stats.test.tsx); the cards only shrink.
+    expect(tight.className).not.toMatch(/max-height:[0-9.]+px\)\]:hidden/);
     const room = tight.parentElement!;
     expect(room).toHaveClass("mt-5", "md:mt-8");
     // 320: the room a 152 card needs (152 × 3 / 2 + 92 around it). A tall phone's slack is shared above and below.
