@@ -383,6 +383,9 @@ lockup: the heavier mark set against its ink, then "Maven" at 680, -0.04em).
 Radius (tightened 2026-11-26 toward the Claude app; re-valued in `:root[data-look="next"]`, the
 `@theme` scale is untouched): thumbnail, chip, icon button `rounded-lg` 8 · button, page search field `rounded-xl` 10 ·
 tile `rounded-2xl` 12 · card, bubble, toast, message field `rounded-3xl` 16 (claude.ai's composer is 14) · sheet top `rounded-4xl` 20.
+On a phone a card on a page is 24 (`max-md:rounded-[var(--radius-phone-card)]`, owner 2026-12-11, toward the Claude
+app's page cards): `Card` carries it; a page card that spells `rounded-3xl` itself adds it. Sheet groups, bubbles,
+toasts, dialogs and the message field keep `rounded-3xl`.
 `rounded-full` is for avatars, dots, the sheet handle and a few round controls (the jump button, a
 thumbnail's remove cross), not for chips, icon buttons or buttons: a button keeps the Button's own radius
 (owner 2026-12-04, after 21 pill overrides had crept back; guard `src/components/ui/__tests__/no-pill-buttons.test.ts`).

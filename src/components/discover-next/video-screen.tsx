@@ -95,7 +95,7 @@ export type VideoScreenProps =
 /** The page's two columns from 768 (as the result page's), one column under it. */
 const COLUMNS = "mx-auto flex max-w-[980px] flex-col gap-4 md:grid md:grid-cols-[minmax(0,372fr)_minmax(0,588fr)] md:items-start md:gap-5";
 /** The cover's shape: taller than wide on a phone, the video's own 9:16 beside the cards on a desk. */
-const COVER_SHAPE = "aspect-[4/5] rounded-3xl md:aspect-[9/16]";
+const COVER_SHAPE = "aspect-[4/5] rounded-3xl max-md:rounded-[var(--radius-phone-card)] md:aspect-[9/16]";
 /** The cards' padding and their titles. */
 const CARD = "p-[18px]";
 const CARD_TITLE = "text-reading font-[640] text-foreground";

@@ -135,7 +135,7 @@ export function CompareScreen({ state }: { state: CompareState }) {
               <p role="status" className="sr-only">
                 {S.compareLoading}
               </p>
-              <div aria-hidden className="h-[420px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
+              <div aria-hidden className="h-[420px] rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]" />
             </>
           )}
           {state.kind === "failed" && (

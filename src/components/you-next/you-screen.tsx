@@ -106,7 +106,7 @@ export interface YouScreenProps {
 
 /** The global `h1` tracking is unlayered and beats a utility: inline. */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em" };
-const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
+const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]";
 /** The focus fell to the page: the control that held it is gone. Only then does the screen move it. */
 const focusDropped = () => {
   const active = document.activeElement;

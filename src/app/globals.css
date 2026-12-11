@@ -507,6 +507,9 @@
      aside as a card while the menu is open. */
   --radius-composer: 26px;
   --radius-aside: 40px;
+  /* A card on a phone page (owner 2026-12-11): the Claude app's page cards, Usage and Settings, bite like a circle
+     of 26 at 45 degrees (its corners are continuous); 24 asked. Sheet groups keep `rounded-3xl`. */
+  --radius-phone-card: 24px;
 }
 
 :root[data-look="next"][data-theme="dark"] {
