@@ -150,20 +150,23 @@ describe("HomeScreen draws the stats line", () => {
     expect(profile.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("phone: the picture (1) and the figures (2) in one centred row, the greeting (3) a line of its own; desktop: a column", () => {
+  it("phone: the picture (1) and the figures (2) in one centred row, the greeting not drawn (still the heading); desktop: a column", () => {
     render(<HomeScreen {...props({ stats: STATS, face: FACE })} />);
     const profile = line()!.parentElement!;
     expect(profile).toHaveClass(
       "flex", "flex-col", "max-md:mt-4", "max-md:flex-row", "max-md:flex-wrap", "max-md:items-center", "max-md:justify-center",
       "max-md:gap-x-4", "max-md:gap-y-4",
     );
-    const [face, head, stats] = [...profile.children] as HTMLElement[];
+    const [face, head, stats] = [...profile.children] as [HTMLElement, HTMLElement, HTMLElement];
     expect(face).toHaveClass("max-md:order-1", "max-md:mb-0", "mb-4", "max-md:@max-[320px]:hidden");
     expect(stats).toHaveClass("max-md:order-2", "max-md:mt-0", "mt-2");
-    expect(head).toHaveClass("max-md:order-3", "max-md:basis-full");
+    // Visually hidden on a phone only (the page's heading for a screen reader), drawn from md up.
+    expect(head).toHaveClass("max-md:sr-only");
+    expect(head.className).not.toMatch(/(^|\s)(md:)?sr-only/);
+    expect(within(head).getByRole("heading", { level: 1 })).toHaveTextContent("Good morning, Nia.");
     expect(head).not.toHaveClass("mt-4");
     // The figures share the phone's row with the picture: 10 a side, none at the row's ends.
-    expect(stats!.children[0]).toHaveClass("px-4", "max-md:px-2.5", "max-md:first:pl-0", "max-md:last:pr-0");
+    expect(stats.children[0]).toHaveClass("px-4", "max-md:px-2.5", "max-md:first:pl-0", "max-md:last:pr-0");
   });
 
   it("while the figures are on their way, the same header with the row held unseen (no jump when they land)", () => {
@@ -174,16 +177,93 @@ describe("HomeScreen draws the stats line", () => {
     expect(line()).toHaveClass("invisible", "max-md:order-2");
   });
 
-  it("the carousel's room: a threshold for the header row with the picture (577) and without it (568)", () => {
-    render(<HomeScreen {...props({ stats: STATS, face: FACE, remixes: <div data-testid="remixes" /> })} />);
-    const room = screen.getByTestId("remixes").parentElement!.parentElement!;
-    expect(room.className).toContain(
-      "max-md:in-[[data-part=page]:has(>[data-part=profile]>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
-    );
-    expect(room.className).toContain("max-md:in-[[data-part=page]:has(>[data-part=profile])]:[@container_home-page_(max-height:567.98px)]:hidden");
-    // The picture's own rule, for Home without figures, unchanged.
-    expect(room.className).toContain("max-md:in-[[data-part=page]:has(>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden");
-    expect(room.className).not.toMatch(/has\(>\[data-part=stats\]\)/);
+  /** The page's compact rules on the skills card and the room at one page height (the `home-page` container). */
+  const compactAt = (px: string) => ({
+    guide: [
+      `max-md:[@container_home-page_(max-height:${px})]:mt-4`,
+      `max-md:[@container_home-page_(max-height:${px})]:[&_[data-part=skill-line]]:hidden`,
+      `max-md:[@container_home-page_(max-height:${px})]:[&_[data-part=skill-row]]:min-h-11`,
+      `max-md:[@container_home-page_(max-height:${px})]:[&_[data-part=skill-row]]:py-1`,
+    ],
+    room: `max-md:[@container_home-page_(max-height:${px})]:mt-3`,
+  });
+  const parts = () => ({
+    guide: document.querySelector<HTMLElement>('[data-part="skill-guide"]')!,
+    room: screen.getByTestId("remixes").parentElement!.parentElement!,
+    face: document.querySelector<HTMLElement>('[data-part="face"]'),
+    head: document.querySelector<HTMLElement>('[data-part="head"]')!,
+  });
+  const REMIXES = { remixes: <div data-testid="remixes" /> };
+
+  it("the carousel is never hidden for height: only an empty carousel takes its room away", () => {
+    render(<HomeScreen {...props({ stats: STATS, face: FACE, ...REMIXES })} />);
+    const { room } = parts();
+    expect(room.className).not.toMatch(/max-height:[0-9.]+px\)\]:hidden/);
+    expect(room.className).not.toMatch(/data-part=stats|data-part=profile/);
+    expect(room).toHaveClass("max-md:has-[>:empty]:hidden");
+    // The cards' own room: they shrink and lose the Remix row, never the carousel itself.
+    const tight = screen.getByTestId("remixes").parentElement!.className;
+    expect(tight).not.toMatch(/px\)\]:hidden/);
+    expect(tight).toContain("[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,");
+  });
+
+  it("with the figures: the skills card goes compact under 530 of page (348 held + 182 for an 88 card)", () => {
+    render(<HomeScreen {...props({ stats: STATS, face: FACE, ...REMIXES })} />);
+    const { guide, room, face } = parts();
+    const rules = compactAt("529.98px");
+    expect(guide).toHaveClass(...rules.guide);
+    expect(room).toHaveClass(rules.room);
+    // Keyed on the page container (`home-page`), which the page is on a phone.
+    expect(document.querySelector('[data-part="page"]')).toHaveClass("max-md:[container-type:size]", "max-md:[container-name:home-page]");
+    // The picture in the row never gives way for height (only for width).
+    expect(face!.className).not.toMatch(/max-height/);
+  });
+
+  it("with the picture, no figures: the greeting stays; compact under 581, the picture gives way under 517", () => {
+    render(<HomeScreen {...props({ face: FACE, ...REMIXES })} />);
+    const { guide, room, face, head } = parts();
+    expect(guide).toHaveClass(...compactAt("580.98px").guide);
+    expect(room).toHaveClass(compactAt("580.98px").room);
+    expect(face).toHaveClass("max-md:[@container_home-page_(max-height:516.98px)]:hidden");
+    // The greeting is drawn, and takes its own 16 back when the picture gives way.
+    expect(head.className).not.toMatch(/sr-only/);
+    expect(head).toHaveClass("max-md:[@container_home-page_(max-height:516.98px)]:mt-4");
+  });
+
+  it("neither picture nor figures: the greeting stays; compact under 517", () => {
+    render(<HomeScreen {...props({ ...REMIXES })} />);
+    const { guide, room, face, head } = parts();
+    expect(face).toBeNull();
+    expect(guide).toHaveClass(...compactAt("516.98px").guide);
+    expect(room).toHaveClass(compactAt("516.98px").room);
+    expect(head).toHaveClass("mt-4");
+    expect(head.className).not.toMatch(/sr-only/);
+  });
+
+  it("the compact form hides each row's second line and makes the rows 44: the parts it reaches are marked", () => {
+    render(<HomeScreen {...props({ stats: STATS, face: FACE, ...REMIXES })} />);
+    const rows = document.querySelectorAll('[data-part="skill-row"]');
+    expect(rows.length).toBe(3);
+    for (const row of rows) {
+      expect(row).toHaveClass("min-h-[60px]", "py-2");
+      expect(row.querySelectorAll('[data-part="skill-line"]')).toHaveLength(1);
+    }
+    // The stage tabs are not touched.
+    expect(screen.getByRole("group", { name: "Stage" }).closest("[data-part]")).toHaveAttribute("data-part", "skill-guide");
+  });
+
+  it("an armed skill's card: its promise line and its hint are the compact form's to hide too", () => {
+    render(<HomeScreen {...props({ stats: STATS, face: FACE, activeSkill: "hooks", ...REMIXES })} />);
+    const lines = [...document.querySelectorAll('[data-part="skill-guide"] [data-part="skill-line"]')].map((l) => l.textContent);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe("Or type your own topic below.");
+  });
+
+  it("the first run: none of it (its page and its thresholds are its own)", () => {
+    render(<HomeScreen {...props({ stats: STATS, face: FACE, firstRun: { face: <span />, status: <span>Building</span>, card: <div /> } })} />);
+    const guide = document.querySelector<HTMLElement>('[data-part="skill-guide"]')!;
+    expect(guide.className).not.toMatch(/home-page/);
+    expect(document.querySelector('[data-part="head"]')!.className).not.toMatch(/sr-only|home-page/);
   });
 
   it("no stats: Home exactly as before (the picture its own part above the greeting)", () => {
