@@ -98,6 +98,75 @@ describe("runChatAgentStream [web tools]", () => {
     expect(toolNames(stream.mock.calls[1]![0])).not.toContain("web_search");
   });
 
+  // Measured in prod 2026-12-11: the first lookup timed out, the model searched again, the turn took 71 s.
+  it("a lookup that timed out is the turn's last: the tools are withdrawn, a second call is refused, the next round answers", async () => {
+    const stream = scripted([
+      [toolCall(0, "w1", "web_search", '{"question":"talking-head hook vs text hook retention"}')],
+      // The tools are gone from this round; a call named anyway must not run.
+      [toolCall(0, "w2", "web_search", '{"question":"talking-head hook retention study"}')],
+      [textChunk("The live check did not answer, so from what I know: open on your face.")],
+    ]);
+    const web = vi.fn<WebRunner>(async () => ({ ok: false, error: "the web lookup took too long" }));
+
+    const res = await runChatAgentStream(input(), { streamComplete: stream, model: "test-model", seed: 1, skills: [], web });
+
+    expect(web).toHaveBeenCalledTimes(1);
+    expect(toolNames(stream.mock.calls[1]![0])).not.toContain("web_search");
+    expect(toolNames(stream.mock.calls[1]![0])).not.toContain("read_page");
+    expect(res.toolCalls).toEqual([
+      { name: "web_search", ran: false, note: "the web lookup took too long" },
+      { name: "web_search", ran: false, note: "the live check did not answer" },
+    ]);
+    // The refusal tells the model to answer from what it knows and say the check did not answer.
+    const third = stream.mock.calls[2]![0] as { messages: { role: string; tool_call_id?: string; content?: string }[] };
+    const refusal = JSON.parse(third.messages.find((m) => m.role === "tool" && m.tool_call_id === "w2")!.content!);
+    expect(refusal.ok).toBe(false);
+    expect(refusal.error).toMatch(/answer from what you know/);
+    expect(refusal.error).toMatch(/say the live check did not answer/);
+    expect(res.text).toBe("The live check did not answer, so from what I know: open on your face.");
+  });
+
+  it("two calls in one round: the first fails, the second (a page read) never runs", async () => {
+    const stream = scripted([
+      [toolCall(0, "w1", "web_search", '{"question":"a"}'), toolCall(1, "p1", "read_page", '{"url":"https://example.com/post"}')],
+      [textChunk("I could not check that live.")],
+    ]);
+    const web = vi.fn<WebRunner>(async () => ({ ok: false, error: "the web lookup failed (503)" }));
+
+    const res = await runChatAgentStream(input(), { streamComplete: stream, model: "test-model", seed: 1, skills: [], web });
+
+    expect(web).toHaveBeenCalledTimes(1);
+    expect(res.toolCalls).toContainEqual({ name: "read_page", ran: false, note: "the live check did not answer" });
+    expect(toolNames(stream.mock.calls[1]![0])).not.toContain("web_search");
+    expect(res.text).toBe("I could not check that live.");
+  });
+
+  it("a lookup that answered still allows a second, and the cap of two holds", async () => {
+    const stream = scripted([
+      [toolCall(0, "w1", "web_search", '{"question":"a"}')],
+      [toolCall(0, "w2", "web_search", '{"question":"b"}')],
+      [toolCall(0, "w3", "web_search", '{"question":"c"}')],
+      [textChunk("Here is what I found.")],
+    ]);
+    const web = vi.fn(found);
+
+    const res = await runChatAgentStream(input(), { streamComplete: stream, model: "test-model", seed: 1, skills: [], web, maxRounds: 4 });
+
+    expect(toolNames(stream.mock.calls[1]![0])).toContain("web_search");
+    expect(web).toHaveBeenCalledTimes(2);
+    expect(toolNames(stream.mock.calls[2]![0])).not.toContain("web_search");
+    expect(res.toolCalls).toContainEqual({ name: "web_search", ran: false, note: "web limit reached" });
+  });
+
+  it("the directive names a comparison of craft approaches as something to answer without the web", async () => {
+    const stream = scripted([[textChunk("ok")]]);
+    await runChatAgentStream(input(), { streamComplete: stream, model: "test-model", seed: 1, skills: [], web: found });
+    const directive = JSON.stringify(stream.mock.calls[0]![0].messages);
+    expect(directive).toContain("which works better, X or Y");
+    // The existing list stays.
+    expect(directive).toContain("how often to post, what makes a hook work, how to film");
+  });
+
   it("starts a new paragraph when the answer comes in a later round than the 'checking' line", async () => {
     // Live 2026-11-30: "…before I give you anything.Two live signals…" — the rounds ran together.
     const stream = scripted([

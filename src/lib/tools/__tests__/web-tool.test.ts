@@ -93,6 +93,21 @@ describe("runWebTool", () => {
     // Measured lookups take 9 to 20 s; two of them plus a qwen4-max skill run (up to ~80 s) must fit in 300 s.
     expect(WEB_TIMEOUT_MS * MAX_WEB_CALLS + 80_000).toBeLessThanOrEqual(180_000);
   });
+
+  // Prod 2026-12-11: a lookup sat out the old 45 s ceiling. 25 s covers the measured 9 to 20 s with margin.
+  it("waits 25 s at most: the fetch's signal is a 25 s timeout", async () => {
+    expect(WEB_TIMEOUT_MS).toBe(25_000);
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const fetch = reply(answered);
+      await runWebTool("web_search", { question: "x" }, { fetch, apiKey: "k" });
+      expect(timeout).toHaveBeenCalledWith(25_000);
+      const [, init] = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]!;
+      expect(init.signal).toBe(timeout.mock.results[0]!.value);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
 });
 
 describe("runWebTool usage ledger", () => {

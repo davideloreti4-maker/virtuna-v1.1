@@ -24,11 +24,13 @@ const log = createLogger({ module: "tools.web" });
 
 export const RESPONSES_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/responses";
 /**
- * One lookup's ceiling. Measured lookups take 9 to 20 s; two in a row plus a qwen4-max skill run (up to
- * about 80 s) and the chat's own rounds must fit inside the chat route's 300 s.
+ * One lookup's ceiling. Measured lookups take 9 to 20 s, so 25 s covers them with margin; two in a row (50 s)
+ * plus a qwen4-max skill run (up to about 80 s) and the chat's own rounds fit well inside the chat route's 300 s.
+ * Was 45 s until prod 2026-12-11: a lookup sat out the whole 45 s, was searched again, and the turn took 71 s. A
+ * lookup that times out (or fails) is now the turn's last (chat-agent-loop.ts, `webFailed`).
  */
-export const WEB_TIMEOUT_MS = 45_000;
-/** Web calls a chat turn may make: each costs up to a minute and tens of thousands of tokens. */
+export const WEB_TIMEOUT_MS = 25_000;
+/** Web calls a chat turn may make: each costs up to 25 s and tens of thousands of tokens. */
 export const MAX_WEB_CALLS = 2;
 /** The answer handed back to the chat model, in characters. */
 export const MAX_ANSWER_CHARS = 4000;
