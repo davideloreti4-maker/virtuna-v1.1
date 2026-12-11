@@ -427,6 +427,20 @@ describe('SideNav — recent threads', () => {
     await screen.findByRole('dialog', { name: 'Why did Tuesday flop' });
     expect(more).toHaveAttribute('data-state', 'open');
   });
+
+  // Classes only, as above. The open menu is modal (the row loses :hover) and its focus is in the portal (no
+  // :focus-visible in the row); on touch the open chat's "…" stays shown: in each case a long title keeps clear of it.
+  it('the title makes room for the "…" while its menu is open, and on touch for the open chat', () => {
+    deskWidth();
+    useBoardStore.setState({ activeThreadId: 't3' });
+    renderNav();
+    const open = screen.getByRole('button', { name: 'Why did Tuesday flop' });
+    const other = screen.getByRole('button', { name: 'Remix the 19x one' });
+    expect(open).toHaveAttribute('aria-current', 'page');
+    expect(open).toHaveClass('group-has-[[data-state=open]]/row:pr-8', 'pointer-coarse:pr-8');
+    expect(other).toHaveClass('group-has-[[data-state=open]]/row:pr-8');
+    expect(other).not.toHaveClass('pointer-coarse:pr-8');
+  });
 });
 
 describe('SideNav — new chat', () => {

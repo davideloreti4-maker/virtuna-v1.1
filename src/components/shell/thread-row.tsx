@@ -44,6 +44,10 @@ export function ThreadRow({
         className={cn(
           "flex h-full min-w-0 flex-1 items-center rounded-lg pl-[11px] pr-2 text-left text-reading font-[480] text-foreground",
           "group-hover/row:pr-8 group-has-[:focus-visible]/row:pr-8",
+          // Clear of the "…" whenever it shows: while its menu is open (modal: the row loses :hover, the focus is in the
+          // menu), and on touch for the open chat, whose "…" stays.
+          "group-has-[[data-state=open]]/row:pr-8",
+          isActive && "pointer-coarse:pr-8",
           SHELL_FOCUS,
         )}
       >
