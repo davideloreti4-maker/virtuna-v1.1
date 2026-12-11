@@ -740,6 +740,26 @@ describe("LibraryScreen — the list", () => {
   });
 });
 
+describe("LibraryScreen — the rows on the ground from 768 (Claude desktop's Recents, item 10)", () => {
+  it("the list's box loses its card from md: no fill, corners, rim or side room; the hairlines between rows stay", () => {
+    const { container } = renderLibrary();
+    const card = container.querySelector('[data-part="table-head"]')!.parentElement!;
+    expect(card).toHaveClass("@container", "md:bg-transparent", "md:rounded-none", "md:shadow-none", "md:px-0");
+    expect(card).not.toHaveClass("md:px-6");
+    // The phone's flat list as before (`LIST_FLAT`).
+    expect(card).toHaveClass("max-md:bg-transparent", "max-md:rounded-none", "max-md:px-0", "max-md:shadow-none");
+    expect(screen.getByRole("list", { name: "Chats" })).toHaveClass("divide-y", "divide-border");
+  });
+
+  it("the saved pieces and the loading rows stand on the same ground", () => {
+    renderLibrary({ filter: "saved" });
+    expect(screen.getByRole("list", { name: "Saved" }).parentElement).toHaveClass("md:bg-transparent", "md:px-0");
+    cleanup();
+    const { container } = renderLibrary({ state: "loading", chats: [] });
+    expect(container.querySelector('[aria-busy="true"]')!.parentElement).toHaveClass("md:bg-transparent", "md:px-0");
+  });
+});
+
 describe("LibraryScreen — Show more", () => {
   it("only while there are older chats", () => {
     renderLibrary({ hasMore: false });

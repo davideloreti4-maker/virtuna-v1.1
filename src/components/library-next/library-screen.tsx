@@ -163,10 +163,20 @@ export function focusAfterRow(more: HTMLElement): () => HTMLElement | null {
  *  `:focus-visible` outline is unlayered and beats a utility (as the answer sheet's heading). */
 const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em", outline: "none" };
 
-/** The card the rows sit in: the drawing's one card, 2 / 16 inside on a phone, 4 / 24 on a desk. Its
- *  own width picks the table's columns (`@container`, `TABLE_GRID`): the sidebar's width varies. */
+/** The box the rows sit in. On a phone Claude's flat list (`LIST_FLAT`). From 768 the rows stand on the ground, as
+ *  Claude desktop's Recents (item 10): no fill, corners, rim or side room; the hairlines between rows stay. Its own
+ *  width picks the table's columns (`@container`, `TABLE_GRID`): the sidebar's width varies (980 inside at 1470). */
 function Card({ children }: { children: React.ReactNode }) {
-  return <div className={cn("@container mt-3 rounded-3xl bg-surface px-4 py-0.5 shadow-[var(--shadow-rest)] md:mt-4 md:px-6 md:py-1", LIST_FLAT)}>{children}</div>;
+  return (
+    <div
+      className={cn(
+        "@container mt-3 rounded-3xl bg-surface px-4 py-0.5 shadow-[var(--shadow-rest)] md:mt-4 md:rounded-none md:bg-transparent md:px-0 md:py-1 md:shadow-none",
+        LIST_FLAT,
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** A sentence in place of the list, and at most one control. Announced: a status, or for the
