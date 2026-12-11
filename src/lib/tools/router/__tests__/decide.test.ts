@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decideRoute, type DecideInput } from "@/lib/tools/router/decide";
 import type { Route } from "@/lib/tools/router/route-schema";
+import { MAX_CARDS } from "@/lib/tools/blocks";
 
 const route = (over: Partial<Route> = {}): Route => ({
   route: "hooks", topic: "meal prep", count: null, source: null, anchor: null, rewrite: false,
@@ -75,9 +76,41 @@ describe("decideRoute", () => {
     expect(d.panel.options[1]!.intent).toEqual({ kind: "chat", ask: "5 hooks about meal prep" });
     expect(JSON.stringify(d.panel)).not.toContain("“”");
     const script = decideRoute(base({ route: route({ route: "script", topic: null, rewrite: true, confidence: 0.6 }), cards }));
-    expect(script.kind === "ask" && script.panel.question).toBe("Rewrite these 2 script lines, or just answer?");
+    expect(script.kind === "ask" && script.panel.question).toBe("Rewrite these 2 scripts, or just answer?");
     const ideas = decideRoute(base({ route: route({ route: "ideas", topic: null, rewrite: true, confidence: 0.6 }), cards }));
     expect(ideas.kind === "ask" && ideas.panel.question).toBe("Rewrite these 2 ideas, or just answer?");
+  });
+  it("a rewrite of a one-card pack speaks of that one card, never of 1 in the plural", () => {
+    const one = [cards[0]!];
+    const panelFor = (skill: "hooks" | "script" | "ideas") => {
+      const d = decideRoute(base({ route: route({ route: skill, topic: null, rewrite: true, confidence: 0.6 }), cards: one }));
+      if (d.kind !== "ask") throw new Error(`expected a panel, got ${d.kind}`);
+      return d.panel;
+    };
+    const hooks = panelFor("hooks");
+    expect(hooks.question).toBe("Rewrite this hook, or just answer?");
+    expect(hooks.options[0]).toMatchObject({ label: "Rewrite it", description: "Rewrites the hook on screen." });
+    expect(hooks.options[0]!.intent).toEqual({ kind: "run", skill: "hooks", topic: "Cook once, eat all week", cards: ["Cook once, eat all week"] });
+    expect(panelFor("script").question).toBe("Rewrite this script, or just answer?");
+    expect(panelFor("script").options[0]!.description).toBe("Rewrites the script on screen.");
+    expect(panelFor("ideas").question).toBe("Rewrite this idea, or just answer?");
+    for (const skill of ["hooks", "script", "ideas"] as const) {
+      const text = JSON.stringify(panelFor(skill));
+      expect(text).not.toMatch(/\b1\b/);
+      expect(text).not.toMatch(/[–—!]/);
+    }
+  });
+  it("a rewrite takes at most MAX_CARDS of the pack, so the panel's count and the run agree", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ id: `c${i + 1}`, line: `Hook line ${i + 1}`, kind: "hook" as const }));
+    const six = ten.slice(0, MAX_CARDS).map((c) => c.line);
+    const asked = decideRoute(base({ route: route({ topic: null, rewrite: true, confidence: 0.6 }), cards: ten }));
+    if (asked.kind !== "ask") throw new Error(`expected a panel, got ${asked.kind}`);
+    expect(asked.panel.question).toBe(`Rewrite these ${MAX_CARDS} hooks, or just answer?`);
+    expect(asked.panel.options[0]!.description).toBe(`Rewrites the ${MAX_CARDS} on screen.`);
+    expect(asked.panel.options[0]!.intent).toMatchObject({ kind: "run", cards: six });
+    expect(decideRoute(base({ route: route({ rewrite: true }), cards: ten }))).toMatchObject({ kind: "run", args: { cards: six } });
+    const armed = decideRoute(base({ armed: "hooks", armedCards: ten.map((c) => c.line), route: null }));
+    expect(armed).toMatchObject({ kind: "run", args: { cards: six } });
   });
   it("uses the only card on screen as the anchor", () => {
     const d = decideRoute(base({ route: route({ topic: null, missing: ["topic"] }), cards: [cards[0]!] }));

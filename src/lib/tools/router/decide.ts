@@ -4,6 +4,7 @@
  * answer and what it already knows, and gets back what happens next. Panel words are written here, by code, so
  * they hold the panel limits (header ≤ 12, a question ending "?", 2–4 options) and never come from a model.
  */
+import { MAX_CARDS } from "@/lib/tools/blocks";
 import type { SkillToolArgs } from "@/lib/tools/skill-dispatch";
 import { isFieldRoute, isGeneratorRoute, type FieldRoute, type GeneratorRoute, type Route } from "./route-schema";
 
@@ -61,8 +62,9 @@ const TOPIC_IN_QUESTION_CAP = 60;
 
 const MAKE: Record<GeneratorRoute, string> = { ideas: "Make ideas", hooks: "Make hooks", script: "Write a script" };
 const NOUN: Record<GeneratorRoute, string> = { ideas: "Ideas", hooks: "Hooks", script: "A script" };
-/** What a pack of each skill's cards is called in a rewrite panel ("Rewrite these 3 hooks"). */
-const PACK_NOUN: Record<GeneratorRoute, string> = { ideas: "ideas", hooks: "hooks", script: "script lines" };
+/** What one card and a pack of each skill's cards are called in a rewrite panel ("Rewrite this hook", "these 3 hooks"). */
+const CARD_NOUN: Record<GeneratorRoute, string> = { ideas: "idea", hooks: "hook", script: "script" };
+const PACK_NOUN: Record<GeneratorRoute, string> = { ideas: "ideas", hooks: "hooks", script: "scripts" };
 
 type PanelOption = RouterPanel["options"][number];
 
@@ -79,7 +81,10 @@ function argsFor(skill: GeneratorRoute, d: DecideInput): SkillToolArgs {
   const r = d.route;
   const card = r?.anchor ? d.cards.find((c) => c.id === r.anchor) : undefined;
   const anchor = d.armedAnchor ?? card?.line;
-  const cards = d.armedCards?.length ? d.armedCards : r?.rewrite && d.cards.length > 0 ? d.cards.map((c) => c.line) : undefined;
+  // A run takes at most MAX_CARDS of a pack (the loop's sanitizeCards): cut here too, so a panel counts what will run.
+  const cards = (
+    d.armedCards?.length ? d.armedCards : r?.rewrite && d.cards.length > 0 ? d.cards.map((c) => c.line) : undefined
+  )?.slice(0, MAX_CARDS);
   // A rewrite of the pack with no topic runs on the pack's first line: the loop refuses a generator call with no topic.
   const topic = r?.topic ?? anchor ?? (d.armed ? (d.lastUserText ?? d.rawAsk) : null) ?? cards?.[0] ?? null;
   const args: SkillToolArgs = {};
@@ -112,11 +117,16 @@ function confirmPanel(skill: GeneratorRoute, args: SkillToolArgs, rawAsk: string
   const pack = args.cards;
   if (pack?.length && !args.anchor && (!args.topic || args.topic === pack[0])) {
     const n = pack.length;
+    const one = n === 1;
     return {
-      question: `Rewrite these ${n} ${PACK_NOUN[skill]}, or just answer?`,
+      question: one ? `Rewrite this ${CARD_NOUN[skill]}, or just answer?` : `Rewrite these ${n} ${PACK_NOUN[skill]}, or just answer?`,
       header: "Next step",
       options: [
-        { label: "Rewrite them", description: `Rewrites the ${n} on screen.`, intent: runIntent(skill, args) },
+        {
+          label: one ? "Rewrite it" : "Rewrite them",
+          description: one ? `Rewrites the ${CARD_NOUN[skill]} on screen.` : `Rewrites the ${n} on screen.`,
+          intent: runIntent(skill, args),
+        },
         justAnswer(rawAsk),
       ],
       other: { kind: "route" },
