@@ -212,13 +212,13 @@ describe('SideNav — places', () => {
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
   });
 
-  it('inside a thread whose row is not on screen (the sidebar hidden, or a thread that is not recent), Home keeps the mark', () => {
+  it('one mark, open or hidden: the hidden sidebar marks the thread as the open one does; a thread that is not recent leaves it on Home', () => {
     useBoardStore.setState({ activeThreadId: 't3' });
     useShellStore.setState({ threadOpen: true });
     useSidebarStore.setState({ isCollapsed: true });
     const { unmount } = renderNav();
-    // The hidden sidebar still holds its rows (inert, 0 wide), so only Home's mark is checked here.
-    expect(within(nav()).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    // Hidden, the sidebar still holds its rows (inert, 0 wide): the same single mark, so nothing changes as it slides.
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Why did Tuesday flop']);
     unmount();
 
     useSidebarStore.setState({ isCollapsed: false });
@@ -408,6 +408,45 @@ describe('SideNav — collapsed: hidden, as Claude desktop\'s', () => {
     expect(nav()).not.toHaveAttribute('inert');
     expect(nav().style.width).toBe('278px');
     expect(document.querySelector('[data-part="desk-strip"]')).toBeNull();
+  });
+
+  it('the rows keep their column, inside the 1px line (277 of 278), open or hidden: nothing reflows as it slides', () => {
+    renderNav();
+    const column = () => nav().firstElementChild as HTMLElement;
+    expect(column().style.width).toBe('277px');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(column().style.width).toBe('277px');
+  });
+
+  it('the focus follows the pressed toggle: shut from the sidebar\'s, it lands on the strip\'s; opened from the strip\'s, on the sidebar\'s', () => {
+    renderNav();
+    const shut = screen.getByRole('button', { name: 'Collapse sidebar' });
+    shut.focus();
+    fireEvent.click(shut);
+    const open = within(strip()!).getByRole('button', { name: 'Expand sidebar' });
+    expect(document.activeElement).toBe(open);
+
+    fireEvent.click(open);
+    expect(strip()).toBeNull();
+    expect(document.activeElement).toBe(within(nav()).getByRole('button', { name: 'Collapse sidebar' }));
+  });
+
+  it('⌘\\ with the focus elsewhere leaves it there, both ways', () => {
+    renderNav(
+      <>
+        <WithShortcuts />
+        <input aria-label="Caption" />
+      </>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Caption' });
+    field.focus();
+    fireEvent.keyDown(window, { key: '\\', metaKey: true });
+    expect(nav()).toHaveAttribute('inert');
+    expect(document.activeElement).toBe(field);
+
+    fireEvent.keyDown(window, { key: '\\', metaKey: true });
+    expect(nav()).not.toHaveAttribute('inert');
+    expect(document.activeElement).toBe(field);
   });
 });
 

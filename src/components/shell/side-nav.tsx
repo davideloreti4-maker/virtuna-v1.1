@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { GearSix, Plus, SidebarSimple, SignOut } from "@phosphor-icons/react";
@@ -128,11 +128,12 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
     .filter((thread, index) => index === 0 || Boolean(thread.title?.trim()))
     .slice(0, RECENT_LIMIT);
   // Inside a thread the thread's own row is the current thing, not Home: two highlights said two
-  // things (review 2026-11-23; the reference marks the thread only). Only while that row is on
-  // screen to be marked: while the sidebar is hidden, or for a thread that is not among the recent
-  // ones, Home keeps the mark, so something always says where the creator is.
+  // things (review 2026-11-23; the reference marks the thread only). Only while that row is listed:
+  // for a thread that is not among the recent ones, Home keeps the mark, so something always says
+  // where the creator is. Hidden or open alike: the hidden sidebar still holds its rows, so its one
+  // mark stays put while it slides.
   const chatOnScreen = threadOpen && pathname === "/home";
-  const inThread = chatOnScreen && !collapsed && recent.some((thread) => thread.id === activeThreadId);
+  const inThread = chatOnScreen && recent.some((thread) => thread.id === activeThreadId);
 
   // Home is the way out of a chat, as in the drawer (`drawer-rows.tsx`'s `leaveChat`): a chat is shown
   // AT /home, so the link alone went nowhere and the creator stayed in the chat. Elsewhere Home is the
@@ -157,11 +158,26 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   const accountPlatform = platformIdOf(profile?.account?.platform);
   const accountHandle = profile?.account?.handle ?? null;
 
-  const collapseButton = (
+  // Two toggles: the sidebar's own, and the strip's while it is hidden. A press on the focused one moves the focus
+  // to the other once the sidebar has shut or opened (the pressed one is then inert, or gone). Only then: ⌘\ or a
+  // press that did not hold the focus leaves the focus where it is.
+  const navToggle = useRef<HTMLButtonElement>(null);
+  const stripToggle = useRef<HTMLButtonElement>(null);
+  const focusOtherToggle = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusOtherToggle.current) return;
+    focusOtherToggle.current = false;
+    (collapsed ? stripToggle : navToggle).current?.focus();
+  }, [collapsed]);
+  const toggleButton = (ref: React.RefObject<HTMLButtonElement | null>) => (
     <IconButton
+      ref={ref}
       surface="quiet"
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      onClick={toggle}
+      onClick={(event) => {
+        focusOtherToggle.current = document.activeElement === event.currentTarget;
+        toggle();
+      }}
     >
       <SidebarSimple size={18} aria-hidden />
     </IconButton>
@@ -179,14 +195,15 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
           !collapsed && "border-r border-border",
         )}
       >
-        {/* Its own width, so the rows do not reflow while the sidebar slides shut. */}
-        <div className="flex h-full w-[278px] shrink-0 flex-col gap-0.5 px-[7px]">
+        {/* Its own width, so the rows do not reflow while the sidebar slides shut: the sidebar's inside its 1px line
+            (Claude's rows run 7 to 270 of its 278). From the constant, so the two cannot drift. */}
+        <div style={{ width: SIDE_NAV_WIDTH - 1 }} className="flex h-full shrink-0 flex-col gap-0.5 px-[7px]">
           {/* Brand */}
           <div className="mb-2 flex h-[38px] items-center justify-between pl-2.5">
             <Link href="/" aria-label="Attila home" className={cn("flex h-[34px] items-center rounded-lg text-foreground", SHELL_FOCUS)}>
               <MavenLogo size={16} wordmark="maven" />
             </Link>
-            {collapseButton}
+            {toggleButton(navToggle)}
           </div>
 
           {/* New chat */}
@@ -338,10 +355,10 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
         </div>
       </nav>
       {collapsed && (
-        // Claude desktop keeps its toggle in the title bar when the sidebar is shut: here a 44 strip over the
-        // page's top-left, holding only the toggle (the rest of the strip lets taps through).
+        // Claude desktop keeps its toggle in the title bar when the sidebar is shut: here a 44-tall box at the
+        // page's top-left, only as wide as the toggle and its 7 inset; the page beside and under it takes taps as usual.
         <div data-part="desk-strip" className="fixed left-0 top-0 z-[var(--z-sidebar)] hidden h-11 items-center pl-[7px] md:flex">
-          {collapseButton}
+          {toggleButton(stripToggle)}
         </div>
       )}
     </>
