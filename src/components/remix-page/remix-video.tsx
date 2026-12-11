@@ -50,7 +50,7 @@ export function SourceTile({ model, size }: { model: RemixPageModel; size: "desk
             aria-hidden
             onLoadedMetadata={(e) => clipMeasured(srcOf(e), e.currentTarget.duration)}
             onLoadedData={(e) => clipLoaded(srcOf(e))}
-            onPause={(e) => clipPaused(srcOf(e))}
+            onPause={(e) => clipPaused(srcOf(e), e.currentTarget.ended)}
             onPlaying={(e) => clipPlaying(srcOf(e))}
             onError={(e) => clipFailed(srcOf(e))}
             className={cn("absolute inset-0 block h-full w-full", TILE_CROP)}

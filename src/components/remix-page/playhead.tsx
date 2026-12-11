@@ -22,7 +22,9 @@ import type { RemixPageBeat, RemixPageMedia } from "@/lib/remix/page-model";
  *   entered; the clock never waits for it.
  * - A clip the browser refuses to play (`play()` rejected) or pauses on its own while the clock plays (iOS off screen,
  *   Low Power Mode) is "refused": its window shows the still flipbook, and the element is left alone, until it plays
- *   again (asked on the next window entry, or a tap on play).
+ *   again (asked on the next window entry, a tap on play, or a tap on a row or its still inside the window: a tap is
+ *   a user gesture, the moment iOS allows it, so that one is asked inside the tap). A clip that plays to its natural
+ *   end pauses with `ended` set: that is not a refusal, its last frame stays.
  */
 
 interface Clock {
@@ -72,7 +74,7 @@ interface RemixPlayhead {
   /** The clips' windows on the clock: a clip that failed has none, a measured length replaces the prediction. */
   windows: readonly ClipWindow[];
   playing: boolean;
-  /** To `t`, playing from there (a row plays from its beat). */
+  /** To `t`, playing from there (a row plays from its beat); inside a tap, a clip held paused there is asked to play. */
   seek(t: number): void;
   toggle(): void;
   /** The tile's clip element, to be read (the pinned player copies its picture), never moved. */
@@ -83,8 +85,11 @@ interface RemixPlayhead {
   /** The clip the browser refused or paused while the clock played; its window shows stills until it plays again. */
   refused: string | null;
   clipLoaded(url: string | null): void;
-  /** The element paused: refused, unless the page paused it (the clock stopped, or the time left the clip). */
-  clipPaused(url: string | null): void;
+  /**
+   * The element paused: refused, unless the page paused it (the clock stopped, or the time left the clip) or the clip
+   * played to its end (`ended`).
+   */
+  clipPaused(url: string | null, ended?: boolean): void;
   /** The element plays: whatever was refused about this clip is over. */
   clipPlaying(url: string | null): void;
   clipMeasured(url: string | null, duration: number): void;
@@ -163,13 +168,6 @@ export function RemixPlayheadProvider({
     return () => cancelAnimationFrame(frame);
   }, [playing, clock, durationS]);
 
-  const seek = useCallback(
-    (t: number) => {
-      clock.set(Math.min(Math.max(0, t), Math.max(0, durationS)));
-      setPlaying(true);
-    },
-    [clock, durationS],
-  );
   const toggle = useCallback(() => setPlaying((p) => !p), []);
 
   // The clips: the element, what has loaded, measured and failed. The element in state re-runs the effects that drive
@@ -204,11 +202,33 @@ export function RemixPlayheadProvider({
   const active = useSyncExternalStore(clock.subscribe, getActive, getActive);
 
   // Read when the element's own `pause` event arrives, after the render that follows the page's own reasons to pause.
+  // A clip that reached its own end pauses too (with `ended` set): not a refusal.
   const clipPaused = useCallback(
-    (url: string | null) => {
-      if (url && playing && windowAt(windows, clock.get())?.url === url) setRefused(url);
+    (url: string | null, ended = false) => {
+      if (url && !ended && playing && windowAt(windows, clock.get())?.url === url) setRefused(url);
     },
     [playing, windows, clock],
+  );
+
+  // A row or its still was tapped. The clock goes there and plays. When the element already holds the clip of that
+  // window and it is held paused (refused, or played to its end), it is asked to play here, inside the tap: the user
+  // gesture iOS waits for. Nothing the effects below watch may change (same clip, already playing), so they would not
+  // ask, and an effect runs after the tap.
+  const seek = useCallback(
+    (t: number) => {
+      const time = Math.min(Math.max(0, t), Math.max(0, durationS));
+      clock.set(time);
+      setPlaying(true);
+      const el = videoRef.current;
+      const w = windowAt(windows, time);
+      if (!el || !w || el.getAttribute("src") !== w.url || !(el.paused || refused === w.url)) return;
+      el.currentTime = Math.max(0, time - w.start);
+      Promise.resolve(el.play()).catch((err: unknown) => {
+        if ((err as { name?: string } | null)?.name === "AbortError") return;
+        if (el.getAttribute("src") === w.url) setRefused(w.url);
+      });
+    },
+    [clock, durationS, windows, refused],
   );
   const clipPlaying = useCallback((url: string | null) => setRefused((r) => (r !== null && r === url ? null : r)), []);
 

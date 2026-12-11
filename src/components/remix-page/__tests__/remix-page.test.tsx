@@ -396,17 +396,39 @@ describe("the verdict card's actions", () => {
 });
 
 describe("the version switch", () => {
-  it("'Version 2 of 3' with previous and next; none with one version", () => {
+  it("'3 versions written for you', named 'Version 2 of 3', with previous and next; none with one version", () => {
     const onVersion = vi.fn();
     renderView(model({ version: 1, card: tomCard(1) }), { onVersion });
-    expect(screen.getByText("Version 2 of 3")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Next version" }));
+    const group = screen.getByRole("group", { name: "Version 2 of 3" });
+    expect(within(group).getByText("3 versions written for you")).toHaveClass("text-meta", "text-foreground-secondary");
+    expect(screen.queryByText("Version 2 of 3")).toBeNull();
+    fireEvent.click(within(group).getByRole("button", { name: "Next version" }));
     expect(onVersion).toHaveBeenLastCalledWith(2);
-    fireEvent.click(screen.getByRole("button", { name: "Previous version" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Previous version" }));
     expect(onVersion).toHaveBeenLastCalledWith(0);
     cleanup();
     renderView(model({ card: tomCard(0), answer: SILENT }), { onVersion });
-    expect(screen.queryByText(/^Version \d of \d$/)).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Version/ })).toBeNull();
+    expect(screen.queryByText(/versions written for you/)).toBeNull();
+  });
+
+  it("the position as dots between the chevrons: the current one ink, the others the grey, 6 wide and 6 apart", () => {
+    renderView(model({ version: 1, card: tomCard(1) }), { onVersion: () => {} });
+    const group = screen.getByRole("group", { name: "Version 2 of 3" });
+    const dots = [...group.querySelectorAll<HTMLElement>('[data-part="version-dot"]')];
+    expect(dots).toHaveLength(3);
+    expect(dots.map((d) => d.classList.contains("bg-foreground"))).toEqual([false, true, false]);
+    expect(dots.map((d) => d.classList.contains("bg-foreground-secondary"))).toEqual([true, false, true]);
+    for (const dot of dots) expect(dot).toHaveClass("size-1.5", "rounded-full");
+    const row = dots[0]!.parentElement!;
+    expect(row).toHaveClass("gap-1.5");
+    expect(row).toHaveAttribute("aria-hidden", "true");
+    // Between the chevrons.
+    const [prev, next] = within(group).getAllByRole("button");
+    expect(prev).toHaveAccessibleName("Previous version");
+    expect(next).toHaveAccessibleName("Next version");
+    expect(prev!.nextElementSibling).toBe(row);
+    expect(row.nextElementSibling).toBe(next);
   });
 
   it("the first and the last version go no further", () => {
@@ -425,7 +447,8 @@ describe("timing that was never read", () => {
     expect(within(main).queryByText("Beat by beat")).toBeNull();
     expect(within(main).queryByText("Why it went viral")).toBeNull();
     // Another version changes nothing here but the actions: no switch.
-    expect(within(main).queryByText(/^Version \d of \d$/)).toBeNull();
+    expect(within(main).queryByRole("group", { name: /^Version/ })).toBeNull();
+    expect(within(main).queryByText(/versions written for you/)).toBeNull();
     expect(within(main).queryByRole("button", { name: "Next version" })).toBeNull();
   });
 
@@ -522,6 +545,39 @@ describe("the playhead: one clock leads", () => {
       expect(video).toHaveAttribute("src", "/f/c5.mp4");
       await waitFor(() => expect(play.mock.calls.length).toBeGreaterThan(asked));
       fireEvent.loadedData(video);
+      expect(video.style.opacity).toBe("1");
+    });
+
+    it("a clip that plays to its natural end is not refused: its last frame stays", () => {
+      vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+      renderView(model());
+      fireEvent.click(rowsOf()[2]!);
+      const video = videos()[0]!;
+      fireEvent.loadedData(video);
+      expect(video.style.opacity).toBe("1");
+      // The browser pauses a clip that reached its end, with `ended` already true, while the clock still plays.
+      Object.defineProperty(video, "ended", { configurable: true, value: true });
+      fireEvent.pause(video);
+      fireEvent(video, new Event("ended"));
+      expect(video.style.opacity).toBe("1");
+    });
+
+    it("a tap on a row or its still inside a refused window asks play() again, inside the tap", async () => {
+      const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValueOnce(refusal()).mockResolvedValue(undefined);
+      renderView(model());
+      fireEvent.click(rowsOf()[2]!); // Payoff, 9 s: the c4 window, refused
+      const video = videos()[0]!;
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      fireEvent.loadedData(video);
+      expect(video.style.opacity).toBe("0");
+      // A tap is a user gesture: the moment iOS lets it play. Asked in the click itself, not after a render.
+      fireEvent.click(line(rowsOf()[2]!, "yours")!);
+      expect(play).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole("button", { name: "Play from 0:09" }));
+      expect(play).toHaveBeenCalledTimes(3);
+      // It plays: the clip is the picture again.
+      fireEvent.playing(video);
       expect(video.style.opacity).toBe("1");
     });
 
@@ -667,6 +723,20 @@ describe("phone", () => {
     expect(pinned.querySelector("canvas")).not.toBeNull();
   });
 
+  it("the pinned player has no play mark over its picture, paused or playing; the beat and its progress stay", () => {
+    setWidth(390);
+    scrolledPast();
+    renderView(model(), { startAt: 10 });
+    const pinned = () => document.querySelector<HTMLElement>('[data-remix="pinned"]')!;
+    expect(within(pinned()).getByRole("button", { name: "Play" })).toBeInTheDocument();
+    expect(pinned().querySelector('[data-part="mark"]')).toBeNull();
+    fireEvent.click(within(pinned()).getByRole("button", { name: "Play" }));
+    expect(within(pinned()).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(pinned().querySelector('[data-part="mark"]')).toBeNull();
+    expect(pinned()).toHaveTextContent("Payoff");
+    expect(pinned().querySelector(".bg-track")).not.toBeNull();
+  });
+
   it("no rows, no pinned player", () => {
     setWidth(390);
     scrolledPast();
@@ -696,23 +766,23 @@ describe("RemixPage: the model from the network", () => {
   it("asks for the version in the address, and for none when there is none", async () => {
     const fetchMock = stubRoute();
     render(<RemixPage blueprintId={TOM_BLUEPRINT_ID} initialVersion={null} />);
-    await screen.findByText("Version 3 of 3");
+    await screen.findByRole("group", { name: "Version 3 of 3" });
     expect(String(fetchMock.mock.calls[0]![0])).toBe(`/api/remix/page/${TOM_BLUEPRINT_ID}`);
     cleanup();
     render(<RemixPage blueprintId={TOM_BLUEPRINT_ID} initialVersion={1} />);
-    await screen.findByText("Version 2 of 3");
+    await screen.findByRole("group", { name: "Version 2 of 3" });
     expect(String(fetchMock.mock.calls[1]![0])).toBe(`/api/remix/page/${TOM_BLUEPRINT_ID}?v=1`);
   });
 
   it("the switch replaces ?v= (no history) and shows the other version's lines", async () => {
     const fetchMock = stubRoute();
     render(<RemixPage blueprintId={TOM_BLUEPRINT_ID} initialVersion={1} />);
-    await screen.findByText("Version 2 of 3");
+    await screen.findByRole("group", { name: "Version 2 of 3" });
     expect(line(rowsOf()[3]!, "yours")).toHaveTextContent("Brand new Le Creuset! Let's go!");
     fireEvent.click(screen.getByRole("button", { name: "Next version" }));
     expect(router.replace).toHaveBeenCalledWith(`/remix/${TOM_BLUEPRINT_ID}?v=2`, { scroll: false });
     expect(router.push).not.toHaveBeenCalled();
-    await screen.findByText("Version 3 of 3");
+    await screen.findByRole("group", { name: "Version 3 of 3" });
     expect(String(fetchMock.mock.calls.at(-1)![0])).toBe(`/api/remix/page/${TOM_BLUEPRINT_ID}?v=2`);
     expect(line(rowsOf()[3]!, "yours")).toHaveTextContent("Brand new Whisk! Let's go!");
   });
@@ -730,7 +800,7 @@ describe("RemixPage: the model from the network", () => {
     render(<RemixPage blueprintId={TOM_BLUEPRINT_ID} initialVersion={null} />);
     expect(await screen.findByText("Couldn't load this remix.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByText("Version 3 of 3");
+    await screen.findByRole("group", { name: "Version 3 of 3" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("Couldn't load this remix.")).toBeNull();
   });
@@ -746,7 +816,7 @@ describe("RemixPage: the model from the network", () => {
   it("the production page's verdict card: Film it only", async () => {
     stubRoute();
     render(<RemixPage blueprintId={TOM_BLUEPRINT_ID} initialVersion={null} />);
-    await screen.findByText("Version 3 of 3");
+    await screen.findByRole("group", { name: "Version 3 of 3" });
     expect(within(verdictCard()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Film it"]);
   });
 });

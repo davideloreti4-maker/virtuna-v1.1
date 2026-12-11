@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { PHONE_TOP_PX } from "@/components/result/first-block";
-import { PlayMark, RADIUS, SHADOW, TILE, TILE_CROP } from "@/components/result/player";
+import { RADIUS, SHADOW, TILE, TILE_CROP } from "@/components/result/player";
 import { PHONE_BAND } from "@/components/shell/band";
 import type { RemixPageModel } from "@/lib/remix/page-model";
 import { cn } from "@/lib/utils";
@@ -106,8 +106,9 @@ function MirrorFrame({ fallback }: { fallback: string | null }) {
 
 /**
  * Phone, once the video card has scrolled away (the result's `CompactPlayer`, pinned the same way): the picture
- * small (62 wide, the compact tile; it plays and pauses the page's clock), the beat under the clock and the
- * original's progress through the beats. Nothing the rows below already say, and no numbers.
+ * small (62 wide, the compact tile; it plays and pauses the page's clock, with no mark over it, paused or playing:
+ * polish round 1, item 6), the beat under the clock and the original's progress through the beats. Nothing the rows
+ * below already say, and no numbers.
  */
 export function PinnedPlayer({ model }: { model: RemixPageModel }) {
   const lit = useLitBeat();
@@ -129,11 +130,6 @@ export function PinnedPlayer({ model }: { model: RemixPageModel }) {
           <span className={cn("absolute inset-0 overflow-hidden bg-surface-sunken", RADIUS.compact, SHADOW.compact)}>
             <MirrorFrame fallback={beat.still ?? model.source.cover} />
           </span>
-          {!playing && (
-            <span className="absolute inset-0 flex items-center justify-center">
-              <PlayMark size="compact" />
-            </span>
-          )}
         </button>
         <div className="min-w-0 flex-1">
           <p className="text-ui font-semibold text-foreground">{beat.name}</p>
