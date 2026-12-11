@@ -23,6 +23,7 @@ import {
   useSaveCreatorProfile,
   useSaveName,
   useYou,
+  withAccountAction,
   youKeys,
 } from "../use-you";
 
@@ -450,8 +451,8 @@ describe("useConnectAccount", () => {
 
 const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const account = (n: number, primary: boolean) => ({ id: ID(n), platform: "tiktok" as const, handle: `nia.tests.${n}`, primary, picture: null });
-/** Three accounts as the server lists them: the primary first, then the others oldest first (1, 2, 3). */
-const PAGE3: YouPage = { accounts: [account(1, true), account(2, false), account(3, false)], followers: 12400, read: null };
+/** Three accounts as the server lists them: the primary first, then the others oldest first (1, 2, 3); the primary is current. */
+const PAGE3: YouPage = { accounts: [account(1, true), account(2, false), account(3, false)], currentAccountId: ID(1), followers: 12400, read: null };
 /** The page's accounts as "n" or "n*" (the primary), in its order. */
 const marks = (page = client.getQueryData<YouPage>(youKeys.page)) => page!.accounts.map((a) => `${a.id.slice(-1)}${a.primary ? "*" : ""}`);
 const page = () => client.getQueryData<YouPage>(youKeys.page)!;
@@ -502,6 +503,36 @@ function accountServer(start: YouPage = PAGE3) {
 /** The page, read by `useYou` (as You does), with both actions. */
 const withPage = () =>
   renderHook(() => ({ you: useYou(), makePrimary: useMakePrimary(), disconnect: useDisconnectAccount() }), { wrapper });
+
+describe("withAccountAction: the current account's line", () => {
+  // The second account is current (a picked audience built from it), with its own followers.
+  const PICKED: YouPage = { ...PAGE3, currentAccountId: ID(2), followers: 3100 };
+
+  it("Disconnect of the current account: the first account left is current, its followers unknown", () => {
+    const next = withAccountAction(PICKED, { kind: "disconnect", id: ID(2) });
+    expect(marks(next)).toEqual(["1*", "3"]);
+    expect(next.currentAccountId).toBe(ID(1));
+    expect(next.followers).toBeNull();
+  });
+
+  it("Disconnect of the primary while another account is current: the line stays", () => {
+    const next = withAccountAction(PICKED, { kind: "disconnect", id: ID(1) });
+    expect(marks(next)).toEqual(["2*", "3"]);
+    expect(next.currentAccountId).toBe(ID(2));
+    expect(next.followers).toBe(3100);
+  });
+
+  it("Make primary on the current account keeps its followers; on another, they are unknown", () => {
+    expect(withAccountAction(PICKED, { kind: "primary", id: ID(2) })).toMatchObject({ currentAccountId: ID(2), followers: 3100 });
+    expect(withAccountAction(PICKED, { kind: "primary", id: ID(3) })).toMatchObject({ currentAccountId: ID(2), followers: null });
+  });
+
+  it("a page cached without currentAccountId: the primary counts as current", () => {
+    const old = { accounts: PAGE3.accounts, followers: 12400, read: null } as unknown as YouPage;
+    expect(withAccountAction(old, { kind: "disconnect", id: ID(1) })).toMatchObject({ currentAccountId: ID(2), followers: null });
+    expect(withAccountAction(old, { kind: "disconnect", id: ID(3) }).followers).toBe(12400);
+  });
+});
 
 describe("useMakePrimary", () => {
   it("PATCHes is_primary on that account; the mark moves and the account goes first at once, its followers unknown until read again", async () => {

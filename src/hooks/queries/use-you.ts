@@ -2,7 +2,7 @@
 
 /**
  * use-you — the You page's requests (plan 2026-11-24-you). `useYou` reads `GET /api/you`: the
- * accounts, the primary one's followers and what Attila read. Its own key, `["you", …]`. Below it:
+ * accounts, the current one's followers and what Attila read. Its own key, `["you", …]`. Below it:
  * the saves and the account actions.
  *
  * The saves change the shared entries (`["profile","creator-profile"]`, `["profile","current"]`)
@@ -261,21 +261,30 @@ export interface AccountAction {
 /**
  * The page once `action` has gone through, by the server's rules: the primary listed first
  * (`listConnectedAccounts`), and a primary that leaves hands the mark to the oldest remaining account,
- * which is the first of the others (`deleteConnectedAccount`). The followers are the primary's: unknown
- * once the mark moves, until the page is read again. On a page that already shows it, it changes nothing.
+ * which is the first of the others (`deleteConnectedAccount`). The followers are the current account's
+ * (`currentAccountId`, the last-picked audience's, else the primary):
+ *
+ * - Make primary on the current account keeps them. On another account they are unknown until the page
+ *   is read again: the current account may follow the mark (no picked account) or stay (a picked one).
+ * - Disconnect of the current account hands "current" to the first account left, as the server's rule
+ *   would, with the followers unknown; of any other account, the line stays as it is.
+ *
+ * On a page that already shows it, it changes nothing.
  */
 export function withAccountAction(page: YouPage, { kind, id }: AccountAction): YouPage {
   const target = page.accounts.find((a) => a.id === id);
   if (!target) return page;
+  // As You labels the line: the page's current account, the primary when it names none (a page cached
+  // before the field existed).
+  const isCurrent = id === (page.currentAccountId ?? page.accounts.find((a) => a.primary)?.id);
   if (kind === "primary") {
     if (target.primary && page.accounts[0] === target) return page;
     const rest = page.accounts.filter((a) => a !== target).map((a) => (a.primary ? { ...a, primary: false } : a));
-    return { ...page, accounts: [{ ...target, primary: true }, ...rest], followers: target.primary ? page.followers : null };
+    return { ...page, accounts: [{ ...target, primary: true }, ...rest], followers: isCurrent ? page.followers : null };
   }
   const rest = page.accounts.filter((a) => a !== target);
-  return target.primary
-    ? { ...page, accounts: rest.map((a, i) => (a.primary === (i === 0) ? a : { ...a, primary: i === 0 })), followers: null }
-    : { ...page, accounts: rest };
+  const accounts = target.primary ? rest.map((a, i) => (a.primary === (i === 0) ? a : { ...a, primary: i === 0 })) : rest;
+  return isCurrent ? { ...page, accounts, currentAccountId: accounts[0]?.id ?? null, followers: null } : { ...page, accounts };
 }
 
 /** The account actions out, in one client. */

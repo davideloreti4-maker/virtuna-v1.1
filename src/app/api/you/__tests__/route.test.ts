@@ -33,6 +33,8 @@ const fake = vi.hoisted(() => {
     authCalls: 0,
     tables: {} as Record<string, Row[]>,
     failOn: null as string | null,
+    /** A finer failOn: any query this answers true for fails. */
+    failIf: null as null | ((q: Query) => boolean),
     queries: [] as Query[],
   };
   const columnOf = (path: string) => path.split("->>")[0]!;
@@ -43,7 +45,7 @@ const fake = vi.hoisted(() => {
     return value && typeof value === "object" ? ((value as Row)[key] ?? null) : null;
   };
   const run = (q: Query) => {
-    if (state.failOn === q.table) return { data: null, error: { message: "connection reset by peer" } };
+    if (state.failOn === q.table || state.failIf?.(q)) return { data: null, error: { message: "connection reset by peer" } };
     const items = q.columns.split(",").map((s) => s.trim()).filter(Boolean).map((item) => {
       const m = /^(?:(\w+):)?(\w+)(?:->>(\w+))?$/.exec(item);
       if (!m) throw new Error(`stand-in: cannot read select item "${item}"`);
@@ -143,6 +145,7 @@ beforeEach(() => {
   fake.state.authCalls = 0;
   fake.state.tables = { connected_accounts: [], account_snapshots: [], audiences: [], user_settings: [] };
   fake.state.failOn = null;
+  fake.state.failIf = null;
   fake.state.queries = [];
 });
 afterEach(() => {
@@ -230,7 +233,7 @@ describe("GET /api/you", () => {
 
   it("with no account: no followers, no snapshot read", async () => {
     const body = await (await (await load(true))()).json();
-    expect(body).toMatchObject({ accounts: [], followers: null });
+    expect(body).toMatchObject({ accounts: [], currentAccountId: null, followers: null });
     expect(fake.state.queries.some((q) => q.table === "account_snapshots")).toBe(false);
   });
 
@@ -245,13 +248,14 @@ describe("GET /api/you", () => {
     const connected = await (await (await load(true))()).json();
     expect(connected).toEqual({
       accounts: [{ id: id(1), platform: "tiktok", handle: "nia.tests1", primary: true, picture: null }],
+      currentAccountId: id(1),
       followers: 12400,
       read: null,
     });
 
     fake.state.tables.connected_accounts = [];
     fake.state.tables.account_snapshots = [];
-    expect(await (await (await load(true))()).json()).toEqual({ accounts: [], followers: null, read: null });
+    expect(await (await (await load(true))()).json()).toEqual({ accounts: [], currentAccountId: null, followers: null, read: null });
   });
 
   it("what Attila read: the newest audience linked to the primary account that has a persona", async () => {
@@ -312,7 +316,7 @@ describe("GET /api/you", () => {
     fake.state.user = { id: ME, is_anonymous: true };
     const res = await (await load(true))();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ accounts: [], followers: null, read: null });
+    expect(await res.json()).toEqual({ accounts: [], currentAccountId: null, followers: null, read: null });
   });
 
   describe("the follower line and the read follow the current account (the last-picked audience's)", () => {
@@ -333,6 +337,7 @@ describe("GET /api/you", () => {
         { id: id(1), platform: "tiktok", handle: "nia.tests1", primary: true, picture: null },
         { id: id(2), platform: "instagram", handle: "nia.tests2", primary: false, picture: null },
       ]);
+      expect(body.currentAccountId).toBe(id(2));
       expect(body.followers).toBe(3100);
       expect(body.read).toMatchObject({ contentDescription: "Makes thing 2.", handle: "nia.tests2" });
     });
@@ -340,6 +345,7 @@ describe("GET /api/you", () => {
     it("a target audience, or General: the primary's", async () => {
       fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: id(103) }];
       const target = await (await (await load(true))()).json();
+      expect(target.currentAccountId).toBe(id(1));
       expect(target.followers).toBe(12400);
       expect(target.read.contentDescription).toBe("Makes thing 1.");
 
@@ -363,6 +369,19 @@ describe("GET /api/you", () => {
     it("no primary flagged: the oldest account's", async () => {
       fake.state.tables.connected_accounts = [account(1), account(2, { platform: "instagram" })];
       expect((await (await (await load(true))()).json()).followers).toBe(12400);
+    });
+
+    it("the rule's own account read fails while the page's does not: the page's first account, no error", async () => {
+      fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: id(102) }];
+      // Only the current-account rule selects connection_method; the page's own list does not.
+      fake.state.failIf = (q) => q.table === "connected_accounts" && q.columns.includes("connection_method");
+      const res = await (await load(true))();
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.accounts).toHaveLength(2);
+      expect(body.currentAccountId).toBe(id(1));
+      expect(body.followers).toBe(12400);
+      expect(body.read.contentDescription).toBe("Makes thing 1.");
     });
   });
 

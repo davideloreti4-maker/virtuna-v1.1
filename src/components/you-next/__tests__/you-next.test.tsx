@@ -175,6 +175,31 @@ describe("YouNext", () => {
     expect(screen.queryByText(/synced/)).toBeNull();
   });
 
+  it("the line names the current account (the last-picked audience's), not the primary; the Primary mark stays", async () => {
+    server.you = {
+      accounts: [
+        { id: "00000000-0000-4000-8000-000000000001", platform: "tiktok", handle: "nia.tests", primary: true },
+        { id: "00000000-0000-4000-8000-000000000002", platform: "instagram", handle: "nia.cooks", primary: false },
+      ],
+      currentAccountId: "00000000-0000-4000-8000-000000000002",
+      followers: 3100,
+      read: { contentDescription: "Budget meal prep for students.", context: null, handle: "nia.cooks", readAt: null },
+    };
+    renderYou();
+    await ready();
+    expect(screen.getByRole("button", { name: /^Edit name and photo: Nia Test @nia\.cooks · 3\.1K followers/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /@nia\.tests · / })).toBeNull();
+    const primaryRow = screen.getByText("@nia.tests").closest("li")!;
+    expect(within(primaryRow).getByText("Primary")).toBeInTheDocument();
+    expect(screen.getAllByText("Primary")).toHaveLength(1);
+  });
+
+  it("a page that names no current account: the line names the primary", async () => {
+    renderYou();
+    await ready();
+    expect(screen.getByRole("button", { name: /^Edit name and photo: Nia Test @nia\.tests · 12\.4K followers/ })).toBeInTheDocument();
+  });
+
   it("a fact saves alone, the row shows it, and it survives the refetch", async () => {
     renderYou();
     await ready();

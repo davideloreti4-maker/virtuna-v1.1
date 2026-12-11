@@ -46,6 +46,11 @@ export interface YouRead {
 export interface YouPage {
   /** Primary first, then oldest. Empty: no account connected. */
   accounts: YouAccount[];
+  /**
+   * The account `followers` and `read` belong to (one of `accounts`), so the page labels its follower
+   * line with that account's handle, not the primary's. Null: no account connected.
+   */
+  currentAccountId: string | null;
   /** The current account's latest follower count, or null. */
   followers: number | null;
   /** Null with accounts listed: connected, not read yet. */
@@ -135,7 +140,9 @@ export async function readYouPage(supabase: SupabaseClient, userId: string): Pro
     picture: text(row.avatar_url),
   }));
   // Matched by id in this page's own list, so the follower line and read only ever use a listed account.
-  const current = accounts.find((a) => a.id === resolved?.id) ?? null;
+  // The resolver answers null when its own list read fails; this page's list did not, so its first
+  // account (the primary, else the oldest) is the same rule's answer.
+  const current = accounts.find((a) => a.id === resolved?.id) ?? accounts[0] ?? null;
   const [followers, read] = await Promise.all([followersOf(db, userId, current), readOf(db, userId, current)]);
-  return { accounts, followers, read };
+  return { accounts, currentAccountId: current?.id ?? null, followers, read };
 }
