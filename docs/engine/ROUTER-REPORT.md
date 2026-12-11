@@ -24,7 +24,8 @@ Everything below is behind two flags (`docs/ENV.md`).
   a model call to a generator, or an `emit_card` of a hook set, idea set or script, is refused.
 - **`ask_user`**: the chat model's own question panel. It has 1 to 3 questions, each with 2 to 4 options and a header
   of at most 12 characters; the app adds "Other" with a text field. The panel is stored on the turn and survives a
-  reload. The answer comes back as a structured reply, and the call plus the answer are replayed to the model.
+  reload. The answer comes back as a structured reply, and the call plus the answer are replayed to the model while
+  `ask_user` is offered (under the router).
 - **The ask-back panel UI** (`src/components/thread-next/ask-panel.tsx`) follows Claude's own panel: a phone and a
   desktop layout, number keys, Skip, and a one-line record once answered.
 
@@ -37,8 +38,13 @@ Everything below is behind two flags (`docs/ENV.md`).
 - **`read_creator`**: a handle's recent posts, their usual and their outliers.
 - **Limits on all three:** one live call a turn, never on an anonymous turn, and at most 20 calls a UTC day across
   the platform. The cap is a Postgres table with an atomic function that fails closed (migration
-  `20261211090000_chat_live_tool_cap.sql`, applied to production). A 120 s deadline and Stop reach the Apify runs.
-  The spend lands on the creator's usage meter.
+  `20261211090000_chat_live_tool_cap.sql`, applied to production).
+- **Deadline and Stop:** a 120 s deadline and Stop reach the Apify runs of `read_video` and `read_creator`. They do
+  **not** reach `find_videos`: its gather pipeline takes no signal on either platform (TikTok is the default), so
+  Stop is checked only before the pipeline starts and its runs end at their own waits (41 s measured). See open item
+  4.
+- **Spend:** an ok answer is marked delivered, so its spend counts on the creator's usage meter; a failed answer's
+  spend never does. Apify's own share most likely reaches that meter as $0 today (open item 5).
 
 ## 2. The router check (Task 3)
 
@@ -72,7 +78,7 @@ measured). Section 4 and open item 2 show what the call costs inside the app.
 | 2 | "what makes a hook work in the first second?" | **Pass.** The router said chat (0.95). The answer came with a library Sources row, a teardown card and the chips "Give me ideas" and "Write hooks". No run. | `s2-question-1440.png`, `s2-question-reshoot-390.png` |
 | 3 | "maybe something about morning routines?" | **Pass.** The router said ideas at 0.6, so the panel opened. It asked whether to make ideas about "morning routines" or just answer, with Make ideas, Just answer and Other. Tapping Make ideas ran ideas on "morning routines" with no router call (4 idea cards). | `s3-panel-390.png`, `s3-panel-1440.png`, `s3-ideas-390.png`, `s3-ideas-1440.png` |
 | 4 | after 3: "turn the second one into a script" | **Pass.** The router ran script (0.94), grounded on idea 2's exact line; the script's hook beat is that line. | `s4-script-390.png`, `s4-script-1440.png` |
-| 5 | "ideas for my bakery, and how often should I post?" | **Fail (UI).** The router ran ideas (0.9) and the closing round answered the question first, in two sentences, then one line about the cards. That text is saved, but the new look never draws it (section 6, item 1). The creator sees 4 idea cards and no answer. | `s5-mixed-1440.png`, `s5-mixed-390.png` |
+| 5 | "ideas for my bakery, and how often should I post?" | **Fail (UI).** The router ran ideas (0.9) and the closing round answered the question first, in two sentences, then three sentences about the ideas. That text is saved, but the new look never draws it (section 6, item 1). The creator sees 4 idea cards and no answer. | `s5-mixed-1440.png`, `s5-mixed-390.png` |
 | 6 | "help me plan my content for next week. Ask me what you need to know first." | **Pass.** The chat model called `ask_user` with three questions (niche, volume, goal). The panel was answered with the first option each, and the next answer used all three picks: a 4-video tech plan aimed at reach. | `s6-panel-1440.png`, `s6-panel-390.png`, `s6-answer-1440.png`, `s6-answer-390.png` |
 | 7 | a public TikTok video's link + "why did this work?" | **Pass (library path).** The chat model said it was reading the video and called `read_video`. The step line "Read the video" showed; the video was in the library, so the call took about 1 s and spent nothing. The answer quotes the video's opening rule, its fake-out and its reveal, with its views and multiplier. | `s7-read-1440.png`, `s7-read-390.png` |
 | 8 | reload after 3 and after 6 | **Pass.** After a reload, both viewports show each answered panel as its one-line record ("Next step: Make ideas"; the three picks of step 6) and no open panel. | `s8a-reload-390.png`, `s8a-reload-1440.png`, `s8b-reload-1440.png`, `s8b-reload-390.png` |
@@ -80,8 +86,9 @@ measured). Section 4 and open item 2 show what the call costs inside the app.
 Notes on the walk:
 - **The first ask for step 6 got no panel.** "help me plan my content for next week" was answered straight away with a
   5-post plan built from web pages and the library (2 min 18 s to the first word). The model did not call `ask_user`:
-  it took the niche from the account's setup instead, which the prompt allows ("never ask what the profile already
-  answers"). The run in the table used the ask with "Ask me what you need to know first".
+  it took the niche from the account's setup instead. The tool's description allows that: use it only when "nothing
+  you have (their profile, the chat summary, earlier turns) already answers it". The run in the table used the ask
+  with "Ask me what you need to know first".
 - **The panel mounts twice** (the Task 7 deferred item, now seen in a real thread). The live turn folds into history
   0.35 s after the router panel first draws, and 1.5 s after the model's panel. The panel is drawn anew, its 150 ms
   entry animation plays a second time, and a draft typed in Other during that window is lost: one was typed 63 ms
@@ -157,7 +164,8 @@ and 2,105, 1,456 and 2,020 ms for the three skill asks.
     the rest goes inside the route was not measured: a new connection on every turn is the likely part.
   - See open item 2.
 
-**An earlier flags-off run** was made on a worse network (round trip 180 to 820 ms, average 409 ms). It is not used
+**An earlier flags-off run** was made on a worse network (round trip 182 to 662 ms, average 409 ms, saved before
+that run). It is not used
 above. Skill asks took 14.9, 9.6 and 6.5 s to `dispatch`; questions took 34.4, 85.4 and 18.3 s to the first token.
 
 ## 5. Live tools and Apify spend
@@ -200,8 +208,9 @@ The walk made no live Apify call. Its one `read_video` was a library hit, and th
    flag on (section 4).
 
    Two causes, measured in part:
-   - **The network.** From this machine, the round trip to DashScope's international endpoint was 180 to 820 ms
-     during the walk and 177 ms during the timing runs. On the slow network a bare router call took 3.6 s on a new
+   - **The network.** From this machine, the round trip to DashScope's international endpoint was 182 to 662 ms
+     (average 409 ms) in the one ping saved during the walk period; unsaved pings at other times read up to 824 ms.
+     During the timing runs it was 176 to 185 ms. On the slow network a bare router call took 3.6 s on a new
      connection and about 1.0 s on a reused one. At 177 ms it took 1.5 s on a new connection and 1.0 to 1.3 s on a
      reused one.
    - **The route.** Inside the route the call took about 0.4 to 0.8 s more than bare. Where that time goes was not
@@ -217,22 +226,32 @@ The walk made no live Apify call. Its one `read_video` was a library hit, and th
    answer still came. The log does not say why the card was refused. It may be the Task 4 deferred item:
    `emit_card` still lists the hook set, idea set and script recipes in router mode, and refuses them when called.
 
+4. **`find_videos` has no deadline or Stop of its own** (build ledger, Task 10 deferred). Its gather pipeline takes no
+   signal, so once it starts neither the 120 s live-tool deadline nor Stop reaches its Apify runs, on TikTok or
+   Instagram. Runs end at their own waits: 41 s measured on TikTok; on Instagram the profile runs inside are cut at
+   their own 25 s budget.
+5. **Apify spend most likely reaches the meter as $0.** This is pre-existing: the cost ledger reads a run's cost the
+   moment it ends, before Apify fills it in for pay-per-event actors. In Task 11 the `usage_costs` rows for the
+   Instagram hashtag actor were $0 on 3 of 3 runs and the profile actor $0 on 6 of 7, while Apify itself billed
+   $0.052 and $0.0026. So `find_videos` (and most likely the other Apify tools) counts on the creator's meter at
+   less than it cost.
+
 **Carried from the build (deferred minors marked "fix before merge" in the build ledger):**
 
-4. The one-card rewrite panel says "Rewrite these 1 script lines" (`decide.ts` `confirmPanel`): plural copy for one
+6. The one-card rewrite panel says "Rewrite these 1 script lines" (`decide.ts` `confirmPanel`): plural copy for one
    card, and a script card is not "script lines".
-5. `argsFor` should cap a rewrite pack at 6 cards, so the panel never offers to rewrite more cards than will run.
-6. Stop during the router wait is not seen without a reported disconnect. Fix: a checkpoint right after the router
+7. `argsFor` should cap a rewrite pack at 6 cards, so the panel never offers to rewrite more cards than will run.
+8. Stop during the router wait is not seen without a reported disconnect. Fix: a checkpoint right after the router
    call returns in the chat route.
-7. A `read_video` library hit should need at least one beat sentence; a row with none should take the live path.
+9. A `read_video` library hit should need at least one beat sentence; a row with none should take the live path.
 
 **From the plan:**
 
-8. Instagram search: wired. The probe passed and the second live check wrote 4 rows. It runs on the free plan's
+10. Instagram search: wired. The probe passed and the second live check wrote 4 rows. It runs on the free plan's
    first page only.
-9. TikTok profiles: `read_creator` read 20 TikTok posts live in Task 10. The 60 s cut for a hung or empty profile run
+11. TikTok profiles: `read_creator` read 20 TikTok posts live in Task 10. The 60 s cut for a hung or empty profile run
    was not measured against a missing account.
-10. `source` in the router's schema stays unused until Part 4 builds the evidence map (`v1` to `v6`).
+12. `source` in the router's schema stays unused until Part 4 builds the evidence map (`v1` to `v6`).
 
 ## 7. Deviations from the spec
 
