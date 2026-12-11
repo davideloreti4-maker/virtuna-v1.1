@@ -29,17 +29,17 @@ export type { HomeSkillId } from "./skill-chips";
  * Presentational: the composer draws the field and hands it in, and the container (`home-next.tsx`)
  * reads the greeting's name, the chats and the sidebar's state.
  *
- *   phone                                desktop (beside the sidebar)
+ *   phone                                desktop (beside the sidebar; Claude desktop's new chat, item 10)
  *   (≡) ················ (new chat)     (none: the sidebar)
- *   (face) Good morning, Nia.            the face, then the greeting, centred
- *   ┌ [1 Find | 2 Plan | 3 Post] ──────┐ the same card, in the field's 720
- *   │ ◎ Explore · what it does       ›  │
+ *   (face) Good morning, Nia.            the face, then the greeting, centred, about 310 down an 860 window
+ *   ┌ [1 Find | 2 Plan | 3 Post] ──────┐ the field, 720 wide, in the page (not docked), 24 under the greeting
+ *   │ ◎ Explore · what it does       ›  │ the card, 28 under the field, in the field's 720
  *   │ ⟲ Remix · what it does         ›  │  a row arms its skill: the card becomes it
  *   └──────────────────────────────────┘
  *   Proven videos to remix · Discover ›  the same row, in the field's 720
- *   (no Recent on a phone)               Recent only while the sidebar is the rail
+ *   (no Recent on a phone)               Recent only while the sidebar is hidden
  *   ───────── the dock (sticky, at the bottom of the screen, no ground: the page passes under) ─────────
- *   the field                            the field, 720 wide
+ *   the field                            (from md the field is the third line above, by `order`; the DOM is the phone's)
  *
  * The phone's Home is the Claude app's new chat (owner 2026-12-10): its top bar (the menu's glass button at the
  * left, New chat at the right, no title: the greeting is the heading), and one screen that does not scroll
@@ -155,6 +155,16 @@ const DOCK = "pointer-events-none sticky bottom-0 z-[1] -mx-4 -mt-5 px-2 pt-5 pb
 /** Home's dock on a phone, where the page does not scroll: placed over the screen's foot, out of the page's
  *  flow, so the field opening for typing (one row to two) covers the page's foot instead of squeezing it. */
 const HOME_DOCK_PHONE = "max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:mx-0 max-md:mt-0";
+/** Home's dock from md (item 10, Claude desktop's new chat): in the page's flow, not docked, and put between the
+ *  greeting and the card by `order` (the page's own box is `md:contents`, so its parts and the dock share one column).
+ *  The DOM stays the phone's: a keyboard meets the card before the field there (accepted, spec §3.5). */
+const HOME_DOCK_DESK = "md:static md:-order-1";
+/** The page's top from md: the greeting's capitals about 310 down an 860 window (Claude #03's "Welcome" at 313.5), less
+ *  on a shorter one. The greeting's 40 line starts at the column's top (its capitals 7 into it): 120 over half the
+ *  window, at most 300. With the face above it (56 and its 16) 72 less, so the greeting stands where it stands without
+ *  one. Tuned in the browser (plan Task 7). */
+const HOME_TOP = "md:pt-[clamp(40px,calc(50vh-120px),300px)]";
+const HOME_TOP_FACE = "md:pt-[clamp(40px,calc(50vh-192px),228px)]";
 /** The room the phone's Home keeps under its page for the field at rest (the closed field's one 52 row, the dock's
  *  8 under it and 12 of air above it), so the carousel's last row is never under the field. */
 const HOME_DOCK_ROOM = "max-md:pb-[72px]";
@@ -339,7 +349,8 @@ export function HomeScreen({
       </div>
     );
   }
-  // The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
+  // The global h1 tracking is unlayered and beats a utility: set inline (from md an important class beats it: Claude
+  // desktop's regular greeting, -0.02em). On a phone the size
   // follows the screen (22 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines
   // on a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold.
   // The size is the width a 26-character greeting needs across the page, so a usual name stays on one line; a
@@ -347,7 +358,7 @@ export function HomeScreen({
   // 390 phone).
   const heading = (
     <h1
-      className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-4xl md:leading-10 ${
+      className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-4xl md:leading-10 md:font-normal md:tracking-[-0.02em]! ${
         firstRun
           ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)] md:text-center"
           : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)] text-center"
@@ -363,24 +374,28 @@ export function HomeScreen({
       {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu at the left, New chat at the right, no
           title (the greeting is the heading). */}
       {opener && <PlaceTopBar leading={opener} trailing={trailing} />}
-      <div className="mx-auto flex w-full max-w-[1012px] flex-1 flex-col px-4 max-md:min-h-0">
-        {/* The page: everything but the field, scrolling under the dock. It grows, so the dock sits at
-            the bottom of the screen when the page is shorter than it. On a phone it starts in the band
-            the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
-            not in a row of its own above it (owner 2026-12-09). */}
-        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun ? FIRST_RUN_PAGE : HOME_PAGE)}>
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-[1012px] flex-1 flex-col px-4 max-md:min-h-0 md:pb-12",
+          face || firstRun ? HOME_TOP_FACE : HOME_TOP,
+        )}
+      >
+        {/* The page: everything but the field. On a phone it grows, so the dock sits at the bottom of the screen
+            when the page is shorter than it, and it starts in the band the shell keeps free. From md it draws no box
+            (`md:contents`): its parts and the dock are items of the column above, ordered greeting, field, card. */}
+        <div data-part="page" className={cn("flex flex-1 flex-col md:contents max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun ? FIRST_RUN_PAGE : HOME_PAGE)}>
           {/* The first run: its face (the build ring round the picture, a button that opens the build sheet) above
               the greeting from md up, as the face is. */}
           {firstRun ? (
-            <div data-part="face" className="mb-4 hidden justify-center md:flex">
+            <div data-part="face" className="mb-4 hidden justify-center md:-order-2 md:flex">
               {firstRun.face}
             </div>
           ) : (
-            face && <FaceBlock face={face} className="max-md:mt-4" />
+            face && <FaceBlock face={face} className="max-md:mt-4 md:-order-2" />
           )}
           {/* On a phone 16 under the top bar (the picture's 16 when it is there). No line under the greeting
               (owner 2026-12-10: "remove the earned line"); in the first run, its status line. */}
-          <div data-part="head" className={cn("flex items-center gap-3 px-1 md:mt-0", (firstRun || !face) && "mt-4")}>
+          <div data-part="head" className={cn("flex items-center gap-3 px-1 md:-order-2 md:mb-4 md:mt-0", (firstRun || !face) && "mt-4")}>
             {/* Phone: the greeting alone, centred (owner 2026-12-11: "center the headline"). The creator's picture
                 stood beside it (owner 2026-12-09) until, under the top bar's two round buttons, it read as a second
                 top bar (owner 2026-12-11: "a doubled top navigation ... make this better and clean"); Profile is in
@@ -402,11 +417,11 @@ export function HomeScreen({
           </div>
 
           {/* The first run's first Test card, in the carousel's place, under the greeting (the v6 board). */}
-          {firstRun && <div className="peer mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]">{firstRun.card}</div>}
+          {firstRun && <div className="peer mt-6 md:mx-auto md:mt-1 md:w-full md:max-w-[720px]">{firstRun.card}</div>}
 
           {/* Every skill, by stage, under the greeting, scrolling with the page; from md up in the
               field's 720. It stays while the "/" list is open: that opens over the field. */}
-          {guide(firstRun ? `mt-4 md:mx-auto md:mt-4 md:max-w-[720px] ${SKILLS_UNDER_TASK_TIGHT}` : "mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
+          {guide(firstRun ? `mt-4 md:mx-auto md:mt-4 md:max-w-[720px] ${SKILLS_UNDER_TASK_TIGHT}` : "mt-6 md:mx-auto md:mt-1 md:max-w-[720px]")}
 
           {/* The remix carousel (owner 2026-11-26), in the field's column. On a phone it takes the room left above
               the field, its cards sized to it (`CAROUSEL_FIT`). Not in the first run: its card is in its place. */}
@@ -441,7 +456,7 @@ export function HomeScreen({
             under the field on a phone fading out to the page's foot, so no card shows sharp there and no
             line shows (`ScrollEdge`). Taps outside the field go through to the page. `data-keyboard-dock`: a tap
             on the field brings the keyboard up without Safari panning the page (use-keyboard-viewport). */}
-        <div data-part="dock" data-keyboard-dock="" className={cn(DOCK, HOME_DOCK_PHONE)}>
+        <div data-part="dock" data-keyboard-dock="" className={cn(DOCK, HOME_DOCK_PHONE, HOME_DOCK_DESK)}>
           <div className="pointer-events-auto relative mx-auto mt-2 w-full max-w-[720px]">
             {/* A quiet line over the field when given (the first run's "Confirm your email"). */}
             {aboveField}
