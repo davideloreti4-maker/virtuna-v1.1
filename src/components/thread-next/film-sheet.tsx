@@ -96,6 +96,9 @@ function ThePlan({ plan }: { plan: readonly FilmPlanRow[] }) {
 /** Rows between two beats: a hairline, 12 each side. */
 const BEAT = "border-t border-border/60 py-3 first:border-t-0 first:pt-2 last:pb-0";
 
+/** Both sheets' title, and their key in the desktop side panel (`useAdoptDetail`: the card's copy after the fold opens it again). */
+export const FILM_TITLE = "How to film it";
+
 export function FilmSheet({
   notes,
   open,
@@ -113,7 +116,7 @@ export function FilmSheet({
     <AnswerSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="How to film it"
+      title={FILM_TITLE}
       returnFocus={returnFocus}
       headingAside={<QuietCopyButton label="Copy plan" copied={copied} onCopy={copy} />}
     >
@@ -278,7 +281,7 @@ export function RemixFilmSheet({
     <AnswerSheet
       open={open}
       onOpenChange={onOpenChange}
-      title="How to film it"
+      title={FILM_TITLE}
       returnFocus={returnFocus}
       headingAside={<QuietCopyButton label="Copy plan" copied={copied} onCopy={pending ? undefined : copy} />}
     >

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { WHY_MAX, pickLine, usableWhy, type PickRow } from "@/lib/thread-next/pick-line";
+import { WHY_MAX, pickIndex, pickLine, usableWhy, type PickRow } from "@/lib/thread-next/pick-line";
 
 const REASON = "It dares a friend by name, so you wait to hear why.";
 
@@ -204,5 +204,25 @@ describe("pickLine", () => {
 
   it("two rows ranked first: the first of them on the card", () => {
     expect(pickLine([row(2, "B."), row(1, REASON), row(1, "Other first.")])).toBe(`Attila would post hook 2. ${REASON}`);
+  });
+});
+
+// The card's "Pick" tag (skill cards redesign, owner 2026-12-10) marks the row the line names, and only while
+// there is a line: the two can never disagree.
+describe("pickIndex", () => {
+  it("the 0-based place of the row the line names", () => {
+    expect(pickIndex([row(2, "B."), row(1, REASON), row(3, "C.")])).toBe(1);
+    expect(pickLine([row(2, "B."), row(1, REASON), row(3, "C.")])).toBe(`Attila would post hook 2. ${REASON}`);
+  });
+
+  it("null whenever there is no line: one hook, every row simulated, no usable reason, no rank", () => {
+    expect(pickIndex([row(1, REASON)])).toBeNull();
+    expect(pickIndex([row(1, REASON, true), row(2, "B.", true)])).toBeNull();
+    expect(pickIndex([row(1, "ok."), row(2, REASON)])).toBeNull();
+    expect(pickIndex([{ simulated: false }, { simulated: false }])).toBeNull();
+  });
+
+  it("the picked row itself tested, the others not: still its place (the card shows its number there, not the tag)", () => {
+    expect(pickIndex([row(1, REASON, true), row(2, "B.")])).toBe(0);
   });
 });

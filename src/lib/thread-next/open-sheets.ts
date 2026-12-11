@@ -12,6 +12,12 @@
  * unmounts); the composer reads `anySheetOpen` and listens (`subscribeOpenSheets`). Module state, on
  * purpose: one page, and the sheets and the composer are far apart in the tree.
  *
+ * Only the layers count: the bottom sheet and the dialog. A sheet docked in the desktop side panel
+ * (owner 2026-12-10; `side-panel.ts`) does not report itself: the panel is not modal and can stay open
+ * for minutes while the creator works in the thread, so a fold that waited for it could wait for as
+ * long, and every follow-up held behind that fold with it. The fold runs under it instead, and the
+ * turn's persisted copy takes the panel's detail up again in the same commit (`side-panel.ts`, "the fold").
+ *
  * No React.
  */
 
