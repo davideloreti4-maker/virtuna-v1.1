@@ -4,6 +4,8 @@ import { Bell, CaretLeft, CreditCard, LockOpen, Shield, X } from "@phosphor-icon
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import { WHITE_SHEET, WhopCheckout } from "@/components/checkout/whop-checkout";
+import { FLOP_TO_VIRAL } from "@/components/marketing/attila/flop-to-viral-data";
+import { handleOf } from "@/components/marketing/attila/ledger-data";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
@@ -14,14 +16,17 @@ import { FUNNEL_V3_RETURN_PATH } from "@/lib/funnel-v3/return";
 import { trialTimeline } from "@/lib/funnel-v3/timeline";
 import { lockedPrice, V3_WORDS } from "@/lib/funnel-v3/words";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
-import { readPickedPlan } from "@/lib/paywall/picked-plan";
-import { getPlan, type Plan } from "@/lib/pricing";
+import { isPickedPlanId, readPickedPlan, writePickedPlan } from "@/lib/paywall/picked-plan";
+import { getPlan, PLANS, usageLabel, type PaidPlanId, type Plan } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
+import { FADE_IN } from "./fade";
 import type { PreparedCheckout, usePrepared } from "./use-prepared";
 
 const W = V3_WORDS.checkout;
-type Prepared = Pick<ReturnType<typeof usePrepared>, "checkout" | "prepareCheckout" | "renewCheckout">;
+type Prepared = Pick<ReturnType<typeof usePrepared>, "checkout" | "plan" | "prepareCheckout" | "renewCheckout">;
+/** The plans the charge row offers: the landing's plan cards' (every paid plan pricing offers). */
+const PICKABLE = PLANS.filter((p) => isPickedPlanId(p.id));
 type Pay = "email" | "card";
 
 /**
@@ -64,13 +69,19 @@ const TITLE = "mt-2 mb-6 text-[28px] leading-[33px] font-bold tracking-[-0.03em]
  * steps, the step in the address (`pay`, the flow's). Phone: a bottom sheet over the dimmed screen; ≥ 1024 px: a
  * centred dialog. Radix's dialog traps focus and closes on Esc, the scrim, or Close (`onClose`).
  *
- * - Step 1 (`email`): the dated trial timeline, the email, Continue (dimmed until `cleanEmail` reads it). Continue hands
- *   the clean email to the flow (`onEmail`), which keeps it, writes the lead and opens step 2 at once.
+ * - Step 1 (`email`): the dated trial timeline, the Sierra case card, the email, Continue (dimmed until `cleanEmail`
+ *   reads it). Continue hands the clean email to the flow (`onEmail`), which keeps it, writes the lead and opens step 2
+ *   at once. The timeline's charge row names the plan, with "Change": the plans open under the row; a pick closes them,
+ *   shows at once, is kept (`writePickedPlan`) and prepares a checkout for it (`renewCheckout(plan)`); the card step
+ *   waits for that checkout when it is not back yet.
  * - Step 2 (`card`): Whop's form for the prepared session, step 1's email in it and locked. "Change email" (`onCard`)
  *   is step 2's Back.
- * - The plan is the prepared checkout's, else the one picked on the landing, else Creator. A refused trial
- *   (`trialApplied: false`, an account that used its $1) shows no $1 timeline: the plan's price in the modal's words.
- * - `checkout_open` once per opening; one `funnel_step` (`checkout_email` / `checkout_card`) per step shown.
+ * - The plan is the one picked in this sheet, else the prepared checkout's, else the one being prepared, else the one
+ *   picked on the landing, else Creator. A refused trial (`trialApplied: false`, an account that used its $1) shows no
+ *   $1 timeline and no plan choice: the plan's price in the modal's words.
+ * - `checkout_open` once per opening, with the plan shown then; one `funnel_step` (`checkout_email` /
+ *   `checkout_card`) per step shown. `checkout_paid` carries the paid session's plan.
+ * - Each step fades in when it shows (`FADE_IN`).
  */
 export function CheckoutSheet({
   pay,
@@ -91,7 +102,16 @@ export function CheckoutSheet({
   onPaid(): void;
 }) {
   const [picked] = useState(() => readPickedPlan(browserStorage("local"))?.plan ?? "starter");
-  const planId = prepared.checkout?.planId ?? picked;
+  // A plan picked in the charge row: shown at once, while its checkout is being prepared.
+  const [chosen, setChosen] = useState<PaidPlanId | null>(null);
+  const planId = chosen ?? prepared.checkout?.planId ?? prepared.plan ?? picked;
+  const { renewCheckout } = prepared;
+  const pickPlan = (id: PaidPlanId) => {
+    if (id === planId) return;
+    setChosen(id);
+    writePickedPlan(browserStorage("local"), { plan: id, annual: false });
+    void renewCheckout(id);
+  };
   const content = useRef<HTMLDivElement>(null);
   const latest = useRef(answers);
   useEffect(() => {
@@ -155,11 +175,13 @@ export function CheckoutSheet({
             </IconButton>
           </DialogClose>
         </div>
-        {pay === "email" ? (
-          <EmailStep answers={answers} plan={getPlan(planId)} refused={prepared.checkout?.trialApplied === false} onEmail={onEmail} />
-        ) : (
-          <CardStep email={answers.email} prepared={prepared} planId={planId} takeRenewal={takeRenewal} onPaid={onPaid} />
-        )}
+        <div key={pay} className={FADE_IN}>
+          {pay === "email" ? (
+            <EmailStep answers={answers} plan={getPlan(planId)} refused={prepared.checkout?.trialApplied === false} onEmail={onEmail} onPlan={pickPlan} />
+          ) : (
+            <CardStep email={answers.email} prepared={prepared} planId={planId} takeRenewal={takeRenewal} onPaid={onPaid} />
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -167,12 +189,92 @@ export function CheckoutSheet({
 
 const ICONS = [LockOpen, Bell, CreditCard] as const;
 
-function EmailStep({ answers, plan, refused, onEmail }: { answers: FunnelV3Answers; plan: Plan; refused: boolean; onEmail(email: string): void }) {
+/**
+ * The one real case (F7): @meals.with.sierra's same hook posted twice, the 2M post first (it went up first), the 604
+ * one after; the @ and the counts read from the landing's data. Nothing about Attila's read of it (illustrative there).
+ */
+function CaseCard() {
+  const { hit, flop } = FLOP_TO_VIRAL;
+  return (
+    <div className="mt-6 flex items-center gap-3 rounded-3xl bg-surface-sunken p-2 pr-4">
+      <div className="flex shrink-0 gap-1">
+        {[hit, flop].map((run) => (
+          // eslint-disable-next-line @next/next/no-img-element -- the landing's own stills (public/landing/vs), already sized
+          <img key={run.url} src={run.still} alt="" loading="lazy" decoding="async" className="h-[60px] w-[34px] rounded-lg object-cover" />
+        ))}
+      </div>
+      <div className="flex min-w-0 flex-col">
+        <p className="text-ui font-[640] text-foreground">{V3_WORDS.locked.pair.title}</p>
+        <p className="text-meta text-foreground-secondary">{W.proof.views(hit.views, flop.views)}</p>
+        <p className="text-meta text-foreground-secondary">{W.proof.by(handleOf(hit))}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The plans under the charge row: a radio group of buttons, as the goal cards (a native radio's arrow keys would pick,
+ * and a pick closes the list and prepares a checkout). Tab reaches each plan; Enter or Space picks it.
+ */
+function PlanList({ id, plan, onPick }: { id: string; plan: Plan; onPick(id: PaidPlanId): void }) {
+  return (
+    <div id={id} role="radiogroup" aria-label={W.plans} className="mt-3 overflow-hidden rounded-2xl border border-border">
+      {PICKABLE.map((p) => {
+        const on = p.id === plan.id;
+        return (
+          <button
+            key={p.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onPick(p.id)}
+            className="flex w-full items-center gap-3 border-t border-border px-3.5 py-3 text-left outline-none first:border-t-0 hover:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--focus-ring)]"
+          >
+            <span
+              aria-hidden
+              className={cn("size-[22px] shrink-0 rounded-full bg-surface", on ? "border-[7px] border-foreground" : "border-[1.5px] border-foreground-muted")}
+            />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="text-ui font-[640] text-foreground">{p.name}</span>
+                <span className="text-ui font-[560] tabular-nums text-foreground">{`${p.price}${p.priceSuffix}`}</span>
+              </span>
+              <span className="text-meta text-foreground-secondary">{usageLabel(p)}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function EmailStep({
+  answers,
+  plan,
+  refused,
+  onEmail,
+  onPlan,
+}: {
+  answers: FunnelV3Answers;
+  plan: Plan;
+  refused: boolean;
+  onEmail(email: string): void;
+  onPlan(id: PaidPlanId): void;
+}) {
   const id = useId();
+  const listId = `${id}-plans`;
   const [raw, setRaw] = useState(answers.email ?? "");
   const email = cleanEmail(raw);
+  const [plans, setPlans] = useState(false);
+  const change = useRef<HTMLButtonElement>(null);
   // The browser's day and locale: the sheet opens only after a press, so this never renders on the server.
-  const rows = trialTimeline(new Date(), plan, answers.noAccount === true);
+  const rows = trialTimeline(new Date(), plan);
+  const pick = (p: PaidPlanId) => {
+    // Focus back on Change before the list (and the pressed plan in it) goes.
+    change.current?.focus();
+    setPlans(false);
+    onPlan(p);
+  };
   return (
     <form
       noValidate
@@ -198,7 +300,8 @@ function EmailStep({ answers, plan, refused, onEmail }: { answers: FunnelV3Answe
               const Icon = ICONS[i]!;
               const last = i === rows.length - 1;
               return (
-                <li key={r.title} className="flex gap-3">
+                // By place: the charge row's title changes with the plan, and its Change keeps focus.
+                <li key={i} className="flex gap-3">
                   <span aria-hidden className="flex w-7 flex-none flex-col items-center">
                     <span
                       className={cn(
@@ -210,18 +313,38 @@ function EmailStep({ answers, plan, refused, onEmail }: { answers: FunnelV3Answe
                     </span>
                     {last ? null : <span className="my-1 w-0.5 flex-1 rounded-full bg-border" />}
                   </span>
-                  <span className={last ? "flex flex-1 flex-col pt-[3px]" : "flex flex-1 flex-col pb-5 pt-[3px]"}>
+                  <div className={last ? "flex min-w-0 flex-1 flex-col pt-[3px]" : "flex min-w-0 flex-1 flex-col pb-5 pt-[3px]"}>
                     <span className="text-meta font-[560] text-foreground-secondary">{r.when}</span>
-                    <span className="mt-0.5 text-title font-[640] text-foreground">{r.title}</span>
+                    {last ? (
+                      <span className="mt-0.5 flex items-center justify-between gap-3">
+                        <span className="text-title font-[640] text-foreground">{r.title}</span>
+                        {/* 44 tall, laid out in the title's 22: it reaches up into the date's empty right side. */}
+                        <button
+                          ref={change}
+                          type="button"
+                          aria-label={W.changeLabel}
+                          aria-expanded={plans}
+                          aria-controls={plans ? listId : undefined}
+                          onClick={() => setPlans((open) => !open)}
+                          className="-mr-2 -mt-[15px] -mb-[7px] h-11 shrink-0 rounded-lg px-2 text-ui font-[560] text-foreground-secondary outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
+                        >
+                          {W.change}
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 text-title font-[640] text-foreground">{r.title}</span>
+                    )}
                     <span className="mt-0.5 text-ui text-foreground-secondary">{r.line}</span>
-                  </span>
+                    {last && plans ? <PlanList id={listId} plan={plan} onPick={pick} /> : null}
+                  </div>
                 </li>
               );
             })}
           </ol>
+          <CaseCard />
         </>
       )}
-      <label htmlFor={id} className="mt-7 block text-meta font-[560] text-foreground-secondary">
+      <label htmlFor={id} className={cn("block text-meta font-[560] text-foreground-secondary", refused ? "mt-7" : "mt-6")}>
         {W.emailLabel}
       </label>
       <input

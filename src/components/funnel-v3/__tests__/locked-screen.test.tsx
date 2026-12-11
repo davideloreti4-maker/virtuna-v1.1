@@ -25,7 +25,8 @@ const prepared = (over: Record<string, unknown> = {}) => ({
 const PAYMENT_FAILED = "The payment didn't go through. Nothing was charged.";
 const SESSION_FAILED = "Something went wrong on our side. Try again.";
 const PREPARING = "Getting your trial ready";
-const buttons = () => screen.getAllByRole("button", { name: /Build my audience for \$1/ }) as HTMLButtonElement[];
+const BUILD = "Build my audience";
+const buttons = () => screen.getAllByRole("button", { name: BUILD }) as HTMLButtonElement[];
 
 /** Each sentence sits over a button (the action's own), with only the other sentences between them. */
 const overAButton = (text: string) =>
@@ -48,8 +49,10 @@ describe("LockedScreen", () => {
     expect(screen.getByText("Your latest post")).toBeTruthy();
     expect(screen.getByText("First Test: see your result")).toBeTruthy();
     expect(screen.getByText("Built on 10,283,914 analyzed videos")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Build my audience for $1" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("3-day trial, then $49/mo. Cancel anytime.").length).toBeGreaterThan(0);
+    // The price once, in the line under the button, $1 first; none in the button.
+    expect(buttons().length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /\$/ })).toBeNull();
+    expect(screen.getAllByText("$1 for 3 days, then $49/mo. Cancel anytime.").length).toBeGreaterThan(0);
     expect(screen.getByText("Example")).toBeTruthy();
     expect(screen.getByText("2M views")).toBeTruthy();
     expect(screen.getByText("Posted first")).toBeTruthy();
@@ -85,14 +88,24 @@ describe("LockedScreen", () => {
     render(<LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={p as never} notice={null} onBuild={() => {}} />);
     expect(p.prepareCheckout).toHaveBeenCalled();
     expect(screen.getAllByRole("button", { name: "Get Creator for $49/mo" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Your account has already used its $1 trial — Creator is $49/mo.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Your account has already used its $1 trial. Creator is $49/mo.").length).toBeGreaterThan(0);
   });
 
   it("before the checkout is prepared, the price is the plan picked on the landing's", () => {
     writePickedPlan(localStorage, { plan: "pro", annual: false });
     render(<LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={prepared({ checkout: null, checkoutState: "pending" }) as never} notice={null} onBuild={() => {}} />);
-    expect(screen.getAllByRole("button", { name: "Build my audience for $1" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("3-day trial, then $99/mo. Cancel anytime.").length).toBeGreaterThan(0);
+    expect(buttons().length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$1 for 3 days, then $99/mo. Cancel anytime.").length).toBeGreaterThan(0);
+  });
+
+  it("a plan picked in the sheet shows while its checkout is being prepared, over the pick read when the screen showed", () => {
+    writePickedPlan(localStorage, { plan: "starter", annual: false });
+    const ui = (over: Record<string, unknown>) => <LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={prepared(over) as never} notice={null} onBuild={() => {}} />;
+    const { rerender } = render(ui({}));
+    expect(screen.getAllByText("$1 for 3 days, then $49/mo. Cancel anytime.").length).toBeGreaterThan(0);
+    rerender(ui({ checkout: null, checkoutState: "pending", plan: "studio" }));
+    expect(screen.getAllByText("$1 for 3 days, then $499/mo. Cancel anytime.").length).toBeGreaterThan(0);
+    expect(screen.queryByText("$1 for 3 days, then $49/mo. Cancel anytime.")).toBeNull();
   });
 
   it("a failed payment's sentence; a failed session's sentence and retry", () => {
@@ -104,7 +117,7 @@ describe("LockedScreen", () => {
     expect(screen.getAllByText(SESSION_FAILED).length).toBeGreaterThan(0);
     expect(overAButton(SESSION_FAILED)).toBe(true);
     p.prepareCheckout.mockClear();
-    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
+    fireEvent.click(buttons()[0]!);
     expect(p.retry).toHaveBeenCalled();
     // The checkout that could not be prepared without a session is prepared again with it.
     expect(p.prepareCheckout).toHaveBeenCalled();
@@ -115,7 +128,7 @@ describe("LockedScreen", () => {
     const onBuild = vi.fn();
     const p = prepared();
     render(<LockedScreen answers={{ goal: "grow", noAccount: true }} prepared={p as never} notice={null} onBuild={onBuild} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
+    fireEvent.click(buttons()[0]!);
     expect(onBuild).toHaveBeenCalledTimes(1);
     expect(p.retry).not.toHaveBeenCalled();
     expect(screen.queryByText(PREPARING)).toBeNull();

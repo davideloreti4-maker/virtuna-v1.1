@@ -25,11 +25,14 @@ const VIEWPORTS = [
 const SUPABASE = /127\.0\.0\.1:54321/;
 const WHOP = /^https:\/\/([a-z0-9-]+\.)*whop\.com\//;
 const FAILED = "Checkout didn't open. Try again in a minute.";
+/** The locked screen's button (spec 2026-12-11, F3: the price is in the line under it, not in the button). */
+const BUILD = { name: "Build my audience", exact: true } as const;
 
-type Stubs = { leads: unknown[]; checkouts: number; offsite: string[] };
+/** `plans`: each checkout request's plan, in order. */
+type Stubs = { leads: unknown[]; checkouts: number; plans: string[]; offsite: string[] };
 
 async function stub(page: Page, whop: "empty" | "abort" = "empty"): Promise<Stubs> {
-  const s: Stubs = { leads: [], checkouts: 0, offsite: [] };
+  const s: Stubs = { leads: [], checkouts: 0, plans: [], offsite: [] };
   const app = new URL(test.info().project.use.baseURL ?? "http://127.0.0.1:3048").host;
   // Registered first, so every route below wins over it: any other origin is aborted and listed.
   await page.route(
@@ -51,8 +54,12 @@ async function stub(page: Page, whop: "empty" | "abort" = "empty"): Promise<Stub
   );
   await page.route("**/api/funnel", (r) => r.fulfill({ status: 204 }));
   await page.route("**/api/funnel/lead", async (r) => (s.leads.push(JSON.parse(r.request().postData() ?? "{}")), r.fulfill({ status: 204 })));
-  // A new session id per call, as Whop makes one per checkout configuration.
-  await page.route("**/api/whop/checkout", (r) => r.fulfill({ json: { checkoutConfigId: `ch_e2e_${++s.checkouts}`, planId: "starter", trialApplied: true, trialDenied: false } }));
+  // A new session id per call, as Whop makes one per checkout configuration, for the plan asked.
+  await page.route("**/api/whop/checkout", (r) => {
+    const planId = (JSON.parse(r.request().postData() ?? "{}") as { planId?: string }).planId ?? "starter";
+    s.plans.push(planId);
+    return r.fulfill({ json: { checkoutConfigId: `ch_e2e_${++s.checkouts}`, planId, trialApplied: true, trialDenied: false } });
+  });
   return s;
 }
 
@@ -83,10 +90,10 @@ async function groundLuminance(page: Page): Promise<{ theme: string | undefined;
   });
 }
 
-/** The locked screen's pinned bar (the sticky box around the visible "Build my audience for $1"), in viewport px. */
+/** The locked screen's pinned bar (the sticky box around the visible "Build my audience"), in viewport px. */
 async function pinnedBar(page: Page) {
   return page.evaluate(() => {
-    const button = [...document.querySelectorAll("button")].filter((b) => b.textContent?.includes("Build my audience for $1") && b.offsetParent !== null).at(-1);
+    const button = [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim() === "Build my audience" && b.offsetParent !== null).at(-1);
     let el: HTMLElement | null = button ?? null;
     while (el && getComputedStyle(el).position !== "sticky") el = el.parentElement;
     if (!el) return null;
@@ -123,13 +130,19 @@ for (const v of VIEWPORTS) {
       await page.getByText("More views").click();
       await expect(page).toHaveURL(/step=account/);
       await page.getByLabel("Your @").fill("sierra");
+      // The field and the switch say it: no card repeating the @, no read-only line.
+      await expect(page.getByText(/Attila reads your latest videos|Read only/)).toHaveCount(0);
       await shot(page, `${v.name}-2-account`);
       await page.getByRole("button", { name: "Continue" }).click();
       await expect(page.getByRole("heading", { name: "Your audience is ready to build" })).toBeVisible();
       await expect(page.getByText("First Test: see your result")).toBeVisible();
+      await expect(page.getByText("$1 for 3 days, then $49/mo. Cancel anytime.").filter({ visible: true }).first()).toBeVisible();
       await shot(page, `${v.name}-3-locked`, true);
-      await page.getByRole("button", { name: "Build my audience for $1" }).first().click();
+      await page.getByRole("button", BUILD).first().click();
       await expect(page).toHaveURL(/pay=email/);
+      // The one real case, between the timeline and the email.
+      await expect(page.getByRole("dialog").getByText("2M views, then 604.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("dialog").getByText("@meals.with.sierra on TikTok", { exact: true })).toBeVisible();
       await page.getByLabel("Email").fill("e2e+v3@example.com");
       await shot(page, `${v.name}-4-email`);
       await page.getByRole("button", { name: "Continue" }).click();
@@ -160,7 +173,7 @@ for (const v of VIEWPORTS) {
       await expect(page.getByText("Your niche", { exact: true })).toBeVisible();
       await page.reload();
       await expect(page.getByText("Your niche", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Build my audience for $1" }).first().click();
+      await page.getByRole("button", BUILD).first().click();
       await expect(page).toHaveURL(/pay=email/);
       await page.goBack();
       await expect(page).toHaveURL(/step=locked$/);
@@ -181,7 +194,7 @@ for (const v of VIEWPORTS) {
       expect(log.errors, "console errors").toEqual([]);
     });
 
-    test("a fresh visitor's screens are dark; the header fills; the @ field is 17 px", async ({ page }) => {
+    test("a fresh visitor's screens are dark; the header fills (two questions, Back alone after them); the @ field is 17 px", async ({ page }) => {
       await stub(page);
       const log = watchConsole(page);
       await page.goto("/?funnel=v3");
@@ -190,7 +203,7 @@ for (const v of VIEWPORTS) {
       for (const [step, on] of [
         ["goal", 1],
         ["account", 2],
-        ["locked", 3],
+        ["locked", 0],
       ] as const) {
         if (step === "account") {
           await page.getByText("More views").click();
@@ -205,11 +218,19 @@ for (const v of VIEWPORTS) {
         const ground = await groundLuminance(page);
         expect(ground.theme, `${step}: <html data-theme>`).toBe("dark");
         expect(ground.luminance, `${step}: the ground's luminance`).toBeLessThan(0.15);
-        await expect(segments).toHaveCount(3);
+        await expect(page.getByRole("button", { name: "Back" })).toBeVisible();
+        if (step === "locked") {
+          // Past the two questions: Back alone, no label, no bar.
+          await expect(segments).toHaveCount(0);
+          await expect(page.getByRole("progressbar")).toHaveCount(0);
+          await expect(page.getByText("2 quick questions")).toHaveCount(0);
+          continue;
+        }
+        await expect(segments).toHaveCount(2);
         await expect(page.locator('[data-segment="on"]'), `${step}: filled segments`).toHaveCount(on);
         const colours = await segments.evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
         expect(new Set(colours.slice(0, on)).size, `${step}: filled segments share a colour`).toBe(1);
-        if (on < 3) expect(colours[on], `${step}: an empty segment differs from a filled one`).not.toBe(colours[0]);
+        if (on < 2) expect(colours[on], `${step}: an empty segment differs from a filled one`).not.toBe(colours[0]);
       }
       expect(log.errors, "console errors").toEqual([]);
     });
@@ -258,7 +279,7 @@ for (const v of VIEWPORTS) {
       const s = await stub(page);
       const log = watchConsole(page, [/^\[funnel-v3\] Whop refused the checkout/]);
       await toLocked(page, "sierra");
-      await page.getByRole("button", { name: "Build my audience for $1" }).first().click();
+      await page.getByRole("button", BUILD).first().click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("heading", { name: "How your trial works" })).toBeVisible();
@@ -290,7 +311,7 @@ for (const v of VIEWPORTS) {
       await expect(page).toHaveURL(/step=locked$/);
       await expect(dialog).toHaveCount(0);
       // "Change email" is the card step's own Back (it pushes the email step: the browser's Back then returns to the card).
-      await page.getByRole("button", { name: "Build my audience for $1" }).first().click();
+      await page.getByRole("button", BUILD).first().click();
       await dialog.getByRole("button", { name: "Continue" }).click();
       await expect(page).toHaveURL(/pay=card/);
       await dialog.getByRole("button", { name: "Change email" }).click();
@@ -305,11 +326,70 @@ for (const v of VIEWPORTS) {
       expect(log.errors, "console errors").toEqual([]);
     });
 
+    test("the plan row: Change opens the plans under it; Pro renews the checkout for Pro; the card step mounts with it", async ({ page }) => {
+      const s = await stub(page);
+      const log = watchConsole(page, [/^\[funnel-v3\] Whop refused the checkout/]);
+      await toLocked(page, "sierra");
+      await page.getByRole("button", BUILD).first().click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByText("Creator, $49/mo")).toBeVisible();
+      await expect.poll(() => s.plans).toEqual(["starter"]);
+      const change = dialog.getByRole("button", { name: "Change plan" });
+      await expect(change).toHaveText("Change");
+      await expect(change).toHaveAttribute("aria-expanded", "false");
+      // A 44 px tap target, however small the word: its layout height (a box measured during the dialog's zoom-in reads
+      // 44 × 0.95).
+      expect(await change.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
+      await change.click();
+      const plans = dialog.getByRole("radiogroup", { name: "Plans" });
+      await expect(plans.getByRole("radio")).toHaveCount(3);
+      await expect(plans.getByRole("radio", { name: /^Creator/ })).toHaveAttribute("aria-checked", "true");
+      await shot(page, `${v.name}-4b-email-plans`);
+      await plans.getByRole("radio", { name: /^Pro/ }).click();
+      await expect(plans).toHaveCount(0);
+      await expect(dialog.getByText("Pro, $99/mo")).toBeVisible();
+      await expect.poll(() => s.plans).toEqual(["starter", "pro"]);
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem("attila.plan.v1") ?? "null"))).toEqual({ plan: "pro", annual: false });
+      await dialog.getByLabel("Email").fill("e2e+v3@example.com");
+      await dialog.getByRole("button", { name: "Continue" }).click();
+      await expect(dialog.getByRole("heading", { name: "Start your trial" })).toBeVisible();
+      // The stubbed Whop never initialises: the card step's one renewal is for Pro too, then the sentence.
+      await expect(page.getByText(FAILED)).toBeVisible();
+      expect(s.plans).toEqual(["starter", "pro", "pro"]);
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(page.getByText("$1 for 3 days, then $99/mo. Cancel anytime.").filter({ visible: true }).first()).toBeVisible();
+      await expect(page.getByText("$1 for 3 days, then $49/mo. Cancel anytime.")).toHaveCount(0);
+      expect(log.errors, "console errors").toEqual([]);
+    });
+
+    test("a pasted profile link becomes its handle and sets the switch", async ({ page }) => {
+      await stub(page);
+      const log = watchConsole(page);
+      await page.goto("/?funnel=v3");
+      await page.goto("/start");
+      await page.getByText("More views").click();
+      const field = page.getByLabel("Your @");
+      await expect(field).toBeVisible();
+      await field.evaluate((el, text) => {
+        const data = new DataTransfer();
+        data.setData("text/plain", text);
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      }, "https://www.instagram.com/sierra.eats/");
+      await expect(field).toHaveValue("sierra.eats");
+      await expect(page.getByRole("radio", { name: "Instagram" })).toHaveAttribute("aria-checked", "true");
+      // No "doesn't look like a handle" (scoped: Next's route announcer is an empty role=alert too).
+      await expect(page.locator("p[role=alert]")).toHaveCount(0);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(page.getByText("@sierra.eats")).toBeVisible();
+      await expect(page.getByText("Your account · Instagram")).toBeVisible();
+      expect(log.errors, "console errors").toEqual([]);
+    });
+
     test("Whop's script cannot load: the card step keeps its title, renews once, then says so", async ({ page }) => {
       const s = await stub(page, "abort");
       const log = watchConsole(page, [/^\[funnel-v3\] Whop refused the checkout/, /^Failed to load resource: net::ERR_FAILED/]);
       await toLocked(page, null);
-      await page.getByRole("button", { name: "Build my audience for $1" }).first().click();
+      await page.getByRole("button", BUILD).first().click();
       await page.getByRole("dialog").getByLabel("Email").fill("e2e+v3@example.com");
       await page.getByRole("dialog").getByRole("button", { name: "Continue" }).click();
       await expect(page.getByRole("heading", { name: "Start your trial" })).toBeVisible();

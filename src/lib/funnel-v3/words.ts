@@ -8,7 +8,7 @@ export const V3_WORDS = {
     title: "What do you want from your next post?",
     line: "Attila sets up your first Test around it.",
     grow: { title: "More views", line: "Reach more people with every post." },
-    sell: { title: "More sales", line: "Turn the people who watch into buyers." },
+    sell: { title: "More sales", line: "Turn viewers into buyers." },
   },
   account: {
     title: "What's your account?",
@@ -17,8 +17,6 @@ export const V3_WORDS = {
     instagram: "Instagram",
     fieldLabel: "Your @",
     placeholder: "yourhandle",
-    echo: (platform: string) => `${platform} · Attila reads your latest videos`,
-    readOnly: "Read only. Attila never posts for you.",
     continue: "Continue",
     noAccount: "I don't have an account yet",
     invalid: "That doesn't look like a handle. Type it as it shows on your profile.",
@@ -34,7 +32,7 @@ export const V3_WORDS = {
     firstTitle: (named: boolean) => (named ? "Your latest post" : "Your first video"),
     firstLine: (named: boolean) => (named ? "First Test: see your result" : "First Test: add one after you unlock"),
     builtOn: `Built on ${count(SCALE.dataset)} analyzed videos`,
-    button: "Build my audience for $1",
+    button: "Build my audience",
     preparing: "Getting your trial ready",
     failed: "Something went wrong on our side. Try again.",
     paymentFailed: "The payment didn't go through. Nothing was charged.",
@@ -53,11 +51,23 @@ export const V3_WORDS = {
     howTitle: "How your trial works",
     today: "Today",
     todayTitle: "Everything unlocked for $1",
-    todayLine: (noAccount: boolean) => `Your 1,000 simulated viewers built and your ${noAccount ? "first video" : "latest post"} tested.`,
+    todayLine: "1,000 simulated viewers and your first Test.",
     reminderTitle: "A reminder email",
     reminderLine: "The day before your trial ends.",
     chargeTitle: (plan: Plan) => `${plan.name}, ${plan.price}${plan.priceSuffix}`,
-    chargeLine: "Only if you keep it. Cancel before and you pay nothing more.",
+    chargeLine: "Cancel before and you pay nothing more.",
+    /** The charge row's control (F4, spec 2026-12-11): the plans open under the row. Read out as "Change plan". */
+    change: "Change",
+    changeLabel: "Change plan",
+    plans: "Plans",
+    /**
+     * The case card between the timeline and the email (F7), read from the Sierra pair's data: the numbers, then the
+     * source under them. Two lines that each fit a 390 px phone.
+     */
+    proof: {
+      views: (first: string, again: string) => `${first} views, then ${again}.`,
+      by: (handle: string) => `${handle} on TikTok`,
+    },
     emailLabel: "Email",
     emailHelp: "Your login and the reminder go here.",
     continue: "Continue",
@@ -72,13 +82,15 @@ export const V3_WORDS = {
 } as const;
 
 /**
- * The locked screen's button and line: the trial's, or the plan's when the prepared checkout refused the trial.
- * The refused line is the checkout modal's own denied sentence (`checkout-modal.tsx`), so both places say the same.
+ * The locked screen's button and line: the trial's (the price said once, in the line: "$1 for 3 days, then $49/mo"),
+ * or the plan's when the prepared checkout refused the trial. The refused line is the checkout modal's denied sentence
+ * (`checkout-modal.tsx`) with a full stop where the modal has a dash.
  */
 export function lockedPrice(plan: Plan, trialApplied: boolean): { button: string; line: string } {
-  if (trialApplied) return { button: V3_WORDS.locked.button, line: `${TRIAL.days}-day trial, then ${plan.price}${plan.priceSuffix}. Cancel anytime.` };
+  const monthly = `${plan.price}${plan.priceSuffix}`;
+  if (trialApplied) return { button: V3_WORDS.locked.button, line: `${TRIAL.price} for ${TRIAL.days} days, then ${monthly}. Cancel anytime.` };
   return {
-    button: `Get ${plan.name} for ${plan.price}${plan.priceSuffix}`,
-    line: `Your account has already used its ${TRIAL.price} trial — ${plan.name} is ${plan.price}${plan.priceSuffix}.`,
+    button: `Get ${plan.name} for ${monthly}`,
+    line: `Your account has already used its ${TRIAL.price} trial. ${plan.name} is ${monthly}.`,
   };
 }

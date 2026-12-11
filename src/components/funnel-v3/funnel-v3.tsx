@@ -13,6 +13,7 @@
  *   then the body reads both once, in its state's first value.
  * - One `funnel_step` per screen shown. What runs behind the screens (the session, the lead, the checkout) is
  *   `usePrepared`'s; nothing here waits on the network. The kept answers belong to the session's user once it resolves.
+ * - Each screen fades in when it shows (`FADE_IN`, keyed by the step); the header stays put.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -23,15 +24,18 @@ import { FUNNEL_V3_RETURN_PATH } from "@/lib/funnel-v3/return";
 import { filledOf, payParamOf, previousStep, resolvePay, resolveStep, stepParamOf, v3Href, type V3Pay, type V3Step } from "@/lib/funnel-v3/steps";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { pickedPlanOf, writePickedPlan } from "@/lib/paywall/picked-plan";
+import { cn } from "@/lib/utils";
 
 import { AccountScreen } from "./account-screen";
 import { CheckoutSheet } from "./checkout-sheet";
+import { FADE_IN } from "./fade";
 import { GoalScreen } from "./goal-screen";
 import { LockedScreen } from "./locked-screen";
 import { usePrepared } from "./use-prepared";
 import { V3Header } from "./v3-header";
 
 const LANDING_HREF = "/";
+const COLUMN = "flex flex-1 flex-col lg:mx-auto lg:w-full lg:max-w-[440px]";
 
 const stay = () => () => {};
 /** True in the browser once hydrated; false on the server and in hydration's first pass. */
@@ -156,7 +160,7 @@ function Body({ member: _member }: { member: boolean }) {
         <V3Header onBack={back} filled={filledOf(step)} />
       </div>
       {step === "goal" ? (
-        <div className="flex flex-1 flex-col lg:mx-auto lg:w-full lg:max-w-[440px]">
+        <div key="goal" className={cn(COLUMN, FADE_IN)}>
           <GoalScreen
             value={answers.goal}
             onPick={(goal) => {
@@ -169,7 +173,7 @@ function Body({ member: _member }: { member: boolean }) {
         </div>
       ) : null}
       {step === "account" ? (
-        <div className="flex flex-1 flex-col lg:mx-auto lg:w-full lg:max-w-[440px]">
+        <div key="account" className={cn(COLUMN, FADE_IN)}>
           <AccountScreen
             handle={answers.handle}
             platform={answers.platform}
@@ -188,7 +192,11 @@ function Body({ member: _member }: { member: boolean }) {
           />
         </div>
       ) : null}
-      {step === "locked" ? <LockedScreen answers={answers} prepared={prepared} notice={notice} onBuild={() => go("locked", "email")} /> : null}
+      {step === "locked" ? (
+        <div key="locked" className={cn("flex flex-1 flex-col", FADE_IN)}>
+          <LockedScreen answers={answers} prepared={prepared} notice={notice} onBuild={() => go("locked", "email")} />
+        </div>
+      ) : null}
       {/* The checkout over the locked screen. Each step is pushed, so the browser's Back walks the sheet back; closing
           it pushes the locked screen alone, and Back reopens the sheet. Paid: Whop may send the tab first; otherwise
           Home replaces /start in the history, so Back never lands on the checkout again (the page also sends a paying

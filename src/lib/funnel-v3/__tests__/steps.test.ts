@@ -28,9 +28,9 @@ describe("steps", () => {
     expect(v3Href("goal")).toBe("/start?step=goal");
     expect(v3Href("locked", null, { payment: "failed" })).toBe("/start?step=locked&payment=failed");
   });
-  it("Back and the header's segments", () => {
+  it("Back and the header's segments: one per question, none on the locked screen", () => {
     expect(previousStep("goal")).toBeNull();
     expect(previousStep("locked")).toBe("account");
-    expect([filledOf("goal"), filledOf("account"), filledOf("locked")]).toEqual([1, 2, 3]);
+    expect([filledOf("goal"), filledOf("account"), filledOf("locked")]).toEqual([1, 2, null]);
   });
 });

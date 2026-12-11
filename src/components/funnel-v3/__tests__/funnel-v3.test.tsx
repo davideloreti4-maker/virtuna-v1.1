@@ -54,6 +54,9 @@ const throwingStorage = () => {
 const steps = () => __funnelBuffer().filter((e) => e.event === "funnel_step").map((e) => e.payload.step);
 const kept = () => JSON.parse(localStorage.getItem(FUNNEL_V3_ANSWERS_KEY) ?? "null");
 const bar = () => screen.getByRole("progressbar");
+const segments = () => [...document.querySelectorAll("[data-segment]")].map((e) => e.getAttribute("data-segment"));
+/** A paste of `text` into `field`, as a browser sends it (the clipboard's text on the event). */
+const paste = (field: HTMLElement, text: string) => fireEvent.paste(field, { clipboardData: { getData: () => text } });
 
 beforeEach(() => {
   prepared.session = "idle";
@@ -74,16 +77,26 @@ describe("FunnelV3", () => {
   it("goal → account → locked, one funnel_step per screen, the address follows", async () => {
     render(<FunnelV3 member={false} />);
     expect(screen.getByRole("heading", { name: "What do you want from your next post?" })).toBeTruthy();
+    // Two questions, two segments.
+    expect(screen.getByText("2 quick questions")).toBeTruthy();
     expect(bar().getAttribute("aria-valuenow")).toBe("1");
+    expect(bar().getAttribute("aria-valuemax")).toBe("2");
+    expect(segments()).toEqual(["on", "off"]);
     fireEvent.click(screen.getByRole("radio", { name: /More views/ }));
     expect(prepared.ensureSession).toHaveBeenCalled();
     await act(async () => void vi.advanceTimersByTime(400));
     expect(window.location.search).toBe("?step=account");
     expect(bar().getAttribute("aria-valuenow")).toBe("2");
+    expect(segments()).toEqual(["on", "on"]);
     fireEvent.change(screen.getByLabelText("Your @"), { target: { value: "@sierra" } });
-    expect(screen.getByText("@sierra")).toBeTruthy();
+    expect((screen.getByLabelText("Your @") as HTMLInputElement).value).toBe("sierra");
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(window.location.search).toBe("?step=locked");
+    // Past the questions: Back alone, no label, no bar.
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText("2 quick questions")).toBeNull();
+    expect(segments()).toEqual([]);
     expect(steps()).toEqual(["goal", "account", "locked"]);
     expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ goal: "grow" }));
     expect(prepared.writeLead).toHaveBeenCalledWith(expect.objectContaining({ handle: "sierra", platform: "tiktok" }));
@@ -164,12 +177,58 @@ describe("FunnelV3", () => {
     render(<FunnelV3 member={false} />);
     fireEvent.change(screen.getByLabelText("Your @"), { target: { value: "instagram.com/sierra.eats" } });
     expect(screen.getByRole("radio", { name: "Instagram" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText("Instagram · Attila reads your latest videos")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(window.location.search).toBe("?step=goal");
     expect(screen.getByRole("radio", { name: /More views/ }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("a pasted profile link becomes its handle in the field and sets the switch; no card repeats it", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow" }));
+    window.history.replaceState(null, "", "/start?step=account");
+    render(<FunnelV3 member={false} />);
+    const field = screen.getByLabelText("Your @") as HTMLInputElement;
+    expect(screen.getByRole("radio", { name: "TikTok" }).getAttribute("aria-checked")).toBe("true");
+    paste(field, " https://www.instagram.com/sierra.eats/?hl=en \n");
+    expect(field.value).toBe("sierra.eats");
+    expect(screen.getByRole("radio", { name: "Instagram" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The field and the switch say it: no echo card, no read-only line.
+    expect(screen.queryByText(/Attila reads your latest videos|Read only/)).toBeNull();
+    paste(field, "https://www.tiktok.com/@sierra/video/7707372427768040717");
+    expect(field.value).toBe("sierra");
+    expect(screen.getByRole("radio", { name: "TikTok" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(kept()).toEqual({ goal: "grow", handle: "sierra", platform: "tiktok" });
+  });
+
+  it("a pasted handle, or a link that is not a profile, pastes as it is (the browser's own paste)", () => {
+    localStorage.setItem(FUNNEL_V3_ANSWERS_KEY, JSON.stringify({ goal: "grow" }));
+    window.history.replaceState(null, "", "/start?step=account");
+    render(<FunnelV3 member={false} />);
+    const field = screen.getByLabelText("Your @") as HTMLInputElement;
+    expect(paste(field, "@sierra")).toBe(true);
+    // Not a profile: the paste is left to the browser, and the field says so once the text is in.
+    expect(paste(field, "https://www.instagram.com/p/C1abc/")).toBe(true);
+    fireEvent.change(field, { target: { value: "https://www.instagram.com/p/C1abc/" } });
+    expect(screen.getByRole("alert").textContent).toBe("That doesn't look like a handle. Type it as it shows on your profile.");
+    // A profile link's paste is taken over (not the browser's).
+    expect(paste(field, "tiktok.com/@sierra")).toBe(false);
+  });
+
+  it("each screen fades in (motion-safe), keyed by the step; the header stays", async () => {
+    render(<FunnelV3 member={false} />);
+    const screenOf = () => screen.getByRole("heading", { level: 1 }).closest("[class*='motion-safe:animate-in']")!;
+    const header = document.querySelector("header");
+    const goal = screenOf();
+    expect(goal.className).toContain("motion-safe:fade-in-0");
+    expect(goal.className).toContain("motion-safe:duration-200");
+    expect(goal.className).not.toMatch(/(^|\s)animate-in/);
+    fireEvent.click(screen.getByRole("radio", { name: /More views/ }));
+    await act(async () => void vi.advanceTimersByTime(400));
+    expect(screenOf()).not.toBe(goal);
+    expect(document.querySelector("header")).toBe(header);
   });
 
   it("another user's kept answers, dropped when the session resolves: the flow forgets them and goes back to the goal", () => {
@@ -252,7 +311,7 @@ describe("FunnelV3", () => {
     expect(screen.getAllByText("The payment didn't go through. Nothing was charged.").length).toBeGreaterThan(0);
     expect(prepared.prepareCheckout).toHaveBeenCalled();
     prepared.session = "ready";
-    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience" })[0]!);
     expect(window.location.search).toBe("?step=locked&pay=email");
   });
 
@@ -261,7 +320,7 @@ describe("FunnelV3", () => {
     window.history.replaceState(null, "", "/start?step=locked");
     prepared.session = "ready";
     render(<FunnelV3 member={false} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience for $1" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Build my audience" })[0]!);
     expect(window.location.search).toBe("?step=locked&pay=email");
     expect(screen.getByRole("dialog", { name: "How your trial works" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: " Ana@Example.com " } });

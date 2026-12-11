@@ -7,7 +7,7 @@ export const MAIL_WORDS = {
       `Attila set up 1,000 simulated viewers who watch like your ${noAccount ? "niche" : "audience"}, and your first Test.`,
       "Build it for $1. The trial runs 3 days; cancel before and you pay nothing more.",
     ],
-    button: "Build my audience for $1",
+    button: "Build my audience",
   },
   reminder: {
     subject: "Your trial ends tomorrow",

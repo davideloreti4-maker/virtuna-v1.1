@@ -52,13 +52,16 @@ function Row({ tile, title, line, mark }: { tile: ReactNode; title: string; line
 
 /**
  * Screen 3 of /start under FUNNEL_V3 (spec part 1, "3. Locked"; the v6 boards): what is set up for the visitor, the
- * app's pale ring padlocked, "Build my audience for $1", and below the fold the labelled Example and the Sierra pair.
+ * app's pale ring padlocked, "Build my audience" with the price once in the line under it, and below the fold the
+ * labelled Example and the Sierra pair.
  *
  * - Phone: one column, the action pinned at the bottom (sticky, inside the page, over the page's ground) so it stays in
  *   reach while the proof scrolls. Desktop ≥ 1024: the ring left, the words and the action right; the proof below in
  *   two columns and the action again after it; nothing pinned.
- * - The price words follow the prepared checkout's plan, else the plan picked on the landing (`readPickedPlan`, default
- *   Creator); a refused trial (`trialApplied: false`) says the plan's price instead (`lockedPrice`).
+ * - The price words follow the prepared checkout's plan, else the plan being prepared (`prepared.plan`: a plan picked
+ *   in the sheet shows here at once, before its checkout is back), else the plan picked on the landing
+ *   (`readPickedPlan`, default Creator; only until the first preparation starts); a refused trial
+ *   (`trialApplied: false`) says the plan's price instead (`lockedPrice`).
  * - The checkout is prepared once this screen shows (`prepareCheckout` is memoised). With the session made, the button
  *   opens the checkout sheet at once. Pressed while the session is still being made, it waits: the button's spinner and
  *   "Getting your trial ready", then the sheet, once, when the session is made. After a failed session it asks for the
@@ -82,7 +85,7 @@ export function LockedScreen({
   const sell = answers.goal === "sell";
   const pairTitle = useId();
   const [picked] = useState(() => readPickedPlan(browserStorage("local"))?.plan ?? "starter");
-  const plan = getPlan(prepared.checkout?.planId ?? picked);
+  const plan = getPlan(prepared.checkout?.planId ?? prepared.plan ?? picked);
   const price = lockedPrice(plan, prepared.checkout?.trialApplied ?? true);
 
   const { prepareCheckout } = prepared;

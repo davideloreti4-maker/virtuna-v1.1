@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { InstagramLogo, TiktokLogo } from "@phosphor-icons/react";
+import { useId, useState, type ClipboardEvent } from "react";
 
 import { FIELD_BOX, FIELD_INPUT, FieldError, StepTitle } from "@/components/start/start-parts";
 import { Button } from "@/components/ui/button";
@@ -10,12 +11,17 @@ import { cn } from "@/lib/utils";
 
 const W = V3_WORDS.account;
 type Platform = "tiktok" | "instagram";
+const PLATFORMS = [
+  { id: "tiktok", label: W.tiktok, Logo: TiktokLogo },
+  { id: "instagram", label: W.instagram, Logo: InstagramLogo },
+] as const;
 
 /**
- * What's your account? The TikTok / Instagram switch, the @ field and, once two characters read as a handle, the echo
- * card. A pasted profile link sets the switch (`readHandle`); a link that is not a profile says so under the field
- * once it was pasted or the field was left (a handle never holds a "/"). Nothing is fetched. Continue sits directly
- * under the field, so it stays above the phone keyboard (no `Push` on this screen), dimmed until the handle reads.
+ * What's your account? The TikTok / Instagram switch (each with its logo) and the @ field. A pasted profile link is
+ * read as it lands (`readHandle`): the field shows its handle and the switch its site. A typed link sets the switch
+ * too; a link that is not a profile says so under the field once it was pasted or the field was left (a handle never
+ * holds a "/"). Nothing is fetched. Continue sits directly under the field, so it stays above the phone keyboard (no
+ * `Push` on this screen), dimmed until the handle reads.
  *
  * `compact`: the same step inside a card on Home's first run (part 2): no step title (its h1, its line, its top
  * margin; the card names the step) and no growing to fill a screen.
@@ -41,7 +47,18 @@ export function AccountScreen({
   const read = raw.trim().length >= 2 ? readHandle(raw, platform) : null;
   const invalid = checked && read === null && raw.includes("/");
   const shown = read?.platform ?? platform;
-  const label = shown === "instagram" ? W.instagram : W.tiktok;
+
+  /** A profile link pasted: its handle in the field, its site on the switch. Anything else pastes as it is. */
+  const paste = (e: ClipboardEvent<HTMLInputElement>) => {
+    setChecked(true);
+    const text = e.clipboardData?.getData("text") ?? "";
+    const link = text.includes("/") ? readHandle(text, platform) : null;
+    if (!link) return;
+    e.preventDefault();
+    setRaw(link.handle);
+    setPlatform(link.platform);
+  };
+
   return (
     <form
       noValidate
@@ -54,7 +71,7 @@ export function AccountScreen({
     >
       {!compact && <StepTitle title={W.title} line={W.line} />}
       <div role="radiogroup" className={cn("grid grid-cols-2 rounded-2xl bg-surface-sunken p-1", !compact && "mt-6")}>
-        {(["tiktok", "instagram"] as const).map((p) => (
+        {PLATFORMS.map(({ id: p, label, Logo }) => (
           <button
             key={p}
             type="button"
@@ -62,11 +79,12 @@ export function AccountScreen({
             aria-checked={shown === p}
             onClick={() => setPlatform(p)}
             className={cn(
-              "h-10 rounded-xl text-ui font-[560]",
+              "flex h-10 items-center justify-center gap-2 rounded-xl text-ui font-[560]",
               shown === p ? "bg-surface text-foreground shadow-[var(--shadow-rest)]" : "text-foreground-secondary",
             )}
           >
-            {p === "tiktok" ? W.tiktok : W.instagram}
+            <Logo aria-hidden size={16} weight="fill" />
+            {label}
           </button>
         ))}
       </div>
@@ -82,7 +100,7 @@ export function AccountScreen({
           className={FIELD_INPUT}
           value={raw}
           onChange={(e) => setRaw(e.target.value.replace(/^@+/, ""))}
-          onPaste={() => setChecked(true)}
+          onPaste={paste}
           onBlur={() => setChecked(true)}
           placeholder={W.placeholder}
           autoCapitalize="none"
@@ -96,18 +114,6 @@ export function AccountScreen({
         />
       </div>
       {invalid ? <FieldError id={errorId}>{W.invalid}</FieldError> : null}
-      {read ? (
-        <div className="mt-3 flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 shadow-[var(--shadow-rest)]">
-          <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ui font-[640] text-foreground">
-            {read.handle[0]!.toUpperCase()}
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-ui font-[640] text-foreground">@{read.handle}</span>
-            <span className="text-meta text-foreground-secondary">{W.echo(label)}</span>
-          </span>
-        </div>
-      ) : null}
-      <p className="mt-3 text-meta text-foreground-secondary">{W.readOnly}</p>
       <Button type="submit" variant="primary" size="xl" className="mt-4 w-full" disabled={!read}>
         {W.continue}
       </Button>

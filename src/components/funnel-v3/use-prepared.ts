@@ -25,11 +25,19 @@ export type PreparedCheckout = { id: string; trialApplied: boolean; planId: Paid
  * answers kept for another user (a shared browser) are dropped. `onAnswers` gets what is kept then, so the flow shows
  * it; with no working store, the flow's `answers` are what is tagged. `ensureAnonymousSession` reuses a session that
  * exists (a signed-in member keeps theirs).
+ *
+ * The checkout is for the plan picked on the landing (`readPickedPlan`, default Creator) until the sheet's plan row
+ * picks another: `renewCheckout(plan)` then prepares a new one for it, and every later preparation keeps it, with or
+ * without a working store. `plan` is the plan of the preparation running or done (null before the first), so a
+ * screen can show the plan before its checkout is back.
  */
 export function usePrepared(answers: FunnelV3Answers, onAnswers?: (answers: FunnelV3Answers) => void) {
   const [session, setSession] = useState<State>("idle");
   const [checkoutState, setCheckoutState] = useState<State>("idle");
   const [checkout, setCheckout] = useState<PreparedCheckout | null>(null);
+  const [plan, setPlan] = useState<PaidPlanId | null>(null);
+  // The plan the sheet's plan row picked in this visit: it wins over the kept pick.
+  const chosenPlan = useRef<PaidPlanId | null>(null);
   const sessionRun = useRef<Promise<boolean> | null>(null);
   const writes = useRef<Promise<void>>(Promise.resolve());
   const checkoutRun = useRef<Promise<PreparedCheckout | null> | null>(null);
@@ -97,7 +105,8 @@ export function usePrepared(answers: FunnelV3Answers, onAnswers?: (answers: Funn
       const gen = ++checkoutGen.current;
       const current = () => gen === checkoutGen.current;
       setCheckoutState("pending");
-      const planId = readPickedPlan(browserStorage("local"))?.plan ?? "starter";
+      const planId = chosenPlan.current ?? readPickedPlan(browserStorage("local"))?.plan ?? "starter";
+      setPlan(planId);
       const res = (await startSession())
         ? await fetch("/api/whop/checkout", {
             method: "POST",
@@ -128,12 +137,19 @@ export function usePrepared(answers: FunnelV3Answers, onAnswers?: (answers: Funn
     return checkoutRun.current;
   }, [startSession]);
 
-  /** Whop refused the prepared session when it mounted: one new one. */
-  const renewCheckout = useCallback((): Promise<PreparedCheckout | null> => {
-    checkoutRun.current = null;
-    setCheckout(null);
-    return prepareCheckout();
-  }, [prepareCheckout]);
+  /**
+   * A new checkout in place of the prepared one (or the one still being prepared, whose answer is then let go): Whop
+   * refused the prepared session when it mounted, or (`planId`) the sheet's plan row picked another plan.
+   */
+  const renewCheckout = useCallback(
+    (planId?: PaidPlanId): Promise<PreparedCheckout | null> => {
+      if (planId) chosenPlan.current = planId;
+      checkoutRun.current = null;
+      setCheckout(null);
+      return prepareCheckout();
+    },
+    [prepareCheckout],
+  );
 
-  return { session, checkout, checkoutState, ensureSession, writeLead, prepareCheckout, renewCheckout, retry };
+  return { session, checkout, checkoutState, plan, ensureSession, writeLead, prepareCheckout, renewCheckout, retry };
 }

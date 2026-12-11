@@ -162,6 +162,51 @@ describe("usePrepared", () => {
     expect(result.current.checkoutState).toBe("ready");
   });
 
+  it("a plan picked in the sheet (renewCheckout(plan)): shown as the plan at once, asked of Whop, kept for every later preparation", async () => {
+    ensureAnonymousSession.mockResolvedValue({ ok: true, userId: USER_A, created: false });
+    let answerPro!: (r: Response) => void;
+    fetchMock
+      .mockResolvedValueOnce(okCheckout("ch_1"))
+      .mockReturnValueOnce(new Promise((r) => (answerPro = r)))
+      .mockResolvedValueOnce(new Response("no", { status: 500 }))
+      .mockResolvedValueOnce(okCheckout("ch_3"));
+    const { result } = renderHook(() => usePrepared({}));
+    expect(result.current.plan).toBeNull();
+    await act(async () => void (await result.current.prepareCheckout()));
+    expect(result.current.plan).toBe("starter");
+    let renewal!: Promise<unknown>;
+    act(() => void (renewal = result.current.renewCheckout("pro")));
+    // While Whop is asked: the plan is Pro, no checkout (the Creator one is let go).
+    expect(result.current.plan).toBe("pro");
+    expect(result.current.checkout).toBeNull();
+    await act(async () => {
+      answerPro(Response.json({ checkoutConfigId: "ch_pro", trialApplied: true }));
+      await renewal;
+    });
+    expect(result.current.checkout).toEqual({ id: "ch_pro", trialApplied: true, planId: "pro" });
+    // Whop refused it: the renewal with no plan keeps Pro (the kept pick on the landing was none).
+    await act(async () => void (await result.current.renewCheckout()));
+    await act(async () => void (await result.current.prepareCheckout()));
+    const plans = fetchMock.mock.calls.filter((c) => c[0] === "/api/whop/checkout").map((c) => JSON.parse(c[1].body).planId);
+    expect(plans).toEqual(["starter", "pro", "pro", "pro"]);
+    expect(result.current.checkout).toEqual({ id: "ch_3", trialApplied: true, planId: "pro" });
+  });
+
+  it("a plan picked with no working store still reaches Whop", async () => {
+    const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("SecurityError");
+    });
+    onTestFinished(() => blocked.mockRestore());
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    ensureAnonymousSession.mockResolvedValue({ ok: true, userId: USER_A, created: false });
+    fetchMock.mockImplementation(async () => okCheckout("ch_x"));
+    const { result } = renderHook(() => usePrepared({}));
+    await act(async () => void (await result.current.renewCheckout("studio")));
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toEqual({ planId: "studio", trial: true, funnel: "v3" });
+    expect(result.current.checkout?.planId).toBe("studio");
+  });
+
   it("no session, no checkout: the preparation fails without asking Whop, and is tried again later", async () => {
     ensureAnonymousSession.mockResolvedValueOnce({ ok: false, error: "x" }).mockResolvedValueOnce({ ok: true, userId: USER_A, created: true });
     fetchMock.mockResolvedValue(okCheckout());

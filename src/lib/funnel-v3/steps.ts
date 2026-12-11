@@ -43,7 +43,7 @@ export function v3Href(step: V3Step, pay: V3Pay = null, extra: Record<string, st
   return `/start?${q.toString()}`;
 }
 
-/** The header's filled segments: one per screen of the three. */
-export function filledOf(step: V3Step): 1 | 2 | 3 {
-  return (V3_STEPS.indexOf(step) + 1) as 1 | 2 | 3;
+/** The header's filled segments: one per question (goal, account); null on the locked screen, which shows Back alone. */
+export function filledOf(step: V3Step): 1 | 2 | null {
+  return step === "locked" ? null : ((V3_STEPS.indexOf(step) + 1) as 1 | 2);
 }

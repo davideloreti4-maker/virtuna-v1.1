@@ -1,5 +1,6 @@
 "use client";
 
+import { Handbag, TrendUp } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 
 import { PICKED, REST, StepTitle } from "@/components/start/start-parts";
@@ -16,7 +17,8 @@ type Goal = "grow" | "sell";
  * What do you want from your next post? Two cards; a tap picks and, after the pick shows, moves on, the card already
  * picked too (a visitor back from the account screen taps it to go on). The cards are buttons in a radio group, not
  * native radios: a native radio fires no change on the checked one, and its arrow keys pick (and here would move on),
- * WCAG 3.2.2. Arrow keys do nothing here; Tab reaches both cards.
+ * WCAG 3.2.2. Arrow keys do nothing here; Tab reaches both cards. Each card leads with its goal's mark in the sunken
+ * tile the locked screen's "Set up for you" rows use, so the goal looks the same on both screens.
  */
 export function GoalScreen({
   value,
@@ -53,7 +55,10 @@ export function GoalScreen({
               picked === g ? PICKED : REST,
             )}
           >
-            <span className="flex flex-col">
+            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-surface-sunken text-foreground-secondary">
+              {g === "sell" ? <Handbag size={19} /> : <TrendUp size={19} />}
+            </span>
+            <span className="flex min-w-0 flex-col">
               <span className={cn("text-title text-foreground", picked === g ? "font-[640]" : "font-[560]")}>{W[g].title}</span>
               <span className="text-ui text-foreground-secondary">{W[g].line}</span>
             </span>
