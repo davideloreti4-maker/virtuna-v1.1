@@ -9,6 +9,9 @@
  *   (views÷followers) + §12 ≥3× gate → extract teardowns (Qwen) → cache-write the rows that
  *   meet the library bar (outlier_teardowns) → RetrievedExample[]
  *
+ * `platform: "instagram"` (find_videos only; gather-for-run scrapes TikTok alone) runs the same steps
+ * on Instagram's own search (`instagramProvider` below).
+ *
  * The RetrievedExample[] output is what feeds generation via the one additive
  * assembler.corpus field (§11f step 2). Honesty spine: an example is emitted ONLY for
  * a usable teardown of a real scraped outlier — never fabricated.
@@ -27,6 +30,8 @@
 
 import { randomUUID } from "node:crypto";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
+import { ApifyRunError } from "@/lib/scraping/apify-errors";
+import { readInstagramProfile, searchInstagramReels } from "@/lib/scraping/instagram";
 import type { ScrapingProvider, VideoData } from "@/lib/scraping/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RankedOutlier } from "@/lib/discover/outlier-compute";
@@ -82,6 +87,14 @@ export function handleFromUrl(url: string | null | undefined): string | null {
   return m?.[1] ? m[1].toLowerCase() : null;
 }
 
+/**
+ * The author's handle, lower case. TikTok: from the link, as always. Instagram: the item's owner (`remapInstagramReel`),
+ * since a reel link (`/reel/{code}/`) names no account.
+ */
+function handleOf(v: VideoData, platform: string): string | null {
+  return platform === "instagram" ? (v.author?.handle?.toLowerCase() ?? null) : handleFromUrl(v.videoUrl);
+}
+
 /** (likes + comments + shares) / views — the shipped engagement_rate definition. */
 function engagementRate(v: VideoData): number | null {
   if (!v.views || v.views <= 0) return null;
@@ -121,7 +134,7 @@ export function toRetrievedExample(args: {
   const { teardownId, platform, ranked, teardown, multiplier, baselineLabel, fitLabel, sourcePool, trustWeight } = args;
   return {
     teardownId,
-    handle: handleFromUrl(ranked.videoUrl),
+    handle: handleOf(ranked, platform),
     videoUrl: ranked.videoUrl,
     coverUrl: ranked.coverUrl ?? null,
     platform,
@@ -176,6 +189,36 @@ export interface GatherInput {
   onEvidence?: (evidence: RunEvidence) => void;
 }
 
+/** What the pipeline needs from a scraper: the search and one account's profile (its follower count). */
+export type GatherProvider = Pick<ScrapingProvider, "scrapeVideos" | "scrapeProfile">;
+
+/**
+ * Instagram's search for the pipeline: the subject as one hashtag (reels), and one profile run per survivor for its
+ * follower count, since a reel carries no account counters. A run per account, in parallel as step 3 asks, never one
+ * run for all: single-account runs took 4.6 to 14.5 s (eight measured), while one run for 5 accounts took 53 s (live
+ * check 2026-12-10), past PROFILE_ENRICH_TIMEOUT_MS, so no follower count landed and nothing could reach the library.
+ *
+ * A profile run still going at PROFILE_ENRICH_TIMEOUT_MS is aborted, not left to run (and charge) to its own wait:
+ * step 3 stops waiting then anyway. A timer, not `AbortSignal.timeout`, so a test's fake clock drives it.
+ */
+function instagramProvider(): GatherProvider {
+  return {
+    scrapeVideos: (query, limit) => searchInstagramReels(query, limit ?? 20),
+    scrapeProfile: async (handle) => {
+      const budget = new AbortController();
+      const timer = setTimeout(
+        () => budget.abort(new ApifyRunError("timed_out", `no Instagram profile within ${PROFILE_ENRICH_TIMEOUT_MS / 1_000}s`)),
+        PROFILE_ENRICH_TIMEOUT_MS,
+      );
+      try {
+        return await readInstagramProfile(handle, {}, budget.signal);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+
 export interface GatherStats {
   scraped: number;
   selected: number;
@@ -197,12 +240,12 @@ export interface GatherResult {
  */
 export async function gatherAndExtract(
   input: GatherInput,
-  deps: { provider?: ScrapingProvider; supabase?: SupabaseClient } = {},
+  deps: { provider?: GatherProvider; supabase?: SupabaseClient } = {},
 ): Promise<GatherResult> {
   const platform = input.platform ?? "tiktok";
   const topN = input.topN ?? 6;
   const scrapeCount = input.scrapeCount ?? 30;
-  const provider = deps.provider ?? new ApifyScrapingProvider();
+  const provider = deps.provider ?? (platform === "instagram" ? instagramProvider() : new ApifyScrapingProvider());
   const supabase = deps.supabase ?? getCorpusClient();
 
   const empty = (scraped: number): GatherResult => ({
@@ -231,7 +274,7 @@ export async function gatherAndExtract(
       const evidence = buildVideoEvidence(
         () => "Checking these against their accounts",
         survivors.map((v) => ({
-          handle: handleFromUrl(v.videoUrl),
+          handle: handleOf(v, platform),
           image: v.coverUrl ?? null,
           metric: evidenceMetric({ views: v.views, formatCount }),
           href: v.videoUrl ?? null,
@@ -271,7 +314,7 @@ export async function gatherAndExtract(
     survivors.map(async (v) => {
       const inline = v.author?.fans;
       if (typeof inline === "number" && Number.isFinite(inline) && inline > 0) return inline;
-      const handle = handleFromUrl(v.videoUrl);
+      const handle = handleOf(v, platform);
       if (!handle) return null;
       try {
         const p = await withDeadline(provider.scrapeProfile(handle), PROFILE_ENRICH_TIMEOUT_MS);
@@ -350,7 +393,7 @@ export async function gatherAndExtract(
       platformVideoId: v.platformVideoId,
       videoUrl: v.videoUrl,
       coverUrl: v.coverUrl ?? null,
-      creatorHandle: handleFromUrl(v.videoUrl),
+      creatorHandle: handleOf(v, platform),
       sourcePool: "scraped",
       trustWeight: TRUST_SCRAPED,
       views: v.views,

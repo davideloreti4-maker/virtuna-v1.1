@@ -14,6 +14,8 @@
 
 import { createContext, useContext } from 'react';
 
+import type { AskAnswerProps } from '@/lib/tools/blocks';
+
 /**
  * `skill` carries the chip's DECLARED generator (chat-followups.ts `ChatFollowup.skill`) alongside
  * its sentence. It is optional and absent on every conversational chip, so a handler that ignores it
@@ -33,12 +35,20 @@ import { createContext, useContext } from 'react';
  * 2026-12-07-chat-turn-durability §4.5): `prompt` is that turn's own ask, and the id names the turn to
  * continue. The composer sends it as the chat body's `resumeOf`, with no skill and no new bubble: the
  * route writes no user row for it, so its answer joins the cut-off turn.
+ *
+ * `opts.answer` is an ask-back panel's answer (Part 2, `AskPanel`): `prompt` is its visible text (the picked label,
+ * or a line per question), and the answer names the panel and its picks. The composer sends it as the chat body's
+ * `answer`; the route reads it against the STORED panel and keeps it on the question row. That send reports how it
+ * ended: `"refused"` when the weekly meter refused it before anything was saved, so the panel can be answered again.
  */
 export type FollowupHandler = (
   prompt: string,
   skill?: string,
-  opts?: { cards?: string[]; anchor?: string; resumeOf?: string },
-) => void;
+  opts?: { cards?: string[]; anchor?: string; resumeOf?: string; answer?: AskAnswerProps },
+) => void | Promise<FollowupOutcome>;
+
+/** How a follow-up's send ended, when the caller has something to undo (`useChatStream`'s start outcome). */
+export type FollowupOutcome = 'refused' | undefined;
 
 export const FollowupContext = createContext<FollowupHandler | undefined>(undefined);
 

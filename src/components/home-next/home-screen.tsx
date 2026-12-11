@@ -158,13 +158,22 @@ const HOME_DOCK_ROOM_LINE = "max-md:pb-[116px]";
  */
 const FIRST_RUN_PAGE = "max-md:justify-center-safe max-md:[container-type:size] max-md:[container-name:first-run-page]";
 /** The carousel's card width on the phone's Home: what the room left under the card allows (the card is 2 by 3;
- *  92 = the section's head, its row's padding and the card's Remix under it), 120 to 152 (its width elsewhere). With
- *  less room than a 120 card needs (180 tall + 92 around it: a small phone) the carousel is not drawn rather than cut
- *  under the field (`CAROUSEL_TIGHT`, on the carousel's own box: a query on the room it sits in). The room grows to
- *  320 at most, what a 152 card needs (a cap, not a basis: from 0, so it never squeezes the card above it): on a
- *  tall phone the page centres what it holds in what is left (owner 2026-12-10, the card and the carousel sat high
- *  over a gap above the field). */
-const CAROUSEL_TIGHT = "[@container_home-room_(max-height:271.98px)]:hidden";
+ *  92 = the section's head, its row's padding and the card's Remix under it), 120 to 152 (its width elsewhere). The
+ *  room grows to 320 at most, what a 152 card needs (a cap, not a basis: from 0, so it never squeezes the card above
+ *  it): on a tall phone the page centres what it holds in what is left (owner 2026-12-10, the card and the carousel
+ *  sat high over a gap above the field).
+ *
+ *  With less room than a 120 card and its Remix need (272), the cards shrink to 88 and lose the Remix under them (50
+ *  around them: the head and the row's padding; the card's preview still has Remix). That is Safari's page on most
+ *  iPhones, its toolbar shown (659 tall on a 393 iPhone: 187 of room); at 272 the carousel was never drawn there
+ *  (owner 2026-12-11, "why is the carousel on home not visible anymore?", chose smaller cards). With less room than
+ *  an 88 card needs (132 tall + 50: a small phone) it is not drawn rather than cut under the field. All three are
+ *  queries on the room the carousel sits in (`home-room`), so they are on its own box, inside that room. */
+const CAROUSEL_TIGHT = [
+  "[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,calc((100cqh_-_50px)*2/3),120px)]",
+  "[@container_home-room_(max-height:271.98px)]:[&_[data-part=remix-go]]:hidden",
+  "[@container_home-room_(max-height:181.98px)]:hidden",
+].join(" ");
 const CAROUSEL_FIT =
   "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:max-h-[320px] max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)]";
 
@@ -358,7 +367,7 @@ export function HomeScreen({
           {/* The remix carousel (owner 2026-11-26), in the field's column. On a phone it takes the room left above
               the field, its cards sized to it (`CAROUSEL_FIT`). Not in the first run: its card is in its place. */}
           {remixes && !firstRun && (
-            <div className={cn("mx-auto mt-7 w-full max-w-[720px] md:mt-8", CAROUSEL_FIT)}>
+            <div className={cn("mx-auto mt-5 w-full max-w-[720px] md:mt-8", CAROUSEL_FIT)}>
               <div className={CAROUSEL_TIGHT}>{remixes}</div>
             </div>
           )}

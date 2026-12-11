@@ -36,7 +36,7 @@ import { isCreditQuotaExceeded } from '@/lib/billing/quota-error';
 import { reportSession401, SessionExpiredRefusal } from '@/lib/auth/session-expired';
 import { CUT_OFF_LINE, resolveRunError } from '@/lib/net/run-failure';
 import { forgetResumeSent, noteResumeSent } from '@/lib/thread-next/resumes-sent';
-import type { MarkdownBlock } from '@/lib/tools/blocks';
+import type { AskAnswerProps, MarkdownBlock } from '@/lib/tools/blocks';
 import type { StageState } from '@/components/thread/progress-checklist';
 import { parseRunEvidence, type RunEvidence } from '@/lib/tools/evidence';
 import { useLetGoRun, type StreamHookOptions } from '@/hooks/queries/use-let-go-run';
@@ -192,6 +192,8 @@ export interface UseChatStreamReturn {
    *   done, so the composer's fold reads the thread again and the stored turn decides what it shows.
    *   `replaces` is Try again or Edit: the question row of the version this run replaces. A replacement the
    *   route refuses (409: no longer the last turn) is quiet, as a resume is.
+   *   `answer` is an ask-back panel's answer (Part 2): the panel's id and the picks; `ask` is its visible text.
+   *   The route resolves it against the stored panel; one that no longer fits is read as a typed message.
    * Resolves to `'refused'` when the weekly meter refused the turn before its stream started (402, nothing
    * saved, the wall dialog raised) and the run is still the one on screen: the caller that drew the ask as a
    * sent turn puts it back. Every other ending (an answer, an error line, a Stop, a quiet 409, a run let go)
@@ -201,7 +203,7 @@ export interface UseChatStreamReturn {
     ask: string,
     platform: string,
     skill?: string,
-    opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string },
+    opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string; answer?: AskAnswerProps },
   ) => Promise<ChatStartOutcome>;
   /**
    * The failed turn's Retry. A turn the route cut off (`cutOffTurnId`) is continued: its ask, skill and
@@ -400,7 +402,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     ask: string,
     platform: string,
     skill?: string,
-    opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string },
+    opts?: { anchor?: string; cards?: string[]; resumeOf?: string; replaces?: string; answer?: AskAnswerProps },
   ): Promise<ChatStartOutcome> => {
     // Abort any prior in-flight stream
     abortRef.current?.abort();
@@ -474,6 +476,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
           ...(skill ? { skill } : {}),
           ...(opts?.anchor ? { anchor: opts.anchor } : {}),
           ...(opts?.cards && opts.cards.length > 0 ? { cards: opts.cards } : {}),
+          ...(opts?.answer ? { answer: opts.answer } : {}),
         }),
         signal: controller.signal,
       });
@@ -736,8 +739,9 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     // A cut-off turn is continued under its own ask, chip and riders: the route keeps the chip only
     // when no card had landed (a resume after cards finishes in words).
     if (cut) {
-      // A cut-off replacement is continued as the turn it made: its version already exists.
-      const { replaces: _replaced, ...riders } = last[3] ?? {};
+      // A cut-off replacement is continued as the turn it made: its version already exists. A cut-off panel
+      // answer too: its question row already holds the answer (Part 2), so the resume carries none.
+      const { replaces: _replaced, answer: _answered, ...riders } = last[3] ?? {};
       await start(last[0], last[1], last[2], { ...riders, resumeOf: cut });
     } else await start(...last);
   }, [start]);

@@ -4,6 +4,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
+import { useWide } from "@/components/discover-next/use-wide";
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { frameOf, type Edit, type Op } from "@/lib/edit";
 import { sameWord } from "@/lib/edit/said";
@@ -62,7 +64,28 @@ export interface CaptionsSheetProps {
 }
 
 /** What the sheet holds while it is open: gone with the sheet's content when it closes, so it opens fresh. */
-function CaptionsBody({ onOpenChange, edit, takeId, disabled, onOps, onSeek }: Omit<CaptionsSheetProps, "open">) {
+/** Captions on or off, a switch: in the desk's header, and the phone's bar's action. */
+function CaptionsSwitch({ on, disabled, onOps }: { on: boolean; disabled: boolean; onOps: CaptionsSheetProps["onOps"] }) {
+  return (
+    <button
+      type="button" role="switch" aria-checked={on} aria-label="Captions" disabled={disabled}
+      onClick={() => void onOps([{ op: "captions.set", on: !on }])}
+      className={cn("tap-44 relative h-7 w-[46px] shrink-0 rounded-full transition-colors duration-150 disabled:opacity-40", on ? "bg-action" : "bg-surface-sunken")}
+    >
+      {/* The knob: the action's own ink on it when on; off, a white knob in light and a grey one in dark, both seen on the track. */}
+      <span
+        aria-hidden
+        className={cn(
+          "absolute top-[3px] size-[22px] rounded-full transition-[left] duration-150",
+          on ? "left-[21px] bg-action-foreground" : "left-[3px] bg-surface shadow-[var(--shadow-control)] dark:bg-foreground-secondary",
+        )}
+      />
+    </button>
+  );
+}
+
+/** `phone`: the sheet's bar holds the title, the switch and the ✕ (the Claude app's sheet), so the body has no header. */
+function CaptionsBody({ onOpenChange, edit, takeId, disabled, onOps, onSeek, phone = false }: Omit<CaptionsSheetProps, "open"> & { phone?: boolean }) {
   const asset = edit.assets.find((each) => each.id === takeId);
   const words = asset?.kind === "video" ? (asset.words ?? []) : [];
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
@@ -126,26 +149,15 @@ function CaptionsBody({ onOpenChange, edit, takeId, disabled, onOps, onSeek }: O
 
   return (
     <>
-      <div className="flex h-11 items-center gap-2.5 px-0.5">
-        <SheetTitle className="flex-1 text-subhead font-[640]">Captions</SheetTitle>
-        <button
-          type="button" role="switch" aria-checked={on} aria-label="Captions" disabled={disabled}
-          onClick={() => void onOps([{ op: "captions.set", on: !on }])}
-          className={cn("tap-44 relative h-7 w-[46px] shrink-0 rounded-full transition-colors duration-150 disabled:opacity-40", on ? "bg-action" : "bg-surface-sunken")}
-        >
-          {/* The knob: the action's own ink on it when on; off, a white knob in light and a grey one in dark, both seen on the track. */}
-          <span
-            aria-hidden
-            className={cn(
-              "absolute top-[3px] size-[22px] rounded-full transition-[left] duration-150",
-              on ? "left-[21px] bg-action-foreground" : "left-[3px] bg-surface shadow-[var(--shadow-control)] dark:bg-foreground-secondary",
-            )}
-          />
-        </button>
-        <IconButton surface="card" aria-label="Close" onClick={() => onOpenChange(false)} className="h-9 w-9 [&_svg]:size-4">
-          <CloseIcon strokeWidth={2.6} aria-hidden />
-        </IconButton>
-      </div>
+      {!phone && (
+        <div className="flex h-11 items-center gap-2.5 px-0.5">
+          <SheetTitle className="flex-1 text-subhead font-[640]">Captions</SheetTitle>
+          <CaptionsSwitch on={on} disabled={disabled} onOps={onOps} />
+          <IconButton surface="card" aria-label="Close" onClick={() => onOpenChange(false)} className="h-9 w-9 [&_svg]:size-4">
+            <CloseIcon strokeWidth={2.6} aria-hidden />
+          </IconButton>
+        </div>
+      )}
       {words.length === 0 ? (
         <p className="mt-2 px-0.5 text-ui text-foreground-secondary">No speech was found in this take.</p>
       ) : (
@@ -192,6 +204,7 @@ function CaptionsBody({ onOpenChange, edit, takeId, disabled, onOps, onSeek }: O
 }
 
 export function CaptionsSheet({ open, ...props }: CaptionsSheetProps) {
+  const wide = useWide();
   return (
     <Sheet open={open} onOpenChange={props.onOpenChange}>
       <SheetContent
@@ -201,9 +214,14 @@ export function CaptionsSheet({ open, ...props }: CaptionsSheetProps) {
         onEscapeKeyDown={(event) => {
           if (event.target instanceof Element && event.target.closest(`[data-part="${TYPED}"]`)) event.preventDefault();
         }}
-        className="max-h-[70dvh] gap-0 overflow-y-auto px-4 pb-[max(34px,env(safe-area-inset-bottom))] md:mx-auto md:max-w-[560px]"
+        // A phone: the Claude app's sheet (owner 2026-12-10), floating at 70% of the screen at most so the video
+        // stays in sight (`fullHeight={false}`; `!` over the frame's own cap). A desk: as before.
+        className={wide ? "max-h-[70dvh] gap-0 overflow-y-auto px-4 pb-[max(34px,env(safe-area-inset-bottom))] md:mx-auto md:max-w-[560px]" : "max-md:max-h-[70dvh]!"}
+        bar={wide ? undefined : <PhoneSheetBar title="Captions" trailing={<CaptionsSwitch on={props.edit.captions.on} disabled={props.disabled} onOps={props.onOps} />} />}
+        bodyClassName="[&>:first-child]:mt-0"
+        fullHeight={false}
       >
-        <CaptionsBody {...props} />
+        <CaptionsBody {...props} phone={!wide} />
       </SheetContent>
     </Sheet>
   );

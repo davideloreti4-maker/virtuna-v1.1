@@ -4,11 +4,12 @@ import * as React from "react";
 import { useCallback, useId, useRef } from "react";
 
 import { PlusIcon } from "@/components/shell/icons";
+import { PhoneSheetBar, SHEET_LEAD, SheetGroup } from "@/components/shell/phone-sheet";
 import { CheckIcon } from "@/components/thread-next/answer-icons";
 import { ChevronIcon, CloseIcon } from "@/components/thread-next/field-icons";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTrigger } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Face as FaceModel, SwitcherChoice } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS, pillLabel } from "@/lib/audience-next/audience-words";
@@ -70,10 +71,15 @@ export interface AudienceSwitcherProps {
   newRow?: { name: string; line: string };
 }
 
-/** One shape for every row; the last column holds the check, or New audience's chevron. */
-const ROW = "flex min-h-[60px] w-full items-center gap-3 px-1 py-2.5 text-left transition-colors duration-150";
-const NAME = "block truncate text-ui font-[560] text-foreground";
-const LINE = "block truncate text-meta text-foreground-secondary";
+/** One shape for every row; the last column holds the check, or New audience's chevron. A phone's: the Claude
+ *  app's model picker row (owner 2026-12-10, measured): 72, 20 in, the name 17 regular (`!`: the dark weights'
+ *  unlayered rule), the line 13 in the light grey 3 under it; tinted while pressed, its focus ring inside. */
+const ROW = cn(
+  "flex min-h-[60px] w-full items-center gap-3 px-1 py-2.5 text-left transition-colors duration-150",
+  "max-md:min-h-[72px] max-md:px-5 max-md:pb-[14px] max-md:pt-[15px] max-md:focus-visible:-outline-offset-2! max-md:active:bg-hover",
+);
+const NAME = "block truncate text-ui font-[560] text-foreground max-md:text-lead max-md:font-normal! max-md:leading-[22px]";
+const LINE = "block truncate text-meta text-foreground-secondary max-md:mt-[3px] max-md:leading-[18px] max-md:text-foreground/80";
 const END = "flex w-5 shrink-0 items-center justify-center";
 
 function ChoiceRow({ choice, onPick }: { choice: SwitcherChoice; onPick(choice: SwitcherChoice): void }) {
@@ -259,13 +265,21 @@ export function AudienceSwitcher({
         side="bottom"
         showCloseButton={false}
         {...focus}
-        // Its own scroll: a creator with many audiences can outgrow the screen.
-        className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-4 pb-[max(34px,env(safe-area-inset-bottom))]"
+        // The Claude app's sheet, laid out as its model picker (owner 2026-12-10): the title in its bar, the
+        // audiences in one card, New audience in its own. The content scrolls under the bar.
+        bar={<PhoneSheetBar title={title} closeLabel={S.close} />}
       >
-        {body(
-          <SheetTitle className={TITLE}>{title}</SheetTitle>,
-          <SheetDescription className={SUBTITLE}>{subtitle}</SheetDescription>,
-        )}
+        <SheetDescription className={SHEET_LEAD}>{subtitle}</SheetDescription>
+        <div ref={listRef}>
+          <SheetGroup face>
+            {choices.map((choice) => (
+              <ChoiceRow key={choice.id} choice={choice} onPick={onPick} />
+            ))}
+          </SheetGroup>
+          <SheetGroup face>
+            <NewRow onNew={onNew} name={newRow.name} line={newRow.line} />
+          </SheetGroup>
+        </div>
       </SheetContent>
     </Sheet>
   );

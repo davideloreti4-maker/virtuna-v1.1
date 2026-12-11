@@ -8,6 +8,11 @@ describe("stepKindOf", () => {
     expect(stepKindOf("read_page")).toBe("page");
     expect(stepKindOf("emit_card")).toBe("card");
   });
+  it("names the three live tools (Part 2 §5)", () => {
+    expect(stepKindOf("read_video")).toBe("video");
+    expect(stepKindOf("find_videos")).toBe("find");
+    expect(stepKindOf("read_creator")).toBe("creator");
+  });
   it("is null for skills, the other free tools and inherited names", () => {
     for (const name of ["generate_hooks", "request_input", "revise_remix", "constructor", "toString", ""]) {
       expect(stepKindOf(name)).toBeNull();
@@ -27,6 +32,16 @@ describe("stepDetail", () => {
     expect(stepDetail("page", { url: "not a link" })).toBeUndefined();
     expect(stepDetail("card", { query: "x" })).toBeUndefined();
   });
+  it("is the video link's host, the live search's words, the creator's @handle", () => {
+    expect(stepDetail("video", { url: "https://www.tiktok.com/@example_creator/video/1" })).toBe("tiktok.com");
+    expect(stepDetail("find", { query: "  air fryer\ndinners " })).toBe("air fryer dinners");
+    expect(stepDetail("creator", { handle: "example_creator", platform: "tiktok" })).toBe("@example_creator");
+    // The schema says "without @"; one the model adds anyway is not doubled.
+    expect(stepDetail("creator", { handle: "@example_creator" })).toBe("@example_creator");
+    expect(stepDetail("video", { url: "not a link" })).toBeUndefined();
+    expect(stepDetail("find", {})).toBeUndefined();
+    expect(stepDetail("creator", { handle: " @ " })).toBeUndefined();
+  });
   it("is cut at MAX_STEP_DETAIL characters", () => {
     expect(stepDetail("web", { question: "a".repeat(300) })).toHaveLength(MAX_STEP_DETAIL);
   });
@@ -36,6 +51,12 @@ describe("parseStepFrame", () => {
   it("reads a well-formed frame", () => {
     expect(parseStepFrame({ id: "1:0", kind: "web", detail: "q", status: "active" })).toEqual({ id: "1:0", kind: "web", detail: "q", status: "active" });
     expect(parseStepFrame({ id: "1:0", kind: "card", status: "done" })).toEqual({ id: "1:0", kind: "card", status: "done" });
+  });
+  it("reads the live tools' kinds", () => {
+    for (const kind of ["video", "find", "creator"]) {
+      expect(parseStepFrame({ id: "1:0", kind, detail: "d", status: "active" })).toEqual({ id: "1:0", kind, detail: "d", status: "active" });
+    }
+    expect(parseStepFrame({ id: "1:0", kind: "find", status: "done", failed: true })).toEqual({ id: "1:0", kind: "find", status: "done", failed: true });
   });
   it("is null for anything malformed", () => {
     expect(parseStepFrame(null)).toBeNull();

@@ -49,6 +49,7 @@ Wherever the sections below name one of them as a seam or a rollback, that is hi
 |---|---|---|
 | Words creators read | `chat` (signed-in chat, `chat` in `QWEN_CREATIVE_TOOLS`), `web` (the chat's web lookups), `write` (`creative()`: hooks, ideas, script, remix, the grounding brief) | `qwen4-max` |
 | Utility | `utility` (search distill, the thread summary fold, remix decode, the closing line under a skill run) | `qwen3.8-flash` |
+| Utility | `router` (the chat router: one call per typed signed-in chat turn when `CHAT_ROUTER=on`) | `qwen3.8-flash`, thinking off, strict json_schema |
 | Utility | `embedding` | `text-embedding-v3` |
 | Group A: scores nothing, 10 roles moved in Part 1a-ii | `chat.fallback`, `chat.analyze`, `write.fallback`, `remix.revise`, `grounding.adapt`, `judge.checkable`, `pillars`, `edit.agent`, `decode.live`, `intelligence` | `qwen3.8-flash`, thinking OFF (sent explicitly) |
 | Group A: held back in Part 1a-ii (`docs/engine/GROUP-A-MOVE-REPORT.md`) | `chat.anonymous` (the artefact guard blanked 11 holes in `qwen3.8-flash`'s 5 strategy answers vs 1 on `qwen3.7-flash`; the owner decides), `grounding.extract` (`qwen3.8-flash` paraphrased the connective words in 3/3 hook templates; held until Part 3's lock maps) | `qwen3.7-flash` (legacy), thinking OFF (sent explicitly) |

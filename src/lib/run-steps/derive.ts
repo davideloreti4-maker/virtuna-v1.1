@@ -183,6 +183,10 @@ const TOOL_WORDS: Readonly<Record<StepKind, Words>> = {
   web: ["Searching the web", "Searched the web"],
   page: ["Reading a page", "Read a page"],
   card: ["Putting it in a card", "Put it in a card"],
+  // The live tools (Part 2 §5). The same rule: a live search that finds nothing still "Searched".
+  video: ["Reading the video", "Read the video"],
+  find: ["Searching live for proven videos", "Searched live for proven videos"],
+  creator: ["Reading their recent posts", "Read their recent posts"],
 };
 /** No count (owner 2026-08-05, §3.3a.1): the pages are drawn as chips beside it. */
 const READ_PAGES = "Read these pages";

@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { StepKind } from "@/lib/tools/chat-steps";
 import {
   GROUNDING_STAGE,
   REACT_PHASES,
@@ -280,7 +281,7 @@ describe("runs whose stages already speak", () => {
 });
 
 describe("the chat's own work (its step frames and web sources, chat step progress)", () => {
-  const chatStep = (id: string, kind: "library" | "web" | "page" | "card", status: "active" | "done", detail?: string): StepEvent => ({
+  const chatStep = (id: string, kind: StepKind, status: "active" | "done", detail?: string): StepEvent => ({
     type: "chat-step",
     frame: { id, kind, status, ...(detail ? { detail } : {}) },
   });
@@ -314,6 +315,38 @@ describe("the chat's own work (its step frames and web sources, chat step progre
       { id: "tool:1:0", words: "Read a page", status: "done", evidence: { pages: ["nytimes.com"] } },
       { id: "tool:2:0", words: "Looked through proven videos", status: "done", evidence: { query: "meal prep" } },
     ]);
+  });
+
+  it("the live tools (Part 2 §5): a step once they run, their own words, their argument as the query", () => {
+    const { state, sent } = run("chat", [
+      chatStep("1:0", "video", "active"),
+      chatStep("1:0", "video", "active", "tiktok.com"),
+      chatStep("1:0", "video", "done"),
+      chatStep("2:0", "find", "active", "air fryer dinners"),
+      chatStep("2:0", "find", "done"),
+      chatStep("3:0", "creator", "active", "@example_creator"),
+      chatStep("3:0", "creator", "done"),
+    ]);
+    expect(sent).toEqual([
+      ["tool:1:0", "active", "Reading the video"],
+      ["tool:1:0", "done", "Read the video"],
+      ["tool:2:0", "active", "Searching live for proven videos"],
+      ["tool:2:0", "done", "Searched live for proven videos"],
+      ["tool:3:0", "active", "Reading their recent posts"],
+      ["tool:3:0", "done", "Read their recent posts"],
+    ]);
+    expect(state.steps.map((s) => s.evidence)).toEqual([{ query: "tiktok.com" }, { query: "air fryer dinners" }, { query: "@example_creator" }]);
+  });
+
+  it("a live tool that came back not ok (a paused day) is crossed in its working words; one refused never ran", () => {
+    const failed = run("chat", [
+      chatStep("1:0", "find", "active", "air fryer dinners"),
+      { type: "chat-step", frame: { id: "1:0", kind: "find", status: "done", failed: true } },
+    ]);
+    expect(failed.state.steps).toEqual([
+      { id: "tool:1:0", words: "Searching live for proven videos", status: "failed", evidence: { query: "air fryer dinners" } },
+    ]);
+    expect(run("chat", [chatStep("1:1", "video", "active"), chatStep("1:1", "video", "done")]).state.steps).toEqual([]);
   });
 
   it("a library search the governor refuses never ran: no step, no frame", () => {
@@ -586,6 +619,19 @@ describe("honesty", () => {
       expect(words).not.toMatch(/\d/);
       expect(words).not.toMatch(/Ranking|Simulating/);
     }
+  });
+
+  it("the live tools' words are in the table the honesty rules hold (no count, no handle, no views)", () => {
+    expect(STEP_WORDS).toEqual(
+      expect.arrayContaining([
+        "Reading the video",
+        "Read the video",
+        "Searching live for proven videos",
+        "Searched live for proven videos",
+        "Reading their recent posts",
+        "Read their recent posts",
+      ]),
+    );
   });
 
   it("the find and source words are in the table the rules hold (decision 25), and none claims a proven pick or names a handle", () => {

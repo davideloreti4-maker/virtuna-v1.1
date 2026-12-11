@@ -37,11 +37,16 @@ import {
 import { describeRunOutput, isChatCardsOnScreenEnabled } from "@/lib/tools/on-screen";
 import { SEARCH_CORPUS_TOOL, executeCorpusSearch } from "@/lib/grounding/corpus-tool";
 import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
+import type { RecipeId } from "@/lib/tools/composed-card-schema";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
+import { FIND_VIDEOS_TOOL, LIVE_TOOL_NAMES, READ_CREATOR_TOOL, READ_VIDEO_TOOL } from "@/lib/tools/live-tools/schemas";
+import { runLiveTool, type LiveToolName, type LiveToolResult, type LiveToolRunner } from "@/lib/tools/live-tools";
+import { creatorNiche } from "@/lib/kc/profile-role-map";
 import { createStepTracker, stepDetail, stepKindOf, type StepFrame } from "@/lib/tools/chat-steps";
-import { CARD_LINE_CAP, MAX_CARDS, webSourcesBlock } from "@/lib/tools/blocks";
+import { CARD_LINE_CAP, MAX_CARDS, corpusReferencesBlock, webSourcesBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
+import { ASK_USER_TOOL, askUserBlock, newAskId, parseAskUserArgs, type AskQuestion } from "@/lib/tools/ask-user";
 import { CREATIVE_THINKING_BUDGET, creativeOn } from "@/lib/engine/qwen/creative";
 import { roleModel } from "@/lib/engine/qwen/roles";
 import { createProseCallGuard } from "@/lib/tools/prose-call";
@@ -248,6 +253,17 @@ export interface ChatAgentPriorTurn {
    * contributes no address.
    */
   remixSheets?: Array<{ blueprintId: string; variant: number; hook: string }>;
+  /**
+   * The question panel this assistant turn showed (Part 2: the chat model's `ask_user` call), and the creator's
+   * answer as the option labels they picked, or null when their next message was not an answer. Replayed as the
+   * ask_user call and its tool result, the last thing in the turn (after any `toolRuns`). Built by
+   * chat-prior-turns.ts from the stored `ask-user` block and the answering user row.
+   */
+  askUser?: {
+    toolCallId: string;
+    questions: AskQuestion[];
+    answer: Array<{ question: string; picked: string[]; other?: string }> | null;
+  };
 }
 
 export interface ChatAgentStreamInput {
@@ -395,7 +411,26 @@ export interface ChatAgentStreamInput {
    * never remounts it. Nothing calls this yet — Task 5 wires the call.
    */
   onRevised?: (info: { blueprintId: string; variant: number }) => void;
+  /** CHAT_ROUTER: the chat model is offered no generator tool; replays keep their tool runs; no pins. */
+  routerMode?: boolean;
+  /**
+   * CHAT_APIFY_TOOLS (Part 2 §5): bind the live tools, read_video, find_videos and read_creator. Independent of the
+   * router; never on a turn the artefact guard covers (a sealed visitor's). Unset or false: the request is the one
+   * sent without it (no tool, no directive line).
+   */
+  liveTools?: boolean;
+  /** What the router decided this turn, executed by the loop as a synthesized tool call before round 1. */
+  routed?:
+    | { kind: "run"; skill: string; args: SkillToolArgs; alsoAnswer: boolean }
+    | { kind: "field"; action: string; prefill?: string }
+    | { kind: "ask"; block: unknown };
 }
+
+/**
+ * The id of the tool call the loop synthesizes for a routed decision (`routed`): the assistant message that
+ * carries it and the tool result that answers it share it, as a model call's do.
+ */
+export const ROUTED_CALL_ID = "route_1";
 
 export interface ChatAgentStreamResult {
   /** The full streamed assistant text (for persistence as a markdown turn). */
@@ -464,6 +499,11 @@ export interface ChatAgentStreamDeps {
    * turn can make things (an `unbound` turn never gets it). `null`: not bound.
    */
   web?: WebRunner | null;
+  /**
+   * The live tools' runner (live-tools/index.ts). Unset: the real one when `input.liveTools` is on. `null`: not bound.
+   * Bound only with `input.liveTools` too, so a runner alone binds nothing.
+   */
+  live?: LiveToolRunner | null;
   maxRounds?: number;
   /** Paid-engine leash: skill invocations per turn (skills hit the paid engine). */
   maxSkillRuns?: number;
@@ -585,8 +625,21 @@ const DEFAULT_MAX_SKILL_RUNS = 2;
  * a re-answer cannot fit. Pre-tool rounds are uncapped — refusals and plain chat need prose.
  */
 const POST_TOOL_TEXT_CAP = 600;
-/** Source cards rendered per search — a citation, not a search-results page. */
-const MAX_REFERENCE_CARDS = 4;
+/**
+ * The same budget on a turn whose routed run comes with a question (`routed.alsoAnswer`): the closing round
+ * answers it first, in at most three sentences, then adds the line about the cards.
+ */
+const ALSO_ANSWER_TEXT_CAP = 900;
+/** The sentence a routed run's tool result gains when the creator's message also asks a question. */
+const ALSO_ANSWER_NOTE =
+  "The creator's message also asks a question. Answer it first in at most three sentences, then add one short line about the cards.";
+/**
+ * The composed-card recipes that ARE the app's artefacts. Under the router only the app makes ideas, hooks and
+ * scripts, so a free `emit_card` of one of these would be the same pack by another door: it renders nothing.
+ */
+const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);
+/** Live tool calls a chat turn may make (Part 2 §5): each spends the Apify plan and takes 30 to 90 seconds. */
+const MAX_LIVE_CALLS = 1;
 
 /**
  * Split the bound skills into the two things the directive has to say different sentences about.
@@ -605,6 +658,21 @@ function splitSkills(skills: readonly SkillTool[]): { generators: string[]; anal
 }
 
 /**
+ * The analysis skills' sentence. They score what the creator ALREADY wrote, so it is stated apart from the
+ * eagerness rule (which is about making content): the trigger is possession of the exact text, and the failure
+ * mode is paraphrasing it rather than being too slow to call. Said the same way with or without generators.
+ */
+function analysisLine(analysis: readonly string[]): string {
+  return (
+    `You also have ${analysis.join(" / ")} for judging writing the creator ALREADY has ` +
+    "(pass the `draft` — their exact words, or a line from a card already on screen, copied " +
+    "verbatim). Call it when they ask how something specific would land and you HAVE the " +
+    "text; never paraphrase or invent the text, and when you do not have it, ask for it " +
+    "with request_input instead. "
+  );
+}
+
+/**
  * The tool-use directive the loop appends to the caller's system prompt. The loop OWNS this because it
  * owns the tools — the caller's prompt (e.g. KC_CHAT_SYSTEM_PROMPT) grounds voice/chat but says nothing
  * about the bound tools, so without this the model just writes the content inline instead of calling a
@@ -620,6 +688,10 @@ function toolUseDirective(
   web = false,
   /** No generator bound because each already ran in this answer (a paying creator's resume). */
   withheldOnly = false,
+  /** CHAT_ROUTER: no generator is offered because the app runs them (spec §3). */
+  routerMode = false,
+  /** CHAT_APIFY_TOOLS: the live tools are bound (Part 2 §5). */
+  liveTools = false,
 ): string {
   const { generators, analysis } = splitSkills(skills);
   // NAME ONLY WHAT IS BOUND. An anonymous /go visitor gets `skills: FREE_SKILL_TOOLS`, which is EMPTY
@@ -645,16 +717,8 @@ function toolUseDirective(
             "'punch them up'), pass those exact lines in the tool's `cards` argument, copied " +
             "verbatim from cards_on_screen — never run a fresh generation that ignores them. "
           : "") +
-        // The analysis skills score what the creator ALREADY wrote. Stated separately because the
-        // eagerness rule above is about making content: the trigger here is possession of the exact
-        // text, and the failure mode is paraphrasing it rather than being too slow to call.
-        (analysis.length > 0
-          ? `You also have ${analysis.join(" / ")} for judging writing the creator ALREADY has ` +
-            "(pass the `draft` — their exact words, or a line from a card already on screen, copied " +
-            "verbatim). Call it when they ask how something specific would land and you HAVE the " +
-            "text; never paraphrase or invent the text, and when you do not have it, ask for it " +
-            "with request_input instead. "
-          : "")
+        // The analysis skills score what the creator ALREADY wrote (`analysisLine`).
+        (analysis.length > 0 ? analysisLine(analysis) : "")
       : withheldOnly
         ? // Nothing generative is bound because every content tool already ran in this answer (a resume
           // of a cut-off turn). The creator has paid; "needs a plan" would be false.
@@ -662,6 +726,15 @@ function toolUseDirective(
           "screen. No content tool is available while you finish it. Do NOT make more content: no tool " +
           "call for it, and no ideas, hooks or script written out in prose. Finish the answer in words " +
           "from where it stopped; if the creator wants another run, they can send a new message. "
+      : routerMode
+        ? // CHAT_ROUTER: the router decided before this model spoke, and a run it chose is already in this
+          // conversation as a tool call with its result. The creator has paid; "needs a plan" would be false.
+          "The app makes ideas, hooks and scripts, not you: when the creator asks for one, the app runs it before you " +
+          "speak and its cards are shown to them, and you see it in this conversation as a tool call with its result. " +
+          "You have no tool that makes them and you never write them yourself in prose: no hook lines, no idea list, no " +
+          "script, not even one as an example. If they want one made and nothing ran this turn, say in one short line that " +
+          "the buttons under your answer make it. " +
+          (analysis.length > 0 ? analysisLine(analysis) : "")
       : // Nothing generative is bound (an anonymous visitor). Say so honestly instead of silently
         // becoming the generator yourself — writing the pack in prose IS delivering the paid product.
         // The wording is deliberately concrete: "offer the thinking instead" ALONE was read as licence to
@@ -708,7 +781,9 @@ function toolUseDirective(
       "no bold section labels, no long bulleted essay — that structure belongs in slots, and the " +
       "creator sees the card, not your markup. After the card lands, add ONE short line and never " +
       "restate its contents. This never replaces a generator: if a paid tool above makes what they " +
-      "asked for, call that instead."
+      "asked for, call that instead." +
+      // Under the router no paid tool is named above, so the deferral alone points at nothing.
+      (routerMode ? " This never makes ideas, hooks or scripts: the app makes those." : "")
     : "";
   const groundLine = grounding
     ? " When a real, proven real-world example would make a strategy answer stronger, call search_corpus " +
@@ -733,7 +808,19 @@ function toolUseDirective(
       "scripts (the tools above make those). A lookup takes a while, so say in a few words that you are checking before " +
       "you call it. Say where a fact came from, and never state a number the lookup did not return."
     : "";
-  return base + composeLine + groundLine + webLine;
+  // CHAT_APIFY_TOOLS: the live tools, named only when bound. Each spends the Apify plan and takes a while.
+  const liveLine = liveTools
+    ? " LIVE TOOLS: read_video reads a video from its link, find_videos searches TikTok or Instagram live for proven " +
+      "videos when the library has none that fit, read_creator reads a creator's recent posts. One of them per turn at most; each takes a " +
+      "while, so say in a few words what you are doing before you call it. Use what they return, cite the creators and " +
+      "numbers they return, and never invent one."
+    : "";
+  // CHAT_ROUTER: the chat model's own question panel (ask_user), bound under the router only.
+  const askLine = routerMode
+    ? " ASKING BACK: call ask_user only when the answer changes what happens next and nothing you have answers it; " +
+      "one panel per turn; put the option you recommend first; after calling it, stop."
+    : "";
+  return base + composeLine + groundLine + webLine + liveLine + askLine;
 }
 
 /**
@@ -752,6 +839,9 @@ function replayPriorTurn(
   boundNames: Set<string>,
 ): Array<Record<string, unknown>> {
   const runs = turn.role === "assistant" ? (turn.toolRuns ?? []).filter((r) => boundNames.has(r.name)) : [];
+  // A question panel, replayed as the ask_user call it was: only while ask_user is bound (the router), by the same
+  // rule as the runs. Unbound, the turn is its text, and the creator's answer is their next message.
+  const ask = turn.role === "assistant" && turn.askUser && boundNames.has(ASK_USER_TOOL.function.name) ? turn.askUser : null;
 
   // Skills the creator ran on their own surface, into this thread. Carried as a USER-role context
   // note rather than an assistant line for one reason: an assistant message is a template the model
@@ -784,7 +874,7 @@ function replayPriorTurn(
       : [];
 
   // A record-only turn (a skill run from the pill leaves no text row) is exactly the note.
-  if (runs.length === 0) {
+  if (runs.length === 0 && !ask) {
     return turn.text ? [...records, { role: turn.role, content: turn.text }] : records;
   }
 
@@ -827,7 +917,32 @@ function replayPriorTurn(
       }),
     });
   });
-  out.push({ role: "assistant", content: turn.text });
+  if (!ask) {
+    out.push({ role: "assistant", content: turn.text });
+    return out;
+  }
+  // The ask is always the last thing a turn did (the loop ends the turn on it): the turn's text is the message that
+  // carries the call, then the creator's answer is the call's result.
+  out.push({
+    role: "assistant",
+    content: turn.text || null,
+    tool_calls: [
+      {
+        id: ask.toolCallId,
+        type: "function",
+        function: { name: ASK_USER_TOOL.function.name, arguments: JSON.stringify({ questions: ask.questions }) },
+      },
+    ],
+  });
+  out.push({
+    role: "tool",
+    tool_call_id: ask.toolCallId,
+    content: JSON.stringify(
+      ask.answer
+        ? { answered: true, answers: ask.answer }
+        : { answered: false, note: "the creator did not answer the panel; their next message came instead" },
+    ),
+  });
   return out;
 }
 
@@ -1153,6 +1268,14 @@ export async function runChatAgentStream(
    * not told about it, and a call to it anyway renders nothing.
    */
   const cardsBound = !!input.composedCards && !guardArtefacts;
+  /**
+   * CHAT_ROUTER (`routerMode`): the router decided this turn before the model speaks, and a run it chose is
+   * the loop's own synthesized call (`routed`). Never on a turn the artefact guard covers: a sealed visitor's
+   * turn keeps today's guarded path, and its `routed` is ignored.
+   */
+  const routerMode = !!input.routerMode && !guardArtefacts;
+  /** Under the router the chat model is offered no generator: the app runs those (spec §3). */
+  const offeredSkills = routerMode ? skills.filter((s) => (s.primaryArg ?? "topic") !== "topic") : skills;
 
   let model = deps.model;
   let seed = deps.seed;
@@ -1166,14 +1289,21 @@ export async function runChatAgentStream(
   }
   // The web tools: only for a turn that can make things, and only when `web` is on (creative.ts).
   const web: WebRunner | null = deps.web !== undefined ? deps.web : !unbound && creativeOn("web") ? runWebTool : null;
+  /**
+   * The live tools (CHAT_APIFY_TOOLS, Part 2 §5): only when the route asks (`liveTools`), never on a turn the artefact
+   * guard covers (a sealed visitor's), and independent of the router. The runner: `deps.live` when set, else the real one.
+   */
+  const live: LiveToolRunner | null =
+    !input.liveTools || guardArtefacts ? null : deps.live !== undefined ? deps.live : runLiveTool;
 
+  // Built from every skill, not only the offered ones: a routed run must find its generator.
   const byName = new Map(skills.map((s) => [s.name, s]));
   // request_input is always bound (free — it just shows an inline field); the corpus tool only when
   // grounding is on (naming an unbound tool invites a call that can't be serviced).
   // Stage B (B2): with the cards slot on, each GENERATOR schema gains the `cards` parameter so a
   // "rewrite these" can carry the pack — analysis skills (draft-primary) are untouched.
   const tools = [
-    ...skills.map((s) =>
+    ...offeredSkills.map((s) =>
       input.cardsSlot && (s.primaryArg ?? "topic") === "topic" ? withCardsSlot(s.schema) : s.schema,
     ),
     REQUEST_INPUT_TOOL,
@@ -1184,6 +1314,9 @@ export async function runChatAgentStream(
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
     ...(cardsBound ? [EMIT_CARD_TOOL] : []),
     ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
+    ...(live ? [READ_VIDEO_TOOL, FIND_VIDEOS_TOOL, READ_CREATOR_TOOL] : []),
+    // CHAT_ROUTER: the chat model's question panel (free, renders a block). Under the router only.
+    ...(routerMode ? [ASK_USER_TOOL] : []),
   ];
 
   // The caller's prompt grounds voice/chat; the loop appends the tool-use directive (it owns the tools).
@@ -1191,23 +1324,31 @@ export async function runChatAgentStream(
   // The chat voice rule goes LAST: everything this loop streams is read by the creator, and the
   // caller's craft corpus asks for named mechanisms the rule overrides (chat-voice.ts).
   const systemContent = withChatVoice(
-    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, skills, !!input.cardsSlot, cardsBound, !!web, withheldOnly)}`,
+    `${input.systemPrompt}\n\n${toolUseDirective(!!input.grounding, offeredSkills, !!input.cardsSlot, cardsBound, !!web, withheldOnly, routerMode, !!live)}`,
   );
   const boundNames = new Set(tools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
+  /**
+   * Under the router a past generator run still replays as the tool exchange it was, though the generator is not
+   * offered now: the chat model must see what made the cards it talks about. Probed 2026-12-10: DashScope accepts
+   * a replayed `tool_calls` naming a tool not in `tools`, on qwen3.8-flash and qwen4-max.
+   */
+  const replayNames = routerMode ? new Set([...boundNames, ...skills.map((s) => s.name)]) : boundNames;
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: systemContent },
     // The rolling summary, when the chat has one: before every prior turn, after the byte-stable system prompt.
     ...(input.threadSummary?.trim() ? [{ role: "user", content: summaryNote(input.threadSummary) }] : []),
-    ...(input.priorTurns ?? []).flatMap((t, i) => replayPriorTurn(t, i, boundNames)),
+    ...(input.priorTurns ?? []).flatMap((t, i) => replayPriorTurn(t, i, replayNames)),
     { role: "user", content: input.ask },
   ];
 
   // The creator's own choice, resolved against what is actually bound. An unbound or unknown key
   // resolves to null and the turn runs exactly as it did before — never an error, and never a tool
-  // name in `tool_choice` that is absent from `tools` (which the API would reject).
-  const pinnedTool = input.forceSkill
-    ? (skills.find((s) => s.skillKey === input.forceSkill)?.name ?? null)
-    : null;
+  // name in `tool_choice` that is absent from `tools` (which the API would reject). Never under the router: it
+  // offers no generator, so a pinned generator name would be exactly that (the route folds the choice into `routed`).
+  const pinnedTool =
+    input.forceSkill && !routerMode
+      ? (skills.find((s) => s.skillKey === input.forceSkill)?.name ?? null)
+      : null;
 
   /**
    * THE CONVERSATION, handed DOWN to a skill (2026-08-10).
@@ -1256,6 +1397,10 @@ export async function runChatAgentStream(
    * malformed tree is told to write words rather than spending the round budget on retries.
    */
   let emitCardFailures = 0;
+  /** ask_user (router mode): one panel per turn; a turn that shows one ends after its round. */
+  let askedThisTurn = false;
+  /** Invalid ask_user calls this turn: the first is told what to fix, the second to ask in words. */
+  let askFailures = 0;
   /**
    * Bounds how much of a turn can disappear into retrieval. Measured cause: flash spent every round
    * of a turn searching — one ask ran the IDENTICAL query four times — and returned no answer at
@@ -1266,6 +1411,8 @@ export async function runChatAgentStream(
   let paidRuns = 0;
   /** Web lookups made this turn (MAX_WEB_CALLS). */
   let webCalls = 0;
+  /** Live tool calls made this turn (MAX_LIVE_CALLS). */
+  let liveCalls = 0;
   /** The turn's steps (step progress §4.2): each started step ends exactly once. */
   const steps = createStepTracker((frame) => input.onStep?.(frame));
   // A dispatched skill's end, told to the route (`onSkillEnd`). A listener's failure never costs the turn.
@@ -1324,13 +1471,337 @@ export async function runChatAgentStream(
    * `tools` (which the API would reject).
    */
   const proseCallTool =
-    input.proseCallPin && !pinnedTool
+    input.proseCallPin && !pinnedTool && !routerMode
       ? (skills.find((s) => s.skillKey === input.proseCallPin)?.name ?? null)
       : null;
   /** The pin for the NEXT round, set by the prose-call branch below. Round 1 is `pinnedTool`'s. */
   let pinNextRound: string | null = null;
   /** At most once per turn — this is what makes a pin/prose-call loop impossible. */
   let alreadyProsePinned = false;
+  /**
+   * The routed run came with a question (`routed.alsoAnswer`): its tool result asks the closing round to answer it
+   * first, and the closing budgets widen to ALSO_ANSWER_TEXT_CAP. Set only when the routed run is made.
+   */
+  let routedAlsoAnswer = false;
+
+  /**
+   * The request_input field (see REQUEST_INPUT_TOOL), serviced for one call: an `input-request` block for a
+   * requestable action, at most once per action per turn, and the tool result the next round reads. The
+   * model's call reaches it from the round loop below; `callId` is the call the result answers.
+   */
+  const showInputField = (callId: string, action: unknown, rawValue: unknown): void => {
+    // Requestable, not merely known: a disabled-surface action must be refused even if the
+    // model names it, so the flag cannot be bypassed by a hallucinated enum value.
+    if (!isSkillInputAction(action) || !SKILL_REQUESTABLE_ACTIONS.includes(action)) {
+      toolCalls.push({ name: "request_input", ran: false, note: "unknown action" });
+      messages.push({
+        role: "tool",
+        tool_call_id: callId,
+        content: JSON.stringify({ error: "unknown input action — cannot show a field" }),
+      });
+      return;
+    }
+    const cap = SKILL_CAPABILITIES[action];
+    // Idempotence: the same action's field already on screen this turn → emit nothing more.
+    if (shownInputFields.has(action)) {
+      toolCalls.push({ name: "request_input", ran: false, note: `duplicate:${action}` });
+      messages.push({
+        role: "tool",
+        tool_call_id: callId,
+        content: JSON.stringify({
+          shown: "already on screen",
+          action,
+          note: "this field is already in the thread — do not request it again; point the creator to it in one short line",
+        }),
+      });
+      return;
+    }
+    shownInputFields.add(action);
+    // Prefill per the capability's declared shape (text / url / video-url / tiktok-url); a value that
+    // doesn't match is dropped, and a non-prefillable field never takes one.
+    const prefill = resolvePrefill(cap.prefill, rawValue);
+    const fieldBlock = {
+      type: "input-request",
+      props: {
+        kind: cap.kind,
+        action,
+        label: cap.label,
+        ...(cap.placeholder ? { placeholder: cap.placeholder } : {}),
+        ...(prefill ? { prefill } : {}),
+        platform: input.context.platform,
+      },
+    };
+    input.onBlock(fieldBlock); // live render this turn…
+    uiBlocks.push(fieldBlock); // …and persist it so a reload restores the field (route persists uiBlocks)
+    toolCalls.push({ name: "request_input", ran: true, note: action });
+    messages.push({
+      role: "tool",
+      tool_call_id: callId,
+      content: JSON.stringify({
+        shown: `${cap.kind} input field`,
+        action,
+        note:
+          cap.kind === "none"
+            ? "a confirm button is now shown to the creator; tell them to press it — do not describe a result yet"
+            : "a field is now shown to the creator; ask them to fill it — do not describe a result yet",
+      }),
+    });
+  };
+
+  /**
+   * One skill call (a bound generator or analysis skill), from its args through the leash, THE GATE, the run and
+   * WRITE → BILL → DELIVER, ending in the tool result the next round reads. The round loop below answers the
+   * withheld, unknown and (under the router) unoffered names first, then hands every other skill call here with
+   * the skill it resolved. `preset` stands in for the model's parsed arguments. "stop": the turn was stopped while
+   * the run worked, so the round runs no further call. A failed write still throws, which ends the turn (see
+   * `writing`).
+   */
+  const runSkillCall = async (
+    call: { id: string; name: string; args: string },
+    skill: SkillTool,
+    round: number,
+    preset?: SkillToolArgs,
+  ): Promise<"ok" | "stop"> => {
+    const args = preset ?? parseSkillArgs(call.args);
+    // Stage B (B1/B2): on the round-1 PINNED call, the client-carried anchor/pack override
+    // whatever the model wrote. The creator's click names an exact line ("Write the script
+    // from #1") and a tapped chip names an exact pack; a model paraphrase of either is a
+    // different input. Same narrow scope as the pin itself — round 1, the pinned tool only —
+    // so a typed message (no pin) and every later round are byte-identical to before.
+    if (round === 1 && pinnedTool && call.name === pinnedTool) {
+      if (input.forceAnchor) {
+        args.anchor = input.forceAnchor.slice(0, ANCHOR_CAP);
+        // A pinned CTA run must not die on the "no topic" refusal when the model fails to
+        // write one — the clicked line IS the subject, so it stands in honestly.
+        if (!args.topic) args.topic = input.forceAnchor.slice(0, TOPIC_CAP);
+      }
+      const forced = sanitizeCards(input.forceCards);
+      if (forced) args.cards = forced;
+    }
+    const primary = skill.primaryArg ?? "topic";
+    if (!args[primary]) {
+      toolCalls.push({ name: skill.name, ran: false, note: `no ${primary}` });
+      messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: `no ${primary} provided` }) });
+      return "ok";
+    }
+    if (skill.billable && paidRuns >= maxSkillRuns) {
+      toolCalls.push({ name: skill.name, ran: false, note: "leash: run limit reached" });
+      messages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        content: JSON.stringify({ error: "skill run limit reached for this turn — ask the creator to confirm before running more" }),
+      });
+      return "ok";
+    }
+
+    // ── THE GATE — before the runner, because a refused run must cost nothing ──
+    // The leash above bounds HOW MANY runs a turn may fire; it says nothing about whether this
+    // creator can afford one. A run count is a blast radius, not consent to spend, and it was
+    // the only thing standing between an agent decision and the paid engine.
+    // The verdict's tier carries forward to the bill (see below).
+    let admission: { allowed: boolean; reason?: string; tier?: NumenTier | null; quota?: unknown } | null = null;
+    if (skill.billable) {
+      if (!deps.billing) {
+        // FAIL CLOSED. No till wired → the run does not happen. The alternative (run it free)
+        // is exactly the defect this seam exists to close, and it would come back silently.
+        toolCalls.push({ name: skill.name, ran: false, note: "no billing seam" });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({
+            error:
+              "this skill cannot be run right now — tell the creator plainly that it is unavailable " +
+              "and suggest they try again shortly; do NOT answer the request in prose instead",
+          }),
+        });
+        return "ok";
+      }
+      admission = await deps.billing.gate(skill.billable);
+      if (!admission.allowed) {
+        toolCalls.push({ name: skill.name, ran: false, note: "credit gate refused" });
+        // Raise the SAME paywall the dedicated routes raise. The model still relays a sentence
+        // below (the turn must not just stop), but the dialog is what carries the upgrade door.
+        if (admission.quota !== undefined) input.onCreditWall?.(admission.quota);
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({
+            error: "this week's usage is used up",
+            // The honest sentence the 402 wall would have shown. A mid-stream turn cannot BE a
+            // 402, so the model relays it verbatim rather than inventing its own excuse.
+            tell_the_creator: admission.reason ?? "You've hit this week's limit.",
+            note: "do NOT run or fake the result, and do not answer the request in prose as though it succeeded",
+          }),
+        });
+        return "ok";
+      }
+    }
+
+    // True only while the run's row is being written, so the catch below can tell a failed WRITE
+    // from a failed RUN. A failed run is the model's to relay; a failed write ends the turn (the
+    // route saves what streamed and marks it cut off), unbilled and unstreamed (spec §4.3).
+    let writing = false;
+    try {
+      // Announce the dispatch BEFORE the run: the client's capsule labels itself + seeds the
+      // skill's stage plan off this, ahead of the first onStage event (~seconds later).
+      input.onDispatch?.(skill.skillKey);
+      // Its model calls are tagged with the skill, not with `chat` (usage-context.ts).
+      const { blocks, warnings } = await withUsageAction(skill.billable ?? skill.skillKey, () =>
+        skill.run(args, skillContextFor()),
+      );
+      // Stop arrived while the run worked (rule 2): it is cancelled, so nothing of it is written,
+      // billed or shown. Its own model calls already finished; that cost is ours (spec §4.4, v1).
+      // The flag is read here as well as watched: where the platform never reports the disconnect,
+      // a Stop pressed during the run's minute would otherwise be found only after its cards were
+      // written, billed and shown.
+      await deps.checkpoint?.();
+      if (deps.signal?.aborted) {
+        toolCalls.push({ name: skill.name, ran: false, note: "stopped" });
+        return "stop";
+      }
+      // WRITE → BILL → DELIVER (spec §4.3), the order the skill routes use. A failed write throws
+      // here, before the bill, so a run the thread does not hold is never charged.
+      if (blocks.length > 0) {
+        writing = true;
+        await deps.persistRun?.({ name: skill.name, skillKey: skill.skillKey, blocks }, skillRuns.length);
+        writing = false;
+      }
+      if (skill.billable) {
+        paidRuns++;
+        // BILL ON DELIVERY — the cards are about to stream to the creator and nothing after this
+        // can un-deliver them. (The dedicated routes bill after their insertMessage; here the
+        // run's row was written just above through `persistRun`, so it is the same "delivered"
+        // moment. Best-effort by contract, so a ledger hiccup never costs the answer.)
+        await deps.billing!.bill(skill.billable, admission?.tier);
+      }
+      for (const block of blocks) input.onBlock(block);
+      // The runner's REAL warnings (Stage A): this used to hardcode `[]`, so a degraded
+      // run — grounding failed, a card dropped by validation, an anchor not honored —
+      // looked identical to a clean one through the chat door. skillKey rides along so
+      // the route can stamp the persisted turn (run-header) with what actually ran.
+      skillRuns.push({ name: skill.name, skillKey: skill.skillKey, blocks, warnings });
+      // A generator that made no card failed, whatever it returned; an analysis skill's run is its result.
+      skillEnded(skill.skillKey, (skill.primaryArg ?? "topic") !== "topic" || blocks.length > 0);
+      if (blocks.length > 0) {
+        cardsDelivered = true; // F-1: prose written earlier is pre-card
+        streamedAtCard ??= streamedChars;
+      }
+      toolCalls.push({ name: skill.name, ran: true });
+      // ── THE CARDS THE CREATOR IS NOW LOOKING AT (flagged, 2026-08-11) ──────────────────
+      // Until this, a live run reported a COUNT and nothing else, while `replayPriorTurn`
+      // handed the model the lines of every PAST run. So the model could discuss the pack it
+      // made last turn and not the one it had just made — and, asked for hooks, holding a
+      // "5 card(s)" receipt it could not read, it wrote a fresh pack in prose. Measured 2/2
+      // walks: 10 then 5 enumerated hooks with ZERO overlap with the rendered cards.
+      //
+      // Not a prompt fix. The model had no way to be faithful: you cannot reference what you
+      // cannot see. See card-lines.ts for why this is safe HERE and was not safe in the
+      // generator's bundle (§12.1) — narrator vs generator, opposite jobs.
+      const onScreen = isChatCardsOnScreenEnabled() ? describeRunOutput(blocks) : null;
+      // The routed run whose message also asks a question: one more sentence on whichever note goes out.
+      const alsoAnswer = call.id === ROUTED_CALL_ID && routedAlsoAnswer ? ` ${ALSO_ANSWER_NOTE}` : "";
+      messages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        content: JSON.stringify({
+          ran: skill.name,
+          produced: `${blocks.length} card(s)`,
+          // Omitted, never `[]`: an empty list is a claim, and the wrong one. With nothing
+          // describable the result is byte-identical to what shipped before.
+          //
+          // The two kinds get different instructions because the creator is doing a different
+          // thing with them. A generator PACK is a set they are choosing between, so the useful
+          // reply compares and names one. A RESULT is a verdict they are reading, so the useful
+          // reply builds on it — and the failure to guard against is not duplication but
+          // CONTRADICTION, which is what narrating an unread verdict produces.
+          ...(onScreen?.kind === "cards"
+            ? {
+                cards_on_screen: onScreen.lines,
+                note:
+                  "these are the cards the creator can NOW SEE, in order. Reply with ONE short " +
+                  "closing line that refers to them by their own words, never by number. Name the " +
+                  "strongest and why, or point at the next step. They are ALREADY on screen: never re-list them, " +
+                  "and never present them as something you are producing now." + alsoAnswer,
+              }
+            : onScreen?.kind === "results"
+              ? {
+                  result_on_screen: onScreen.lines,
+                  note:
+                    "this is the RESULT the creator can NOW SEE, already rendered. Reply with ONE " +
+                    "short closing line that builds on it — what it means for them, or the next " +
+                    "step. Never restate it in full, never re-render the numbers, and never say " +
+                    "anything that contradicts it." + alsoAnswer,
+                }
+              : {
+                  note:
+                    "cards are shown to the creator; reply with ONE short closing line and do NOT " +
+                    "restate or rewrite the cards' content in prose" + alsoAnswer,
+                }),
+        }),
+      });
+    } catch (err) {
+      if (writing) throw err;
+      // The run threw and the turn goes on. A run that was out at Stop ended with the turn, not on its own.
+      if (!deps.signal?.aborted) skillEnded(skill.skillKey, false);
+      toolCalls.push({ name: skill.name, ran: false, note: "error" });
+      messages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        content: JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
+      });
+    }
+    return "ok";
+  };
+
+  /**
+   * THE ROUTED DECISION (CHAT_ROUTER), before round 1. The router chose this turn's action before the model
+   * speaks, and the loop makes it as a tool call of its own, through the same code a model call takes: a run
+   * through `runSkillCall` (leash, gate, write, bill, deliver), a field through `showInputField`. The call and its
+   * result sit in `messages` like any other, so round 1 is the closing round: it relays a refused gate or a failed
+   * run exactly as it would for a call the model made. A router panel is the whole answer: the turn ends with its
+   * block and no model call. A turn stopped before this runs nothing (the round loop's own rule: no run is admitted
+   * and no free tool runs once Stop landed); stopped during the run, round 1's check ends the turn.
+   */
+  const routed = routerMode && !deps.signal?.aborted ? input.routed : undefined;
+  if (routed?.kind === "ask") {
+    input.onBlock(routed.block);
+    uiBlocks.push(routed.block);
+    toolCalls.push({ name: "ask_user", ran: true, note: "router" });
+    return { text: "", skillRuns, uiBlocks, toolCalls };
+  }
+  if (routed?.kind === "run") {
+    // An unknown or unoffered key (a resume that withheld it) makes nothing: the model then just answers.
+    const skill = skills.find((s) => s.skillKey === routed.skill);
+    if (skill) {
+      const call = { id: ROUTED_CALL_ID, name: skill.name, args: JSON.stringify(routed.args) };
+      messages.push({
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: call.id, type: "function", function: { name: call.name, arguments: call.args } }],
+      });
+      routedAlsoAnswer = routed.alsoAnswer;
+      await runSkillCall(call, skill, 0, routed.args);
+    }
+  }
+  if (routed?.kind === "field") {
+    messages.push({
+      role: "assistant",
+      content: null,
+      tool_calls: [
+        {
+          id: ROUTED_CALL_ID,
+          type: "function",
+          function: {
+            name: "request_input",
+            arguments: JSON.stringify({ action: routed.action, ...(routed.prefill ? { value: routed.prefill } : {}) }),
+          },
+        },
+      ],
+    });
+    showInputField(ROUTED_CALL_ID, routed.action, routed.prefill);
+  }
+  /** The closing budget once cards are on screen: wider when the routed run's message also asks a question. */
+  const closingCap = routedAlsoAnswer ? ALSO_ANSWER_TEXT_CAP : POST_TOOL_TEXT_CAP;
 
   for (let round = 1; round <= maxRounds; round++) {
     // Turn durability (§4.2, §4.4): the route reads the Stop flag here, and a stopped turn starts no
@@ -1358,12 +1829,14 @@ export async function runChatAgentStream(
     // with nothing composed: measured at production's 4 rounds, flash finished 1 of 6 asks that
     // way. Withdrawing the tool is what turns the final round into "compose now".
     //
-    // The web tools follow the same rule: withdrawn once this turn's lookups are spent, and on the last round.
+    // The web tools follow the same rule: withdrawn once this turn's lookups are spent, and on the last round. So do
+    // the live tools, once one ran this turn.
     const lastRound = round === maxRounds;
     const roundTools = tools.filter((t) => {
       const name = (t as { function?: { name?: string } }).function?.name ?? "";
       if (name === "search_corpus") return !(searchGovernor.exhausted() || lastRound);
       if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || lastRound);
+      if (LIVE_TOOL_NAMES.has(name)) return !(liveCalls >= MAX_LIVE_CALLS || lastRound);
       return true;
     });
     const roundToolNames = new Set(roundTools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
@@ -1417,7 +1890,7 @@ export async function runChatAgentStream(
     // of any origin, because `emit_card` routes composed cards to `uiBlocks` and a composed pack
     // duplicates itself in prose exactly the way a generated one does.
     const cardsAlreadyDelivered = cardsDelivered;
-    const textCap = skillRuns.some((r) => r.blocks.length > 0) ? POST_TOOL_TEXT_CAP : Infinity;
+    const textCap = skillRuns.some((r) => r.blocks.length > 0) ? closingCap : Infinity;
     let roundText = "";
     /**
      * Withholds a malformed tool call so the creator never reads it (prose-call.ts). Created only
@@ -1582,33 +2055,12 @@ export async function runChatAgentStream(
       // so an ungrounded batch (warrant "none") shows nothing and the model degrades in prose.
       const warrant = r.record?.warrant;
       if ((warrant === "topical" || warrant === "structural") && r.citable.length > 0) {
-        const block = {
-          type: "corpus-references",
-          props: {
-            query: r.record?.query ?? "",
-            warrant,
-            ...(r.record?.facets && Object.keys(r.record.facets).length > 0
-              ? { filters: r.record.facets as Record<string, string> }
-              : {}),
-            sources: r.citable.slice(0, MAX_REFERENCE_CARDS).map((e) => ({
-              handle: e.handle ?? "",
-              videoUrl: e.videoUrl,
-              coverUrl: e.coverUrl,
-              hookTemplate: e.hookTemplate,
-              spokenHook: e.spokenHook,
-              archetype: e.hookArchetype,
-              format: e.format,
-              visualSetting: e.visualSetting,
-              editingStyle: e.editingStyle,
-              multiplier: e.multiplier,
-              views: e.views,
-              baselineLabel: e.baselineLabel,
-              // Retrieval's own §11c label. Not recomputed here — the card must not invent a
-              // match claim the pipeline never made.
-              fitLabel: e.fitLabel,
-            })),
-          },
-        };
+        const block = corpusReferencesBlock(
+          r.record?.query ?? "",
+          warrant,
+          r.citable,
+          r.record?.facets as Record<string, string> | undefined,
+        );
         input.onBlock(block); // live render this turn…
         uiBlocks.push(block); // …and persist, or the citation vanishes on reload while the prose stays
       }
@@ -1622,6 +2074,18 @@ export async function runChatAgentStream(
       // the creator ended. Checked again for each call, since a free tool awaits.
       if (deps.signal?.aborted) break;
       if (input.grounding && call.name === "search_corpus") continue; // already serviced above
+      // A question panel is on screen this round: nothing else the round called runs (a paid analysis skill, a field,
+      // a card, a sheet rewrite, a lookup), since the creator's answer may change it. A second ask_user gets its own
+      // refusal below. Each call still gets its one tool result.
+      if (askedThisTurn && call.name !== ASK_USER_TOOL.function.name) {
+        toolCalls.push({ name: call.name, ran: false, note: "after ask_user" });
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify({ error: "the question panel is on screen; nothing else runs this turn" }),
+        });
+        continue;
+      }
 
       // In-thread input affordance: the model asks for what a skill needs → emit an `input-request`
       // block (the field) instead of running anything paid inline. The client renders it inline and
@@ -1635,63 +2099,46 @@ export async function runChatAgentStream(
           action = parsed.action;
           rawValue = parsed.value;
         } catch {
-          /* handled by the guard below */
+          /* handled by showInputField's guard */
         }
-        // Requestable, not merely known: a disabled-surface action must be refused even if the
-        // model names it, so the flag cannot be bypassed by a hallucinated enum value.
-        if (!isSkillInputAction(action) || !SKILL_REQUESTABLE_ACTIONS.includes(action)) {
-          toolCalls.push({ name: "request_input", ran: false, note: "unknown action" });
-          messages.push({
-            role: "tool",
-            tool_call_id: call.id,
-            content: JSON.stringify({ error: "unknown input action — cannot show a field" }),
-          });
+        showInputField(call.id, action, rawValue);
+        continue;
+      }
+
+      // ask_user (CHAT_ROUTER): the chat model's question panel. FREE, like request_input; serviced before the skill
+      // lookup so it is never mistaken for an unbound paid skill. One panel per turn; the turn ends after this round.
+      if (routerMode && call.name === ASK_USER_TOOL.function.name) {
+        if (askedThisTurn) {
+          toolCalls.push({ name: "ask_user", ran: false, note: "second panel" });
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "one panel per turn: it is already on screen" }) });
           continue;
         }
-        const cap = SKILL_CAPABILITIES[action];
-        // Idempotence: the same action's field already on screen this turn → emit nothing more.
-        if (shownInputFields.has(action)) {
-          toolCalls.push({ name: "request_input", ran: false, note: `duplicate:${action}` });
+        const parsed = parseAskUserArgs(call.args);
+        if (!parsed.ok) {
+          askFailures++;
+          toolCalls.push({ name: "ask_user", ran: false, note: "invalid" });
           messages.push({
             role: "tool",
             tool_call_id: call.id,
             content: JSON.stringify({
-              shown: "already on screen",
-              action,
-              note: "this field is already in the thread — do not request it again; point the creator to it in one short line",
+              error: parsed.error,
+              note:
+                askFailures === 1
+                  ? "fix exactly that and call ask_user once more, or ask in words"
+                  : "do not call ask_user again this turn; ask in one short sentence instead",
             }),
           });
           continue;
         }
-        shownInputFields.add(action);
-        // Prefill per the capability's declared shape (text / url / video-url / tiktok-url); a value that
-        // doesn't match is dropped, and a non-prefillable field never takes one.
-        const prefill = resolvePrefill(cap.prefill, rawValue);
-        const fieldBlock = {
-          type: "input-request",
-          props: {
-            kind: cap.kind,
-            action,
-            label: cap.label,
-            ...(cap.placeholder ? { placeholder: cap.placeholder } : {}),
-            ...(prefill ? { prefill } : {}),
-            platform: input.context.platform,
-          },
-        };
-        input.onBlock(fieldBlock); // live render this turn…
-        uiBlocks.push(fieldBlock); // …and persist it so a reload restores the field (route persists uiBlocks)
-        toolCalls.push({ name: "request_input", ran: true, note: action });
+        const block = askUserBlock(newAskId(), parsed.questions, call.id);
+        input.onBlock(block); // live render this turn…
+        uiBlocks.push(block); // …and persist, so a reload restores the panel (the route persists uiBlocks)
+        askedThisTurn = true;
+        toolCalls.push({ name: "ask_user", ran: true });
         messages.push({
           role: "tool",
           tool_call_id: call.id,
-          content: JSON.stringify({
-            shown: `${cap.kind} input field`,
-            action,
-            note:
-              cap.kind === "none"
-                ? "a confirm button is now shown to the creator; tell them to press it — do not describe a result yet"
-                : "a field is now shown to the creator; ask them to fill it — do not describe a result yet",
-          }),
+          content: JSON.stringify({ shown: "question panel", note: "the creator is answering the panel; write nothing more this turn" }),
         });
         continue;
       }
@@ -1708,7 +2155,11 @@ export async function runChatAgentStream(
         } catch {
           /* handleEmitCard reports the empty shape */
         }
-        const { blocks, error } = await handleEmitCard(parsed);
+        const { blocks: composed, error } = await handleEmitCard(parsed);
+        // Under the router a card of the app's own artefacts (ROUTER_APP_RECIPES) renders nothing. Judged on the
+        // validated blocks, so the recipe read is the one that would have rendered.
+        const appRecipe = routerMode ? composed.find((b) => ROUTER_APP_RECIPES.has(b.props.recipe))?.props.recipe : undefined;
+        const blocks = appRecipe ? [] : composed;
 
         for (const block of blocks) {
           input.onBlock(block); // live render this turn…
@@ -1720,7 +2171,7 @@ export async function runChatAgentStream(
         toolCalls.push({
           name: "emit_card",
           ran: blocks.length > 0,
-          ...(error ? { note: error } : {}),
+          ...(appRecipe ? { note: `router: ${appRecipe} not offered` } : error ? { note: error } : {}),
         });
 
         if (blocks.length > 0) {
@@ -1741,6 +2192,18 @@ export async function runChatAgentStream(
         // a recipe violation is usually a one-field fix, and losing the card costs the creator the
         // structured answer. The second ends it: prose beats another round of the same tree.
         emitCardFailures++;
+        if (appRecipe) {
+          // Counts toward the one-retry rule above like any refused card; the model may still compose another recipe.
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id,
+            content: JSON.stringify({
+              error: "the app makes ideas, hooks and scripts; compose other answers only",
+              note: "do NOT write them in prose",
+            }),
+          });
+          continue;
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id,
@@ -1823,6 +2286,74 @@ export async function runChatAgentStream(
         continue;
       }
 
+      // The live tools (live-tools/, Part 2 §5): one a turn; the runner claims the platform's daily cap before it spends.
+      // Before the skill lookup for the same reason as the web tools above.
+      if (live && LIVE_TOOL_NAMES.has(call.name)) {
+        let parsed: Record<string, unknown> = {};
+        try {
+          const raw: unknown = JSON.parse(call.args || "{}");
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) parsed = raw as Record<string, unknown>;
+        } catch {
+          /* the tool says what is missing */
+        }
+        // A second call this turn, or a call on a round that did not offer one (the last round, whose answer is the
+        // turn's last word): nothing is spent on a result no round would read.
+        const refusal =
+          liveCalls >= MAX_LIVE_CALLS
+            ? "one live tool per turn"
+            : !roundToolNames.has(call.name)
+              ? "no live tool on this round"
+              : null;
+        if (refusal) {
+          steps.done(call.step);
+          toolCalls.push({ name: call.name, ran: false, note: refusal });
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error: refusal, note: "answer from what you have" }) });
+          continue;
+        }
+        liveCalls++;
+        const kind = stepKindOf(call.name);
+        if (kind) steps.detail(call.step, stepDetail(kind, parsed));
+        let result: LiveToolResult;
+        try {
+          result = await live(call.name as LiveToolName, parsed, {
+            platform: input.context.platform,
+            niche: creatorNiche(input.context.profileRow),
+            ...(deps.signal ? { signal: deps.signal } : {}),
+          });
+        } catch (err) {
+          // The runners answer failures as data; a throw is still one failed call, never a failed turn.
+          console.warn(`[chat-agent] ${call.name} threw: ${err instanceof Error ? err.message : String(err)}`);
+          result = { ok: false, error: "the live tool failed and returned nothing" };
+        }
+        // A call that ran and came back not ok (a paused day, a link that would not open) is crossed, never ✓ done.
+        if (result.ok) steps.done(call.step);
+        else steps.fail(call.step);
+        toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
+        // Its blocks are drawn and saved with the turn, unless Stop landed while it was out. Only a block the registry
+        // takes: the save re-validates every block, and one it refuses would lose the whole turn's save.
+        if (result.ok && !deps.signal?.aborted) {
+          for (const block of result.blocks ?? []) {
+            if (!validateBlock(block).ok) {
+              console.warn(`[chat-agent] ${call.name} returned a block the registry refuses (dropped)`);
+              continue;
+            }
+            input.onBlock(block); // live render this turn…
+            uiBlocks.push(block); // …and persist, or it vanishes on reload
+          }
+        }
+        // The model reads the result alone; a failure as the error and the sentence to tell the creator.
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: JSON.stringify(
+            result.ok
+              ? result.result
+              : { error: result.error, ...(result.tell_the_creator ? { tell_the_creator: result.tell_the_creator } : {}) },
+          ),
+        });
+        continue;
+      }
+
       const skill = byName.get(call.name);
       const withheld = !skill && deps.generatorsWithheld && !sealed ? SKILL_TOOLS.find((s) => s.name === call.name) : undefined;
       if (withheld) {
@@ -1865,198 +2396,29 @@ export async function runChatAgentStream(
         });
         continue;
       }
-      const args = parseSkillArgs(call.args);
-      // Stage B (B1/B2): on the round-1 PINNED call, the client-carried anchor/pack override
-      // whatever the model wrote. The creator's click names an exact line ("Write the script
-      // from #1") and a tapped chip names an exact pack; a model paraphrase of either is a
-      // different input. Same narrow scope as the pin itself — round 1, the pinned tool only —
-      // so a typed message (no pin) and every later round are byte-identical to before.
-      if (round === 1 && pinnedTool && call.name === pinnedTool) {
-        if (input.forceAnchor) {
-          args.anchor = input.forceAnchor.slice(0, ANCHOR_CAP);
-          // A pinned CTA run must not die on the "no topic" refusal when the model fails to
-          // write one — the clicked line IS the subject, so it stands in honestly.
-          if (!args.topic) args.topic = input.forceAnchor.slice(0, TOPIC_CAP);
-        }
-        const forced = sanitizeCards(input.forceCards);
-        if (forced) args.cards = forced;
-      }
-      const primary = skill.primaryArg ?? "topic";
-      if (!args[primary]) {
-        toolCalls.push({ name: skill.name, ran: false, note: `no ${primary}` });
-        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: `no ${primary} provided` }) });
-        continue;
-      }
-      if (skill.billable && paidRuns >= maxSkillRuns) {
-        toolCalls.push({ name: skill.name, ran: false, note: "leash: run limit reached" });
-        messages.push({
-          role: "tool",
-          tool_call_id: call.id,
-          content: JSON.stringify({ error: "skill run limit reached for this turn — ask the creator to confirm before running more" }),
-        });
-        continue;
-      }
-
-      // ── THE GATE — before the runner, because a refused run must cost nothing ──
-      // The leash above bounds HOW MANY runs a turn may fire; it says nothing about whether this
-      // creator can afford one. A run count is a blast radius, not consent to spend, and it was
-      // the only thing standing between an agent decision and the paid engine.
-      // The verdict's tier carries forward to the bill (see below).
-      let admission: { allowed: boolean; reason?: string; tier?: NumenTier | null; quota?: unknown } | null = null;
-      if (skill.billable) {
-        if (!deps.billing) {
-          // FAIL CLOSED. No till wired → the run does not happen. The alternative (run it free)
-          // is exactly the defect this seam exists to close, and it would come back silently.
-          toolCalls.push({ name: skill.name, ran: false, note: "no billing seam" });
-          messages.push({
-            role: "tool",
-            tool_call_id: call.id,
-            content: JSON.stringify({
-              error:
-                "this skill cannot be run right now — tell the creator plainly that it is unavailable " +
-                "and suggest they try again shortly; do NOT answer the request in prose instead",
-            }),
-          });
-          continue;
-        }
-        admission = await deps.billing.gate(skill.billable);
-        if (!admission.allowed) {
-          toolCalls.push({ name: skill.name, ran: false, note: "credit gate refused" });
-          // Raise the SAME paywall the dedicated routes raise. The model still relays a sentence
-          // below (the turn must not just stop), but the dialog is what carries the upgrade door.
-          if (admission.quota !== undefined) input.onCreditWall?.(admission.quota);
-          messages.push({
-            role: "tool",
-            tool_call_id: call.id,
-            content: JSON.stringify({
-              error: "this week's usage is used up",
-              // The honest sentence the 402 wall would have shown. A mid-stream turn cannot BE a
-              // 402, so the model relays it verbatim rather than inventing its own excuse.
-              tell_the_creator: admission.reason ?? "You've hit this week's limit.",
-              note: "do NOT run or fake the result, and do not answer the request in prose as though it succeeded",
-            }),
-          });
-          continue;
-        }
-      }
-
-      // True only while the run's row is being written, so the catch below can tell a failed WRITE
-      // from a failed RUN. A failed run is the model's to relay; a failed write ends the turn (the
-      // route saves what streamed and marks it cut off), unbilled and unstreamed (spec §4.3).
-      let writing = false;
-      try {
-        // Announce the dispatch BEFORE the run: the client's capsule labels itself + seeds the
-        // skill's stage plan off this, ahead of the first onStage event (~seconds later).
-        input.onDispatch?.(skill.skillKey);
-        // Its model calls are tagged with the skill, not with `chat` (usage-context.ts).
-        const { blocks, warnings } = await withUsageAction(skill.billable ?? skill.skillKey, () =>
-          skill.run(args, skillContextFor()),
-        );
-        // Stop arrived while the run worked (rule 2): it is cancelled, so nothing of it is written,
-        // billed or shown. Its own model calls already finished; that cost is ours (spec §4.4, v1).
-        // The flag is read here as well as watched: where the platform never reports the disconnect,
-        // a Stop pressed during the run's minute would otherwise be found only after its cards were
-        // written, billed and shown.
-        await deps.checkpoint?.();
-        if (deps.signal?.aborted) {
-          toolCalls.push({ name: skill.name, ran: false, note: "stopped" });
-          break;
-        }
-        // WRITE → BILL → DELIVER (spec §4.3), the order the skill routes use. A failed write throws
-        // here, before the bill, so a run the thread does not hold is never charged.
-        if (blocks.length > 0) {
-          writing = true;
-          await deps.persistRun?.({ name: skill.name, skillKey: skill.skillKey, blocks }, skillRuns.length);
-          writing = false;
-        }
-        if (skill.billable) {
-          paidRuns++;
-          // BILL ON DELIVERY — the cards are about to stream to the creator and nothing after this
-          // can un-deliver them. (The dedicated routes bill after their insertMessage; here the
-          // run's row was written just above through `persistRun`, so it is the same "delivered"
-          // moment. Best-effort by contract, so a ledger hiccup never costs the answer.)
-          await deps.billing!.bill(skill.billable, admission?.tier);
-        }
-        for (const block of blocks) input.onBlock(block);
-        // The runner's REAL warnings (Stage A): this used to hardcode `[]`, so a degraded
-        // run — grounding failed, a card dropped by validation, an anchor not honored —
-        // looked identical to a clean one through the chat door. skillKey rides along so
-        // the route can stamp the persisted turn (run-header) with what actually ran.
-        skillRuns.push({ name: skill.name, skillKey: skill.skillKey, blocks, warnings });
-        // A generator that made no card failed, whatever it returned; an analysis skill's run is its result.
-        skillEnded(skill.skillKey, (skill.primaryArg ?? "topic") !== "topic" || blocks.length > 0);
-        if (blocks.length > 0) {
-          cardsDelivered = true; // F-1: prose written earlier is pre-card
-          streamedAtCard ??= streamedChars;
-        }
-        toolCalls.push({ name: skill.name, ran: true });
-        // ── THE CARDS THE CREATOR IS NOW LOOKING AT (flagged, 2026-08-11) ──────────────────
-        // Until this, a live run reported a COUNT and nothing else, while `replayPriorTurn`
-        // handed the model the lines of every PAST run. So the model could discuss the pack it
-        // made last turn and not the one it had just made — and, asked for hooks, holding a
-        // "5 card(s)" receipt it could not read, it wrote a fresh pack in prose. Measured 2/2
-        // walks: 10 then 5 enumerated hooks with ZERO overlap with the rendered cards.
-        //
-        // Not a prompt fix. The model had no way to be faithful: you cannot reference what you
-        // cannot see. See card-lines.ts for why this is safe HERE and was not safe in the
-        // generator's bundle (§12.1) — narrator vs generator, opposite jobs.
-        const onScreen = isChatCardsOnScreenEnabled() ? describeRunOutput(blocks) : null;
+      // Under the router only the app starts a run (`routed`): a generator the model calls on its own, though it
+      // is not offered (it sees the name in a routed or replayed run), runs nothing.
+      if (routerMode && !offeredSkills.includes(skill)) {
+        toolCalls.push({ name: call.name, ran: false, note: "router: not offered" });
         messages.push({
           role: "tool",
           tool_call_id: call.id,
           content: JSON.stringify({
-            ran: skill.name,
-            produced: `${blocks.length} card(s)`,
-            // Omitted, never `[]`: an empty list is a claim, and the wrong one. With nothing
-            // describable the result is byte-identical to what shipped before.
-            //
-            // The two kinds get different instructions because the creator is doing a different
-            // thing with them. A generator PACK is a set they are choosing between, so the useful
-            // reply compares and names one. A RESULT is a verdict they are reading, so the useful
-            // reply builds on it — and the failure to guard against is not duplication but
-            // CONTRADICTION, which is what narrating an unread verdict produces.
-            ...(onScreen?.kind === "cards"
-              ? {
-                  cards_on_screen: onScreen.lines,
-                  note:
-                    "these are the cards the creator can NOW SEE, in order. Reply with ONE short " +
-                    "closing line that refers to them by their own words, never by number. Name the " +
-                    "strongest and why, or point at the next step. They are ALREADY on screen: never re-list them, " +
-                    "and never present them as something you are producing now.",
-                }
-              : onScreen?.kind === "results"
-                ? {
-                    result_on_screen: onScreen.lines,
-                    note:
-                      "this is the RESULT the creator can NOW SEE, already rendered. Reply with ONE " +
-                      "short closing line that builds on it — what it means for them, or the next " +
-                      "step. Never restate it in full, never re-render the numbers, and never say " +
-                      "anything that contradicts it.",
-                  }
-                : {
-                    note:
-                      "cards are shown to the creator; reply with ONE short closing line and do NOT " +
-                      "restate or rewrite the cards' content in prose",
-                  }),
+            error: "the app makes ideas, hooks and scripts; this tool cannot be called",
+            note: "do NOT write them in prose; say in one short line that the buttons under your answer make it",
           }),
         });
-      } catch (err) {
-        if (writing) throw err;
-        // The run threw and the turn goes on. A run that was out at Stop ended with the turn, not on its own.
-        if (!deps.signal?.aborted) skillEnded(skill.skillKey, false);
-        toolCalls.push({ name: skill.name, ran: false, note: "error" });
-        messages.push({
-          role: "tool",
-          tool_call_id: call.id,
-          content: JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
-        });
+        continue;
       }
+      if ((await runSkillCall(call, skill, round)) === "stop") break;
     }
     // A step whose call never ran (refused, malformed, a stopped round) ends here (step progress §4.2).
     steps.closeAll();
     // The `break`s above leave only this round's call loop; a stopped turn ends here, with no
     // further round and no further checkpoint read.
     if (deps.signal?.aborted) break;
+    // A question panel is on screen: the creator's answer is the next turn, so this one ends here.
+    if (askedThisTurn) break;
   }
 
   // The guarded text is what the creator SAW, so it is also what gets persisted — otherwise the
@@ -2097,7 +2459,7 @@ export async function runChatAgentStream(
   // reach down to ~600 to bite the search-and-answer turns it protects.
   const closingLine = (() => {
     const closing = stripLeakedReasoning(postCardText);
-    return closing.length > POST_TOOL_TEXT_CAP ? "" : closing;
+    return closing.length > closingCap ? "" : closing;
   })();
   const answer = cardsDelivered ? closingLine : capRunawayProse(stripLeakedReasoning(fullText));
   // ⚠️ The unbound exit gets the SAME treatment, not just the strip. It short-circuits `answer`

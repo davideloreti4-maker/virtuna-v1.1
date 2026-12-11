@@ -262,6 +262,8 @@ export const NON_RECORD_BLOCKS: Record<string, string> = {
   "turn-choice": "which version of a turn the creator chose, read by the version resolver; not a result, never replayed",
   "web-sources": "the links a web answer came from, drawn under it; not a result, the answer itself is replayed as its turn",
   "input-request": "an inline FIELD awaiting the creator, not a result — recording it would read as an answer",
+  "ask-user":
+    "an ask-back panel awaiting the creator, not a result: a model panel replays as its ask_user call and the answer (chat-prior-turns.ts); a router panel is carried by the creator's next message",
   "corpus-references": "a citation the model itself produced in the turn it is attached to",
   "persona-chat-turn": "the persona sub-thread — replayed on its own anchor, never mixed into open chat",
   // Sub-blocks of a card, never a run on their own: whichever card carries them is already

@@ -5,15 +5,17 @@ import { PlatformLogo, platformIdOf } from "@/components/brand/platform-logo";
 import { useId } from "react";
 
 import { PlusIcon } from "@/components/shell/icons";
+import { PhoneSheetBar, SHEET_CHEVRON, SHEET_LINE, SHEET_NAME, SHEET_ROW, SHEET_ROW_TWO, SHEET_SECTION, SheetGroup } from "@/components/shell/phone-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Audience } from "@/lib/audience/audience-types";
 import { audienceChoices, type AudienceChoice } from "@/lib/thread-next/audience-choices";
+import { cn } from "@/lib/utils";
 
 import { CheckIcon } from "./answer-icons";
-import { CloseIcon } from "./field-icons";
+import { ChevronIcon, CloseIcon } from "./field-icons";
 import { LensControl, type Lens } from "./more-sheet";
 import { useReturnFocus } from "./use-return-focus";
 
@@ -22,7 +24,8 @@ import { useReturnFocus } from "./use-return-focus";
  * for. It replaces the old picker under the new look, opened from the field's audience control on
  * Home and from the "Audience" row of the thread's More sheet.
  *
- * On the phone it is a bottom sheet. From 768 up, when the caller hands it an element to stand on
+ * On the phone it is the Claude app's sheet, laid out as its model picker (owner 2026-12-10, measured:
+ * `AudiencePhoneBody`). From 768 up, when the caller hands it an element to stand on
  * (`anchorRef`), it is a popover on that element: above it in a thread, below it on Home
  * (`side`), where the field sits near the top of the page. Both are Radix layers: Escape and a tap
  * outside close them. It opens from plain buttons, so it hands focus back itself
@@ -133,6 +136,67 @@ function AudienceBody({
   );
 }
 
+/** An audience on the phone's sheet: the Claude app's model picker row (owner 2026-12-10, its sheets measured):
+ *  the name, what it is modeled on under it, a check on the one in use. */
+function PhoneChoiceRow({ choice, onSelect }: { choice: AudienceChoice; onSelect(audience: Audience): void }) {
+  const id = useId();
+  const platform = choice.audience.source_account_id ? platformIdOf(choice.audience.platform) : null;
+  return (
+    <button
+      type="button"
+      aria-pressed={choice.selected}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={`${id}-line`}
+      onClick={() => onSelect(choice.audience)}
+      className={cn(SHEET_ROW, SHEET_ROW_TWO)}
+    >
+      <span className="min-w-0 flex-1">
+        <span id={`${id}-name`} className={cn(SHEET_NAME, "truncate")}>{choice.audience.name}</span>
+        <span id={`${id}-line`} className={cn(SHEET_LINE, "flex items-center gap-1.5")}>
+          {platform && <PlatformLogo platform={platform} size={13} />}
+          <span className="min-w-0 truncate">{choice.line}</span>
+        </span>
+      </span>
+      {choice.selected && <CheckIcon size={18} aria-hidden className="-mr-0.5 shrink-0 text-foreground" />}
+    </button>
+  );
+}
+
+/** The phone's sheet body: the audiences in one card, the add row in its own (the app's "More models"), then
+ *  the platform the next run is tested for. */
+function AudiencePhoneBody({ audiences, selectedId, onSelect, onNewAudience, lens, onLensChange, note }: AudienceSheetProps) {
+  const choices = audienceChoices(audiences, selectedId);
+  const id = useId();
+  return (
+    <>
+      <SheetGroup>
+        {choices.map((choice) => (
+          <PhoneChoiceRow key={choice.audience.id} choice={choice} onSelect={onSelect} />
+        ))}
+      </SheetGroup>
+      <SheetGroup>
+        <button
+          type="button"
+          aria-labelledby={`${id}-name`}
+          aria-describedby={`${id}-line`}
+          onClick={onNewAudience}
+          className={cn(SHEET_ROW, SHEET_ROW_TWO)}
+        >
+          <span className="min-w-0 flex-1">
+            <span id={`${id}-name`} className={SHEET_NAME}>New audience</span>
+            <span id={`${id}-line`} className={SHEET_LINE}>Connect an account or describe one</span>
+          </span>
+          <ChevronIcon size={18} aria-hidden className={SHEET_CHEVRON} />
+        </button>
+      </SheetGroup>
+      {/* "Testing for", one level under the sheet's title (see `AudienceBody`). */}
+      <h3 className={SHEET_SECTION}>Testing for</h3>
+      <LensControl lens={lens} onLensChange={onLensChange} />
+      {note && <p className="mt-2 px-5 text-meta text-foreground/80">{note}</p>}
+    </>
+  );
+}
+
 export function AudienceSheet(props: AudienceSheetProps): React.JSX.Element {
   const { open, onOpenChange, anchorRef, side } = props;
   const wide = useMediaQuery("(min-width: 768px)");
@@ -172,10 +236,10 @@ export function AudienceSheet(props: AudienceSheetProps): React.JSX.Element {
         showCloseButton={false}
         aria-describedby={undefined}
         {...focus.sheetFocus}
-        // More's sheet, plus its own scroll: a creator with many audiences can outgrow the screen.
-        className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-4 pb-[max(34px,env(safe-area-inset-bottom))]"
+        // The phone's sheet scrolls its content under the bar: a creator with many audiences can outgrow the screen.
+        bar={<PhoneSheetBar title="Audience" />}
       >
-        <AudienceBody {...props} title={<SheetTitle className="text-title font-[640]">Audience</SheetTitle>} />
+        <AudiencePhoneBody {...props} />
       </SheetContent>
     </Sheet>
   );

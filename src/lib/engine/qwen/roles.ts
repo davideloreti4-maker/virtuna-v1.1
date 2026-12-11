@@ -59,6 +59,7 @@ export const ROLES = {
   write: { model: MODEL.max, group: "words", where: "qwen/creative.ts creative(): hooks, ideas, script, remix writing" },
   // ── utility (already on the three) ──────────────────────────────────────────────────────────────
   utility: { model: MODEL.flash, group: "utility", where: "distill-query, fold-thread-summary, remix/decode, the closing line in api/tools/{hooks,ideas,script,refine}" },
+  router: { model: MODEL.flash, group: "utility", where: "tools/router/router.ts (one call per typed signed-in chat turn, CHAT_ROUTER)" },
   // ── group A: scores nothing; on qwen3.8-flash since Part 1a-ii (2026-12-10), thinking off; two held back ──
   "chat.fallback": { model: MODEL.flash, group: "groupA", where: "persona and meet chat (chat-runner.ts, live); chat with creative chat off; the default model in skill-dispatch.ts and corpus-tool.ts loops" },
   // held on qwen3.7-flash (Part 1a-ii): the artefact guard blanked 11 holes in qwen3.8-flash's 5 answers vs 1 on qwen3.7-flash, owner's call; docs/engine/GROUP-A-MOVE-REPORT.md

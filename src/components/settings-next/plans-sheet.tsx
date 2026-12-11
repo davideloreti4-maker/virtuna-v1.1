@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRef, useState } from "react";
 
 import { SheetShell } from "@/components/discover-next/sheet-shell";
+import { CheckIcon } from "@/components/thread-next/answer-icons";
 import { Button } from "@/components/ui/button";
 import { PLANS, type PaidPlanId } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,9 @@ import { PLANS_TITLE, planUsage, startPlanLabel, startPlanLine } from "./setting
  * - Each opening starts on Creator (the choice mounts with the open sheet).
  * - The arrows move the choice, as a radio group's do; the chosen radio is the one Tab stop.
  * - The chosen plan is marked by a heavier outline, and by `aria-checked`.
+ * - A phone draws the plans as the Claude app's model picker (owner 2026-12-10, its sheet measured): one card
+ *   of two-line rows (the name 17, its usage under it in 13, the price at the right in the light grey), the
+ *   chosen one checked. `max-md:` only: a desk keeps its outlined choices.
  */
 export interface PlansSheetProps {
   open: boolean;
@@ -42,7 +46,11 @@ function PlanChoice({ trialAvailable, onStart }: { trialAvailable: boolean; onSt
 
   return (
     <>
-      <div role="radiogroup" aria-label={PLANS_TITLE} className="mt-4 flex flex-col gap-2">
+      <div
+        role="radiogroup"
+        aria-label={PLANS_TITLE}
+        className="mt-4 flex flex-col gap-2 max-md:gap-0 max-md:overflow-hidden max-md:rounded-3xl max-md:bg-surface"
+      >
         {PLANS.map((each, index) => {
           const on = index === at;
           return (
@@ -64,16 +72,22 @@ function PlanChoice({ trialAvailable, onStart }: { trialAvailable: boolean; onSt
                 radios.current[next]?.focus();
               }}
               className={cn(
-                "flex min-h-16 w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left",
+                "relative flex min-h-16 w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left",
                 on ? "shadow-[inset_0_0_0_2px_var(--color-foreground)]" : "shadow-[inset_0_0_0_1px_var(--color-border-hover)]",
+                "max-md:min-h-[72px] max-md:rounded-none max-md:px-5 max-md:pb-[14px] max-md:pt-[15px] max-md:shadow-none max-md:transition-colors max-md:focus-visible:-outline-offset-2! max-md:active:bg-hover",
               )}
             >
+              {index > 0 && <span aria-hidden data-part="row-hairline" className="absolute inset-x-5 top-0 h-px bg-border md:hidden" />}
               {/* The spaces keep the radio's name "Pro 5× more usage than Creator $99", not run together. */}
               <span className="min-w-0 flex-1">
-                <span className="block text-title font-[640] text-foreground">{each.name}</span>{" "}
-                <span className="block text-meta text-foreground-secondary">{planUsage(each)}</span>
+                <span className="block text-title font-[640] text-foreground max-md:text-lead max-md:font-normal! max-md:leading-[22px]">{each.name}</span>{" "}
+                <span className="block text-meta text-foreground-secondary max-md:mt-[3px] max-md:leading-[18px] max-md:text-foreground/80">{planUsage(each)}</span>
               </span>{" "}
-              <span className="shrink-0 text-ui font-bold text-foreground">{each.price}</span>
+              <span className="shrink-0 text-ui font-bold text-foreground max-md:text-lead max-md:font-normal max-md:leading-[22px] max-md:text-foreground/80">{each.price}</span>
+              {/* The phone's check, its place kept on every row so the prices stand in one column. */}
+              <span aria-hidden className="-mr-0.5 flex size-[18px] shrink-0 md:hidden">
+                {on && <CheckIcon size={18} className="text-foreground" />}
+              </span>
             </button>
           );
         })}

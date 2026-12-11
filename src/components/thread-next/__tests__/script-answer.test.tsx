@@ -535,8 +535,11 @@ describe("ScriptAnswer — How to film it", () => {
         ["Edit", plan.edit],
       ]);
       expect(beatRows.at(-1)!.compareDocumentPosition(dialog.querySelector('section[data-sheet="film-plan"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // Nothing in it costs anything: no button of its own; the heading's Copy plan, and the shell's Close for a screen reader.
-      expect(within(dialog).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Copy plan", "Close"]);
+      // Nothing in it costs anything: no button of its own; the heading's Copy plan, and the shell's Close (a phone's ✕ in
+      // the bar, before the content; a desk's for a screen reader, after it).
+      expect(within(dialog).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(
+        wide ? ["Copy plan", "Close"] : ["Close", "Copy plan"],
+      );
 
       fireEvent.keyDown(dialog, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

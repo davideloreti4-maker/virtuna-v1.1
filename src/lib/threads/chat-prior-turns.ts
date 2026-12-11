@@ -27,6 +27,8 @@
 
 import type { HydratedMessage } from "@/lib/threads/messages";
 import type { ChatAgentPriorTurn } from "@/lib/tools/chat-agent-loop";
+import { AskUserBlockSchema, type AskUserBlock } from "@/lib/tools/blocks";
+import { parseAskAnswer, resolveAskAnswer } from "@/lib/tools/ask-user";
 import {
   cardLineOf,
   recordLineOf,
@@ -145,6 +147,18 @@ export function openChatPriorTurnsAll(hydratedMessages: HydratedMessage[]): Chat
   // The creator's last ask, replayed as the reconstructed tool arguments (the real args were never
   // persisted; this is what the run was actually about).
   let lastUserText = "";
+  // Part 2: the chat model's question panel (an `ask-user` block, origin "model") seen since the last text turn. It
+  // rides the next assistant text turn (the panel's own turn), or becomes a turn of its own when the creator's
+  // message comes first. A router panel is not replayed: the creator's next message carries what they picked.
+  let pendingAsk: NonNullable<ChatAgentPriorTurn["askUser"]> | null = null;
+  // Every model panel by its askId, so the user row that answers it (`answer.askId`) fills in its answer.
+  const asks = new Map<string, { block: AskUserBlock; askUser: NonNullable<ChatAgentPriorTurn["askUser"]> }>();
+
+  const flushAsk = () => {
+    if (!pendingAsk) return;
+    turns.push({ role: "assistant", text: "", askUser: pendingAsk });
+    pendingAsk = null;
+  };
 
   const flushRecords = () => {
     if (pendingRecords.length === 0) return;
@@ -227,8 +241,19 @@ export function openChatPriorTurnsAll(hydratedMessages: HydratedMessage[]): Chat
         if (line) current.lines.push(line);
         continue;
       }
+      if (block.type === "ask-user" && msg.role === "assistant") {
+        const parsed = AskUserBlockSchema.safeParse(block);
+        if (parsed.success && parsed.data.props.origin === "model" && parsed.data.props.toolCallId) {
+          // A second panel before any text: the first keeps its own turn.
+          flushAsk();
+          const askUser = { toolCallId: parsed.data.props.toolCallId, questions: parsed.data.props.questions, answer: null };
+          pendingAsk = askUser;
+          asks.set(parsed.data.props.askId, { block: parsed.data, askUser });
+        }
+        continue;
+      }
       if (block.type !== "markdown") continue;
-      const props = block.props as { text?: unknown; origin?: unknown };
+      const props = block.props as { text?: unknown; origin?: unknown; answer?: unknown };
       if (typeof props.text !== "string") continue;
       const role = msg.role === "assistant" ? "assistant" : "user";
       const dispatched = role === "assistant" && props.origin === "chat-agent" && pendingRuns.length > 0;
@@ -236,6 +261,19 @@ export function openChatPriorTurnsAll(hydratedMessages: HydratedMessage[]): Chat
       if (!dispatched) recordRuns();
       // Records belong BEFORE the turn that follows them — they describe work already on screen.
       flushRecords();
+      // A panel no line announced is the assistant's last act before the creator's message.
+      if (role === "user") flushAsk();
+      // The creator's answer to a model panel: the labels they picked, filled into the turn that asked.
+      if (role === "user" && props.answer) {
+        const answer = parseAskAnswer(props.answer);
+        const asked = answer ? asks.get(answer.askId) : undefined;
+        const resolved = asked && answer ? resolveAskAnswer(asked.block, answer) : null;
+        if (asked && resolved?.kind === "model") asked.askUser.answer = resolved.summary;
+      }
+      // An assistant line after a panel is the panel's own turn: the line is the message that carries the call.
+      // (Before a user line the panel was flushed above, so this is null there.)
+      const askUser = pendingAsk;
+      pendingAsk = null;
       turns.push({
         role,
         text: props.text,
@@ -253,6 +291,7 @@ export function openChatPriorTurnsAll(hydratedMessages: HydratedMessage[]): Chat
               })),
             }
           : {}),
+        ...(askUser ? { askUser } : {}),
       });
       pendingRuns = [];
       if (role === "user") lastUserText = props.text;
@@ -264,6 +303,8 @@ export function openChatPriorTurnsAll(hydratedMessages: HydratedMessage[]): Chat
   // are records too: nothing announced them.
   recordRuns();
   flushRecords();
+  // A panel at the very end: the creator's answer is the message being sent now (the route fills it in).
+  flushAsk();
 
   return turns;
 }
