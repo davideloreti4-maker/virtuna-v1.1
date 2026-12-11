@@ -7,8 +7,8 @@ Follows `docs/HANDOFF-2026-12-11-funnel-v3-launch-ready.md` (Job 1 + Job 2). Rea
 - Worktree `~/virtuna-funnel-v3`, branch `docs/funnel-v3-spec`, draft PR #744. **Never merge it**: merging deploys, and
   the merge is the owner's step (TickTick → Maven, tag `funnel-v3`).
 - Commits always with `git -c core.hooksPath=/dev/null commit` (the hook pushes to the PUBLIC repo).
-- origin/main merged in twice today: `3b5993baf` (be7564245: #742, #743, #745, #746) and `4f6be7ef8` (0da49a4c6:
-  #748, #749, #750). The chat route's conflict: #746's router keeps the branch's plan-aware `sealed` (every
+- origin/main merged in twice today: `3b5993baf` (be7564245: #742, #743, #745, #746) and `4f6be7ef8` (3d831e2a8:
+  #747, #748, #749, #750, #751, #753). The chat route's conflict: #746's router keeps the branch's plan-aware `sealed` (every
   `isSealedVisitor(user)` in that route, the router's own two included).
 
 ## Job 1: done
@@ -29,7 +29,7 @@ Screens (git-ignored, on disk): before `.scratch/funnel-v3-screens/before-2026-1
 | tsc | 0 |
 | eslint, 37 touched files | 0 errors |
 | Full unit suite (alone, before the second merge) | 23,874 passed, 6 failed. `type-scale`: its three offenders are main's `shell/` files (phone-sheet, place-top-bar, pushed-header), none of this branch's. `library-posted` (1) and `edit/agent` context + loop (4): under a machine load of ~30 from other sessions; each passes when run alone (library-posted 2× here and at `3b5993baf`; loop and context alone). |
-| After merging main `0da49a4c6` | tsc 0; funnel-v3, first-run, home-next, paywall, toast, funnel-next tests: 68 files / 843 passed |
+| After merging main `3d831e2a8` | tsc 0; funnel-v3, first-run, home-next, paywall, toast, funnel-next tests: 68 files / 843 passed |
 | e2e first run, CONCEPT_V8 on / unset (re-run after the second merge too) | 13/13 / 13/13 |
 | e2e checkout (part 1), CONCEPT_V8 on / unset (same) | 22/22 / 22/22 |
 | Flag-off look (FUNNEL_V3 unset, member + anon, phone + desktop) | 200, no `/api/funnel/*`, no first-run element, no page error |
