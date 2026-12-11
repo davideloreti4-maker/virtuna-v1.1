@@ -93,7 +93,7 @@ const BAD_PLATFORM = {
 const TIKTOK_DOWN = {
   ok: false,
   error: "tiktok profiles unavailable",
-  tell_the_creator: "I can't read TikTok profiles right now. Instagram works.",
+  tell_the_creator: "I can't read TikTok profiles right now.",
 } as const satisfies LiveToolResult;
 const NOT_FOUND = {
   ok: false,

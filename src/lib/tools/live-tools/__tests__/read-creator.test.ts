@@ -226,7 +226,7 @@ describe("read_creator run (a claimed slot)", () => {
     const down = {
       ok: false,
       error: "tiktok profiles unavailable",
-      tell_the_creator: "I can't read TikTok profiles right now. Instagram works.",
+      tell_the_creator: "I can't read TikTok profiles right now.",
     };
 
     expect(await run({ handle: "example_creator", platform: "tiktok" }, ctx, d)).toEqual(down);
@@ -346,7 +346,7 @@ describe("read_creator's own deadline and Stop reach Apify (real provider and In
     expect(await pending).toEqual({
       ok: false,
       error: "tiktok profiles unavailable",
-      tell_the_creator: "I can't read TikTok profiles right now. Instagram works.",
+      tell_the_creator: "I can't read TikTok profiles right now.",
     });
     await vi.waitFor(() => expect(apify.aborts).toEqual([TIKTOK_RUN]));
     expect(check({ handle: "other_creator", platform: "tiktok" }, ctx)).toMatchObject({ error: "tiktok profiles unavailable" });
