@@ -10,5 +10,5 @@ function label() {
 /** Section 2: who the 1,000 are, on the app's Audience page: the ring, then "Who they are". */
 export function Viewers() {
   const w = WORDS.viewers;
-  return <WindowSection id="viewers" which="viewers" title={w.title} titleEnd={w.titleEnd} label={label()} />;
+  return <WindowSection id="viewers" which="viewers" title={w.title} titleEnd={w.titleEnd} lede={w.lede} label={label()} />;
 }

@@ -180,3 +180,8 @@
   .rows i { width: 7px; height: 7px; }
   .dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
 }
+
+/* 960 to 1200 wide: a size down, 180 + 2 x (124 + 12) = 452, the hero's loop column there (hero.module.css) */
+@media (min-width: 960px) and (max-width: 1199.98px) {
+  .stage { --pw: 180px; --side: 124px; --pg: 12px; }
+}

@@ -229,6 +229,7 @@ export function Hero() {
       <h2 id="attila-clone" className={cn(styles.h2, h.simH)}>
         {w.clone.title} <span className={styles.dim}>{w.clone.titleEnd}</span>
       </h2>
+      <p className={cn(styles.lede, h.simLede)}>{w.clone.lede}</p>
       <div className={h.hs} data-ink-half="">
         <PauseControl className={h.pzHero} />
         <div className={cn(h.stage, "fx-stage")} data-film-window="" role="img" aria-label={filmLabel()}>
