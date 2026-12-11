@@ -43,10 +43,10 @@ const TILE: OutlierTileData = {
 };
 
 describe('OutlierTile — standard conformance', () => {
-  it('uses one cream primary with a single forward verb ("Remix →")', () => {
+  it('uses one cream primary with a single forward verb ("Remix")', () => {
     renderWithClient(<OutlierTile tile={TILE} onRemix={vi.fn()} onTrack={vi.fn()} />);
     expect(screen.queryByText('Remix → Read')).toBeNull();
-    expect(screen.getByText('Remix →')).toBeTruthy();
+    expect(screen.getByText('Remix')).toBeTruthy();
   });
 
   it('demotes Save + Track BELOW the primary (primary leads in DOM order)', () => {
@@ -99,7 +99,7 @@ describe('OutlierTile — the multiplier badge is all-or-nothing', () => {
 
   it('still renders the rest of the tile — the missing badge is not a broken card', () => {
     renderWithClient(<OutlierTile tile={unbaselined} onRemix={vi.fn()} />);
-    expect(screen.getByText('Remix →')).toBeTruthy();
+    expect(screen.getByText('Remix')).toBeTruthy();
     expect(screen.getByText(TILE.source)).toBeTruthy();
   });
 

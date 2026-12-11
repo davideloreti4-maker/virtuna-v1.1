@@ -812,7 +812,7 @@ export function ComposerControls({
                   step={0.1}
                   value={exSerendipity}
                   onChange={(e) => setExSerendipity(Number(e.target.value))}
-                  aria-label="Serendipity — on-niche to surprise me"
+                  aria-label="Serendipity, from on-niche to surprising"
                   className="w-full accent-foreground-muted"
                 />
                 <div className="flex justify-between text-caption text-foreground-muted">

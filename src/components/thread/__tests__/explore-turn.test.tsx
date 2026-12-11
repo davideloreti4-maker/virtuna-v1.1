@@ -147,7 +147,7 @@ describe('Explore turn — remix pending state (WR-01)', () => {
 
     const remix = screen.getByRole('button', { name: 'Remix this outlier into a Read' });
     expect(remix).toBeEnabled();
-    expect(remix).toHaveTextContent('Remix →');
+    expect(remix).toHaveTextContent('Remix');
 
     fireEvent.click(remix);
 
@@ -159,7 +159,7 @@ describe('Explore turn — remix pending state (WR-01)', () => {
     // is cleared (finally) — the tile re-enables instead of sticking forever.
     await waitFor(() => expect(onThreadReload).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(remix).toBeEnabled());
-    expect(remix).toHaveTextContent('Remix →');
+    expect(remix).toHaveTextContent('Remix');
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/tools/remix/run',
@@ -182,7 +182,7 @@ describe('Explore turn — remix pending state (WR-01)', () => {
     expect(remix).toBeDisabled();
 
     await waitFor(() => expect(remix).toBeEnabled());
-    expect(remix).toHaveTextContent('Remix →');
+    expect(remix).toHaveTextContent('Remix');
     expect(onThreadReload).not.toHaveBeenCalled();
   });
 });

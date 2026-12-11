@@ -128,7 +128,7 @@ export function SaveAffordance({
       title={
         saved
           ? canUnsave
-            ? "Saved — click to remove from your Library"
+            ? "Saved. Click to remove it from your Library."
             : "Saved to your Library"
           : "Save this to your Library"
       }

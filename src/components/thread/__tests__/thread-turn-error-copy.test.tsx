@@ -62,6 +62,6 @@ describe("the glass resolves cause before skill", () => {
 
   it("still renders the generic copy for a generative skill that really did drop out", () => {
     const { container } = renderError("Ideas stream error", "ideas");
-    expect(container.textContent).toMatch(/dropped out/i);
+    expect(container.textContent).toMatch(/stopped before it finished/i);
   });
 });

@@ -90,7 +90,7 @@ describe("a 401 from a paid route", () => {
     const copy = runErrorCopy(result.current.error, "ideas");
     expect(copy.headline).toMatch(/signed out/i);
     expect(copy.body).toMatch(/nothing was charged/i);
-    expect(copy.body).not.toMatch(/dropped out/i);
+    expect(copy.body).not.toMatch(/stopped before it finished/i);
   });
 
   it("leaves the run in a finished state rather than streaming forever", async () => {
