@@ -23,7 +23,9 @@ import { buildRemixPageModel, type RemixPageModel } from "@/lib/remix/page-model
 import { TOM_ANSWER, TOM_BLUEPRINT_ID, tomCard } from "@/lib/remix/__tests__/fixtures/tom";
 import { viewsLabel } from "@/lib/multiple-words";
 import type { RemixCardBlock } from "@/lib/tools/blocks";
+import { remixVersionText } from "@/lib/remix/version-text";
 import { useShellStore } from "@/stores/shell-store";
+import { DevRemix } from "@/app/(app)/dev/remix/dev-remix";
 import { RemixPage, RemixPageView } from "../remix-page";
 
 type Card = RemixCardBlock["props"];
@@ -273,21 +275,20 @@ describe("every number once", () => {
 });
 
 describe("the verdict card's actions", () => {
-  it("no verdict: the card holds only Film it and Script it", () => {
-    renderView(model(), { onScript: () => {} });
+  it("Film it is the one action, with or without a verdict (Script it lives on the chat's card)", () => {
+    renderView(model());
     const card = verdictCard();
-    expect(within(card).getAllByRole("button").map((b) => b.textContent)).toEqual(["Film it", "Script it"]);
+    expect(within(card).getAllByRole("button").map((b) => b.textContent)).toEqual(["Film it"]);
     expect(card.textContent).not.toMatch(/\d|audience/i);
+    cleanup();
+    renderView(model({ extra: { verdict: VERDICT } }), { onSeeAudience: () => {} });
+    expect(within(verdictCard()).getAllByRole("button").map((b) => b.textContent)).toEqual(["See how your audience reacts", "Film it"]);
   });
 
-  it("Script it only when the page is given a way to script, with this version", () => {
-    renderView(model());
-    expect(within(verdictCard()).queryByRole("button", { name: "Script it" })).toBeNull();
-    cleanup();
-    const onScript = vi.fn();
-    renderView(model(), { onScript });
-    fireEvent.click(within(verdictCard()).getByRole("button", { name: "Script it" }));
-    expect(onScript).toHaveBeenCalledWith(2);
+  it("the dev page draws the same card: Film it only", () => {
+    render(<DevRemix model={model()} startAt={0} query={{ t: null, verdict: false }} />);
+    expect(within(verdictCard()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Film it"]);
+    expect(screen.queryByText("Script it")).toBeNull();
   });
 
   it("'See how your audience reacts' only with a verdict and somewhere to go", () => {
@@ -341,6 +342,32 @@ describe("the verdict card's actions", () => {
     const hook = dialog.querySelector("dd")!;
     expect(hook.textContent!.split("\n")).toHaveLength(3);
     expect(hook).toHaveClass("whitespace-pre-line");
+  });
+
+  it("Copy beside the sheet's heading takes this version as plain text, and says Copied", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const m = model();
+    renderView(m);
+    fireEvent.click(screen.getByRole("button", { name: "Film it" }));
+    const dialog = await screen.findByRole("dialog");
+    const copy = within(dialog).getByRole("button", { name: "Copy" });
+    expect(dialog.querySelector('[data-sheet="heading-aside"]')).toContainElement(copy);
+    fireEvent.click(copy);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(remixVersionText(m)));
+    expect(writeText.mock.calls[0]![0].startsWith("Remix of @tom, version 3\n\nHook  0:00–0:04\nSay: If you catch it, you keep it. Go.")).toBe(true);
+    expect(await within(dialog).findByText("Copied")).toBeInTheDocument();
+  });
+
+  it("another version's sheet copies that version", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderView(model({ version: 0 }));
+    fireEvent.click(screen.getByRole("button", { name: "Film it" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0]![0]).toMatch(/^Remix of @tom, version 1\n/);
+    expect(writeText.mock.calls[0]![0]).toContain("Say: Brand New Meal Plan! Let's go!");
   });
 });
 
@@ -632,7 +659,7 @@ describe("RemixPage: the model from the network", () => {
     expect(await screen.findByText("Couldn't load this remix.")).toBeInTheDocument();
   });
 
-  it("the production page offers no Script it until it is given one", async () => {
+  it("the production page's verdict card: Film it only", async () => {
     stubRoute();
     render(<RemixPage blueprintId={TOM_BLUEPRINT_ID} initialVersion={null} />);
     await screen.findByText("Version 3 of 3");

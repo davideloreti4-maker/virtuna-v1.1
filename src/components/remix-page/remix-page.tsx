@@ -33,8 +33,6 @@ interface ViewProps {
   startAt?: number | null;
   /** Another version was asked for; the switch shows only with this and more than one version. */
   onVersion?: (version: number) => void;
-  /** The script handoff with this version; Script it shows only with it (the production page has none yet). */
-  onScript?: (version: number) => void;
   /** Open the simulation of this version; the verdict's link shows only with it. */
   onSeeAudience?: () => void;
   /** The page's measurement of the window, when the page already took it (no loading frame between). */
@@ -74,7 +72,7 @@ function PhoneRemix({ model, ...actions }: ViewProps) {
       </Card>
       <div className="mt-[18px] flex flex-col gap-[18px]">
         <BeatsCard model={model} onVersion={actions.onVersion} />
-        <VerdictCard model={model} onScript={actions.onScript} onSeeAudience={actions.onSeeAudience} />
+        <VerdictCard model={model} onSeeAudience={actions.onSeeAudience} />
       </div>
       {scrolled && model.beats.length > 0 && <PinnedPlayer model={model} />}
     </div>
@@ -98,7 +96,7 @@ function DesktopRemix({ model, ...actions }: ViewProps) {
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <BeatsCard model={model} onVersion={actions.onVersion} />
-          <VerdictCard model={model} onScript={actions.onScript} onSeeAudience={actions.onSeeAudience} />
+          <VerdictCard model={model} onSeeAudience={actions.onSeeAudience} />
         </div>
       </div>
     </div>
@@ -185,12 +183,10 @@ const GONE = new Set([400, 401, 403, 404]);
 export function RemixPage({
   blueprintId,
   initialVersion,
-  onScript,
 }: {
   blueprintId: string;
   /** `?v=` when it is a plain number; null: ask for none, the card's own version. */
   initialVersion: number | null;
-  onScript?: (version: number) => void;
 }) {
   const router = useRouter();
   const viewport = useIsMobileHydrated();
@@ -231,7 +227,7 @@ export function RemixPage({
 
   switch (load.kind) {
     case "ready":
-      return <RemixPageView model={load.model} viewport={viewport} onVersion={onVersion} onScript={onScript} />;
+      return <RemixPageView model={load.model} viewport={viewport} onVersion={onVersion} />;
     case "loading":
       return <RemixLoading />;
     case "gone":

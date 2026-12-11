@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { RemixPageView } from "@/components/remix-page/remix-page";
 import type { RemixPageModel } from "@/lib/remix/page-model";
 
-/** Script it and the verdict's link, shown so their look can be judged; they go nowhere on this page. */
+/** The verdict's link, shown so its look can be judged; it goes nowhere on this page. */
 const nothing = () => {};
 
 /**
@@ -27,5 +27,5 @@ export function DevRemix({
     if (query.verdict) params.set("verdict", "1");
     router.replace(`/dev/remix?${params}`, { scroll: false });
   };
-  return <RemixPageView model={model} startAt={startAt} onVersion={onVersion} onScript={nothing} onSeeAudience={nothing} />;
+  return <RemixPageView model={model} startAt={startAt} onVersion={onVersion} onSeeAudience={nothing} />;
 }

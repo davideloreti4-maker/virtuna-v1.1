@@ -55,4 +55,10 @@ describe("remix page: the result page's rules", () => {
   it.each(FILES)("%s writes shadows through the scoped variable", (file) => {
     expect(code(file).match(/\bshadow-float\b/g) ?? []).toEqual([]);
   });
+
+  // Polish round 1, item 1 (owner 2026-12-11): the page already is the script, so it offers no "Script it" and takes
+  // no handoff for one; the chat's card keeps its own.
+  it.each([...FILES, "../../app/(app)/dev/remix/dev-remix.tsx"])("%s has no Script it", (file) => {
+    expect(code(file).match(/Script it|onScript/g) ?? []).toEqual([]);
+  });
 });

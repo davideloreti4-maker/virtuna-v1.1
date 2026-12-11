@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { RemixPageModel } from "@/lib/remix/page-model";
+import { remixVersionText } from "@/lib/remix/version-text";
 import { cn } from "@/lib/utils";
 import { FilmItSheet, shootRows } from "./film-it-sheet";
 import { CARD, Chevron, LABEL, originalOf } from "./parts";
@@ -14,26 +15,18 @@ import { CARD, Chevron, LABEL, originalOf } from "./parts";
  * the way to the simulation as the result's "Who left >" link, when the page has one to open. No curve, no per-beat
  * grid: those live on the simulation page. Each number once.
  *
- * Without a verdict the card holds only the actions. Film it (primary) opens the shoot plan in a sheet; Script it
- * (secondary) only when the page is given the way to script this version (`onScript`): no disabled ghost button.
+ * Without a verdict the card holds only its one action: Film it (primary), the shoot plan in a sheet, with Copy for
+ * this version as text. No Script it (polish round 1, owner 2026-12-11): the page already is the script; the chat's
+ * card keeps its own.
  */
-export function VerdictCard({
-  model,
-  onScript,
-  onSeeAudience,
-}: {
-  model: RemixPageModel;
-  onScript?: (version: number) => void;
-  onSeeAudience?: () => void;
-}) {
+export function VerdictCard({ model, onSeeAudience }: { model: RemixPageModel; onSeeAudience?: () => void }) {
   const { verdict } = model;
   const rows = shootRows(model);
   const canFilm = rows.length > 0;
   // Mounted on first open (as the chat's "How to film it"), then kept so it can close with its motion.
   const [open, setOpen] = useState<boolean | null>(null);
   const [filmButton, setFilmButton] = useState<HTMLButtonElement | null>(null);
-  if (!verdict && !canFilm && !onScript) return null;
-  const actions = canFilm || onScript;
+  if (!verdict && !canFilm) return null;
   return (
     <Card data-remix="verdict" className={CARD}>
       {verdict && (
@@ -63,21 +56,14 @@ export function VerdictCard({
           )}
         </>
       )}
-      {actions && (
-        <div className={cn("flex gap-2.5", verdict && "mt-4")}>
-          {canFilm && (
-            <Button ref={setFilmButton} variant="primary" size="lg" className="flex-1" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-              Film it
-            </Button>
-          )}
-          {onScript && (
-            <Button variant="secondary" size="lg" className="flex-1" onClick={() => onScript(model.version)}>
-              Script it
-            </Button>
-          )}
-        </div>
+      {canFilm && (
+        <>
+          <Button ref={setFilmButton} variant="primary" size="lg" className={cn("w-full", verdict && "mt-4")} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            Film it
+          </Button>
+          {open !== null && <FilmItSheet rows={rows} text={remixVersionText(model)} open={open} onOpenChange={setOpen} returnFocus={filmButton} />}
+        </>
       )}
-      {canFilm && open !== null && <FilmItSheet rows={rows} open={open} onOpenChange={setOpen} returnFocus={filmButton} />}
     </Card>
   );
 }
