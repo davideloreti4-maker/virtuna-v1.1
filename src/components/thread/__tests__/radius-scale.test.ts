@@ -49,8 +49,9 @@ const GUARDED_DIRS = ['thread', 'thread-next', 'home-next', 'library-next', 'rea
  */
 const ARBITRARY_RADIUS_RE = /\brounded(?:-[a-z]{1,2})?-\[([^\]]+)\]/g;
 
-/** A radius token reference — `rounded-[var(--radius-lg)]` IS the scale, just spelled long. */
-const RADIUS_VAR_RE = /^var\(\s*--radius-[a-z0-9]+\s*\)$/i;
+/** A radius token reference — `rounded-[var(--radius-lg)]` IS the scale, just spelled long. A named token may
+ *  have more than one word (`--radius-phone-card`, a phone page's card). */
+const RADIUS_VAR_RE = /^var\(\s*--radius-[a-z0-9]+(?:-[a-z0-9]+)*\s*\)$/i;
 
 function isAllowedRadius(value: string): boolean {
   // Tokens only: a radius var reference is the single allowed arbitrary spelling.
@@ -125,6 +126,7 @@ describe('radius-scale lint — the detector itself', () => {
 
   it('accepts the token utilities and the var spelling', () => {
     expect(findRadiusViolations('className="rounded-[var(--radius-lg)]"')).toEqual([]);
+    expect(findRadiusViolations('className="max-md:rounded-[var(--radius-phone-card)]"')).toEqual([]);
     expect(findRadiusViolations('className="rounded-lg rounded-full rounded-md"')).toEqual([]);
   });
 

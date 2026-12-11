@@ -326,7 +326,7 @@ function Result({
       <figure
         ref={ring}
         data-text-result="ring"
-        className={cn("m-0 flex flex-col items-center gap-2.5 overflow-hidden rounded-3xl pb-4 pt-3.5 shadow-[var(--shadow-rest)]", STAGE, LEFT)}
+        className={cn("m-0 flex flex-col items-center gap-2.5 overflow-hidden rounded-3xl pb-4 pt-3.5 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]", STAGE, LEFT)}
       >
         {/* The ring's title, its caption under it (spec §2.3). With a group looked at, the other groups'
             solid dots are stepped back, so the general caption would be false: it names the group's place

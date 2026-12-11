@@ -62,8 +62,9 @@ const Card = React.forwardRef<HTMLDivElement, CardProps>(
       ref={ref}
       className={cn(
         NEW_LOOK_ENABLED
-          ? // Spec §7: surface, radius 24, the resting shadow (which carries the hairline), padding 16.
-            "rounded-3xl bg-surface p-4 shadow-[var(--shadow-rest)]"
+          ? // Spec §7: surface, radius 16 (24 on a phone, as the Claude app's page cards), the resting shadow (which
+          // carries the hairline), padding 16.
+            "rounded-3xl bg-surface p-4 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]"
           : "border border-border rounded-[12px] transition-colors duration-150 hover:bg-white/[0.02]",
         className
       )}

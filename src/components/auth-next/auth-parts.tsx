@@ -36,7 +36,7 @@ export function AuthHeading({ title, line }: { title: string; line: string }) {
 export function AuthCard({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={cn("mx-auto w-full max-w-[400px]", className)}>
-      <div className="rounded-3xl bg-surface p-5 shadow-[var(--shadow-rest)] md:p-6">{children}</div>
+      <div className="rounded-3xl bg-surface p-5 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)] md:p-6">{children}</div>
     </div>
   );
 }

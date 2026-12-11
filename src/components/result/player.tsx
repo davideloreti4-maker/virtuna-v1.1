@@ -42,11 +42,12 @@ const BOX: Record<Size, string> = {
   desktop: "w-full",
   compact: "w-[62px]",
 };
-/** The tile's corner; the running screen's tile has the same. */
+/** The tile's corner; the running screen's tile has the same. The compact tile sits 8 inside its card, so on a phone,
+ *  where the card is 24 (`--radius-phone-card`), it is 16. */
 export const RADIUS: Record<Size, string> = {
   hero: "rounded-2xl",
   desktop: "rounded-3xl",
-  compact: "rounded-lg",
+  compact: "rounded-lg max-md:rounded-3xl",
 };
 /**
  * The mock's `.player` / `.vcard` shadows, in tokens: a hairline and a drop in the scrim tone. The

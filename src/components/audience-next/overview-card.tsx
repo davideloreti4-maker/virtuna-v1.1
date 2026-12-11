@@ -38,7 +38,7 @@ export function OverviewCard({ card }: { card: OverviewCardModel }) {
       aria-describedby={described}
       data-audience-card={card.id}
       className={cn(
-        "flex h-full flex-col rounded-3xl bg-surface p-4 shadow-[var(--shadow-rest)] transition-shadow duration-150 hover:shadow-[var(--shadow-lift)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]",
+        "flex h-full flex-col rounded-3xl bg-surface p-4 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)] transition-shadow duration-150 hover:shadow-[var(--shadow-lift)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]",
         CARD_ROOM,
       )}
     >

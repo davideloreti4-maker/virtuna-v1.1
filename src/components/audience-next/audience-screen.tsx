@@ -101,7 +101,7 @@ const NEW_FROM_DESCRIPTION_HREF = "/audience/new?door=describe";
 const HEADING_STYLE: CSSProperties = { letterSpacing: "-0.035em" };
 
 /** The ring's card: the text result's stage (`STAGE`), the ring centred, 24 above and below. */
-const RING_STAGE = cn("flex flex-col items-center overflow-hidden rounded-3xl py-6 shadow-[var(--shadow-rest)]", STAGE);
+const RING_STAGE = cn("flex flex-col items-center overflow-hidden rounded-3xl py-6 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]", STAGE);
 
 /** The ink buttons: full width (their corners are the button's own, radius 10). */
 const WIDE = "w-full";
@@ -272,7 +272,7 @@ function NoneBody() {
 /** The screen's own outline (spec 3.9): quiet blocks where the ring, the identity, the figures, the buttons
  *  and the groups will be, busy, with one line for screen readers. */
 function LoadingBody() {
-  const quiet = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
+  const quiet = "rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]";
   return (
     <>
       <p role="status" className="sr-only">

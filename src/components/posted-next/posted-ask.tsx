@@ -30,7 +30,7 @@ export function PostedAsk({ onOpen, buttonRef }: PostedAskProps): React.JSX.Elem
           e.currentTarget.focus();
           onOpen();
         }}
-        className="flex min-h-16 w-full items-center gap-3 rounded-3xl px-[18px] py-3 text-left transition-colors duration-150 hover:bg-hover"
+        className="flex min-h-16 w-full items-center gap-3 rounded-3xl max-md:rounded-[var(--radius-phone-card)] px-[18px] py-3 text-left transition-colors duration-150 hover:bg-hover"
       >
         <span className="min-w-0 flex-1">
           <span className="block text-ui font-[640] text-foreground">{POSTED_STRINGS.askTitle}</span>

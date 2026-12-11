@@ -42,7 +42,7 @@ export interface EarnScreenProps {
 /** Buttons: 48 tall, 15 (the Button's own radius: no pills, owner 2026-12-04). */
 const BUTTON = "h-12 px-5 text-ui";
 const COLUMNS = "mt-6 grid gap-3 md:grid-cols-2 md:items-start";
-const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
+const PLACEHOLDER = "rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]";
 /** A section's heading, as Profile's and Settings' are (`row-parts`' SECTION_HEADING on a phone: 15 regular, the light grey, in line with the card's words). */
 const LABEL = "text-ui font-[640] text-foreground max-md:px-5 max-md:font-normal! max-md:text-foreground/80";
 /** As an `<h1>` the app-wide `h1` tracking (unlayered) would beat a utility: inline. */

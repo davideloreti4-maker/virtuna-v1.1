@@ -214,7 +214,7 @@ function Outline() {
   return (
     <div className={COLUMNS}>
       <div aria-hidden className={CREATOR_COLUMN}>
-        <div data-part="outline" className="ghost-bar h-[92px] rounded-3xl bg-surface-sunken" />
+        <div data-part="outline" className="ghost-bar h-[92px] rounded-3xl bg-surface-sunken max-md:rounded-[var(--radius-phone-card)]" />
         <div className="grid grid-cols-2 gap-2 @min-[360px]:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} data-part="outline" className="ghost-bar h-[63px] rounded-2xl bg-surface-sunken" />
