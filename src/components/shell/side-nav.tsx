@@ -196,9 +196,8 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   const initials = profileName
     ? profileName.split(/\s+/).map((word) => word[0]).join("").slice(0, 2).toUpperCase()
     : "?";
-  // The connected account (primary first): its platform's mark on the picture, its handle under the name.
+  // The connected account (primary first): its platform's mark on the picture.
   const accountPlatform = platformIdOf(profile?.account?.platform);
-  const accountHandle = profile?.account?.handle ?? null;
 
   // Two toggles: the sidebar's own, and the strip's while it is hidden. A press on the focused one moves the focus
   // to the other once the sidebar has shut or opened (the pressed one is then inert, or gone). Only then: ⌘\ or a
@@ -351,9 +350,9 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
             </div>
           )}
 
-          {/* Account */}
-          {/* Under a divider that runs the sidebar's width, as in Claude's. */}
-          <div className="-mx-2 mt-auto border-t border-border px-2 pt-2">
+          {/* The account, Claude desktop's foot: 44 under a line that runs the sidebar's width; a 20 picture at 15, the
+              name 8 after it, a chevron. One line (Claude's): the connected handle is not repeated here. */}
+          <div className="-mx-[7px] mt-auto flex h-11 shrink-0 items-center border-t border-border px-[7px]">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -361,28 +360,22 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
                   // The name is part of the label, so what a sighted creator reads is what they can say.
                   aria-label={profileLoading ? "Account" : `Account: ${name}`}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors duration-150 hover:bg-hover",
+                    "flex h-8 w-full items-center gap-2 rounded-lg pl-2 pr-2 text-left transition-colors duration-150 hover:bg-hover",
                     SHELL_FOCUS,
                   )}
                 >
                   {/* The creator's picture (owner 2026-11-26: their connected account's, when they have not
                       uploaded one; the profile read falls back to it) with the platform's mark at its corner. */}
                   <span className="relative inline-flex shrink-0">
-                    <Avatar src={profile?.avatar ?? undefined} alt="" fallback={profileLoading ? "" : initials} size="sm" className="h-8 w-8" />
-                    {accountPlatform && <PlatformBadge platform={accountPlatform} size={14} className="absolute -bottom-0.5 -right-0.5" />}
+                    <Avatar src={profile?.avatar ?? undefined} alt="" fallback={profileLoading ? "" : initials} size="xs" className="h-5 w-5" />
+                    {accountPlatform && <PlatformBadge platform={accountPlatform} size={10} className="absolute -bottom-0.5 -right-0.5" />}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    {profileLoading ? (
-                      <span aria-hidden data-part="ghost-name" className="ghost-bar my-[5px] block h-[11px] w-28 rounded-full" />
-                    ) : (
-                      <span className="block truncate text-reading font-[560] text-foreground">{name}</span>
-                    )}
-                    {accountHandle && (
-                      <span data-part="handle" className="block truncate text-meta text-foreground-secondary">
-                        @{accountHandle}
-                      </span>
-                    )}
-                  </span>
+                  {profileLoading ? (
+                    <span aria-hidden data-part="ghost-name" className="ghost-bar my-[5px] block h-[11px] w-28 rounded-full" />
+                  ) : (
+                    <span className="min-w-0 truncate text-reading font-[480] text-foreground">{name}</span>
+                  )}
+                  <CaretDown data-part="chevron" size={10} weight="bold" aria-hidden className="shrink-0 text-foreground-secondary" />
                 </button>
               </DropdownMenuTrigger>
               {/* The shared primitive's panel names `bg-popover`, which this app does not define, and

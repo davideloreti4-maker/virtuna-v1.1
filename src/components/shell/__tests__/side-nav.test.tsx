@@ -588,6 +588,14 @@ describe('SideNav — the account', () => {
     expect(screen.getByText('?')).toBeInTheDocument(); // no initials from a blank name
   });
 
+  it('one line, as Claude desktop\'s foot: a 20 picture, the name, a chevron; no handle under it', () => {
+    profile = { ...profile, account: { platform: 'tiktok', handle: 'niafit' } } as typeof profile;
+    renderNav();
+    const button = screen.getByRole('button', { name: 'Account: Nia Test' });
+    expect(button.querySelector('[data-part="handle"]')).toBeNull();
+    expect(button.querySelector('[data-part="chevron"]')).not.toBeNull();
+  });
+
   it('keeps Settings and Log out one menu away', () => {
     renderNav();
     fireEvent.keyDown(screen.getByRole('button', { name: /^Account/ }), { key: 'Enter' });
