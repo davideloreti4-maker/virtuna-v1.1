@@ -41,9 +41,10 @@ export interface WallSurfaceProps {
 }
 
 /**
- * The usage, as the Claude app's Usage card lays a limit out (its "All models · 18% used", the bar under them, "Resets
- * Mon 4:59 AM" under the bar): stacked, so the bar has the width even in a 400 dialog or on a phone. Ink on the quiet
- * track at any level, never accent: at 100% the words carry the state.
+ * The usage, as the Claude app's Usage card lays a limit out (measured on its screenshot 2026-12-11, 828 wide at 2x): the
+ * label and "18% used" on one line (17 on a phone, 14 in the desktop dialog), the bar 8 under them, 8 tall and full
+ * width (Claude desktop's Usage bar is 8 too), "Resets Mon 4:59 AM" 8 under the bar in 13. Stacked, so the bar has the
+ * width even in a 400 dialog. Ink on the quiet track at any level, never accent: at 100% the words carry the state.
  */
 function WallMeter({ usage, phone }: { usage: WallUsage; phone: boolean }) {
   return (
@@ -59,11 +60,11 @@ function WallMeter({ usage, phone }: { usage: WallUsage; phone: boolean }) {
         aria-valuemax={100}
         aria-valuenow={usage.percent}
         aria-valuetext={usage.used}
-        className={cn("h-1.5 overflow-hidden rounded-full bg-track", phone ? "mt-3" : "mt-2")}
+        className="mt-2 h-2 overflow-hidden rounded-full bg-track"
       >
         <div className="h-full rounded-full bg-foreground" style={{ width: `${usage.percent}%` }} />
       </div>
-      {usage.when && <p className={cn("text-foreground-secondary", phone ? "mt-3 text-ui" : "mt-2 text-meta")}>{usage.when}</p>}
+      {usage.when && <p className="mt-2 text-meta text-foreground-secondary">{usage.when}</p>}
     </div>
   );
 }
@@ -148,8 +149,9 @@ export function WallSurface({ open, onClose, title, body, usage, primary, dismis
         bar={<PhoneSheetBar title={title} />}
         bodyClassName="[&>:first-child]:mt-0"
       >
+        {/* The Claude app's card: 24 round (its Usage and Settings cards, measured; `rounded-3xl` is 16 in the new look). */}
         {usage && (
-          <div className="rounded-3xl bg-surface px-5 py-[18px]">
+          <div className="rounded-[24px] bg-surface px-5 py-[18px]">
             <WallMeter usage={usage} phone />
           </div>
         )}
