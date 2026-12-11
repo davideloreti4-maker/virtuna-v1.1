@@ -137,7 +137,7 @@ export function RemixCarousel<T extends RemixDrop>({ drops, status, onRemix, rem
                 <span className="motion-safe:animate-pulse">
                   <VideoCardOutline />
                 </span>
-                <span className={`${REMIX} block bg-surface-sunken`} />
+                <span data-part="remix-go" className={`${REMIX} block bg-surface-sunken`} />
               </li>
             ))
           : drops.map((drop) => (
@@ -200,6 +200,7 @@ function DropCard<T extends RemixDrop>({
       </button>
       <button
         type="button"
+        data-part="remix-go"
         aria-label={`Remix: ${name}`}
         aria-busy={remixing || undefined}
         disabled={remixing}
