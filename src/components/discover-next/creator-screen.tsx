@@ -118,7 +118,7 @@ function Page({ title, busy, trailing, children }: { title: string; busy?: boole
       <PushedHeader title={title} trailing={trailing} />
       <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
         {/* The body: 980 at most, centred, and the size container the columns split by. */}
-        <div className="@container mx-auto w-full max-w-[980px] pt-3 md:pt-1">{children}</div>
+        <div className="@container mx-auto w-full max-w-[980px] pt-6 md:pt-1">{children}</div>
       </div>
     </div>
   );

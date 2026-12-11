@@ -204,7 +204,7 @@ export function PullScreen({ target, state, onPull, follow, onFollow, onOpen }: 
     <div data-testid="pull-next" className="flex min-h-full flex-col">
       <PushedHeader title={target.shown} trailing={wide ? followButton : undefined} />
       <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
-        <div className="mx-auto flex w-full max-w-[980px] flex-col pt-3 md:pt-1">
+        <div className="mx-auto flex w-full max-w-[980px] flex-col pt-6 md:pt-1">
           <Body target={target} state={state} onPull={onPull} onOpen={onOpen} aside={wide ? null : followButton} lead={lead} action={action} />
         </div>
       </div>

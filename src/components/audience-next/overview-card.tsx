@@ -69,10 +69,10 @@ export function OverviewCard({ card }: { card: OverviewCardModel }) {
         ) : (
           <p className="text-ui text-foreground-secondary">{card.fallback ?? S.noGroupsYet}</p>
         )}
-        {card.interests.length > 0 && <p className="truncate text-meta text-foreground-secondary">{card.interests.join(" · ")}</p>}
+        {card.interests.length > 0 && <p className="truncate text-meta text-foreground-secondary max-md:hidden">{card.interests.join(" · ")}</p>}
       </div>
       {card.isDefault && (
-        <p id={`${id}-used`} className="mt-3 flex items-center gap-1.5 border-t border-border pt-2.5 text-meta text-foreground-secondary">
+        <p id={`${id}-used`} className="mt-3 flex items-center gap-1.5 border-t border-border pt-2.5 text-meta text-foreground-secondary max-md:hidden">
           <CheckIcon size={14} aria-hidden />
           {S.usedForNewChats}
         </p>

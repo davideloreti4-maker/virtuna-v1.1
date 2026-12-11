@@ -181,6 +181,19 @@ describe("DiscoverNext — Videos: the line and the grid", () => {
     expect(tab("Collections")).toHaveAttribute("aria-selected", "false");
   });
 
+  // Owner 2026-12-11 (as quiet as Claude): on a phone the line at rest is read, not shown; once the grid is put
+  // in another order it shows, so the order in force is on the screen.
+  it("on a phone the line at rest is only read; in another order it shows", () => {
+    renderHub();
+    const atRest = document.querySelector('[data-part="count"]')!.parentElement!;
+    expect(atRest).toHaveClass("max-md:sr-only");
+    expect(atRest).not.toHaveClass("max-md:hidden");
+    cleanup();
+    renderHub({ href: "/feed?order=jump" });
+    expect(document.querySelector('[data-part="count"]')!.parentElement).not.toHaveClass("max-md:sr-only");
+    expect(document.querySelector('[data-part="order-word"]')).toHaveTextContent("Biggest jump");
+  });
+
   it("one outlier is said in the singular", () => {
     renderHub({ videos: [video(1)] });
     expect(countLine()).toBe("1 outlier · videos that blew up");

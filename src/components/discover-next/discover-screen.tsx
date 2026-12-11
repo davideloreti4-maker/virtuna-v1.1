@@ -96,8 +96,8 @@ export function DiscoverScreen({
     <div data-testid="discover-next" className="flex w-full flex-1 flex-col">
       {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu, the place's name in the middle. */}
       <PlaceTopBar leading={opener} title={DISCOVER_STRINGS.hub.title} titleAs="div" />
-      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. */}
-      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-4 md:pb-12">
+      {/* On a phone the tabs' words 24 under the top bar's buttons, as every page's first line (`shell/band`). */}
+      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-[7px] md:pb-12">
         {/* Phone: the top bar names the place; the heading stays for the outline and Try again's focus, unseen. */}
         <header className="max-md:sr-only md:flex md:items-center md:gap-3 md:pb-4 md:pt-11">
           <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-bold leading-[35px] text-foreground" style={HEADING_STYLE}>
@@ -105,7 +105,7 @@ export function DiscoverScreen({
           </h1>
         </header>
 
-        <div className="mt-2 md:mt-0">
+        <div>
           <DiscoverTabs tab={tab} onTab={onTab} panelId={panelId} idBase={idBase} />
         </div>
 
@@ -177,7 +177,7 @@ export function DiscoverScreen({
 
         <div role="tabpanel" id={panelId} aria-labelledby={discoverTabId(idBase, tab)} className="flex flex-col">
           {note && (
-            <p data-part="note" className="text-balance pt-3 text-ui text-foreground-secondary md:pt-3.5">
+            <p data-part="note" className="text-balance pt-3 text-ui text-foreground-secondary max-md:hidden md:pt-3.5">
               {note}
             </p>
           )}
