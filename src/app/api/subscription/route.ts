@@ -9,14 +9,9 @@
  * them — which is why `UpgradePrompt` (gated on `isTrial`) could never render, for anyone. They
  * are returned now.
  *
- * The `usage` block is the honest quota verdict whether or not enforcement is on:
- * `usage.enforced` says whether we would actually BLOCK. Under the credit meter (the default),
- * `used` / `limit` are true either way. The UI shows a customer their balance the moment they
- * have a plan; the flag only decides whether hitting the limit stops them.
- *
- * Under `BILLING_METER=usd` the `usage` block is the percentage instead: exactly
+ * The `usage` block is the honest meter reading whether or not enforcement is on: exactly
  * `{ percentUsed, resetsAt, enforced, inTrial }`, and nothing about dollars or credits (spec §4.5).
- * The flag flips with phase 3's UI (owner, 2026-12-08), so today's credit UI never reads this shape.
+ * `usage.enforced` says whether we would actually BLOCK.
  *
  * `trialUsed` is here for one reason: every "Start for $1" CTA in the product needs to know
  * whether this account can still HAVE the dollar before it promises one. `/api/whop/checkout`
@@ -59,9 +54,6 @@ export async function GET() {
 
     const row = subscription as Record<string, unknown> | null;
 
-    // `checkReadingQuota`, not `getReadingQuotaVerdict`: the verdict helper re-SELECTs
-    // `user_subscriptions` itself, and we are holding that row already. The composer calls this
-    // endpoint on every mount, so the duplicate read was on a hot path for nothing.
     const toDate = (v: unknown): Date | null => {
       if (typeof v !== "string") return null;
       const d = new Date(v);
@@ -69,53 +61,23 @@ export async function GET() {
     };
 
     const tier: NumenTier = (row?.virtuna_tier as NumenTier) ?? "free";
-    // Cost 0: this is a BALANCE readout, not an admission check — "where do they stand",
-    // not "can they afford action X". (Under the credit meter, for Studio this also means `used`
-    // reports TODAY's fair-use spend, since unlimited has no monthly window to report.)
-    //
     // Priced as the DEMO action so an anonymous /go visitor reads back their actual standing:
     // "the free Test is still available" or "it's been used". Any other action would report the
-    // trial wall, which is not a balance.
-    const quota = await checkCreditQuota(
-      supabase,
-      user,
-      tier,
-      DEMO_ACTION,
-      0,
-      {
-        trialStartedAt: toDate(row?.trial_started_at),
-        trialEndsAt: toDate(row?.trial_ends_at),
-      },
-      new Date(),
-      toDate(row?.current_period_end)
-    );
+    // trial wall, which is not a reading.
+    const quota = await checkCreditQuota(supabase, user, tier, DEMO_ACTION, {
+      trialStartedAt: toDate(row?.trial_started_at),
+      trialEndsAt: toDate(row?.trial_ends_at),
+    });
 
-    const usage =
-      quota.meter === "usd"
-        ? {
-            /** 0–100, floored: 100 exactly when the next metered action is refused. Never dollars (spec §4.5). */
-            percentUsed: quota.percentUsed,
-            /** When this usage resets: next Monday 00:00 UTC, or the trial's end. Null with no plan. */
-            resetsAt: quota.resetsAt?.toISOString() ?? null,
-            /** Whether a refusal actually blocks right now (BILLING_ENFORCE_QUOTA, or an anonymous session). */
-            enforced: quota.enforced,
-            inTrial: quota.inTrial,
-          }
-        : {
-            /** Credits spent in the window that applies. */
-            used: quota.used,
-            /** null = unlimited (Studio, outside a trial). */
-            limit: quota.limit,
-            /** What's left. null = unlimited. Never negative — an over-limit balance reads as 0. */
-            remaining: quota.limit === null ? null : Math.max(0, quota.limit - quota.used),
-            /** Whether that limit is actually enforced right now (BILLING_ENFORCE_QUOTA). */
-            enforced: quota.enforced,
-            /** Whether the 50-credit $1-trial pool is what's being measured. */
-            inTrial: quota.inTrial,
-            /** When this allowance resets — the renewal date, or the day the trial converts. */
-            renewsAt: quota.renewsAt?.toISOString() ?? null,
-            periodStart: quota.periodStart.toISOString(),
-          };
+    const usage = {
+      /** 0–100, floored: 100 exactly when the next metered action is refused. Never dollars (spec §4.5). */
+      percentUsed: quota.percentUsed,
+      /** When this usage resets: next Monday 00:00 UTC, or the trial's end. Null with no plan. */
+      resetsAt: quota.resetsAt?.toISOString() ?? null,
+      /** Whether a refusal actually blocks right now (BILLING_ENFORCE_QUOTA, or an anonymous session). */
+      enforced: quota.enforced,
+      inTrial: quota.inTrial,
+    };
 
     if (!row) {
       return NextResponse.json({

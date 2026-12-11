@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+// The meter's spend read goes through the service client: nothing spent this week.
+vi.mock("@/lib/supabase/service", () => ({
+  createServiceClient: () => ({ rpc: async () => ({ data: 0, error: null }) }),
+}));
+
 import { checkCreditQuota, type TrialWindow } from "../quota";
-import { ACTIVATION_ACTION, CREDIT_COSTS } from "@/lib/pricing";
+import { ACTIVATION_ACTION } from "@/lib/pricing";
 
 /**
  * THE ACTIVATION ENTITLEMENT — one free card for a creator who just calibrated.
@@ -102,7 +107,6 @@ describe("activation entitlement — who gets the free card", () => {
       U1,
       "free",
       ACTIVATION_ACTION,
-      CREDIT_COSTS[ACTIVATION_ACTION],
       NO_TRIAL,
       NOW,
     );
@@ -121,7 +125,6 @@ describe("activation entitlement — who gets the free card", () => {
       U1,
       "free",
       ACTIVATION_ACTION,
-      CREDIT_COSTS[ACTIVATION_ACTION],
       NO_TRIAL,
       NOW,
     );
@@ -137,7 +140,6 @@ describe("activation entitlement — who gets the free card", () => {
       U1,
       "free",
       ACTIVATION_ACTION,
-      CREDIT_COSTS[ACTIVATION_ACTION],
       NO_TRIAL,
       NOW,
     );
@@ -155,7 +157,6 @@ describe("activation entitlement — who gets the free card", () => {
       U1,
       "free",
       "score",
-      CREDIT_COSTS.score,
       NO_TRIAL,
       NOW,
     );
@@ -173,7 +174,6 @@ describe("activation entitlement — who gets the free card", () => {
       ANON,
       "free",
       ACTIVATION_ACTION,
-      CREDIT_COSTS[ACTIVATION_ACTION],
       NO_TRIAL,
       NOW,
     );
@@ -190,7 +190,6 @@ describe("activation entitlement — who gets the free card", () => {
       U1,
       "starter",
       ACTIVATION_ACTION,
-      CREDIT_COSTS[ACTIVATION_ACTION],
       ACTIVE_TRIAL,
       NOW,
     );
@@ -208,7 +207,6 @@ describe("activation entitlement — who gets the free card", () => {
       U1,
       "free",
       ACTIVATION_ACTION,
-      CREDIT_COSTS[ACTIVATION_ACTION],
       NO_TRIAL,
       NOW,
     );
@@ -224,7 +222,6 @@ describe("activation entitlement — who gets the free card", () => {
       U1,
       "free",
       ACTIVATION_ACTION,
-      CREDIT_COSTS[ACTIVATION_ACTION],
       NO_TRIAL,
       NOW,
     );

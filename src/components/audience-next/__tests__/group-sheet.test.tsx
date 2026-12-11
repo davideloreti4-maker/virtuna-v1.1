@@ -133,7 +133,7 @@ describe.each(["phone", "desk"] as const)("GroupSheet (%s)", (view) => {
     widthIs(view);
     const { dialog } = await openRow(SAVERS);
     expect(within(dialog).queryAllByRole("textbox")).toEqual([]);
-    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual([AUDIENCE_STRINGS.close]);
+    expect(within(dialog).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([AUDIENCE_STRINGS.close]);
   });
 
   it("Escape closes it and the focus goes back to the row that opened it", async () => {

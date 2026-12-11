@@ -75,10 +75,7 @@ export async function freeBuildRefusal(
     error: CREDIT_QUOTA_EXCEEDED,
     message: trialRequiredMessage(),
     tier: "free",
-    used: 0,
-    limit: 0,
     inTrial: false,
     reason: "trial_required",
-    cost: 0,
   };
 }

@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
-import { PLANS, TRIAL, getPlan, isPaidPlanId, creditsLabel, usageVsCreator, type PaidPlanId } from "@/lib/pricing";
+import { PLANS, TRIAL, getPlan, isPaidPlanId, usageVsCreator, type PaidPlanId } from "@/lib/pricing";
 import { localWhen } from "@/lib/billing/local-when";
 import { useCalibratedAudience } from "@/hooks/use-calibrated-audience";
 import { track } from "@/lib/analytics/funnel-events";
@@ -24,7 +24,7 @@ import { clearPickedPlan, readPickedPlan } from "@/lib/paywall/picked-plan";
 import { trialOfferMessage } from "@/lib/paywall/words";
 
 /**
- * THE WALL — what a customer sees when their credits are spent.
+ * THE WALL — what a customer sees when this week's usage is used, or a funnel door.
  *
  * This is the only moment in the product where we take something away, so it is the moment to
  * be precise and generous instead of cryptic. Before this existed, the 402 came back through
@@ -45,8 +45,6 @@ import { trialOfferMessage } from "@/lib/paywall/words";
  *   · NO PLAN — the $1 trial is the only door in. Offer it.
  *   · PLAN SPENT — offer the next plan up, and say when the current one resets, because
  *     "wait until the 16th" is a perfectly good answer that costs them nothing.
- *   · FAIR-USE (Studio) — there is nothing above them to sell. The answer is a time
- *     (midnight UTC), full stop.
  *
  * ── Why JUST ACTIVATED is its own wall ──────────────────────────────────────────────────────
  * It is the highest-intent moment the product has, and it was being served the most generic
@@ -77,8 +75,6 @@ interface ReadingLimitDialogProps {
   quota: CreditQuotaExceeded;
   open: boolean;
   onClose: () => void;
-  /** When the allowance resets — the renewal date, or the day a trial converts. */
-  renewsAt?: string | null;
 }
 
 /** The next plan up from `tier`, or null at the top (Studio) / off-plan. */
@@ -87,10 +83,6 @@ function nextPlanUp(tier: string): PaidPlanId | null {
   const i = PLANS.findIndex((p) => p.id === tier);
   const next = PLANS[i + 1];
   return next ? next.id : null;
-}
-
-function formatDate(value: string): string {
-  return new Date(value).toLocaleDateString("en-US", { month: "long", day: "numeric" });
 }
 
 /**
@@ -103,7 +95,7 @@ const UNLOCKING = "Payment received. This takes a few seconds.";
 const PAID = "Payment received";
 const STILL_ACTIVATING = "Your plan is still activating. Try again in a moment.";
 
-export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLimitDialogProps) {
+export function ReadingLimitDialog({ quota, open, onClose }: ReadingLimitDialogProps) {
   const [checkoutPlan, setCheckoutPlan] = useState<PaidPlanId | null>(null);
   const walled = useRef(false);
   // The plan picked on the landing (a plan card's button), read once as the wall mounts: the trial starts on it.
@@ -123,7 +115,6 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   const { audience: calibrated } = useCalibratedAudience();
 
   const plan = isPaidPlanId(quota.tier) ? getPlan(quota.tier) : null;
-  const fairUse = quota.reason === "fair_use";
   // The /go funnel visitor who just spent the anonymous demo pool. They are tier `free` with
   // no plan, so without this they fell into the no-plan branch and the dialog opened with
   // "You don't have a plan yet" — a sentence that contradicts its own body ("That was your
@@ -134,15 +125,12 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // their free Test may still be sitting untouched. "That's your free test used" would be false
   // here, and "You don't have a plan yet" answers a question nobody asked — name the situation.
   const trialRequired = quota.reason === "trial_required";
-  // No upsell inside a trial (they already paid) and none at the fair-use ceiling (there is
-  // nothing above Studio) — those two walls end in a date, never a checkout.
-  const upgrade = quota.inTrial || fairUse ? null : nextPlanUp(quota.tier);
+  // No upsell inside a trial (they already paid): that wall ends in a date, never a checkout. Studio has no plan above it.
+  const upgrade = quota.inTrial ? null : nextPlanUp(quota.tier);
   const noPlan = !plan;
-  // The weekly usage meter's 402 (BILLING_METER=usd) carries a percentage and its own reset instant, never a credit
-  // count: its words say "this week" and "usage", read the reset from the refusal, in the viewer's time. The credit
-  // meter's 402 keeps the credit words until phase 4 deletes that meter.
-  const meter = quota.percentUsed !== undefined;
-  const resetAt = meter ? localWhen(quota.resetsAt) : null;
+  // When this usage resets, read from the refusal itself, in the viewer's time. A funnel door (the demo, the trial
+  // wall, the per-IP cap) carries none.
+  const resetAt = localWhen(quota.resetsAt);
 
   // JUST ACTIVATED — the creator who finished onboarding and spent their one free card: a
   // calibrated audience they own, no plan, and no trial history.
@@ -165,7 +153,6 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
     noPlan &&
     !trialUsed &&
     !quota.inTrial &&
-    !fairUse &&
     !demo &&
     !trialRequired &&
     quota.reason !== "ip_daily_cap" &&
@@ -197,28 +184,22 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
   // the no-plan title used to be the server's sentence verbatim, so the dialog said
   // "Start a plan to run a Reading" twice, as its own heading and its own body.
   const title = quota.inTrial
-    ? meter
-      ? "You've used your trial's usage"
-      : "Your trial credits are spent"
-    : fairUse
-      ? "That's today's fair-use ceiling"
-      : trialRequired
-        ? "That one needs the trial"
-        : demo
-          ? "That's your free test used"
-          : justActivated
-            ? // Their audience, their numbers. "9 more people" is literally true — the card
-              // they just read was written for one of the ten, and the other nine are sitting
-              // there uncalibrated-for. It also answers "what do I get" with something they
-              // have already seen working, rather than with a feature list.
-              personaCount > 1
-              ? `${personaCount - 1} more people to write for`
-              : "Your audience is ready"
-            : noPlan
-              ? "You don't have a plan yet"
-              : meter
-                ? "You've hit this week's limit"
-                : "You're out of credits";
+    ? "You've used your trial's usage"
+    : trialRequired
+      ? "That one needs the trial"
+      : demo
+        ? "That's your free test used"
+        : justActivated
+          ? // Their audience, their numbers. "9 more people" is literally true — the card
+            // they just read was written for one of the ten, and the other nine are sitting
+            // there uncalibrated-for. It also answers "what do I get" with something they
+            // have already seen working, rather than with a feature list.
+            personaCount > 1
+            ? `${personaCount - 1} more people to write for`
+            : "Your audience is ready"
+          : noPlan
+            ? "You don't have a plan yet"
+            : "You've hit this week's limit";
 
   // The wall leaves the screen and its action has not run: the action it kept (`openPaywall`'s) is dropped.
   const close = () => {
@@ -292,7 +273,7 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
 
           {/* px-6 to sit on DialogHeader's own p-6 gutter — without it these lines run to the
               dialog's edge while the description above them stays inset. */}
-          {meter && (resetAt || upgrade) && (
+          {(resetAt || upgrade) && (
             <div className="space-y-1 px-6 text-sm text-foreground-secondary">
               {resetAt && (
                 <p>{quota.inTrial ? <>Your {plan ? plan.name : "plan"} plan starts {resetAt}.</> : <>Resets {resetAt}.</>}</p>
@@ -300,31 +281,6 @@ export function ReadingLimitDialog({ quota, open, onClose, renewsAt }: ReadingLi
               {upgrade && (
                 <p>
                   {getPlan(upgrade).name} gives you {usageVsCreator(getPlan(upgrade))} for {getPlan(upgrade).price}
-                  {getPlan(upgrade).priceSuffix}.
-                </p>
-              )}
-            </div>
-          )}
-          {!meter && ((renewsAt && !fairUse) || upgrade) && (
-            <div className="space-y-1 px-6 text-sm text-foreground-secondary">
-              {/* The fair-use wall resets at midnight UTC (the server's message says so) —
-                  the billing renewal date would be the WRONG date to show next to it. */}
-              {renewsAt && !fairUse && (
-                <p>
-                  {quota.inTrial ? (
-                    <>
-                      Your {plan ? plan.name : "plan"} allowance starts {formatDate(renewsAt)}.
-                    </>
-                  ) : (
-                    <>Your credits reset {formatDate(renewsAt)}.</>
-                  )}
-                </p>
-              )}
-
-              {upgrade && (
-                <p>
-                  {getPlan(upgrade).name} gives you {creditsLabel(getPlan(upgrade))} for{" "}
-                  {getPlan(upgrade).price}
                   {getPlan(upgrade).priceSuffix}.
                 </p>
               )}

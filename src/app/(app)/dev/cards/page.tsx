@@ -1737,7 +1737,7 @@ export default function DevCardsPage() {
               <SectionHead
                 label="The Room · rail (Ambient v2)"
                 code="AmbientOverviewRail"
-                note="The ≥xl right column, exactly as composer.tsx mounts it: a real Audience, the thread's projected-card ledger, and the sim_seals map. Boxed at the real host geometry (400px wide, full height). Rows h1/h2/h4/h5 are honestly QUEUED; h3 is SEALED from a rehydrated seal — tap it to drill into the real depth. Tapping Simulate → on a QUEUED row spends nothing: it opens the ARM panel (⑤) so a lens and a slice are picked first — config before the run, never a run that back-fills into a config. ⚠️ It is that panel's own 'Simulate ↑' that POSTs the real /api/tools/react, and react has cost 1 CREDIT since 2026-07-28 — the only control on this page that spends money."
+                note="The ≥xl right column, exactly as composer.tsx mounts it: a real Audience, the thread's projected-card ledger, and the sim_seals map. Boxed at the real host geometry (400px wide, full height). Rows h1/h2/h4/h5 are honestly QUEUED; h3 is SEALED from a rehydrated seal — tap it to drill into the real depth. Tapping Simulate → on a QUEUED row spends nothing: it opens the ARM panel (⑤) so a lens and a slice are picked first — config before the run, never a run that back-fills into a config. ⚠️ It is that panel's own 'Simulate ↑' that POSTs the real /api/tools/react, and a react run draws on the weekly usage (a billed action since 2026-07-28) — the only control on this page that spends money."
                 status={V2_STATUS}
               />
               <div className="flex flex-wrap gap-4">
@@ -1843,7 +1843,7 @@ export default function DevCardsPage() {
                   <SimDoorReading stimulus={SIM_BROUGHT_TEXT.text} audienceName={ROOM_V2_AUDIENCE.name} />
                   <p className="mt-2 max-w-[460px] text-[11px] leading-relaxed text-foreground-muted">
                     The one state of ⑤ that is not a step: it exists only while the read is in
-                    flight, so seeing it in production means spending a credit and being quick. NO
+                    flight, so seeing it in production means spending usage and being quick. NO
                     NUMBER appears — a verdict withheld until n-of-n decide is the sealed-verdict
                     law. If the read never comes back, one line joins it below the sheet
                     (&ldquo;That read didn&rsquo;t come back. Nothing was sealed — try it

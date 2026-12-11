@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useRef, useState } from "react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
@@ -86,21 +86,22 @@ function Page({ busy = false, openerLeaves = false, startOpen = false, withField
 const open = () => fireEvent.click(screen.getByRole("button", { name: "Open" }));
 
 describe("SheetShell", () => {
-  it("on a phone: a bottom sheet named by its title, with a hidden Close", async () => {
+  it("on a phone: the Claude app's sheet, named by the title in its bar, with its ✕", async () => {
     render(<Page />);
     open();
     const dialog = await screen.findByRole("dialog", { name: "What do you want to make from this?" });
     expect(dialog).toHaveAttribute("data-sheet-shell", "sheet");
     expect(screen.getByRole("heading", { name: "What do you want to make from this?" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(dialog.querySelector('[data-slot="sheet-bar"]')?.contains(screen.getByRole("heading"))).toBe(true);
   });
 
-  it("the title stops at three lines on screen, and still names the dialog whole", async () => {
+  it("the title stops at two lines in a phone's bar and three on a desk, and still names the dialog whole", async () => {
     for (const view of ["phone", "desk"] as const) {
       if (view === "desk") widthIs("desk");
       const { unmount } = render(<Page startOpen />);
       const heading = screen.getByRole("heading", { name: "What do you want to make from this?" });
-      expect(heading.className.split(/\s+/)).toEqual(expect.arrayContaining(["line-clamp-3", "break-words"]));
+      expect(heading.className.split(/\s+/)).toEqual(expect.arrayContaining([view === "phone" ? "line-clamp-2" : "line-clamp-3", "break-words"]));
       expect(screen.getByRole("dialog", { name: "What do you want to make from this?" })).toBeInTheDocument();
       unmount();
     }
@@ -148,6 +149,15 @@ describe("SheetShell", () => {
     open();
     const dialog = await screen.findByRole("dialog");
     fireEvent.keyDown(dialog, { key: "Escape" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("busy: the phone's ✕ does not close it either", async () => {
+    render(<Page busy />);
+    open();
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });

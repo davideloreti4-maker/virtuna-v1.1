@@ -70,8 +70,8 @@ export function planLine(view: PlanView): string {
 
 /**
  * The weekly usage meter's row (spec 2026-12-08 §2, Claude's settings row): "This week" over "Resets Monday 1:00 AM",
- * "74% used" at the right. In the trial: "Your trial" over "Ends Thursday 6:12 PM". Null: no meter (the credit meter,
- * or no plan): the card then says nothing about usage, never a credit count.
+ * "74% used" at the right. In the trial: "Your trial" over "Ends Thursday 6:12 PM". Null: no plan, or the usage not
+ * read yet: the card then says nothing about usage, never a credit count.
  */
 export function usageRow(view: PlanView, timeZone?: string): { label: string; when: string | null; used: string; meterLabel: string } | null {
   if (view.kind === "none" || !view.meter) return null;

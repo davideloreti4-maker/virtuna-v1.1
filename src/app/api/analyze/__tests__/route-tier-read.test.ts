@@ -2,7 +2,7 @@
  * POST /api/analyze when its own `user_subscriptions` read FAILS.
  *
  * The route reads the caller's tier for one thing: the daily Reading ceiling (DAILY_LIMITS), a
- * runaway-loop guard under the credit meter. supabase-js does not throw a failed query: it RESOLVES
+ * runaway-loop guard under the weekly usage meter. supabase-js does not throw a failed query: it RESOLVES
  * `{ data: null, error }`, even when fetch itself fails (postgrest-js resolves `code: ""`). Unchecked,
  * a failed read read as "no plan": tier `free`, 10 a day, and a paying customer past ten Readings got a
  * 429 on a DB blip.
@@ -135,7 +135,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   // Production's setting (on since 2026-12-07).
   vi.stubEnv("BILLING_ENFORCE_QUOTA", "true");
-  vi.stubEnv("BILLING_METER", "");
   vi.mocked(lookupPredictionCache).mockResolvedValue(CACHED as never);
   errors = vi.spyOn(console, "error").mockImplementation(() => {});
   caller = REAL_USER;
@@ -203,7 +202,7 @@ describe("a read that succeeds", () => {
     gateRead = { rows: [] };
     routeTierRead = { rows: [] };
     todaysCount = 10;
-    vi.stubEnv("BILLING_ENFORCE_QUOTA", ""); // a new user has no credits: let the gate pass, measure the ceiling
+    vi.stubEnv("BILLING_ENFORCE_QUOTA", ""); // a new user has no plan: let the gate pass, measure the ceiling
 
     const res = await run();
 

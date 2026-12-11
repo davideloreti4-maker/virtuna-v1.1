@@ -138,7 +138,7 @@ describe("SettingsScreen: the plan card", () => {
     const DAY_TIME = /^(Resets|Ends) (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2}:\d{2} (AM|PM)$/;
 
     it("a paid week: This week, when it resets, a bar of the percentage, the percentage in words; no credits", () => {
-      render(<SettingsScreen {...props({ plan: ready({ ...PAID, credits: null, meter: WEEK }) })} />);
+      render(<SettingsScreen {...props({ plan: ready({ ...PAID, meter: WEEK }) })} />);
       const card = planCard();
       expect(card.getByText("This week")).toBeInTheDocument();
       expect(card.getByText(/^Resets /).textContent).toMatch(DAY_TIME);
@@ -156,26 +156,26 @@ describe("SettingsScreen: the plan card", () => {
     });
 
     it("the trial: Your trial, when it ends, its own meter name", () => {
-      render(<SettingsScreen {...props({ plan: ready({ ...IN_TRIAL, credits: null, meter: { percent: 40, resetsAt: "2026-12-10T17:12:00Z", inTrial: true } }) })} />);
+      render(<SettingsScreen {...props({ plan: ready({ ...IN_TRIAL, meter: { percent: 40, resetsAt: "2026-12-10T17:12:00Z", inTrial: true } }) })} />);
       expect(planCard().getByText("Your trial")).toBeInTheDocument();
       expect(planCard().getByText(/^Ends /).textContent).toMatch(DAY_TIME);
       expect(planCard().getByRole("meter", { name: "Trial usage" })).toHaveAttribute("aria-valuenow", "40");
     });
 
     it("at 100% the bar is full and the words say so", () => {
-      render(<SettingsScreen {...props({ plan: ready({ ...PAID, credits: null, meter: { ...WEEK, percent: 100 } }) })} />);
+      render(<SettingsScreen {...props({ plan: ready({ ...PAID, meter: { ...WEEK, percent: 100 } }) })} />);
       expect(planCard().getByText("100% used")).toBeInTheDocument();
       expect((planCard().getByRole("meter").firstElementChild as HTMLElement).style.width).toBe("100%");
     });
 
     it("payment failed: the row's words without the bar, under the Whop button", () => {
-      render(<SettingsScreen {...props({ plan: ready({ ...PAST_DUE, credits: null, meter: WEEK }) })} />);
+      render(<SettingsScreen {...props({ plan: ready({ ...PAST_DUE, meter: WEEK }) })} />);
       expect(planCard().getByText("74% used")).toBeInTheDocument();
       expect(planCard().queryByRole("meter")).toBeNull();
     });
 
     it("axe finds nothing on the card with the row", async () => {
-      const { container } = render(<SettingsScreen {...props({ plan: ready({ ...PAID, credits: null, meter: WEEK }) })} />);
+      const { container } = render(<SettingsScreen {...props({ plan: ready({ ...PAID, meter: WEEK }) })} />);
       // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
       expect(await axe(container)).toHaveNoViolations();
     });

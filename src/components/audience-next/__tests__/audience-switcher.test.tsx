@@ -240,12 +240,14 @@ describe.each([
 });
 
 describe("AudienceSwitcher — phone and desk", () => {
-  it("on a phone: a bottom sheet that scrolls when the list is taller than the screen", () => {
+  it("on a phone: the Claude app's sheet, its content scrolling under the bar when the list is taller than the screen", () => {
     show({ open: true });
     const sheet = document.querySelector<HTMLElement>('[data-slot="sheet-content"]');
     expect(sheet).not.toBeNull();
     expect(sheet).toHaveAttribute("data-side", "bottom");
-    expect(sheet).toHaveClass("overflow-y-auto", "max-h-[calc(100dvh-24px)]");
+    expect(sheet).toHaveAttribute("data-detent");
+    expect(sheet!.querySelector('[data-slot="sheet-bar"]')).not.toBeNull();
+    expect(sheet!.querySelector('[data-slot="sheet-body"]')).toHaveClass("overflow-y-auto");
   });
 
   it("from 768: a menu under the pill at its end edge, 360 wide, not a sheet", () => {

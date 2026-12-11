@@ -44,7 +44,7 @@ const CREATOR = {
   whopConnected: true,
   cancelAtPeriodEnd: false,
   currentPeriodEnd: "2026-12-14T10:00:00.000Z",
-  usage: { used: 188, limit: 500, remaining: 312, enforced: true, inTrial: false, renewsAt: "2026-12-14T10:00:00.000Z", periodStart: "2026-11-14T10:00:00.000Z" },
+  usage: { percentUsed: 38, resetsAt: "2026-12-14T00:00:00.000Z", enforced: true, inTrial: false },
 };
 const FREE = { tier: "free", status: "active", isTrial: false, trialEndsAt: null, trialUsed: false, whopConnected: false, cancelAtPeriodEnd: false, currentPeriodEnd: null, usage: null };
 const RENEWING = { membership: { status: "active", cancelAtPeriodEnd: false, renewsAt: "2026-12-14T10:00:00.000Z" } };
@@ -150,14 +150,15 @@ describe("SettingsNext: the page", () => {
 });
 
 describe("SettingsNext: the plan, from both reads", () => {
-  it("the stored plan and the live read: a renewing Creator plan; its credit balance is never shown", async () => {
+  it("the stored plan and the live read: a renewing Creator plan, with its week's usage; never a credit", async () => {
     renderSettings();
     await planReady();
     expect(planCard().getByText("Creator")).toBeInTheDocument();
     expect(planCard().getByText("Active")).toBeInTheDocument();
-    // The credit meter's balance (312 of 500) comes with the read; the card says none of it (owner 2026-12-09).
-    expect(screen.getByRole("region", { name: "Plan" }).textContent).not.toMatch(/credit|312/i);
-    expect(planCard().queryByRole("meter")).toBeNull();
+    // The weekly usage meter's reading comes with the read: its percentage, never a credit (owner 2026-12-09).
+    expect(planCard().getByRole("meter", { name: "Usage this week" })).toHaveAttribute("aria-valuenow", "38");
+    expect(planCard().getByText("38% used")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Plan" }).textContent).not.toMatch(/credit/i);
     expect(sent("GET", "/api/subscription")).toHaveLength(1);
     expect(sent("GET", "/api/settings/plan-state")).toHaveLength(1);
   });

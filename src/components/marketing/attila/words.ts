@@ -150,8 +150,6 @@ export const WORDS = {
   offer: {
     // No "free setup" or "built before you pay" line anywhere (owner 2026-12-08: "just don't use the line at all"; it is
     // true only once funnel v2 is live).
-    /** the way out, as every line of terms ends */
-    cancel: "Cancel anytime",
     // The offer card (offer.tsx; owner page sketch round 2, Spotify's way of saying a trial): the dollar, its days and
     // what it holds, what follows in one sentence, what you get, then the plan rows and one button. The prices and
     // counts are pricing's (price-words.ts `card`).
@@ -197,69 +195,12 @@ export const WORDS = {
       { what: "Your audience’s reaction before you post", price: null },
     ],
     costLastName: "Attila",
-    // The plan cards (price-words.ts builds them). Plan names, prices, credit counts and savings come from pricing:
-    // the functions take them as they are shown ("1,500", "$189", "Creator"). A card says what a plan gives in the
-    // creator's unit (videos tested), then the credits behind it and one way to spend them.
+    // The plan words price-words.ts still reads: "a month" in the answer after the trial, and each plan's own support
+    // on the offer's cards (`card.gets`).
     plans: {
       per: "a month",
-      /** Who each plan is for, by its id in pricing (pricing's own taglines are the app's words). */
-      who: {
-        starter: "For creators posting a few times a week.",
-        pro: "For creators who post every day.",
-        // one login holds an audience per account (the app's Audience page: "New audience", "Another creator")
-        studio: "For agencies and creators running several accounts.",
-      },
-      /** under a monthly price: when it starts to bill */
-      afterTrial: (trial: string) => `Billed monthly, after your ${trial} trial`,
-      /** what a plan gives, in the one unit the page counts in: the figure's unit, and an unlimited plan's two */
-      tested: "videos tested a month",
-      unlimited: "Unlimited",
-      testedUpTo: (perDay: string) => `videos tested, up to ${perDay} a day`,
-      /** the quiet line under the figure: the credits behind it */
-      credits: (credits: string) => `${credits} credits a month. Spend them on tests, remixes, scripts and hooks.`,
-      creditsADay: (credits: string) => `No monthly limit. Up to ${credits} credits a day for tests, remixes, scripts and hooks.`,
-      /** one way to spend them (a month's credits; an unlimited plan's day), each count over its name */
-      mixMonth: "One month could be",
-      mixDay: "One day could be",
-      mix: {
-        tests: (n: number) => (n === 1 ? "test" : "tests"),
-        remixes: (n: number) => (n === 1 ? "remix" : "remixes"),
-        scripts: (n: number) => (n === 1 ? "script" : "scripts"),
-      },
-      /** under a card's button: that plan's terms (the way out, `cancel`, follows) */
-      terms: (trial: string, price: string) => `${trial} today, then ${price} a month.`,
-      includedTitle: "What’s included",
-      plusTitle: (plan: string) => `Everything in ${plan}, plus:`,
-      // the first card's list: what every plan includes, a line each (the counts are scale.ts's). The box above the
-      // cards says the same things as the trial gets them, with their notes; here they are the plan's.
-      everyPlan: {
-        audience: (viewers: string) => `Your ${viewers} simulated viewers`,
-        tests: "Who leaves, at which second, and why",
-        library: (videos: string) => `The library of ${videos} viral videos`,
-        make: "Scripts, hooks and remixes",
-        strategist: "Strategist chat, no credits",
-      },
-      /** what a higher plan adds: a whole multiple of the plan before it, or the difference when it is not whole */
-      moreTimes: (times: number, tests: string) => `${times}× the videos tested: ${tests} a month`,
-      moreTests: (more: string, plan: string) => `${more} more videos tested a month than ${plan}`,
-      // an unlimited plan after a counted one says both in the same unit, so the step up can be read off the line
-      noLimitVs: (perDay: string, plan: string, tests: string) => `Up to ${perDay} videos tested a day. ${plan} has ${tests} a month.`,
-      noLimit: (perDay: string) => `No monthly limit: up to ${perDay} videos tested a day`,
       prioritySupport: "Priority support",
       dedicatedSupport: "Dedicated support",
-      /** shown only while price-words.ts TEAM_SEATS_LIVE is true */
-      seats: (n: string) => `${n} seats for your team`,
-      yearly: {
-        name: "Yearly",
-        saving: (amount: string) => `Save ${amount}`,
-        tagline: (plan: string) => `The ${plan} plan, paid once a year.`,
-        billedToday: (price: string) => `${price} billed today`,
-        action: "Pay yearly",
-        /** under the year's button, where a monthly card says its trial terms */
-        terms: "No trial. The year starts today.",
-        less: (amount: string, plan: string) => `${amount} less than twelve months of ${plan}`,
-        refill: (credits: string) => `Your ${credits} credits refill every month`,
-      },
     },
     // The compare table (price-words.ts fills in the numbers).
   },

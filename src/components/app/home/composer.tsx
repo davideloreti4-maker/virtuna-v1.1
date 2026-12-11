@@ -83,8 +83,6 @@ import { Button } from "@/components/ui/button";
 import { VideoUpload } from "@/components/app/video-upload";
 import { useAnalysisStream } from "@/hooks/queries/use-analysis-stream";
 import { STREAM_TIMEOUT_ERROR } from "@/lib/engine/stream-errors";
-import { creditUsage, useSubscription } from "@/hooks/use-subscription";
-import { isPaidPlanId, creditsRemainingLabel, creditCost } from "@/lib/pricing";
 import { useBoardStore } from "@/stores/board-store";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useToast } from "@/components/ui/toast";
@@ -95,7 +93,6 @@ import { createClient } from "@/lib/supabase/client";
 import {
   ComposerControls,
   Ico,
-  MAX_BILLABLE_BY_TOOL,
   UpwardPopover,
   SimModelSelector,
   SkillRows,
@@ -594,38 +591,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   const layout = hasSimulation ? "pinned" : "centered";
 
   const stream = useAnalysisStream();
-
-  // ── The Reading balance (billing) ───────────────────────────────────────────
-  // A Reading is the unit the plans are sold on, so the count belongs where a Reading is
-  // actually spent. Refetched when a run completes, so the number under the composer is what
-  // they have LEFT, not what they had before pressing the button.
-  const { usage, isTrial, tier: billingTier, refetch: refetchBalance } = useSubscription();
-
-  useEffect(() => {
-    if (stream.phase === "complete") void refetchBalance();
-  }, [stream.phase, refetchBalance]);
-
-  // Shown only when there is a countable balance to show: a paid plan or a trial pool. `free`
-  // has an allowance of 0 by design (no free plan), and "0 of 0 credits left" under the
-  // composer would read as a bug rather than a price. Studio's unlimited has no number worth
-  // printing on every screen either.
-  // The credit meter's balance only: under the weekly usage meter there is no count to print (flag off; the
-  // new look prints none either way).
-  const creditBalance = creditUsage(usage);
-  const readingsBalanceLabel =
-    creditBalance && creditBalance.limit !== null && (isPaidPlanId(billingTier) || isTrial)
-      ? creditsRemainingLabel(creditBalance)
-      : null;
-
-  // A footnote until it starts to bite — then it earns a semantic tone (the dosage rule: a
-  // balance is not a place for brand colour).
-  const remainingReadings = creditBalance?.remaining ?? 0;
-  const readingsBalanceTone =
-    creditBalance?.limit && remainingReadings === 0
-      ? "text-error"
-      : creditBalance?.limit && remainingReadings <= Math.max(1, creditBalance.limit * 0.2)
-        ? "text-warning"
-        : "text-foreground-muted";
 
   // ── The armed skill, and the skill that RAN ────────────────────────────────
   //
@@ -5322,16 +5287,10 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
                 <SimModelSelector
                   value={selectedModel}
                   onChange={setSelectedModel}
-                  // v8: always visible (owner decision 11); carries the armed Max skill's
-                  // real price from CREDIT_COSTS — never a typed figure. QUIET variant —
+                  // v8: always visible (owner decision 11). QUIET variant —
                   // bare muted text; the cream send disc is the foot's one bright element.
                   variant={CONCEPT_V8_ENABLED ? "quiet" : "boxed"}
                   className={CONCEPT_V8_ENABLED ? undefined : "hidden sm:inline-flex"}
-                  price={
-                    CONCEPT_V8_ENABLED && MAX_BILLABLE_BY_TOOL[activeTool]
-                      ? `${creditCost(MAX_BILLABLE_BY_TOOL[activeTool]!)} cr`
-                      : undefined
-                  }
                 />
 
                 {/* Submit — the cream disc — which becomes STOP while a run streams.
@@ -5412,19 +5371,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         {evidenceError && (
           <p className="mt-2 px-1 text-sm text-foreground-muted" role="alert">
             {evidenceError}
-          </p>
-        )}
-
-        {/* The balance. Quiet by construction: a Reading is what the plan is sold on, so the
-            number belongs where a Reading is spent — but it is a footnote, not a warning, until
-            it starts running out (readingsBalanceTone). Absent entirely for `free`, who have no
-            balance to show (see BillingSection). */}
-        {readingsBalanceLabel && (
-          // Right-aligned, so it sits under the submit button — where the Reading is spent —
-          // and, on mobile, clear of the sidebar's fixed avatar in the bottom-left corner,
-          // which was sitting on top of it.
-          <p className={`mt-2 px-1 text-right text-xs ${readingsBalanceTone}`}>
-            {readingsBalanceLabel}
           </p>
         )}
       </form>
@@ -5784,7 +5730,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         <ReadingLimitDialog
           open
           quota={stream.quotaError}
-          renewsAt={creditBalance?.renewsAt ?? null}
           onClose={stream.clearQuotaError}
         />
       )}
@@ -5934,8 +5879,6 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
               />
             ) : null
           }
-          // A balance only where it means something: a paid plan or a trial pool with a countable
-          // limit (`readingsBalanceLabel`'s rule). An account with no plan still runs its skills.
           // The armed skill's chip shows pressed and its starters show (owner 2026-12-04); the chips
           // step aside while the "/" list is open over the field.
           activeSkill={homeSkillOf(activeTool)}

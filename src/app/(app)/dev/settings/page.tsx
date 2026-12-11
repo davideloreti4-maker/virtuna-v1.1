@@ -17,7 +17,7 @@ import { DevSettings, type DevSettingsState } from "./dev-settings";
  * - paid (default): Creator, renews 14 Dec, no usage read (never a credit count)
  * - none: no plan, the $1 trial unused · none-used: no plan, the trial used
  * - trial · cancelled · pastdue (payment failed) · studio
- * - usage · usage-trial · usage-full: the weekly usage meter's row (BILLING_METER=usd)
+ * - usage · usage-trial · usage-full: the weekly usage meter's row
  * - google: the email signs in with Google · noemail: an account with no email
  * - loading: the plan card's outline · error: the plan could not be read; Try again loads it
  * - delete-blocked: the delete sheet open on "Cancel your plan first" (the plan renews)

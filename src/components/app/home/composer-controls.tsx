@@ -39,7 +39,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { HORIZONTAL_ENABLED } from "@/lib/flags/horizontal";
-import type { BillableAction } from "@/lib/pricing";
 
 // ─── Skill vocabulary (SSOT) ─────────────────────────────────────────────────
 // The skill id union, including the not-yet-shipped skills: "explore" (P11),
@@ -159,27 +158,6 @@ export const MODEL_LABEL: Record<ToolId, string> = SKILLS.reduce(
   (acc, s) => ({ ...acc, [s.id]: `SIM-1 ${s.model}` }),
   {} as Record<ToolId, string>,
 );
-
-// The billable action a MAX-TIER skill spends — the v8 model chip's price tag reads
-// CREDIT_COSTS through this map (handoff §5: the mock's "12 cr" is fabricated; the
-// pricing table is the only source). Only SHIPPED Max skills appear.
-export const MAX_BILLABLE_BY_TOOL: Partial<Record<ToolId, BillableAction>> = {
-  test: "score",
-};
-
-// The billable action EVERY priced skill spends — the new-look field's pills and More sheet
-// read their price through this map (CREDIT_COSTS stays the only source of a number). `chat`
-// has no entry: a plain message is free. Explore shows its cached-corpus price; the live scan
-// (`explore_scrape`) is offered later, in the thread (outliers-offer.tsx), not from the field.
-export const BILLABLE_BY_TOOL: Partial<Record<ToolId, BillableAction>> = {
-  test: "score",
-  hooks: "hooks",
-  idea: "ideas",
-  script: "script",
-  remix: "remix",
-  explore: "explore",
-  account: "account",
-};
 
 // ─── Line-icon SVGs (premium, no emoji) — paths from sketch 006 ──────────────
 const ICONS: Record<string, string> = {
@@ -536,15 +514,13 @@ export interface SimModelSelectorProps {
   value: SkillModel;
   onChange: (m: SkillModel) => void;
   className?: string;
-  /** v8: the armed Max skill's credit price ("10 cr") — a price tag, not a model note. */
-  price?: string;
   /** `boxed` (default) — the legacy dark chip. `quiet` (v8) — bare muted text + caret, the
    *  Claude/mock idiom: the model note must not compete with the send disc, so it wears no
    *  fill and no border and brightens only on hover. */
   variant?: "boxed" | "quiet";
 }
 
-export function SimModelSelector({ value, onChange, className, price, variant = "boxed" }: SimModelSelectorProps) {
+export function SimModelSelector({ value, onChange, className, variant = "boxed" }: SimModelSelectorProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -606,7 +582,6 @@ export function SimModelSelector({ value, onChange, className, price, variant = 
             <span className="font-medium text-foreground">{value}</span>
           </>
         )}
-        {price && <span className="whitespace-pre text-foreground-muted">{` · ${price}`}</span>}
         <Ico name="chev" size={13} className={variant === "quiet" ? undefined : "text-foreground-secondary"} />
       </button>
       <Popover open={open} anchorRef={triggerRef} menuRef={menuRef} className="min-w-[260px]">

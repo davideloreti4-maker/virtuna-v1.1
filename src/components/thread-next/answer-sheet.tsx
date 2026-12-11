@@ -3,7 +3,8 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { reportSheetOpen } from "@/lib/thread-next/open-sheets";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,7 @@ import { NO_RING } from "./use-focus-hold";
 
 /**
  * The details sheet's shell (thread answers step 2, spec §3 "Where"; drawing P6, `.sheet`, `.grab`,
- * `.ax-sh`): a bottom sheet on the phone (the `Sheet` part, as More), a centred dialog 560 wide from
+ * `.ax-sh`): on the phone the Claude app's sheet (the `Sheet` part with `PhoneSheetBar`, as More), a centred dialog 560 wide from
  * 768 up, the same content. Its name and heading are the text it is about, large (the drawing's 19 / 26 at 620, built 18 / 26 as the remix hook).
  * Escape, the scrim and the grab handle close it. On open, focus goes to the heading, not to the first
  * control (for a hook not simulated that is the paid "Simulate": a held Enter on the row would repeat
@@ -48,7 +49,7 @@ const NESTED_LAYER = "z-[calc(var(--z-modal)+2)]";
 /**
  * "Close", for a screen reader on a touch screen: the grab handle is hidden from it, the scrim is not
  * a control, and there is no Escape key. Out of sight until the keyboard reaches it; then a small
- * pill at the sheet's top corner.
+ * pill at the sheet's top corner. The desk's dialog; a phone's sheet has its ✕.
  */
 const CLOSE =
   "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-4 focus-visible:top-4 focus-visible:z-[1] focus-visible:rounded-lg focus-visible:bg-surface-sunken focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-meta focus-visible:font-[560] focus-visible:text-foreground";
@@ -184,15 +185,17 @@ export function AnswerSheet({
         onClickCapture={dropEarlyClick}
         onHandleDismiss={() => onOpenChange(false)}
         overlayClassName={nested ? NESTED_SCRIM : undefined}
-        className={cn("max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-0", nested && NESTED_LAYER)}
+        className={cn(nested && NESTED_LAYER)}
+        // The Claude app's sheet (owner 2026-12-10): its bar holds the ✕ alone, the heading (the text the sheet
+        // is about, large) leads the content.
+        bar={<PhoneSheetBar />}
       >
         {headingRow(
-          <SheetTitle ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "mt-px px-0.5", aside && "min-w-0 flex-1")}>
+          <SheetTitle ref={heading} tabIndex={-1} style={NO_RING} className={cn(HEADING, PROSE, "px-0.5", aside && "min-w-0 flex-1")}>
             {keepHyphens(title)}
           </SheetTitle>,
         )}
         {children}
-        <SheetClose className={CLOSE}>Close</SheetClose>
       </SheetContent>
     </Sheet>
   );

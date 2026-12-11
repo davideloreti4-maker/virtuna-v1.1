@@ -41,13 +41,12 @@ beforeEach(() => {
 });
 
 const wall = (over: Partial<CreditQuotaExceeded> = {}): CreditQuotaExceeded => ({
-  message: "You've used all 500 credits on your plan this month.",
+  message: "Upgrade to keep going now, or wait for the reset.",
   tier: "starter",
-  used: 500,
-  limit: 500,
   inTrial: false,
   reason: "allowance",
-  cost: 10,
+  percentUsed: 100,
+  resetsAt: "2026-12-14T00:00:00.000Z",
   ...over,
 });
 
@@ -55,7 +54,7 @@ describe("the quota wall", () => {
   it("shows the server's human message, never the slug", () => {
     render(<ReadingLimitDialog open quota={wall()} onClose={vi.fn()} />);
 
-    expect(screen.getByText(/used all 500 credits/i)).toBeTruthy();
+    expect(screen.getByText("Upgrade to keep going now, or wait for the reset.")).toBeTruthy();
     // The regression this whole thing exists to prevent: the machine slug on screen.
     expect(screen.queryByText(/credit_quota_exceeded/)).toBeNull();
     expect(screen.queryByText(/reading_quota_exceeded/)).toBeNull();
@@ -69,16 +68,14 @@ describe("the quota wall", () => {
         open
         quota={wall({
           inTrial: true,
-          limit: 50,
-          used: 50,
-          message: "Your $1 trial includes 50 credits.",
+          resetsAt: "2026-12-10T17:12:00.000Z",
+          message: "Your plan's weekly usage starts when the trial ends.",
         })}
-        renewsAt="2026-07-16T11:00:00.000Z"
         onClose={vi.fn()}
       />
     );
 
-    expect(screen.getByText(/Creator allowance starts July 16/i)).toBeTruthy();
+    expect(screen.getByText(/^Your Creator plan starts /)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /start for/i })).toBeNull();
   });
@@ -87,7 +84,7 @@ describe("the quota wall", () => {
     render(
       <ReadingLimitDialog
         open
-        quota={wall({ tier: "free", limit: 0, used: 0, message: "Start a plan to run a Reading." })}
+        quota={wall({ tier: "free", percentUsed: 100, resetsAt: null, message: "Start a plan to run a Reading." })}
         onClose={vi.fn()}
       />
     );
@@ -100,48 +97,11 @@ describe("the quota wall", () => {
     render(
       <ReadingLimitDialog
         open
-        quota={wall({ tier: "free", limit: 0, used: 0, message: "Start a plan to run a Reading." })}
+        quota={wall({ tier: "free", percentUsed: 100, resetsAt: null, message: "Start a plan to run a Reading." })}
         onClose={vi.fn()}
       />
     );
     expect(screen.getAllByText(/Start a plan to run a Reading/i)).toHaveLength(1);
-  });
-
-  it("offers a spent Creator the next plan up, and says when theirs resets", () => {
-    render(
-      <ReadingLimitDialog open quota={wall()} renewsAt="2026-08-01T00:00:00.000Z" onClose={vi.fn()} />
-    );
-
-    expect(screen.getByRole("button", { name: /upgrade to pro/i })).toBeTruthy();
-    // "Wait until the 1st" is a real answer, and it costs them nothing — so say it.
-    expect(screen.getByText(/reset August 1/i)).toBeTruthy();
-    // ...and the offer is priced in the unit being sold.
-    expect(screen.getByText(/1,500 credits a month/i)).toBeTruthy();
-  });
-
-  it("gives a Studio team at the fair-use ceiling a TIME — no upsell, no misleading reset date", () => {
-    // There is nothing above Studio to sell, and the wall resets at midnight UTC — showing
-    // the monthly renewal date next to it would be the wrong date.
-    render(
-      <ReadingLimitDialog
-        open
-        quota={wall({
-          tier: "studio",
-          limit: null,
-          used: 300,
-          reason: "fair_use",
-          message: "You've hit today's fair-use ceiling of 300 credits. It resets at midnight UTC.",
-        })}
-        renewsAt="2026-08-01T00:00:00.000Z"
-        onClose={vi.fn()}
-      />
-    );
-
-    // Title AND body both name the wall — assert each in its own role.
-    expect(screen.getByRole("heading", { name: /fair-use ceiling/i })).toBeTruthy();
-    expect(screen.getByText(/midnight UTC/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
-    expect(screen.queryByText(/reset August 1/i)).toBeNull();
   });
 
   it("names the /go visitor's actual situation — never 'you don't have a plan yet'", () => {
@@ -154,10 +114,10 @@ describe("the quota wall", () => {
         open
         quota={wall({
           tier: "free",
-          limit: 10,
-          used: 10,
+          percentUsed: 100,
+          resetsAt: null,
           reason: "demo_used",
-          message: "That was your free test. $1 unlocks the simulation and 50 credits for 3 days.",
+          message: "That was your free test. $1 unlocks the whole platform for 3 days — the simulation verdict included.",
         })}
         onClose={vi.fn()}
       />
@@ -165,7 +125,7 @@ describe("the quota wall", () => {
 
     expect(screen.getByRole("heading", { name: /free test used/i })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /don't have a plan/i })).toBeNull();
-    expect(screen.getByText(/\$1 unlocks the simulation/i)).toBeTruthy();
+    expect(screen.getByText(/\$1 unlocks the whole platform for 3 days — the simulation verdict included/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /start for/i })).toBeTruthy();
   });
 
@@ -179,9 +139,8 @@ describe("the quota wall", () => {
         open
         quota={wall({
           tier: "free",
-          limit: 10,
-          used: 0,
-          cost: 1,
+          percentUsed: 100,
+          resetsAt: null,
           reason: "trial_required",
           message: "$1 unlocks the whole platform for 3 days — every skill.",
         })}
@@ -207,7 +166,7 @@ describe("the quota wall", () => {
     render(
       <ReadingLimitDialog
         open
-        quota={wall({ tier: "studio", inTrial: true, limit: 50, used: 50 })}
+        quota={wall({ tier: "studio", inTrial: true })}
         onClose={vi.fn()}
       />
     );
@@ -231,9 +190,8 @@ describe("the quota wall", () => {
           open
           quota={wall({
             tier: "free",
-            limit: 10,
-            used: 10,
-            cost: 10,
+            percentUsed: 100,
+            resetsAt: null,
             reason: "demo_used",
             message: "That was your free test. $1 unlocks the whole platform for 3 days.",
           })}
@@ -257,9 +215,8 @@ describe("the quota wall", () => {
           open
           quota={wall({
             tier: "free",
-            limit: 10,
-            used: 0,
-            cost: 1,
+            percentUsed: 100,
+            resetsAt: null,
             reason: "trial_required",
             message: "$1 unlocks the whole platform for 3 days — every skill.",
           })}
@@ -281,11 +238,10 @@ describe("the quota wall", () => {
           open
           quota={wall({
             tier: "free",
-            limit: 0,
-            used: 0,
-            cost: 1,
+            percentUsed: 100,
+            resetsAt: null,
             reason: "allowance",
-            message: "Start a plan — the $1 trial includes 50 credits.",
+            message: "Start a plan — the $1 trial unlocks every skill for 3 days.",
           })}
           onClose={vi.fn()}
         />
@@ -302,7 +258,7 @@ describe("the quota wall", () => {
       hooks.calibrated = { name: "@zachking", personas: Array.from({ length: 10 }) };
       __resetFunnel();
 
-      render(<ReadingLimitDialog open quota={wall({ ...PAY_FIRST_REFUSAL })} onClose={vi.fn()} />);
+      render(<ReadingLimitDialog open quota={wall({ ...PAY_FIRST_REFUSAL, percentUsed: undefined, resetsAt: undefined })} onClose={vi.fn()} />);
 
       expect(screen.queryByRole("heading", { name: /more people to write for|your audience is ready/i })).toBeNull();
       expect(screen.queryByText(/written for one of the/i)).toBeNull();
@@ -314,7 +270,7 @@ describe("the quota wall", () => {
 });
 
 /**
- * The weekly usage meter's 402 (BILLING_METER=usd, spec 2026-12-08 §2): a percentage and a reset instant, never a credit
+ * The weekly usage meter's 402 (spec 2026-12-08 §2): a percentage and a reset instant, never a credit
  * count. Its words say "this week" and "usage"; the reset is read from the refusal itself, in the viewer's time zone.
  */
 describe("the wall under the weekly usage meter", () => {
@@ -355,15 +311,18 @@ describe("the wall under the weekly usage meter", () => {
       <ReadingLimitDialog
         open
         quota={usdWall({ inTrial: true, resetsAt: "2026-12-10T17:12:00.000Z", message: "Your plan's weekly usage starts when the trial ends." })}
-        renewsAt="2026-07-16T11:00:00.000Z"
         onClose={vi.fn()}
       />,
     );
     expect(screen.getByRole("heading", { name: "You've used your trial's usage" })).toBeTruthy();
     expect(screen.getByText(/^Your Creator plan starts /).textContent).toMatch(DAY_TIME);
-    // The credit meter's renewal prop is not this meter's reset: never shown beside it.
-    expect(screen.queryByText(/July 16/)).toBeNull();
     expect(screen.queryByRole("button", { name: /upgrade|start for/i })).toBeNull();
     expect(document.body.textContent).not.toMatch(/credit/i);
+  });
+
+  it("a funnel door without a reset says no date at all", () => {
+    render(<ReadingLimitDialog open quota={usdWall({ tier: "free", reason: "ip_daily_cap", percentUsed: undefined, resetsAt: undefined, message: "Today's free builds from this connection are used." })} onClose={vi.fn()} />);
+    expect(screen.queryByText(/^Resets /)).toBeNull();
+    expect(screen.queryByText(/gives you/)).toBeNull();
   });
 });

@@ -136,19 +136,22 @@ describe("RowMenu on the phone", () => {
     expect(screen.getByRole("button", { name: `More: ${TITLE}`, hidden: true })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("the hairlines are the menu step's only: none above or below the Save or Delete pill, their 1 px kept (transparent) so every step keeps its height", () => {
+  it("the menu step is one card with hairlines from the words; the Save and Delete steps stand on the sheet; no row has a border, so every step keeps its height", () => {
     renderMenu();
     open();
     const rowsBox = () => dialog().querySelector('[data-part="menu-row"]')!.parentElement!.className.split(/\s+/);
-    expect(rowsBox()).toEqual(expect.arrayContaining(["max-md:divide-y", "max-md:divide-border"]));
+    const isCard = () => rowsBox().includes("bg-surface") && rowsBox().some((c) => c.includes("background-position:53px_0"));
+    const borders = () => rowsBox().some((c) => c.includes("divide-y") || /^(max-md:)?border/.test(c));
+    expect(isCard()).toBe(true);
+    expect(borders()).toBe(false);
     fireEvent.click(item("Rename"));
-    expect(rowsBox()).toEqual(expect.arrayContaining(["max-md:divide-y", "max-md:divide-transparent"]));
-    expect(rowsBox()).not.toContain("max-md:divide-border");
+    expect(isCard()).toBe(false);
+    expect(borders()).toBe(false);
     fireEvent.click(item("Cancel"));
     open();
     fireEvent.click(item("Delete"));
-    expect(rowsBox()).toEqual(expect.arrayContaining(["max-md:divide-y", "max-md:divide-transparent"]));
-    expect(rowsBox()).not.toContain("max-md:divide-border");
+    expect(isCard()).toBe(false);
+    expect(borders()).toBe(false);
   });
 
   it("a pinned chat offers Unpin", () => {
