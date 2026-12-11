@@ -221,7 +221,10 @@ export async function fetchCreatorContext(
 
   return {
     found: true,
-    follower_count: profile.tiktok_followers,
+    // 0 (or less) is no baseline: null, so the prompt leaves the follower line out (as for a
+    // profile without a count) instead of saying "Follower count: 0".
+    follower_count:
+      profile.tiktok_followers != null && profile.tiktok_followers > 0 ? profile.tiktok_followers : null,
     avg_views: null, // Could be computed from scraped_videos by author in the future
     engagement_rate: profile.engagement_rate,
     niche: resolvedNiche ?? null,

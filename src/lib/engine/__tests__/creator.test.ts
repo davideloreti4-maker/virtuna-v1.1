@@ -246,6 +246,30 @@ describe("fetchCreatorContext with an owner (userId): the owner's own profile ro
     expect(result.follower_count).toBeNull();
   });
 
+  it.each([
+    ["0", 0],
+    ["below 0", -5],
+  ])("a profile follower count of %s is no baseline: null, and the prompt has no follower line (as without a count)", async (_name, count) => {
+    tableResponses.creator_profiles = profilesTable([{ ...OWN, tiktok_followers: count }]);
+
+    const result = await fetchCreatorContext(createServiceClient(), null, null, "me");
+
+    expect(result.found).toBe(true);
+    expect(result.follower_count).toBeNull();
+    const prompt = formatCreatorContext(result);
+    expect(prompt).not.toContain("Follower count");
+    tableResponses.creator_profiles = profilesTable([{ ...OWN, tiktok_followers: null }]);
+    expect(prompt).toBe(formatCreatorContext(await fetchCreatorContext(createServiceClient(), null, null, "me")));
+  });
+
+  it("a real follower count is kept, and the prompt names it", async () => {
+    tableResponses.creator_profiles = profilesTable([OWN]);
+
+    const result = await fetchCreatorContext(createServiceClient(), null, null, "me");
+
+    expect(formatCreatorContext(result)).toContain("Follower count: 1,200");
+  });
+
   it("no owner (offline eval): the handle lookup, as before", async () => {
     const filters: Array<[string, unknown]> = [];
     tableResponses.creator_profiles = profilesTable([OTHER, OWN], filters);
