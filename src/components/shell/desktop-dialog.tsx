@@ -44,18 +44,32 @@ export function desktopDialogButton(tone: "primary" | "secondary"): string {
   );
 }
 
-export function DesktopDialog({
-  open,
-  onOpenChange,
-  describedBy = true,
-  children,
-}: {
+/**
+ * A field in the dialog, as Claude's fields are drawn (Settings' search, measured 2026-12-11): filled at white ~6%,
+ * no line, radius 8, 36 tall, 12 in, 14 text, the placeholder in the light grey; a 1px line in the secondary tone
+ * while it holds the focus.
+ */
+export const DESKTOP_DIALOG_FIELD =
+  "h-9 w-full rounded-lg bg-foreground/[0.06] px-3 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none! focus-visible:shadow-[inset_0_0_0_1px_var(--color-foreground-secondary)] read-only:opacity-70 aria-invalid:shadow-[inset_0_0_0_1px_var(--color-error)]";
+
+export interface DesktopDialogProps
+  extends Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "children"> {
   open: boolean;
   onOpenChange(open: boolean): void;
   /** False when the dialog has no `DesktopDialogBody`: Radix then needs `aria-describedby` cleared. */
   describedBy?: boolean;
   children: React.ReactNode;
-}): React.JSX.Element {
+}
+
+export function DesktopDialog({
+  open,
+  onOpenChange,
+  describedBy = true,
+  onOpenAutoFocus,
+  className,
+  children,
+  ...content
+}: DesktopDialogProps): React.JSX.Element {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -63,11 +77,15 @@ export function DesktopDialog({
         <DialogPrimitive.Content
           data-desktop-dialog="dialog"
           {...(describedBy ? {} : { "aria-describedby": undefined })}
+          {...content}
           onOpenAutoFocus={(event) => {
+            // A caller that puts the focus somewhere (a field) calls `preventDefault` and takes over.
+            onOpenAutoFocus?.(event);
+            if (event.defaultPrevented) return;
             event.preventDefault();
             (event.currentTarget as HTMLElement | null)?.focus();
           }}
-          className={SURFACE}
+          className={cn(SURFACE, className)}
         >
           {children}
         </DialogPrimitive.Content>

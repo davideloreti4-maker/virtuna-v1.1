@@ -45,6 +45,27 @@ describe("DesktopDialog", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("dialog")));
   });
 
+  it("a caller that takes the focus (a field) keeps it; the dialog's own data attributes and the caller's both land", async () => {
+    render(
+      <DesktopDialog
+        open
+        onOpenChange={vi.fn()}
+        data-probe="small"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          document.getElementById("probe-field")?.focus();
+        }}
+      >
+        <DesktopDialogTitle>Rename</DesktopDialogTitle>
+        <DesktopDialogBody>Name it.</DesktopDialogBody>
+        <input id="probe-field" aria-label="Name" />
+      </DesktopDialog>,
+    );
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-probe", "small");
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-desktop-dialog", "dialog");
+  });
+
   it("Escape asks to close", () => {
     const onOpenChange = vi.fn();
     render(<Probe onOpenChange={onOpenChange} />);

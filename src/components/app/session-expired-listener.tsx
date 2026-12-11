@@ -2,6 +2,15 @@
 
 import { useEffect, useState } from "react";
 
+import { useWide } from "@/components/discover-next/use-wide";
+import {
+  DesktopDialog,
+  DesktopDialogActions,
+  DesktopDialogBody,
+  DesktopDialogTitle,
+  desktopDialogButton,
+} from "@/components/shell/desktop-dialog";
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,7 +20,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription } from "@/components/ui/sheet";
 import { SESSION_EXPIRED_EVENT } from "@/lib/auth/session-expired";
+import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+
+const TITLE = "You\u2019ve been signed out.";
+// ⚠️ It does NOT promise the composer still holds what you typed. An earlier draft of this line ended "anything
+// you've typed is still here", which the browser walk showed to be false after a send: the composer clears
+// optimistically ~150ms in, before any response lands, and the words move into the thread. They are still on
+// screen, which is the guarantee not-navigating actually buys — so the sentence claims that and no more. It names
+// no run either: a page's read (a result page) is refused the same way (2026-12-04).
+const BODY = "Your session ended, so nothing was charged. Sign in again to pick up where you left off.";
+const SIGN_IN = "Sign in again";
 
 /**
  * THE ONE LISTENER FOR A DEAD SESSION — mounted once in the (app) providers, beside the wall.
@@ -38,6 +58,11 @@ import { SESSION_EXPIRED_EVENT } from "@/lib/auth/session-expired";
  *
  * No accent. Accent dosage is locked to the live-presence dot, the lit constellation node and the
  * brand mark; a refusal is none of those. The words carry the severity.
+ *
+ * Drawn as the wall is (`wall-surface.tsx`, owner 2026-12-10: Claude's look per platform): from 768 Claude
+ * desktop's small dialog (`DesktopDialog`, the focus on itself, "Not now" beside the way out); on a phone the
+ * Claude app's sheet (its ✕ and the title in its bar, the way out full width). With the new look off, the old
+ * dialog as it was.
  */
 export function SessionExpiredListener() {
   const [open, setOpen] = useState(false);
@@ -50,29 +75,71 @@ export function SessionExpiredListener() {
 
   if (!open) return null;
 
+  return <SessionExpiredSurface onClose={() => setOpen(false)} />;
+}
+
+function SessionExpiredSurface({ onClose }: { onClose(): void }) {
+  const wide = useWide();
+  const change = (next: boolean) => {
+    if (!next) onClose();
+  };
+
+  if (!NEW_LOOK_ENABLED) {
+    return (
+      <Dialog open onOpenChange={change}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{TITLE}</DialogTitle>
+            <DialogDescription>{BODY}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="primary" asChild>
+              <a href="/login">{SIGN_IN}</a>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  if (wide) {
+    return (
+      <DesktopDialog open onOpenChange={change}>
+        <DesktopDialogTitle>{TITLE}</DesktopDialogTitle>
+        <DesktopDialogBody>{BODY}</DesktopDialogBody>
+        <DesktopDialogActions>
+          <button type="button" className={desktopDialogButton("secondary")} onClick={onClose}>
+            Not now
+          </button>
+          <a href="/login" className={desktopDialogButton("primary")}>
+            {SIGN_IN}
+          </a>
+        </DesktopDialogActions>
+      </DesktopDialog>
+    );
+  }
+
   return (
-    <Dialog open onOpenChange={(next) => setOpen(next)}>
-      <DialogContent size="sm">
-        <DialogHeader>
-          <DialogTitle>You&rsquo;ve been signed out.</DialogTitle>
-          {/* ⚠️ It does NOT promise the composer still holds what you typed. An earlier draft of
-              this line ended "anything you've typed is still here", which the browser walk showed
-              to be false after a send: the composer clears optimistically ~150ms in, before any
-              response lands, and the words move into the thread. They are still on screen, which
-              is the guarantee not-navigating actually buys — so the sentence claims that and no
-              more. It names no run either: a page's read (a result page) is refused the same way
-              (2026-12-04). */}
-          <DialogDescription>
-            Your session ended, so nothing was charged. Sign in again to pick up where you left
-            off.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="primary" asChild>
-            <a href="/login">Sign in again</a>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <Sheet open onOpenChange={change}>
+      <SheetContent
+        side="bottom"
+        data-session-expired="sheet"
+        showCloseButton={false}
+        onHandleDismiss={onClose}
+        // The focus starts on the sheet itself, not the bar's ✕, with no ring for it (as the wall).
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
+        className="focus-visible:outline-none!"
+        bar={<PhoneSheetBar title={TITLE} />}
+        bodyClassName="[&>:first-child]:mt-0"
+      >
+        <SheetDescription className="text-ui text-foreground-secondary">{BODY}</SheetDescription>
+        <Button variant="primary" size="lg" className="mt-6 w-full" asChild>
+          <a href="/login">{SIGN_IN}</a>
+        </Button>
+      </SheetContent>
+    </Sheet>
   );
 }

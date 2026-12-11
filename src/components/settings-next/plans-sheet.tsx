@@ -112,7 +112,7 @@ function PlanChoice({ trialAvailable, onStart }: { trialAvailable: boolean; onSt
 
 export function PlansSheet({ open, onOpenChange, trialAvailable, onStartPlan, returnFocus }: PlansSheetProps): React.JSX.Element {
   return (
-    <SheetShell open={open} onOpenChange={onOpenChange} title={PLANS_TITLE} returnFocus={returnFocus}>
+    <SheetShell open={open} onOpenChange={onOpenChange} title={PLANS_TITLE} returnFocus={returnFocus} desk="panel">
       <PlanChoice
         trialAvailable={trialAvailable}
         onStart={(planId) => {

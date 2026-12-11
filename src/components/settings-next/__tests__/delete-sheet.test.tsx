@@ -309,3 +309,61 @@ describe("Delete account: the confirm", () => {
     expect(await axe(await dialog(BLOCKED))).toHaveNoViolations();
   });
 });
+
+describe("Delete account from 768: Claude desktop's small dialog", () => {
+  beforeEach(() => widthIs("desk"));
+
+  it("the confirm: the field focused, Cancel then Delete account at the right, and the delete runs once DELETE is typed", async () => {
+    const onDelete = vi.fn(async (): Promise<DeleteResult> => "failed");
+    await openOn(NO_PLAN, { onDelete });
+    const box = await dialog(CONFIRM);
+    expect(box).toHaveAttribute("data-desktop-dialog", "dialog");
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect(within(box).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel", "Delete account"]);
+    expect(deleteButton()).toHaveAttribute("aria-disabled", "true");
+    await act(async () => press(deleteButton()));
+    expect(onDelete).not.toHaveBeenCalled();
+    type("DELETE");
+    await act(async () => press(deleteButton()));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    expect(within(box).getByRole("alert")).toBeInTheDocument();
+    press(within(box).getByRole("button", { name: "Cancel" }));
+    await gone();
+    expect(row()).toHaveFocus();
+  });
+
+  it("while it deletes, Cancel and Escape do not close it", async () => {
+    await openOn(NO_PLAN, { onDelete: () => new Promise<DeleteResult>(() => {}) });
+    const box = await dialog(CONFIRM);
+    type("DELETE");
+    await act(async () => press(deleteButton()));
+    expect(deleteButton()).toHaveTextContent("Deleting…");
+    const cancel = within(box).getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveAttribute("aria-disabled", "true");
+    press(cancel);
+    fireEvent.keyDown(box, { key: "Escape" });
+    await act(async () => {});
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("a plan that renews: Close then Cancel on Whop at the right; Close closes", async () => {
+    await openOn(PAID);
+    const box = await dialog(BLOCKED);
+    expect(box).toHaveAttribute("data-desktop-dialog", "dialog");
+    const close = within(box).getByRole("button", { name: "Close" });
+    const whop = within(box).getByRole("link", { name: "Cancel on Whop, opens Whop in a new tab" });
+    expect(close.compareDocumentPosition(whop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(whop).toHaveAttribute("href", MANAGE_HREF);
+    press(close);
+    await gone();
+  });
+
+  it("has no axe violations, on either face", async () => {
+    const { rerender, all } = await openOn(NO_PLAN);
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(await dialog(CONFIRM))).toHaveNoViolations();
+    rerender(<SettingsScreen {...all} plan={ready(PAID)} />);
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(await dialog(BLOCKED))).toHaveNoViolations();
+  });
+});

@@ -124,7 +124,7 @@ describe("the fixed strings", () => {
     });
   });
 
-  it("the Watchlist and the Follow sheet; following is free", () => {
+  it("the Watchlist and its Follow field; following is free", () => {
     expect(DISCOVER_STRINGS.watchlist).toEqual({
       held: "Couldn't be read",
       pull: "Pull their best videos",
@@ -132,9 +132,8 @@ describe("the fixed strings", () => {
       remove: "Remove",
       cancel: "Cancel",
       followRow: "Follow a creator",
-      followRowLine: "Paste a @handle",
+      followPlaceholder: "Paste a @handle or link",
       empty: "Nobody on your watchlist yet",
-      follow: "Follow a creator",
       noMatch: "No creator matches that.",
       failed: "Couldn't load the watchlist.",
       tryAgain: "Try again",
@@ -147,6 +146,7 @@ describe("the fixed strings", () => {
       badInput: "Paste a TikTok @handle or link.",
     });
     expect(JSON.stringify(DISCOVER_STRINGS.follow)).not.toMatch(/credit/);
+    expect(JSON.stringify(DISCOVER_STRINGS.watchlist)).not.toMatch(/credit/);
   });
 
   it("the creator's page", () => {
