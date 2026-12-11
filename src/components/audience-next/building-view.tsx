@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { AudienceRing } from "@/components/result/audience-ring";
 import { equalRing } from "@/components/result/running-ring";
@@ -77,8 +77,9 @@ const HEADING = "text-[26px] font-[720] leading-[31px] text-foreground";
 const WIDE = "w-full";
 const QUIET = "flex h-11 w-full items-center justify-center text-ui font-[620] text-foreground";
 
-/** Ten equal wedges, the first `lit` full (clockwise from the top), the rest pale; the face in the middle. */
-function BuildingRing({ lit, face }: { lit: number; face: FaceModel }) {
+/** Ten equal wedges, the first `lit` full (clockwise from the top), the rest pale; the face in the middle, or
+ *  `centre` in its place (the first run's "1,000 simulated viewers" once ready). */
+export function BuildingRing({ lit, face, centre }: { lit: number; face: FaceModel; centre?: ReactNode }) {
   const { layout } = equalRing(WEDGES, AUDIENCE_RING.r1, AUDIENCE_RING.R, 1000);
   const looks = useMemo(
     () => layout.wedges.map((w, i): WedgeLook => ({ on: i < lit ? w.dots.length : 0, coral: false, outline: false })),
@@ -87,13 +88,17 @@ function BuildingRing({ lit, face }: { lit: number; face: FaceModel }) {
   return (
     <div data-building-ring="" data-lit={lit} className="relative mx-auto shrink-0" style={{ width: layout.size, height: layout.size }}>
       <AudienceRing layout={layout} looks={looks} />
-      <Face face={face} size={64} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+      {centre ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center">{centre}</div>
+      ) : (
+        <Face face={face} size={64} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+      )}
     </div>
   );
 }
 
 /** A step's mark: done a filled check, now a ring, next a pale ring. */
-function StepMark({ at }: { at: "done" | "now" | "next" }) {
+export function StepMark({ at }: { at: "done" | "now" | "next" }) {
   return (
     <svg aria-hidden width={20} height={20} viewBox="0 0 20 20" className={cn("shrink-0", at === "next" ? "text-foreground-muted opacity-60" : "text-foreground")}>
       {at === "done" ? (
@@ -124,7 +129,7 @@ function Cover({ src }: { src: string }) {
   );
 }
 
-function EvidenceCard({ whose, count, covers }: { whose: Whose; count: number; covers: readonly string[] }) {
+export function EvidenceCard({ whose, count, covers }: { whose: Whose; count: number; covers: readonly string[] }) {
   return (
     <Card data-evidence="" className="flex items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">

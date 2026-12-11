@@ -53,6 +53,8 @@ const ROUTE_MAX: Record<string, number> = {
   refine: 20,
   // Tight — each request may create an affiliate and its commissions at the payment partner.
   "earn-whop": 3,
+  // funnel v3: one write per answer
+  "funnel-lead": 30,
 };
 
 // Module-scoped singletons — one Redis client, one Ratelimit per route key.

@@ -47,6 +47,7 @@ describe("GET /api/account-posts/latest", () => {
       url: "https://www.instagram.com/reel/Dgh9RgKBJN2/",
       coverUrl: REEL.cover_url,
       postedAt: "2026-12-04T14:50:41.000Z",
+      views: 0,
     });
   });
 
@@ -75,7 +76,10 @@ describe("GET /api/account-posts/latest", () => {
 
   it("500 on a database error, whose text never reaches the caller", async () => {
     session(ME, { connected_accounts: [IG], account_posts: [REEL] }, { failOn: "account_posts" });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await get("?platform=instagram");
+    expect(logged).toHaveBeenCalledWith("[account-posts/latest] read failed:", "account_posts read failed: connection reset by peer");
+    logged.mockRestore();
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body).toEqual({ error: "server_error" });

@@ -33,6 +33,11 @@ export const FUNNEL_EVENTS = [
   // the money
   "checkout_open",
   "checkout_paid",
+  // funnel v3 (2026-12-10): one step per screen, `{ step, flow: "v3", ...answers }`; never a handle or an email
+  "funnel_step",
+  // funnel v3: the webhook's trial grant, recorded by the server with the browser's session id (the paid count that
+  // does not depend on the page)
+  "trial_started",
   // identity now runs AFTER the money (design §0a ①)
   "reveal_shown", // the withheld fix, honored before anything is asked
   "otp_start",
@@ -63,6 +68,13 @@ export const FUNNEL_EVENTS = [
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];
+
+/**
+ * Recorded by the server alone (`recordServerEvent`, `lib/analytics/server-event.ts`), never by a browser.
+ * `POST /api/funnel` is anonymous and drops these names as it drops unknown ones: a beaconed `trial_started` would
+ * forge the paid count.
+ */
+export const SERVER_ONLY_EVENTS = ["trial_started"] as const satisfies readonly FunnelEvent[];
 
 /**
  * 🔴 Declared, but CANNOT FIRE — their only emitter is mounted by no route.

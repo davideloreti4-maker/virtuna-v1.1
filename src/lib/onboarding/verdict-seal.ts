@@ -29,7 +29,10 @@
 
 import type { SimSealMap } from "@/lib/threads/sim-seals";
 
-/** True only for a `/go` funnel visitor — the `is_anonymous` JWT claim, strictly. */
+/**
+ * True only for a `/go` funnel visitor — the `is_anonymous` JWT claim, strictly.
+ * The product's guards use `isProductSealed` (anonymous and no plan); this bare rule stays at the account's guards.
+ */
 export function isSealedVisitor(
   user: { is_anonymous?: boolean } | null | undefined,
 ): boolean {

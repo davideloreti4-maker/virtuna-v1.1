@@ -19,6 +19,8 @@ export interface LatestPost {
   url: string;
   coverUrl: string | null;
   postedAt: string;
+  /** Its views as the last read stored them (0 when unknown). */
+  views: number;
 }
 
 /** An Instagram shortcode, as `account_posts.post_id` stores it for a reel. */
@@ -51,7 +53,7 @@ export async function getLatestPost(
 
   const { data: post, error: postError } = await db
     .from("account_posts")
-    .select("post_id, posted_at, cover_url")
+    .select("post_id, posted_at, cover_url, views")
     .eq("account_id", account.id)
     .eq("user_id", userId)
     .eq("is_pinned", false)
@@ -68,5 +70,6 @@ export async function getLatestPost(
     url,
     coverUrl: typeof post.cover_url === "string" && post.cover_url ? post.cover_url : null,
     postedAt: new Date(String(post.posted_at)).toISOString(),
+    views: Number(post.views ?? 0),
   };
 }

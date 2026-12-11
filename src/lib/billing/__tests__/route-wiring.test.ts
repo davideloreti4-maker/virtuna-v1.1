@@ -126,14 +126,16 @@ describe("every paid tool route gates and bills", () => {
   }
 
   it("the chat route does not hand an ANONYMOUS visitor the paid skills", () => {
-    // An anonymous /go visitor's chat turn is not gated, but the agent loop can DISPATCH paid skills
+    // A sealed /go visitor's chat turn is not gated, but the agent loop can DISPATCH paid skills
     // (ideas/hooks/script) in-process — the pipelines behind three gated routes. For that visitor it
     // is the trial wall's back door: the demo entitles one Test, so the route must bind the free-only
     // registry. (For a real CUSTOMER the turn is metered by `chatGate` and those runs are gated +
-    // billed too — the test below.)
+    // billed too — the test below.) The wall is "anonymous AND no plan" (spec 2026-12-10 part 2): a $1
+    // buyer still anonymous is a customer here.
     const src = readFileSync(join(ROOT, "chat/route.ts"), "utf8");
     expect(src).toContain("FREE_SKILL_TOOLS");
-    expect(src).toContain("isSealedVisitor(user)");
+    expect(src).toContain("const sealed = await isProductSealed(supabase, user);");
+    expect(src).toContain("...(sealed || deliveredSkills.length > 0 ? { skills: FREE_SKILL_TOOLS } : {})");
   });
 
   it("chat/route.ts meters the turn through its own gate, and the skills its agent dispatches through theirs", () => {
@@ -150,7 +152,8 @@ describe("every paid tool route gates and bills", () => {
     // exactly when the meter is missing. So pin each half to what it must actually contain.
     const src = readFileSync(join(ROOT, "chat/route.ts"), "utf8");
 
-    expect(src, "the chat turn is metered through its own gate").toContain("chatGate(supabase, user, log)");
+    // A sealed visitor is never gated, an anonymous buyer is (the route's own per-request `sealed`).
+    expect(src, "the chat turn is metered through its own gate").toContain("chatGate(supabase, user, sealed, log)");
 
     // A dispatched skill goes through the same gate + till as its own dedicated route, tagged
     // with the action the skill declares, so the two doors into the engine cannot drift apart.
@@ -166,9 +169,10 @@ describe("every paid tool route gates and bills", () => {
     // 402 on a route that shipped its gate on the promise that nobody would see one yet.
     //
     // The only reason they cannot reach it is ORDER: THE WALL 403s every anonymous session
-    // first. That ordering is load-bearing, and nothing else in the file says so.
+    // first. That ordering is load-bearing, and nothing else in the file says so. (The wall is "anonymous AND
+    // no plan", spec 2026-12-10: a $1 buyer still anonymous passes it and meets the gate as a trialist.)
     const src = readFileSync(join(ROOT, "react/route.ts"), "utf8");
-    const wall = src.indexOf("isSealedVisitor(user)");
+    const wall = src.indexOf("isProductSealed(supabase, user)");
     const gate = src.indexOf("creditGate(");
     expect(wall, "react/route.ts must wall the anonymous visitor").toBeGreaterThan(-1);
     expect(gate, "react/route.ts must gate").toBeGreaterThan(-1);
@@ -180,9 +184,9 @@ describe("every paid tool route gates and bills", () => {
     // reachable by an anonymous session today (middleware passes all /api/ through, and an
     // anonymous visitor is a real auth.users row), so without THE WALL running first the
     // credit gate would 402 the /go funnel flag-independently — `discover` is not the
-    // DEMO_ACTION.
+    // DEMO_ACTION. (The wall is "anonymous AND no plan", spec 2026-12-10, as on react.)
     const src = readFileSync(join(API_ROOT, "discover/route.ts"), "utf8");
-    const wall = src.indexOf("isSealedVisitor(user)");
+    const wall = src.indexOf("isProductSealed(supabase, user)");
     const gate = src.indexOf("creditGate(");
     expect(wall, "discover/route.ts must wall the anonymous visitor").toBeGreaterThan(-1);
     expect(gate, "discover/route.ts must gate").toBeGreaterThan(-1);

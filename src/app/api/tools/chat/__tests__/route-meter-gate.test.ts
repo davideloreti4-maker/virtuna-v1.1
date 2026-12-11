@@ -57,7 +57,28 @@ describe("chat is metered", () => {
     expect(await res.text()).toContain("night-shift");
     expect(rpcCalls).toBe(1);
   });
-  it("an anonymous visitor's turn is never gated, whatever the ledger says", async () => {
+  it("an anonymous buyer (a $1 trial, no email yet) is metered: 402 at the budget, nothing saved", async () => {
+    signInAnonymously("anon-paid");
+    const now = Date.now();
+    db().tables.user_subscriptions = [
+      {
+        user_id: "anon-paid",
+        virtuna_tier: "starter",
+        trial_started_at: new Date(now - 60_000).toISOString(),
+        trial_ends_at: new Date(now + 3 * 86_400_000).toISOString(),
+      },
+    ];
+    spend = 999;
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    const res = await post({ ask: "what should I post today?" });
+    logs.mockRestore();
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({ error: "credit_quota_exceeded", percentUsed: 100 });
+    expect(lastRequest()).toBeUndefined();
+    expect(db().tables.messages).toEqual([]);
+    expect(rpcCalls).toBe(1);
+  });
+  it("a sealed anonymous visitor's turn (no plan) is never gated, whatever the ledger says", async () => {
     signInAnonymously();
     spend = 999;
     script([textRound("Hi!")]);

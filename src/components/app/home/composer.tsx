@@ -90,6 +90,8 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOnline } from "@/hooks/use-online";
 import { useTurnChoice } from "@/hooks/use-turn-choice";
 import { createClient } from "@/lib/supabase/client";
+import { FIRST_RUN_WORDS } from "@/lib/funnel-v3/first-run-words";
+import { firstRunHoldOn, holdLinkForFirstRun, holdUploadForFirstRun } from "@/lib/funnel-v3/held-test";
 import {
   ComposerControls,
   Ico,
@@ -3168,6 +3170,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       if (problem) return setSubmitError(problem);
     }
 
+    // Funnel v3's first run (spec 2026-12-10 part 2, "The first Test"): while the buyer's audience builds, a Test from
+    // the field is held for it (the first-run card says "Runs when your audience is ready"), never sent to General.
+    // Nothing else of a send happens: no turn, no chat, no run. Here, ahead of the send's own steps, because the first
+    // of them makes the chat (`ensureThreadForSend`, a POST to /api/threads/new from a new chat's Home).
+    if (tool === "test" && firstRunHoldOn() && (file !== null || isValidVideoLink)) {
+      setSubmitError(null);
+      const held = file !== null ? await holdUploadForFirstRun(file, platform) : holdLinkForFirstRun(trimmedUrl);
+      if (!held) {
+        setSubmitError(ERROR_UPLOAD_FAILED);
+        return;
+      }
+      if (file !== null) setFile(null);
+      else setUrl("");
+      // The field clears: say where the Test went.
+      toast({ variant: "default", title: FIRST_RUN_WORDS.toast.held });
+      return;
+    }
+
     // Sending is consent to be shown the result. Re-pin BEFORE any branch runs — including the
     // ones that bail (the audience gate, an expired session, a bad URL), because those render
     // their notice at the bottom of the thread too, and a creator who had scrolled up to re-read
@@ -3625,7 +3645,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       setSubmitting(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool, file, editOpen, testBrief, isValidVideoLink, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice]);
+  }, [activeTool, file, editOpen, testBrief, isValidVideoLink, trimmedUrl, stream, ideas, hooks, chat, script, remix, explore, platform, intent, persistedHookBlocks, persistedIdeaBlocks, hooksBlocks, ideasBlocks, selectedAudience, router, reloadProfileThread, queryClient, setActiveThreadId, scrollThreadToBottom, armSentTurn, releaseSend, hintThreadTitle, hasThread, flushTurnChoice, toast]);
 
   // ── Seam 4 — the launch-seed inlet (THE-CONTRACT.md §3) ────────────────────────
   // A surface (the start page's embedded composer) hands a composed intent off as a
@@ -4113,6 +4133,15 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       const url = (brought.url ?? "").trim();
       if (!file && url.length === 0) return;
 
+      // Funnel v3's first run: a brought video waits for the buyer's audience as the field's does.
+      if (firstRunHoldOn()) {
+        const held = file ? await holdUploadForFirstRun(file, platform) : holdLinkForFirstRun(url);
+        if (!held) setSubmitError(ERROR_UPLOAD_FAILED);
+        // In a chat thread the video would otherwise just go: say it waits.
+        else toast({ variant: "default", title: FIRST_RUN_WORDS.toast.held });
+        return;
+      }
+
       // The thread must exist BEFORE the run, or every server-side createOpenThreadLazy mints its
       // own row and the sealed card lands where the client is not looking (F-019).
       await ensureThreadForSend();
@@ -4178,7 +4207,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         setSubmitting(false);
       }
     },
-    [ensureThreadForSend, stream, setLastUserTurn, platform],
+    [ensureThreadForSend, stream, setLastUserTurn, platform, toast],
   );
 
   // ── The funnel-return inlet (ONBOARDING-FUNNEL-DESIGN.md §0b②) ─────────────

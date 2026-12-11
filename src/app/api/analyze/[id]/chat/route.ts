@@ -20,7 +20,7 @@ import { roleModel } from "@/lib/engine/qwen/roles";
 import { buildChatSystemContext, VALID_SCOPES } from "@/lib/chat/seed-context";
 import type { AnalysisRow, ChatScope } from "@/lib/chat/seed-context";
 import { chatGate } from "@/lib/billing/credit-gate";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import { markDelivered } from "@/lib/billing/cost-ledger";
 import { metered } from "@/lib/billing/usage-context";
 import { keepAlive } from "@/lib/server/keep-alive";
@@ -84,15 +84,16 @@ async function handlePost(
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // ── The wall (verdict-seal.ts) — an anonymous /go visitor's analysis row holds the sealed
-  // reception fields, and the chat context would hand them to the model. Refused before anything is
-  // saved or asked, as react and discover do.
-  if (isSealedVisitor(user)) {
+  // ── The wall (product-seal.ts) — a /go visitor's analysis row (anonymous, no plan) holds the sealed reception
+  // fields, and the chat context would hand them to the model. Refused before anything is saved or asked, as react
+  // and discover do. An anonymous $1 buyer is a customer (spec 2026-12-10 part 2).
+  const sealed = await isProductSealed(supabase, user);
+  if (sealed) {
     return Response.json({ error: "verdict_sealed" }, { status: 403 });
   }
 
   // ── Usage meter — a chat turn like any other (spec 2026-12-08 rule 1): admitted before anything is saved or asked.
-  const walled = await chatGate(supabase, user);
+  const walled = await chatGate(supabase, user, sealed);
   if (walled) return walled;
 
   // ── Body validation ───────────────────────────────────────────────────

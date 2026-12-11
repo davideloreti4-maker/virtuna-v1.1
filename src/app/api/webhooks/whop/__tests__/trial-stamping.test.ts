@@ -34,10 +34,18 @@ let upserts: Array<Record<string, unknown>> = [];
 let updates: Array<{ values: Record<string, unknown>; key: [string, unknown] }> = [];
 /** When set, the read by `whop_membership_id` answers this error (supabase-js returns it, never throws). */
 let membershipReadError: { message: string } | null = null;
+/** When set, the read of a row by `user_id` (the trial guard's) answers this error. */
+let userReadError: { message: string } | null = null;
 
 vi.mock("@/lib/whop/webhook-verification", () => ({
   verifyWebhookSignature: () => true,
   describeSignatureFailure: () => ({}),
+}));
+
+/** Funnel v3's hook, at its edge: its own writes are tested in lib/funnel-v3; here, only when the webhook calls it. */
+const onTrialStarted = vi.fn(async (_db: unknown, _userId: string, _now: Date) => {});
+vi.mock("@/lib/funnel-v3/on-trial-started", () => ({
+  onTrialStarted: (db: unknown, userId: string, now: Date) => onTrialStarted(db, userId, now),
 }));
 
 /** The table the stub reads: USER's row (if any) and everyone else's. */
@@ -59,10 +67,12 @@ vi.mock("@/lib/supabase/service", () => ({
         maybeSingle: async () =>
           membershipReadError && filters.some(([column]) => column === "whop_membership_id")
             ? { data: null, error: membershipReadError }
-            : {
-                data: rows().find((row) => filters.every(([column, value]) => row[column] === value)) ?? null,
-                error: null,
-              },
+            : userReadError && filters.some(([column]) => column === "user_id")
+              ? { data: null, error: userReadError }
+              : {
+                  data: rows().find((row) => filters.every(([column, value]) => row[column] === value)) ?? null,
+                  error: null,
+                },
         upsert: async (row: Record<string, unknown>) => {
           upserted = row;
           upserts.push(row);
@@ -109,6 +119,7 @@ beforeEach(() => {
   upserts = [];
   updates = [];
   membershipReadError = null;
+  userReadError = null;
   vi.stubEnv("WHOP_WEBHOOK_SECRET", "test-secret");
   vi.stubEnv("WHOP_TRIAL_PLAN_ID_STARTER", TRIAL_SKU);
   vi.stubEnv("WHOP_PRODUCT_ID_STARTER", FULL_SKU);
@@ -191,6 +202,76 @@ describe("the $1 trial window is stamped exactly once", () => {
 
     expect(upserted).toHaveProperty("trial_started_at");
     expect(upserted!.is_trial).toBe(true);
+  });
+});
+
+describe("funnel v3 hook", () => {
+  beforeEach(() => onTrialStarted.mockClear());
+
+  it("a first trial grant calls onTrialStarted once", async () => {
+    existingRow = null;
+    await post(TRIAL_SKU);
+    expect(onTrialStarted).toHaveBeenCalledTimes(1);
+    expect(onTrialStarted.mock.calls[0]![1]).toBe(USER);
+    expect(onTrialStarted.mock.calls[0]![2]).toBeInstanceOf(Date);
+  });
+  it("a renewal of the same membership does not", async () => {
+    existingRow = { whop_membership_id: MEMBERSHIP, trial_started_at: "2026-12-01T00:00:00Z" };
+    await post(TRIAL_SKU);
+    expect(onTrialStarted).not.toHaveBeenCalled();
+  });
+  it("a full-price grant does not", async () => {
+    existingRow = null;
+    await post(FULL_SKU);
+    expect(onTrialStarted).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A FAILED READ OF THE USER'S ROW IS NOT "NO ROW". Read as none, a renewal would look like a new membership: a fresh
+ * trial window, a reset cancel flag, the funnel hook again. Whop retries a 500.
+ */
+describe("the trial guard's read fails", () => {
+  it("answers 500, writes nothing, and does not call onTrialStarted", async () => {
+    onTrialStarted.mockClear();
+    existingRow = { whop_membership_id: MEMBERSHIP, trial_started_at: "2026-12-01T00:00:00Z", cancel_at_period_end: true };
+    userReadError = { message: "connection reset" };
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await post(TRIAL_SKU);
+
+    expect(res.status).toBe(500);
+    expect(upserts).toEqual([]);
+    expect(updates).toEqual([]);
+    expect(onTrialStarted).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining("connection reset"));
+  });
+});
+
+/**
+ * A NEW MEMBERSHIP STARTS NOT CANCELLED. `cancel_at_period_end` is written true only by GET
+ * /api/settings/plan-state (caught up from Whop); a `true` left from an earlier membership would silence the trial
+ * reminder of the next one. A renewal of the same membership must leave the column alone: there, a `true` is live.
+ */
+describe("cancel_at_period_end on a grant", () => {
+  it.each([
+    ["a first trial", null, TRIAL_SKU],
+    ["a trial on a different membership", { whop_membership_id: "mem_previous", cancel_at_period_end: true }, TRIAL_SKU],
+    ["a full-price plan on a different membership", { whop_membership_id: "mem_previous", cancel_at_period_end: true }, FULL_SKU],
+  ])("%s writes it false", async (_label, row, sku) => {
+    existingRow = row;
+    await post(sku);
+    expect(upserted).toMatchObject({ whop_membership_id: MEMBERSHIP, cancel_at_period_end: false });
+  });
+
+  it.each([
+    ["a trial renewal", TRIAL_SKU],
+    ["a full-price renewal", FULL_SKU],
+  ])("%s of the same membership does not touch it", async (_label, sku) => {
+    existingRow = { whop_membership_id: MEMBERSHIP, trial_started_at: "2026-12-01T00:00:00Z", cancel_at_period_end: true };
+    await post(sku);
+    expect(upserted).toMatchObject({ whop_membership_id: MEMBERSHIP, status: "active" });
+    expect(upserted).not.toHaveProperty("cancel_at_period_end");
   });
 });
 

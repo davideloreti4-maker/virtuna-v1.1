@@ -45,7 +45,12 @@ vi.mock("@/lib/supabase/server", () => ({
         return { data: { user: h.user }, error: null };
       },
     },
-    from: () => {
+    // One read on the session client: the funnel wall's plan (`isProductSealed`, an anonymous session only, RLS
+    // select-own); nothing bought here. Every posted table goes through the service client (ruling 12).
+    from: (table: string) => {
+      if (table === "user_subscriptions") {
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) };
+      }
       throw new Error("stand-in: the session client reads no table here (ruling 12)");
     },
   }),

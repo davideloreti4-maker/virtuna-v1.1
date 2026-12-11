@@ -426,6 +426,28 @@ export async function listAudiences(supabase: SupabaseClient): Promise<Audience[
 }
 
 /**
+ * `listAudiences` for a user the caller names: the server's own work (the build runner's service client, which no
+ * RLS scopes, would otherwise list every user's rows). The same list, the named user's rows only.
+ */
+export async function listAudiencesOf(supabase: SupabaseClient, userId: string): Promise<Audience[]> {
+  const { data, error } = await supabase
+    .from("audiences")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    throw new Error(`audiences list failed: ${error.message}`);
+  }
+
+  const userRows: Audience[] = ((data ?? []) as AudienceRow[])
+    .filter((row) => !SENTINEL_IDS.has(row.id))
+    .map(rowToAudience);
+
+  return [GENERAL_AUDIENCE, ...PRESET_AUDIENCES, ...GENERAL_TEMPLATES, ...userRows];
+}
+
+/**
  * Get a single audience by id.
  * - Sentinel ids ('general', preset ids) → return virtual constant, no DB query.
  * - Other ids → DB SELECT, RLS-scoped to the authenticated user.
@@ -462,23 +484,31 @@ export async function createAudience(
   supabase: SupabaseClient,
   input: Partial<Audience>,
 ): Promise<Audience> {
-  // Validate writable fields
-  const parsed = WritableAudienceSchema.safeParse(input);
-  if (!parsed.success) {
-    throw new Error(`invalid audience input: ${parsed.error.message}`);
-  }
-
   // CR-01: derive user_id from session, NEVER from input
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error("unauthenticated");
+  return createAudienceAs(supabase, user.id, input);
+}
 
-  const rowPayload = audienceToRow(input, user.id);
+/**
+ * Create an audience row for `userId`, which the caller has already established (a route from its session, the
+ * build runner from the claimed build's row). Never reads a session. Validates the writable shape first.
+ */
+export async function createAudienceAs(
+  supabase: SupabaseClient,
+  userId: string,
+  input: Partial<Audience>,
+): Promise<Audience> {
+  const parsed = WritableAudienceSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new Error(`invalid audience input: ${parsed.error.message}`);
+  }
 
   const { data, error } = await supabase
     .from("audiences")
-    .insert(rowPayload)
+    .insert(audienceToRow(input, userId))
     .select("*")
     .single();
 
@@ -571,30 +601,36 @@ export async function updateAudience(
   id: string,
   input: Partial<Audience>,
 ): Promise<Audience> {
-  // Validate writable fields (partial update — all fields optional)
-  const parsed = WritableAudienceSchema.partial().safeParse(input);
-  if (!parsed.success) {
-    throw new Error(`invalid audience update: ${parsed.error.message}`);
-  }
-
   // CR-01: derive user_id from session, NEVER from input
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error("unauthenticated");
+  return updateAudienceAs(supabase, user.id, id, input);
+}
 
-  // Strip user_id from the update payload — RLS enforces ownership at DB layer too
-  const rowPayload = audienceToRow(input, user.id);
+/** Update `userId`'s audience `id` (see `createAudienceAs`). A row of another user is not found: an error. */
+export async function updateAudienceAs(
+  supabase: SupabaseClient,
+  userId: string,
+  id: string,
+  input: Partial<Audience>,
+): Promise<Audience> {
+  const parsed = WritableAudienceSchema.partial().safeParse(input);
+  if (!parsed.success) {
+    throw new Error(`invalid audience update: ${parsed.error.message}`);
+  }
+
+  const rowPayload = audienceToRow(input, userId);
   delete rowPayload.user_id; // do NOT overwrite user_id on update
-  // No DB trigger maintains updated_at — stamp it here or the row lies about its
-  // freshness forever (a live re-bake at 10:02 still read 08:26, 2026-07-17).
+  // No DB trigger maintains updated_at — stamp it here or the row lies about its freshness.
   rowPayload.updated_at = new Date().toISOString();
 
   const { data, error } = await supabase
     .from("audiences")
     .update(rowPayload)
     .eq("id", id)
-    .eq("user_id", user.id) // app-layer ownership (defense-in-depth; RLS remains the primary boundary — WR-03)
+    .eq("user_id", userId) // ownership: the service client bypasses RLS, so this filter is the boundary there
     .select("*")
     .single();
 

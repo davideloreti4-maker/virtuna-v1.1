@@ -58,6 +58,8 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({ auth: { signOut } }),
 }));
 
+import { FirstRunContext, INERT_FIRST_RUN } from '@/components/home-next/first-run/first-run-provider';
+import type { FirstRunData } from '@/lib/funnel-v3/first-run-types';
 import { NEW_THREAD_SENTINEL, getActiveThreadCookie, setActiveThreadCookie } from '@/lib/threads/active-thread-cookie';
 import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from '../desktop-menu';
 import { SIDE_NAV_CHOICE_KEY } from '../nav-config';
@@ -552,5 +554,37 @@ describe('while the sidebar loads (loading audit 2026-12-05, L6)', () => {
     expect(account).not.toHaveTextContent('Account');
     expect(account).not.toHaveTextContent('?');
     expect(container.querySelector('[data-part="recent-ghosts"]')).toBeNull();
+  });
+});
+
+describe('the first run (funnel v3): the Audience row while the audience builds', () => {
+  const building: FirstRunData = {
+    plan: true, goal: 'grow', platform: 'tiktok', handle: 'sierra', noAccount: false,
+    build: { id: 'b1', kind: 'account', status: 'running', step: 1, videosRead: 4, avatarUrl: null, displayName: null, coverUrl: null, audienceId: null, handle: 'sierra', retrying: false },
+    test: { status: 'waiting', subject: null, resultId: null, headline: null, completion: null, views: null, postedAt: null },
+    email: { address: null, confirmed: false, pending: false },
+  };
+
+  it('shows the ring and "Building", and opens the build sheet', () => {
+    const openSheet = vi.fn();
+    renderNav(
+      <FirstRunContext.Provider value={{ ...INERT_FIRST_RUN, read: building, openSheet }}>
+        <Harness />
+      </FirstRunContext.Provider>,
+    );
+    const row = within(nav()).getByRole('button', { name: /Audience/ });
+    expect(row.textContent).toContain('Building');
+    expect(row.querySelectorAll('path[data-arc]')).toHaveLength(10);
+    fireEvent.click(row);
+    expect(openSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it('once the audience is ready, the usual link', () => {
+    renderNav(
+      <FirstRunContext.Provider value={{ ...INERT_FIRST_RUN, read: { ...building, build: { ...building.build!, status: 'done', step: 3 } } }}>
+        <Harness />
+      </FirstRunContext.Provider>,
+    );
+    expect(within(nav()).getByRole('link', { name: /Audience/ })).toBeTruthy();
   });
 });

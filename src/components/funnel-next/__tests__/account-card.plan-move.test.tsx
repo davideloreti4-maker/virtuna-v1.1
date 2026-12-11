@@ -3,15 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 /**
- * Card 7's plan-move path, built and tested while it ships off (`PLAN_MOVE_READY = false` until the webhook writes the
- * buyer email). Only the release switch is turned on here (the module's own value otherwise, `restorePlan` real); the
- * faked edges are Supabase's browser client and `fetch` (POST /api/funnel/restore). `otp.ts`, `claim-code.ts` and the
- * kept answers run.
+ * Card 7's plan-move path, on through the card's own `planMove` (funnel v3's confirm sheet passes it; v2's switch,
+ * `PLAN_MOVE_READY`, stays off). `restore.ts` runs as it ships; the faked edges are Supabase's browser client and `fetch`
+ * (POST /api/funnel/restore). `otp.ts`, `claim-code.ts` and the kept answers run.
  */
-vi.mock("@/lib/funnel-next/restore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/funnel-next/restore")>()),
-  PLAN_MOVE_READY: true,
-}));
 const supa = vi.hoisted(() => ({ updateUser: vi.fn(), verifyOtp: vi.fn(), signInWithOtp: vi.fn(), upsert: vi.fn(async () => ({ error: null })) }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
@@ -63,7 +58,7 @@ afterEach(() => {
 
 /** The address that has an account: a sign-in code goes there, then the code is typed and saved. */
 const signInWithCode = async (onDone = vi.fn(), digits = "123456") => {
-  render(<AccountCard userId={USER} next="/x" onDone={onDone} />);
+  render(<AccountCard userId={USER} next="/x" onDone={onDone} planMove />);
   fireEvent.change(screen.getByLabelText(w.email), { target: { value: " Buyer@Example.com " } });
   fireEvent.click(screen.getByRole("button", { name: w.send }));
   fireEvent.change(await screen.findByLabelText(w.code), { target: { value: digits } });
@@ -72,12 +67,12 @@ const signInWithCode = async (onDone = vi.fn(), digits = "123456") => {
 };
 
 describe("AccountCard: the plan move (on)", () => {
-  it("the switch is on in this file only", () => {
-    expect(PLAN_MOVE_READY).toBe(true);
+  it("v2's switch stays off: the move is on here by the card's own prop only", () => {
+    expect(PLAN_MOVE_READY).toBe(false);
   });
   it("an address that has an account: a sign-in code goes there, said in one sentence; the code signs in, and the plan moves", async () => {
     const onDone = vi.fn();
-    render(<AccountCard userId={USER} next="/x" onDone={onDone} />);
+    render(<AccountCard userId={USER} next="/x" onDone={onDone} planMove />);
     fireEvent.change(screen.getByLabelText(w.email), { target: { value: " Buyer@Example.com " } });
     fireEvent.click(screen.getByRole("button", { name: w.send }));
     expect(await screen.findByText(w.restoreTaken)).toBeTruthy();

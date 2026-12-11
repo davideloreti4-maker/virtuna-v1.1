@@ -3,9 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveWhopPlanId, WHOP_TRIAL_PLAN_IDS } from "@/lib/whop/config";
 import { isPaidPlanId } from "@/lib/pricing";
 import { hasUsedTrial } from "@/lib/billing/trial-eligibility";
+import { payingRow } from "@/lib/billing/free-build";
 import { checkoutReferrer, recordAttributed, type SubscriptionRead } from "@/lib/earn/referrer-of";
 import { whopBaseUrl, whopSettings } from "@/lib/earn/whop-affiliates";
 import { funnelReturnPath } from "@/lib/funnel-next/whop-return";
+import { FUNNEL_V3_RETURN_PATH } from "@/lib/funnel-v3/return";
 
 /** Whop's current checkout-session endpoint. Exported so the test can pin it. */
 export const WHOP_CHECKOUT_ENDPOINT =
@@ -82,6 +84,19 @@ export async function POST(request: Request) {
           .maybeSingle();
         return { data: data as Record<string, unknown> | null, error };
       })());
+    // Funnel v3: a caller who already pays is never sold a second plan (Back from Home after paying reloads the locked
+    // screen, which prepares a checkout). The flow takes the 409 to Home. Fail-open on a read error, as below.
+    if (funnel === "v3") {
+      try {
+        const { data, error } = await readSubscription();
+        if (!error && payingRow(data, new Date())) {
+          return NextResponse.json({ error: "already_paying" }, { status: 409 });
+        }
+      } catch (err) {
+        console.error("[checkout] paying read failed — allowing the checkout", err);
+      }
+    }
+
     let effectiveTrial = trial === true;
     let trialDenied = false;
     if (effectiveTrial) {
@@ -113,6 +128,20 @@ export async function POST(request: Request) {
 
     // The handle-first funnel's return: its audience's page, or the build page (read before the checkout is made).
     const funnelReturn = funnel === "v2" ? funnelReturnPath(await ownAudienceId(supabase, user.id, funnelAudienceId)) : null;
+    // Funnel v3 (spec 2026-12-10 part 1): Home's first run. A server literal; nothing from the request.
+    const v3Return = funnel === "v3" ? FUNNEL_V3_RETURN_PATH : null;
+    // The anonymous buyer has no email. The checkout is prepared on the locked screen, before the checkout's step 1
+    // asks for one, so this read normally finds none and the metadata goes without; it finds the step-1 email when the
+    // checkout is prepared again later (a reload on the card step, or a renewal after Whop refused a session). Whop
+    // charges the address locked in its form, which is that same one. A read failure never blocks a purchase. No email
+    // at all stays `undefined`, so JSON.stringify leaves the key out: the wire format Whop has always received (never
+    // `null`).
+    let buyerEmail: string | undefined = user.email;
+    if (!buyerEmail && funnel === "v3") {
+      const { data: lead, error: leadError } = await supabase.from("funnel_leads").select("email").eq("user_id", user.id).maybeSingle();
+      if (leadError) console.error("[checkout] funnel lead read failed; no email in metadata", leadError.message);
+      buyerEmail = (lead as { email: string | null } | null)?.email || undefined;
+    }
 
     // 5. Create the Whop checkout session.
     //    ⚠️ ENDPOINT: `/api/v1/checkout_configurations`. This used to POST
@@ -147,7 +176,7 @@ export async function POST(request: Request) {
             plan_id: whopProductId,
             metadata: {
               supabase_user_id: user.id,
-              supabase_email: user.email,
+              supabase_email: buyerEmail,
             },
             // The funnel's buyer is an anonymous visitor: any full-page redirect out of the embed must land them back
             // in the app, not on /settings. Every path is a server-side literal; the handle-first funnel's ("v2",
@@ -157,7 +186,7 @@ export async function POST(request: Request) {
             // Keep it (restored 2026-12-07, revert of #662). Without a redirect_url a buyer whose email is new to
             // Whop is sent to whop.com/checkout/return, then to Whop's own hub, and never comes back here.
             redirect_url: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}${
-              funnelReturn ?? (funnel === true ? "/home?checkout=success" : "/settings?tab=billing&checkout=success")
+              funnelReturn ?? v3Return ?? (funnel === true ? "/home?checkout=success" : "/settings?tab=billing&checkout=success")
             }`,
             ...(affiliateCode ? { affiliate_code: affiliateCode } : {}),
           }),

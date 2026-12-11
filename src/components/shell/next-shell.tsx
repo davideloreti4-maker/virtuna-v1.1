@@ -6,6 +6,8 @@ import { AuthGuard } from "@/components/app/auth-guard";
 import { NextShellSkeleton } from "./shell-ghosts";
 import { useCommandItems } from "@/components/app/use-command-items";
 import { GuideBuildProvider } from "@/components/guide/guide-build-provider";
+import { BuildSheet } from "@/components/home-next/first-run/build-sheet";
+import { FirstRunProvider } from "@/components/home-next/first-run/first-run-provider";
 import { GuideLayer } from "@/components/guide/guide-layer";
 import { CommandPalette } from "@/components/primitives/CommandPalette";
 import { useIsMobileHydrated } from "@/hooks/useIsMobile";
@@ -148,148 +150,154 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard fallback={<NextShellSkeleton />}>
       <GuideBuildProvider>
-        {/* `h-dvh`, not `h-screen` (owner 2026-12-09, iPhone Safari): 100vh is the window with the
-            browser's toolbar hidden, but the page scrolls inside <main>, so the toolbar never hides and
-            a field docked at the foot sat under it, cut off. 100dvh is the part the browser shows. */}
-        {/* On a phone the frame's own ground is the menu's colour: it shows round the page's corners
-            while the menu holds the page aside. At rest the page covers it whole. */}
-        <div data-app-frame="" className="h-dvh overflow-hidden bg-background max-md:bg-[var(--color-sidebar)]">
-          <SideNav actions={actions} />
+        {/* Funnel v3's first run after paying (its read, the first Test, the toasts), above every page so it outlives
+            one. With v3 off for this browser it reads nothing and every field is inert. */}
+        <FirstRunProvider>
+          {/* `h-dvh`, not `h-screen` (owner 2026-12-09, iPhone Safari): 100vh is the window with the
+              browser's toolbar hidden, but the page scrolls inside <main>, so the toolbar never hides and
+              a field docked at the foot sat under it, cut off. 100dvh is the part the browser shows. */}
+          {/* On a phone the frame's own ground is the menu's colour: it shows round the page's corners
+              while the menu holds the page aside. At rest the page covers it whole. */}
+          <div data-app-frame="" className="h-dvh overflow-hidden bg-background max-md:bg-[var(--color-sidebar)]">
+            <SideNav actions={actions} />
 
-          {/* The page. Pushed aside on a phone while the menu is open: moved right by the drawer's width
-              (the panel slides in beside it, the same 300 ms and curve), its corners rounded. A transform
-              only while aside, so at rest nothing here holds the fixed header or makes a stacking
-              context. Clipped on a phone, so the rounded corners cut the header and the screen; it is
-              the window's size, so at rest the clip cuts nothing. */}
-          <div
-            data-part="page"
-            data-aside={pushedAside ? "" : undefined}
-            className={cn(
-              "relative h-full bg-background max-md:overflow-hidden",
-              "max-md:motion-safe:transition-[transform,border-radius] max-md:motion-safe:duration-300 max-md:motion-safe:ease-[var(--ease-out-quart)]",
-              pushedAside && "rounded-[var(--radius-aside)]",
-            )}
-            style={pushedAside ? { transform: `translateX(${DRAWER_WIDTH})` } : undefined}
-          >
-            {!ownHeader && (
-              // The page dims and blurs toward the top under the header, the Claude app's top scroll edge
-              // (owner 2026-12-10, measured): its own fixed layer just under the band, the band's height
-              // and the edge's reach below it (inside the band it would be cut at the band's foot, glass.tsx).
-              // Under a place's top bar too (`PlaceTopBar`, since the same day). Only while the page is scrolled.
-              <ScrollEdge
-                side="top"
-                foot={`calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`}
-                className={cn(
-                  "fixed inset-x-0 top-0 md:hidden motion-safe:transition-opacity motion-safe:duration-200",
-                  scrolled ? "opacity-100" : "opacity-0",
-                )}
-                style={{
-                  height: `calc(env(safe-area-inset-top) + ${PHONE_BAND + EDGE_REACH}px)`,
-                  zIndex: "calc(var(--z-sidebar) - 1)",
-                }}
-              />
-            )}
-            {!onPlace && !ownHeader && (
-              // The band is exactly what <main> reserves (PHONE_BAND below the safe area), from the
-              // same constant, so the two cannot drift; the 44 row stands BAR_ROOM under its top. A column
-              // flex, not a row: as a row item the header would shrink to its content and lose its width.
-              // Nothing is drawn behind the header (owner 2026-12-09, the Claude app's header): the
-              // screen scrolls under its glass, and a tap between its parts reaches the screen (only
-              // its buttons and its title take taps).
-              <div
-                data-part="band"
-                className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col px-5 md:hidden [&_button]:pointer-events-auto"
-                style={{
-                  height: `calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`,
-                  paddingTop: `calc(env(safe-area-inset-top) + ${BAR_ROOM}px)`,
-                }}
-              >
-                <PushedHeader
-                  // A thread's title names the screen; a screen that names itself from its data sets
-                  // `pushedTitle` (the result page); the others carry their own heading.
-                  title={inThread ? threadTitle : pushedTitle}
-                  // Under the title in a thread: who it is for (thread answers step 1, Task 6).
-                  subtitle={inThread && threadAudience ? `For ${threadAudience}` : undefined}
-                  // A screen named through `pushedTitle` has no heading of its own on the phone: this is
-                  // it. Nor does a thread any more: its page heading is the desktop thread header's
-                  // title, which is not shown on a phone (and this band is not shown from md up).
-                  titleAs={inThread || pushedTitle ? "h1" : "div"}
-                  onBack={back}
-                  leading={menuInBand ? <MenuButton variant="lines" /> : undefined}
-                  plain={settingsPage}
-                  // As in the reference: a new chat is one tap away on every pushed screen but the settings
-                  // family's (the Claude app's settings have none).
-                  trailing={
-                    settingsPage ? undefined : (
-                      <GlassButton aria-label="New chat" onClick={actions.newThread}>
-                        <ComposeIcon aria-hidden />
-                      </GlassButton>
-                    )
-                  }
-                />
-              </div>
-            )}
-
-            <main
-              ref={setMain}
-              className={cn(
-                "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
-                // A place's last row scrolls clear of the phone's home indicator: the four screens pad
-                // their foot 24px, not for the safe area. Every other screen keeps what it had (a chat
-                // docks its field over the safe area).
-                // And while the guide's coach card floats at the foot, the room it covers (`useGuideReserve`),
-                // so the last row scrolls clear of it, on a phone as on a desk. Unset: none, as before.
-                onPlace
-                  ? "max-md:pb-[calc(env(safe-area-inset-bottom)+var(--guide-reserve,0px))]"
-                  : "max-md:pb-[var(--guide-reserve,0px)]",
-                "md:pb-[var(--guide-reserve,0px)]",
-              )}
-              style={
-                {
-                  marginLeft: `${offset}px`,
-                  "--mobile-nav-band": `${PHONE_BAND}px`,
-                  // The room above the band's row, for a screen that draws its own row in the band (the editor).
-                  "--bar-room": `${BAR_ROOM}px`,
-                  transition: reducedMotion ? undefined : "margin-left 150ms var(--ease-out-cubic)",
-                } as React.CSSProperties
-              }
-            >
-              {children}
-            </main>
-
-            {/* The guided first look's coach card and build pill (funnel spec 3.3), on the page, so it
-                moves aside with it. It reads the address's search, so it waits in its own boundary. */}
-            <Suspense fallback={null}>
-              <GuideLayer />
-            </Suspense>
-
-            {/* The card's face while the menu holds the page aside: the page's ground at 60% over the
-                screen (its words fade to 40% and its ground stays, as the Claude app's card does) and
-                the card's hairline edge. It takes no taps: the drawer's cover above it closes the menu. */}
+            {/* The page. Pushed aside on a phone while the menu is open: moved right by the drawer's width
+                (the panel slides in beside it, the same 300 ms and curve), its corners rounded. A transform
+                only while aside, so at rest nothing here holds the fixed header or makes a stacking
+                context. Clipped on a phone, so the rounded corners cut the header and the screen; it is
+                the window's size, so at rest the clip cuts nothing. */}
             <div
-              aria-hidden
-              data-part="page-veil"
+              data-part="page"
+              data-aside={pushedAside ? "" : undefined}
               className={cn(
-                "pointer-events-none absolute inset-0 z-[var(--z-modal-backdrop)] rounded-[var(--radius-aside)] bg-background/60 shadow-[inset_0_0_0_1px_var(--color-border-hover)] md:hidden",
-                "motion-safe:transition-[opacity,visibility] motion-safe:duration-300",
-                pushedAside ? "visible opacity-100" : "invisible opacity-0",
+                "relative h-full bg-background max-md:overflow-hidden",
+                "max-md:motion-safe:transition-[transform,border-radius] max-md:motion-safe:duration-300 max-md:motion-safe:ease-[var(--ease-out-quart)]",
+                pushedAside && "rounded-[var(--radius-aside)]",
               )}
+              style={pushedAside ? { transform: `translateX(${DRAWER_WIDTH})` } : undefined}
+            >
+              {!ownHeader && (
+                // The page dims and blurs toward the top under the header, the Claude app's top scroll edge
+                // (owner 2026-12-10, measured): its own fixed layer just under the band, the band's height
+                // and the edge's reach below it (inside the band it would be cut at the band's foot, glass.tsx).
+                // Under a place's top bar too (`PlaceTopBar`, since the same day). Only while the page is scrolled.
+                <ScrollEdge
+                  side="top"
+                  foot={`calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`}
+                  className={cn(
+                    "fixed inset-x-0 top-0 md:hidden motion-safe:transition-opacity motion-safe:duration-200",
+                    scrolled ? "opacity-100" : "opacity-0",
+                  )}
+                  style={{
+                    height: `calc(env(safe-area-inset-top) + ${PHONE_BAND + EDGE_REACH}px)`,
+                    zIndex: "calc(var(--z-sidebar) - 1)",
+                  }}
+                />
+              )}
+              {!onPlace && !ownHeader && (
+                // The band is exactly what <main> reserves (PHONE_BAND below the safe area), from the
+                // same constant, so the two cannot drift; the 44 row stands BAR_ROOM under its top. A column
+                // flex, not a row: as a row item the header would shrink to its content and lose its width.
+                // Nothing is drawn behind the header (owner 2026-12-09, the Claude app's header): the
+                // screen scrolls under its glass, and a tap between its parts reaches the screen (only
+                // its buttons and its title take taps).
+                <div
+                  data-part="band"
+                  className="pointer-events-none fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex flex-col px-5 md:hidden [&_button]:pointer-events-auto"
+                  style={{
+                    height: `calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`,
+                    paddingTop: `calc(env(safe-area-inset-top) + ${BAR_ROOM}px)`,
+                  }}
+                >
+                  <PushedHeader
+                    // A thread's title names the screen; a screen that names itself from its data sets
+                    // `pushedTitle` (the result page); the others carry their own heading.
+                    title={inThread ? threadTitle : pushedTitle}
+                    // Under the title in a thread: who it is for (thread answers step 1, Task 6).
+                    subtitle={inThread && threadAudience ? `For ${threadAudience}` : undefined}
+                    // A screen named through `pushedTitle` has no heading of its own on the phone: this is
+                    // it. Nor does a thread any more: its page heading is the desktop thread header's
+                    // title, which is not shown on a phone (and this band is not shown from md up).
+                    titleAs={inThread || pushedTitle ? "h1" : "div"}
+                    onBack={back}
+                    leading={menuInBand ? <MenuButton variant="lines" /> : undefined}
+                    plain={settingsPage}
+                    // As in the reference: a new chat is one tap away on every pushed screen but the settings
+                    // family's (the Claude app's settings have none).
+                    trailing={
+                      settingsPage ? undefined : (
+                        <GlassButton aria-label="New chat" onClick={actions.newThread}>
+                          <ComposeIcon aria-hidden />
+                        </GlassButton>
+                      )
+                    }
+                  />
+                </div>
+              )}
+
+              <main
+                ref={setMain}
+                className={cn(
+                  "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
+                  // A place's last row scrolls clear of the phone's home indicator: the four screens pad
+                  // their foot 24px, not for the safe area. Every other screen keeps what it had (a chat
+                  // docks its field over the safe area).
+                  // And while the guide's coach card floats at the foot, the room it covers (`useGuideReserve`),
+                  // so the last row scrolls clear of it, on a phone as on a desk. Unset: none, as before.
+                  onPlace
+                    ? "max-md:pb-[calc(env(safe-area-inset-bottom)+var(--guide-reserve,0px))]"
+                    : "max-md:pb-[var(--guide-reserve,0px)]",
+                  "md:pb-[var(--guide-reserve,0px)]",
+                )}
+                style={
+                  {
+                    marginLeft: `${offset}px`,
+                    "--mobile-nav-band": `${PHONE_BAND}px`,
+                    // The room above the band's row, for a screen that draws its own row in the band (the editor).
+                    "--bar-room": `${BAR_ROOM}px`,
+                    transition: reducedMotion ? undefined : "margin-left 150ms var(--ease-out-cubic)",
+                  } as React.CSSProperties
+                }
+              >
+                {children}
+              </main>
+
+              {/* The guided first look's coach card and build pill (funnel spec 3.3), on the page, so it
+                  moves aside with it. It reads the address's search, so it waits in its own boundary. */}
+              <Suspense fallback={null}>
+                <GuideLayer />
+              </Suspense>
+
+              {/* The card's face while the menu holds the page aside: the page's ground at 60% over the
+                  screen (its words fade to 40% and its ground stays, as the Claude app's card does) and
+                  the card's hairline edge. It takes no taps: the drawer's cover above it closes the menu. */}
+              <div
+                aria-hidden
+                data-part="page-veil"
+                className={cn(
+                  "pointer-events-none absolute inset-0 z-[var(--z-modal-backdrop)] rounded-[var(--radius-aside)] bg-background/60 shadow-[inset_0_0_0_1px_var(--color-border-hover)] md:hidden",
+                  "motion-safe:transition-[opacity,visibility] motion-safe:duration-300",
+                  pushedAside ? "visible opacity-100" : "invisible opacity-0",
+                )}
+              />
+            </div>
+
+            {/* Once, for every opener: the four places' pictures and a chat's menu open it through the
+                shell store. Phone only; it closes itself from 768. */}
+            <Drawer actions={actions} />
+
+            <CommandPalette
+              open={commandOpen}
+              onOpenChange={setCommandOpen}
+              items={commandItems}
+              placeholder="Search threads…"
+              // A place named exactly comes first: "You" + Enter opens You, not a chat titled "…you…".
+              exactFirst
             />
           </div>
-
-          {/* Once, for every opener: the four places' pictures and a chat's menu open it through the
-              shell store. Phone only; it closes itself from 768. */}
-          <Drawer actions={actions} />
-
-          <CommandPalette
-            open={commandOpen}
-            onOpenChange={setCommandOpen}
-            items={commandItems}
-            placeholder="Search threads…"
-            // A place named exactly comes first: "You" + Enter opens You, not a chat titled "…you…".
-            exactFirst
-          />
-        </div>
+          {/* The build sheet, once: the status line, the face and a toast open it on any page. */}
+          <BuildSheet />
+        </FirstRunProvider>
       </GuideBuildProvider>
     </AuthGuard>
   );

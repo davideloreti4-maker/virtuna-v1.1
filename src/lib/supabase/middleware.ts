@@ -64,6 +64,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/signup",
   "/auth/callback",
+  "/auth/confirm",
 ];
 
 function isPublicPath(pathname: string): boolean {

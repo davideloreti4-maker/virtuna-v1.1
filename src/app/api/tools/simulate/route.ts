@@ -30,7 +30,7 @@ import { insertMessage } from "@/lib/threads/messages";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { normalizeStimulus } from "@/lib/engine/stimulus/normalize";
 import { getAudience } from "@/lib/audience/audience-repo";
@@ -56,7 +56,7 @@ async function handlePost(request: Request): Promise<Response> {
   // ── (1a) THE WALL (ONBOARDING-FUNNEL-DESIGN.md §0b②) — a Simulate run produces a
   // reaction verdict and persists it into the thread; for an anonymous /go visitor that
   // verdict is what the $1 buys. Refused BEFORE any run, credit spend, or thread write.
-  if (isSealedVisitor(user)) {
+  if (await isProductSealed(supabase, user)) {
     return Response.json({ error: "verdict_sealed" }, { status: 403 });
   }
 

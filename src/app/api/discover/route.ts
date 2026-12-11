@@ -27,7 +27,7 @@ import {
 import { IngestError } from "@/lib/scraping/types";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import { metered } from "@/lib/billing/usage-context";
 
 // Server-side input cap (independent of client). A handle or short niche phrase.
@@ -66,7 +66,7 @@ async function handlePost(request: Request): Promise<Response> {
   // (`enforced = isAnonymous || isQuotaEnforced()`, quota.ts), and `discover` is not the
   // DEMO_ACTION, so reaching it would 402 the funnel. Same load-bearing ordering as
   // /api/tools/react — route-wiring.test.ts pins wall-before-gate for both.
-  if (isSealedVisitor(user)) {
+  if (await isProductSealed(supabase, user)) {
     return Response.json({ error: "verdict_sealed" }, { status: 403 });
   }
 

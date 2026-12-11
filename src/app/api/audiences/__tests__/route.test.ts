@@ -20,6 +20,12 @@ const mocks = vi.hoisted(() => {
   const mockListAudiences = vi.fn();
   const mockCreateAudience = vi.fn();
   const mockUpdateAudience = vi.fn();
+  // The calibrate pipeline (`runCalibration`, shared with the server's build runner) writes as a NAMED user: the
+  // `…As` forms, never the session-reading ones.
+  const mockCreateAudienceAs = vi.fn();
+  const mockUpdateAudienceAs = vi.fn();
+  const mockListAudiencesOf = vi.fn();
+  const mockSetAudienceAvatar = vi.fn();
   const mockDeleteAudience = vi.fn();
   const mockGetAudience = vi.fn();
   const mockCalibrateFromScrape = vi.fn();
@@ -84,6 +90,10 @@ const mocks = vi.hoisted(() => {
     mockListAudiences,
     mockCreateAudience,
     mockUpdateAudience,
+    mockCreateAudienceAs,
+    mockUpdateAudienceAs,
+    mockListAudiencesOf,
+    mockSetAudienceAvatar,
     mockDeleteAudience,
     mockGetAudience,
     mockCalibrateFromScrape,
@@ -115,6 +125,10 @@ vi.mock("@/lib/audience/audience-repo", () => ({
   listAudiences: mocks.mockListAudiences,
   createAudience: mocks.mockCreateAudience,
   updateAudience: mocks.mockUpdateAudience,
+  createAudienceAs: mocks.mockCreateAudienceAs,
+  updateAudienceAs: mocks.mockUpdateAudienceAs,
+  listAudiencesOf: mocks.mockListAudiencesOf,
+  setAudienceAvatar: mocks.mockSetAudienceAvatar,
   deleteAudience: mocks.mockDeleteAudience,
   getAudience: mocks.mockGetAudience,
   GENERAL_AUDIENCE: mocks.GENERAL_AUDIENCE,
@@ -554,8 +568,9 @@ describe("POST /api/audiences/calibrate", () => {
     expect(fallbackEvent).toBeDefined();
     expect((fallbackEvent!.data as { reason: string }).reason).toBe("thin");
 
-    // Honesty spine: createAudience must NOT be called on fallback path
-    expect(mocks.mockCreateAudience).not.toHaveBeenCalled();
+    // Honesty spine: no audience is written on the fallback path
+    expect(mocks.mockCreateAudienceAs).not.toHaveBeenCalled();
+    expect(mocks.mockUpdateAudienceAs).not.toHaveBeenCalled();
   });
 
   it("emits error event on scrape_failed", async () => {
@@ -581,7 +596,8 @@ describe("POST /api/audiences/calibrate", () => {
     const events = await parseSseEvents(res);
     const errorEvent = events.find((e) => e.event === "error");
     expect(errorEvent).toBeDefined();
-    expect(mocks.mockCreateAudience).not.toHaveBeenCalled();
+    expect(mocks.mockCreateAudienceAs).not.toHaveBeenCalled();
+    expect(mocks.mockUpdateAudienceAs).not.toHaveBeenCalled();
   });
 
   it("emits status events + done event with persisted audience on success", async () => {
@@ -630,7 +646,7 @@ describe("POST /api/audiences/calibrate", () => {
       created_at: "2026-06-18T00:00:00Z",
       updated_at: "2026-06-18T00:00:00Z",
     };
-    mocks.mockCreateAudience.mockResolvedValue(persistedAudience);
+    mocks.mockCreateAudienceAs.mockResolvedValue(persistedAudience);
 
     const req = new Request("http://localhost/api/audiences/calibrate", {
       method: "POST",
@@ -662,8 +678,9 @@ describe("POST /api/audiences/calibrate", () => {
     expect(doneEvent).toBeDefined();
     expect((doneEvent!.data as { audience: { id: string } }).audience.id).toBe("new-uuid");
 
-    // createAudience called exactly once
-    expect(mocks.mockCreateAudience).toHaveBeenCalledOnce();
+    // created exactly once, as the session's user
+    expect(mocks.mockCreateAudienceAs).toHaveBeenCalledOnce();
+    expect(mocks.mockCreateAudienceAs).toHaveBeenCalledWith(expect.anything(), "user-123", mockAudienceInput);
   });
 
   it("A7: updates the draft row (no second insert) when audienceId is supplied", async () => {
@@ -691,7 +708,7 @@ describe("POST /api/audiences/calibrate", () => {
     mocks.mockCalibrateFromScrape.mockResolvedValue({ audience: mockAudienceInput });
 
     const draftId = "11111111-1111-4111-8111-111111111111";
-    mocks.mockUpdateAudience.mockResolvedValue({
+    mocks.mockUpdateAudienceAs.mockResolvedValue({
       id: draftId,
       ...mockAudienceInput,
       user_id: "user-123",
@@ -720,9 +737,9 @@ describe("POST /api/audiences/calibrate", () => {
     expect((doneEvent!.data as { audience: { id: string } }).audience.id).toBe(draftId);
 
     // A7: the draft is enriched in place — UPDATE called, INSERT never (no orphan dupe).
-    expect(mocks.mockUpdateAudience).toHaveBeenCalledOnce();
-    expect(mocks.mockUpdateAudience).toHaveBeenCalledWith(expect.anything(), draftId, mockAudienceInput);
-    expect(mocks.mockCreateAudience).not.toHaveBeenCalled();
+    expect(mocks.mockUpdateAudienceAs).toHaveBeenCalledOnce();
+    expect(mocks.mockUpdateAudienceAs).toHaveBeenCalledWith(expect.anything(), "user-123", draftId, mockAudienceInput);
+    expect(mocks.mockCreateAudienceAs).not.toHaveBeenCalled();
   });
 
   it("returns 400 for invalid input (missing required fields)", async () => {

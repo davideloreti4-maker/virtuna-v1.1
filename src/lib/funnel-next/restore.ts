@@ -5,8 +5,11 @@ import { FUNNEL_WORDS } from "./words";
  * "the paid anonymous session is lost"), through POST /api/funnel/restore (final at e9d281b08): 403 `verify_email`
  * unless the session's `amr` holds `otp` / `magiclink`, or `oauth` with a Google identity holding the account's email.
  *
- * Off until the webhook writes Whop's buyer email (owner's delivery JSON): before that the move finds nothing, and
- * signing a buyer into their existing account would leave the paid anonymous session behind with no plan moved.
+ * Funnel v2's switch for the move (its card 7, through funnel-flow.tsx, and `/audience/new?funnel=restore`): off. The
+ * move finds the plan by `user_subscriptions.whop_email`, which only funnel v3's webhook writes (`onTrialStarted`,
+ * 2026-12-10); for a v2 buyer it finds nothing, and signing them into their existing account would leave the paid
+ * anonymous session behind with no plan moved. Funnel v3's confirm sheet turns the move on for its own card
+ * (`AccountCard`'s `planMove`).
  */
 export const PLAN_MOVE_READY = false;
 

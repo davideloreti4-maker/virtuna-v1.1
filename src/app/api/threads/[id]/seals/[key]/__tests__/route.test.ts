@@ -12,6 +12,8 @@ vi.setConfig({ testTimeout: 30_000 });
 const db = vi.hoisted(() => ({
   user: null as null | { id: string; is_anonymous?: boolean },
   row: null as unknown,
+  /** The caller's `user_subscriptions` row (the funnel wall's plan read, an anonymous session only). */
+  sub: null as unknown,
   error: null as null | { message: string },
   from: [] as string[],
   eqs: [] as [string, unknown][],
@@ -34,7 +36,7 @@ vi.mock("@/lib/supabase/server", () => ({
           db.eqs.push([column, value]);
           return query;
         },
-        maybeSingle: async () => ({ data: db.row, error: db.error }),
+        maybeSingle: async () => (table === "user_subscriptions" ? { data: db.sub, error: null } : { data: db.row, error: db.error }),
         order: async () => ({ data: db.messages, error: db.messagesError }),
       };
       return query;
@@ -64,6 +66,7 @@ beforeAll(async () => {
 beforeEach(() => {
   db.user = { id: USER };
   db.row = null;
+  db.sub = null;
   db.error = null;
   db.from = [];
   db.eqs = [];
@@ -97,11 +100,30 @@ describe("GET /api/threads/[id]/seals/[key]", () => {
     expect((await call(GET)).status).toBe(401);
   });
 
-  it("a funnel visitor (anonymous): not found, nothing read", async () => {
+  it("a funnel visitor (anonymous, no plan): not found; the plan is the one read", async () => {
     const GET = await load(true);
     db.user = { id: USER, is_anonymous: true };
+    db.sub = { user_id: USER, virtuna_tier: "free", trial_started_at: null, trial_ends_at: null };
+    db.row = sealed({ [HOOK_1]: textSeal(HOOK_1_POPULATION) });
     expect((await call(GET)).status).toBe(404);
-    expect(db.from).toEqual([]);
+    expect(db.from).toEqual(["user_subscriptions"]);
+    expect(db.eqs).toEqual([["user_id", USER]]);
+  });
+
+  it("a funnel buyer (anonymous, trial running): the seal's result, as a member gets it (spec 2026-12-10, unsealing paid buyers)", async () => {
+    const GET = await load(true);
+    db.user = { id: USER, is_anonymous: true };
+    db.sub = {
+      user_id: USER,
+      virtuna_tier: "free",
+      trial_started_at: new Date(Date.now() - 60_000).toISOString(),
+      trial_ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    db.row = sealed({ [HOOK_1]: textSeal(HOOK_1_POPULATION) });
+    const res = await call(GET);
+    expect(res.status).toBe(200);
+    expect((await res.json()).population).toEqual(HOOK_1_POPULATION);
+    expect(db.from.slice(0, 2)).toEqual(["user_subscriptions", "threads"]);
   });
 
   it.each([

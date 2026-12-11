@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { FunnelView } from "@/components/analytics/funnel-view";
 import { HomePageLayout } from "@/components/app/home/home-page-layout";
+import { paidReturnRedirect } from "@/lib/funnel-v3/paid-return";
 
 export const metadata: Metadata = {
   title: "Home | Attila",
@@ -28,7 +30,14 @@ export const metadata: Metadata = {
  * centered here (no route id); on the /analyze/[id] permalink the same composer
  * drops bottom-pinned (its own data-layout signal).
  */
-export default function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // Funnel v3: Whop's failed or canceled off-site return never shows Home (spec part 2, "Before the plan lands").
+  const back = paidReturnRedirect(await searchParams);
+  if (back) redirect(back);
   return (
     <>
       {/* Both funnels converge here — §8's `start_landed`. Funnel A arrives from

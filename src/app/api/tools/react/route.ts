@@ -51,7 +51,7 @@ import { buildReactionPanel } from "@/lib/engine/flash/build-reaction-panel";
 import { pinPredictedSignature } from "@/lib/tools/runners/predicted-pin";
 import { writeSimSeal } from "@/lib/threads/sim-seals";
 import { characterizeContent } from "@/lib/audience/characterize-content";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import {
   reactPopulation,
   signatureHasPopulationAxes,
@@ -205,7 +205,7 @@ async function handlePost(request: Request): Promise<Response> {
   // call or credit spend: running the sim and then withholding the result would spend the
   // demo pool on an answer nobody sees. The client drops its watcher on the non-OK
   // response and the row stays honestly queued.
-  if (isSealedVisitor(user)) {
+  if (await isProductSealed(supabase, user)) {
     return Response.json({ error: "verdict_sealed" }, { status: 403 });
   }
 

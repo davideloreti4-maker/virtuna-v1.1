@@ -12,7 +12,7 @@
  */
 
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import { createClient } from "@/lib/supabase/server";
 import { blocksOfBody, proofOfLine } from "@/lib/thread-next/line-proof";
 import { isSealHash } from "@/lib/thread-next/seal-hash";
@@ -35,7 +35,7 @@ export async function GET(
   } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
   // Text seals never cross the wire to a /go visitor (verdict-seal.ts).
-  if (isSealedVisitor(user)) return notFound();
+  if (await isProductSealed(supabase, user)) return notFound();
 
   const { id, key } = await params;
   // A non-uuid id would be a 22P02 from Postgres, not a 404.

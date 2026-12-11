@@ -367,6 +367,81 @@ describe("the unlocking card's checks", () => {
     });
     expect(planReads - first).toBe(Math.floor(60_000 / QUIET_MS));
   });
+  describe("a hidden tab", () => {
+    /** The page's visibility, as the browser reports it, and its event. */
+    const setHidden = (hidden: boolean) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    afterEach(() => {
+      delete (document as unknown as Record<string, unknown>).hidden;
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    });
+
+    it("makes no quiet read while hidden; shown again, it reads at once, then every QUIET_MS", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const onLanded = vi.fn();
+      render(<UnlockingCard onLanded={onLanded} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs + 1);
+      });
+      const first = planReads;
+      act(() => setHidden(true));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(planReads).toBe(first);
+      // The webhook landed while the tab was away: the read on return finds it.
+      planOn = true;
+      await act(async () => {
+        setHidden(false);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(planReads).toBe(first + 1);
+      expect(onLanded).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3 * QUIET_MS);
+      });
+      expect(planReads).toBe(first + 4);
+    });
+
+    it("the 25 s check still runs in a hidden tab; only the quiet reads after it wait", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      setHidden(true);
+      render(<UnlockingCard onLanded={() => {}} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs + 1);
+      });
+      const first = planReads;
+      expect(first).toBeGreaterThan(3);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(planReads).toBe(first);
+    });
+
+    it("hidden and gone: no timer and no listener left behind", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { unmount } = render(<UnlockingCard onLanded={() => {}} />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PLAN_WAIT.totalMs + 1);
+      });
+      act(() => setHidden(true));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
+      });
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+      const before = planReads;
+      await act(async () => {
+        setHidden(false);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(planReads).toBe(before);
+    });
+  });
+
   it("leaves no timer behind once it is gone", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { unmount } = render(<UnlockingCard onLanded={() => {}} />);
