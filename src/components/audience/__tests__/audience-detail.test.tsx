@@ -11,16 +11,26 @@
  *  - General: read-only baseline, the 10-name cast, no Danger;
  *  - the empty shell says "Nothing yet" (the only state that earns colour).
  */
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement, ReactNode } from "react";
 
 import type { Audience } from "@/lib/audience/audience-types";
 import { AudienceDetail, type AccountView, type SourceData } from "../audience-detail";
 import { PopulationField } from "../population-field";
+import { useProfile } from "@/hooks/queries/use-profile";
+import { useYou } from "@/hooks/queries/use-you";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
 }));
+
+/** Rendered inside a QueryClient, as in the app: a default pick refreshes the app's cached faces. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(ui, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -266,5 +276,59 @@ describe("PopulationField", () => {
     );
     const dots = container.querySelectorAll("circle");
     expect(dots.length).toBe(1000);
+  });
+});
+
+// ─── Set default refreshes the faces ─────────────────────────────────────────
+
+describe("Set default: the pick moves the current account, so the faces read it again", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  /** The app's profile entry and You page on screen beside the detail (their real hooks). */
+  function Faces() {
+    useProfile();
+    useYou();
+    return null;
+  }
+
+  it("once the PUT settles (not before), the profile and the You page are read again", async () => {
+    let settle!: () => void;
+    const put = new Promise<void>((resolve) => (settle = resolve));
+    const calls: Array<{ method: string; url: string; body: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const url = String(input);
+        calls.push({ method, url, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+        if (method === "PUT" && url === "/api/settings/last-audience") {
+          await put;
+          return new Response(JSON.stringify({ success: true }), { status: 200 });
+        }
+        if (url === "/api/profile" || url === "/api/you") return new Response("{}", { status: 200 });
+        return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+      }),
+    );
+    const reads = (url: string) => calls.filter((c) => c.method === "GET" && c.url === url).length;
+    render(
+      <>
+        <Faces />
+        <AudienceDetail audience={baseAudience()} account={null} {...rest} />
+      </>,
+    );
+    await waitFor(() => expect([reads("/api/profile"), reads("/api/you")]).toEqual([1, 1]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Set default" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ audienceId: "aud-1" });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect([reads("/api/profile"), reads("/api/you")]).toEqual([1, 1]);
+
+    await act(async () => settle());
+
+    await waitFor(() => expect([reads("/api/profile"), reads("/api/you")]).toEqual([2, 2]));
   });
 });

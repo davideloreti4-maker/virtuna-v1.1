@@ -346,8 +346,9 @@ function accountActionsOf(client: QueryClient): AccountActionsOut {
  *   called off. While any is out, a read that lands gets them all back on top, and these hooks start
  *   no read of the page.
  * - Refused: only it leaves; the page is the last read with the others still on top.
- * - Settled, the last one out: any read still out is called off, the watch ends, and the page is read
- *   once, not awaited. An action begun meanwhile takes that over.
+ * - Settled, the last one out: any read still out is called off, the watch ends, and the page and
+ *   the profile entry (the faces: the current account may have moved) are read once, not awaited.
+ *   An action begun meanwhile takes that over.
  */
 function accountAction(queryClient: QueryClient, kind: AccountAction["kind"], send: (id: string) => Promise<void>) {
   return {
@@ -375,6 +376,9 @@ function accountAction(queryClient: QueryClient, kind: AccountAction["kind"], se
       if (out.count > 0) return;
       out.stop();
       void queryClient.invalidateQueries({ queryKey: youKeys.all });
+      // The current account may have moved (a disconnected current account hands it on; with no
+      // picked account it follows the primary mark): the faces read it again.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.current() });
     },
   };
 }

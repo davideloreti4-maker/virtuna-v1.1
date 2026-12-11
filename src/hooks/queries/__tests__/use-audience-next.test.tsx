@@ -15,6 +15,8 @@ import { CREDIT_WALL_EVENT } from "@/lib/billing/credit-wall";
 import { PAY_FIRST_REFUSAL } from "@/lib/funnel-next/ip-bucket";
 
 import { useRemoveAudience, useRenameAudience, useSetDefaultAudience } from "../use-audience-next";
+import { useProfile } from "../use-profile";
+import { useYou } from "../use-you";
 import { announceAudienceChanged, readOnItsWay, useAudienceBuild, useAudienceChangedElsewhere, type BuildTimers } from "../use-audience-next";
 import { SETTLE_MAX_MS, SLOW_AFTER_MS } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS as S } from "@/lib/audience-next/audience-words";
@@ -109,6 +111,38 @@ describe("useSetDefaultAudience", () => {
     const thrown = await outcome(() => result.current.mutateAsync(AUDIENCE));
     expect(raised).toBe(1);
     expect(isSessionExpiredRefusal(thrown)).toBe(true);
+  });
+
+  describe("the pick moves the current account: the faces read it again", () => {
+    /** The profile entry and the You page on screen (their real hooks), beside the pick. */
+    function withFaces() {
+      answers.set("GET /api/profile", 200);
+      answers.set("GET /api/you", 200);
+      return renderHook(() => ({ pick: useSetDefaultAudience(), profile: useProfile(), you: useYou() }), { wrapper });
+    }
+    const reads = (url: string) => calls.filter((c) => c.method === "GET" && c.url === url).length;
+
+    it("taken: the profile and the You page are read again", async () => {
+      answers.set("PUT /api/settings/last-audience", 200);
+      const { result } = withFaces();
+      await waitFor(() => expect(result.current.profile.isSuccess && result.current.you.isSuccess).toBe(true));
+      expect([reads("/api/profile"), reads("/api/you")]).toEqual([1, 1]);
+
+      expect(await outcome(() => result.current.pick.mutateAsync(AUDIENCE))).toBeUndefined();
+
+      await waitFor(() => expect([reads("/api/profile"), reads("/api/you")]).toEqual([2, 2]));
+    });
+
+    it("refused: nothing moved, nothing is read again", async () => {
+      answers.set("PUT /api/settings/last-audience", 500);
+      const { result } = withFaces();
+      await waitFor(() => expect(result.current.profile.isSuccess && result.current.you.isSuccess).toBe(true));
+
+      expect(await outcome(() => result.current.pick.mutateAsync(AUDIENCE))).toBeInstanceOf(Error);
+
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect([reads("/api/profile"), reads("/api/you")]).toEqual([1, 1]);
+    });
   });
 });
 

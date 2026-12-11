@@ -22,7 +22,10 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Audience, CalibratedPersona } from "@/lib/audience/audience-types";
+import { youKeys } from "@/hooks/queries/use-you";
+import { queryKeys } from "@/lib/queries/query-keys";
 import {
   ARCHETYPE_PERSONA_NAME,
   ARCHETYPE_TRAIT,
@@ -206,6 +209,7 @@ export function AudienceDetail({
   className,
 }: AudienceDetailProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [audience, setAudience] = useState<Audience | null>(audienceProp);
   const [defaultAudienceId, setDefaultAudienceId] = useState(defaultProp);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -278,6 +282,11 @@ export function AudienceDetail({
     } catch {
       setDefaultAudienceId(previous);
       setError("Couldn't set the default audience.");
+    } finally {
+      // The pick moves the creator's current account (an account's audience makes it current):
+      // once the write settles, the faces (the profile entry) and the You page read it again.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.current() });
+      void queryClient.invalidateQueries({ queryKey: youKeys.all });
     }
   }
 
