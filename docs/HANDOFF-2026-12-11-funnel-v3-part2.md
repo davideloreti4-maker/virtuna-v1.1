@@ -4,8 +4,10 @@
 
 - Worktree `~/virtuna-funnel-v3`, branch `docs/funnel-v3-spec`, head = this handoff's commit. The branch is based on
   `e4c1d6f7d` and holds both parts: part 1 to `7766d9066`, part 2 from there on.
-- **Every commit is LOCAL ONLY** (`git -c core.hooksPath=/dev/null commit`; the post-commit hook pushes to the PUBLIC
-  repo). The branch is not on the remote. No push, PR or merge without the owner's word.
+- Commits are made with the hook off (`git -c core.hooksPath=/dev/null commit`): the post-commit hook pushes to the
+  PUBLIC repo.
+- **Pushed on the owner's word (2026-12-11) as one draft PR for both parts.** Merging it deploys: never merge without
+  his word, and apply the migrations first.
 - Specs: `docs/superpowers/specs/2026-12-10-funnel-v3-checkout-design.md` (part 1) and
   `docs/superpowers/specs/2026-12-10-funnel-v3-first-run-design.md` (part 2).
 - Plans: `docs/superpowers/plans/2026-12-10-funnel-v3-checkout.md` (18 tasks) and
@@ -79,23 +81,35 @@ Not verified here (from the plan, unchanged):
 - Real Mobile Safari.
 - The field's upload hold in a real browser (it needs a storage stand-in; unit-tested only).
 
-## 🔴 origin/main moved: the branch no longer merges cleanly
+## origin/main merged in (owner 2026-12-11: "merge main in, push, draft PR"; one PR for both parts)
 
-Five commits landed on main after `e4c1d6f7d`: #735, #737 and #738 (phone), #739 (engine) and #741 (usage meter phase
-4). A dry merge (`git merge-tree --write-tree HEAD origin/main`) conflicts in 7 files:
+The merge commit is `3782629aa` (main `70787974f`: #735, #737, #738, #739, #741). The resolutions:
 
-- **Billing (#741, "the weekly usage meter is the only meter")**:
-  - Files: `credit-gate.ts`, `quota.ts`, `tools/chat/route.ts`, `route-wiring.test.ts`, `route-meter-gate.test.ts`,
-    and `credit-gate-usd.test.ts` (deleted on main, modified here).
-  - #741 removed `BILLING_METER` and the `cost` argument. Its `chatGate` still skips EVERY anonymous user.
-  - The final fix wave's `e27c3cab1` made only a SEALED anonymous visitor skip (so a $1 buyer's chat is metered).
-  - Resolution: main's signature without `cost`, plus the `sealed` argument and rule; main's legacy
-    `/api/analyze/[id]/chat` (now gated by #741) passes its own `sealed`; the branch's usd test cases move into main's
-    replacement test.
-- **`shell/next-shell.tsx`**: main changed the phone page's top edge (#735/#737/#738). The branch only wraps the shell
-  in `FirstRunProvider` and adds `<BuildSheet />`. Resolution: take main's file, wrap it again.
+- **Billing (#741, "the weekly usage meter is the only meter"):**
+  - `chatGate(supabase, user, sealed, log?)` keeps main's cost-free shape and the branch's rule: only a SEALED
+    anonymous visitor skips, and an anonymous $1 buyer is metered.
+  - `credit-gate-usd.test.ts` is deleted, as on main. Its anonymous-buyer cases moved into `credit-gate.test.ts`.
+  - `route-wiring` and `route-meter-gate` pin the merged call; their `BILLING_METER` stubs were dropped.
+- **`shell/next-shell.tsx`:** main's file, wrapped again (`FirstRunProvider` + `BuildSheet`). Its whitespace-blind diff
+  against main equals the branch's own.
+- **Seams found by tsc and the tests:**
+  - #739's persona-grounding guard in `tools/chat` used the bare `isSealedVisitor`, whose import the branch had
+    removed. It now reads the route's plan-aware `sealed`.
+  - #741 walled `/api/analyze/[id]/chat` with the bare seal. It is now `isProductSealed` (a paying anonymous buyer is
+    answered and metered), with a new test for that buyer (RED 403 → GREEN).
+  - `product-seal.test`: `getCreditQuotaVerdict` lost its `cost` argument.
+  - `route-product-seal.test`: since #741 the usage gate reads the plan for every customer turn, so a member makes 1
+    read and a buyer 2. The buyer's second read is the final review's parked minor.
 
-After resolving: tsc, the full suite, and both funnel e2e runs again.
+The suite after the merge: 23,505 passed, 3 failed. The failures are `type-scale` (also on main) and two 5 s timeouts
+under load (`/start` page, `/feed` degradation), which both pass alone. tsc is 0. eslint finds no new errors:
+`dev/cards/page.tsx:1504` fails identically on main.
+On a production build of the merged tree:
+
+- Part 2's first run 10/10 and part 1's checkout 18/18.
+- Landing: the same 11 failures as the `e4c1d6f7d` build, test for test.
+- `FUNNEL_V3` unset, `/home` signed in (member and anonymous, phone and desktop): no `/api/funnel/*` request, no
+  first-run element, no page error.
 
 ## What a merge to main changes in production, whatever FUNNEL_V3 says
 
@@ -134,8 +148,6 @@ Every merge to main deploys.
 
 ## Next session
 
-1. The owner's word on: resolving main's conflicts (recommended: merge `origin/main` into the branch, no history
-   rewrite), then push + a PR (parts 1 and 2 together, 98 commits; or split).
-2. After the merge into the branch: tsc, the full suite, both funnel e2e runs (recipe in
-   `e2e/funnel-v3-first-run.spec.ts`'s header), the landing suite.
-3. Commit/push only on his word. Merging to main = deploying: the migrations first.
+1. The draft PR is open (parts 1 + 2, one PR). Watch it; re-merge main if it moves (`git rev-list --count HEAD..origin/main`).
+2. Before the merge to main (merging = deploying): the two migrations and their checks, and Pro after 2026-12-17.
+3. Then the owner's list above, and the probes before `FUNNEL_V3=preview`.
