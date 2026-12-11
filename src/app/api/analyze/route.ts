@@ -25,6 +25,7 @@ import { stampRecentVideoRun } from "@/lib/run-steps/question-run";
 import { keepAlive } from "@/lib/server/keep-alive";
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
+import { resolveCurrentAccount } from "@/lib/current-audience/current-account";
 import { requireSocialsAudience } from "@/lib/audience/require-socials-audience";
 import type { Audience } from "@/lib/audience/audience-types";
 // stage11-counterfactuals import removed (Plan 02, R9): deferred re-run block deleted below.
@@ -672,8 +673,14 @@ async function handlePost(request: Request) {
     // grounded engagement range. The client input never carries creator_handle, so
     // without this the pipeline always cold-starts (follower_count null) and R11's
     // EngagementRange stays dormant in the product even though the compute is correct.
-    if (!validated.creator_handle && creatorProfile?.tiktok_handle) {
-      validated.creator_handle = creatorProfile.tiktok_handle;
+    // The handle is the creator's CURRENT account when it is a TikTok account (the account the
+    // last-picked audience was built from, else the primary: resolveCurrentAccount, which never
+    // throws); otherwise (an Instagram/YouTube account, or none connected) the profile's
+    // tiktok_handle, as before.
+    if (!validated.creator_handle) {
+      const current = await resolveCurrentAccount(supabase, user.id);
+      const handle = current?.platform === "tiktok" ? current.handle : creatorProfile?.tiktok_handle;
+      if (handle) validated.creator_handle = handle;
     }
 
     // R11 layer 2 (backfill on first analyze): the onboarding handle step writes

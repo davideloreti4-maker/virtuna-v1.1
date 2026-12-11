@@ -201,3 +201,42 @@ describe("POST /api/analyze — the run's audience (AUD-SYNC-01)", () => {
     expect(packRun).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/analyze — the creator handle follows the current account", () => {
+  it("the current account is a TikTok account (the last pick was built from B): its handle", async () => {
+    pickLast(FROM_B.id);
+
+    const { input } = await engineCall();
+
+    expect(input.creator_handle).toBe("b.makes");
+  });
+
+  it("no pick: the primary TikTok account's handle", async () => {
+    const { input } = await engineCall();
+
+    expect(input.creator_handle).toBe("a.makes");
+  });
+
+  it("the current account is an Instagram account: the profile's tiktok_handle, as before", async () => {
+    pickLast(FROM_IG.id);
+
+    const { input } = await engineCall();
+
+    expect(input.creator_handle).toBe("profile.handle");
+  });
+
+  it("no account connected: the profile's tiktok_handle, as before", async () => {
+    session.tables.connected_accounts = [];
+
+    const { input } = await engineCall();
+
+    expect(input.creator_handle).toBe("profile.handle");
+  });
+
+  it("a handle the client sent is kept", async () => {
+    const res = await run({ creator_handle: "sent.handle" });
+    await res.text();
+
+    expect((packRun.mock.calls[0]![0] as { creator_handle?: string }).creator_handle).toBe("sent.handle");
+  });
+});
