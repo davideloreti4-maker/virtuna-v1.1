@@ -52,10 +52,11 @@ import {
  *   and Cancel. A failure is said in the sheet and it can be tried again. Deleted: the sheet stays held
  *   until the container leaves the page, so nothing offers a second delete.
  * - Each opening starts empty. Enter in the field deletes nothing: the button is the way.
- * - Ink only: nothing here is in colour.
+ * - Delete account is the one thing in colour: Claude's red (owner 2026-12-11: "make it red"; it was ink only): the
+ *   red words on a red tint, on a phone (`Button` destructive) and in the desk's dialog (`desktopDialogButton`).
  * - From 768 Claude desktop's small dialog (`SheetShell desk="small"`, as its "Delete session?"; popup polish
  *   2026-12-11): the words in 14 grey, the field filled (`DESKTOP_DIALOG_FIELD`), and the two buttons at the right,
- *   28 tall: Cancel (or Close) then Delete account (or Cancel on Whop). A phone keeps its sheet as it was.
+ *   28 tall: Cancel (or Close) then Delete account (or Cancel on Whop). A phone keeps its sheet.
  */
 export type DeleteResult = "deleted" | "plan_renews" | "whop_unreachable" | "failed";
 
@@ -231,7 +232,7 @@ export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDel
               aria-disabled={!ready || busy || undefined}
               aria-busy={busy || undefined}
               onClick={() => void send()}
-              className={cn(desktopDialogButton("primary"), "aria-disabled:opacity-40")}
+              className={cn(desktopDialogButton("destructive"), "aria-disabled:opacity-40")}
             >
               {busy ? DELETING : DELETE_ACCOUNT}
             </button>
@@ -279,7 +280,7 @@ export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDel
           </p>
           <Button
             type="button"
-            variant="primary"
+            variant="destructive"
             size="lg"
             aria-disabled={!ready || busy || undefined}
             aria-busy={busy || undefined}
