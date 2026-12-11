@@ -157,6 +157,18 @@ const HOME_DOCK_ROOM_LINE = "max-md:pb-[116px]";
  * the menu. It is the room the result card's tiles ask about (`first-test-card.tsx`, `first-run-page`).
  */
 const FIRST_RUN_PAGE = "max-md:justify-center-safe max-md:[container-type:size] max-md:[container-name:first-run-page]";
+/**
+ * The skills card under a first-run task card (the niche, `data-first-run-task="niche"`; the account step inline,
+ * `"account"`), on a phone too short for both whole: not drawn, rather than cut at its foot under the task (a task card
+ * on top and a cut menu under it is worse than the task alone; 375×667, 2026-12-11). Queries on the first-run page's
+ * room; the card's wrapper is the `peer` (`peer-has`). The rooms both need, whole: the head (68; 101 with a thin
+ * build's status line on three), the card's 24 above it, the skills card (256) and the task: the niche card 239 (587 to
+ * 620), the account step about 310 (658 to 691). The other first-run cards fit with it at 375×667 (538 of room).
+ */
+const SKILLS_UNDER_TASK_TIGHT = [
+  "[@container_first-run-page_(max-height:639.98px)]:peer-has-[[data-first-run-task=niche]]:hidden",
+  "[@container_first-run-page_(max-height:699.98px)]:peer-has-[[data-first-run-task=account]]:hidden",
+].join(" ");
 /** The carousel's card width on the phone's Home: what the room left under the card allows (the card is 2 by 3;
  *  92 = the section's head, its row's padding and the card's Remix under it), 120 to 152 (its width elsewhere). The
  *  room grows to 320 at most, what a 152 card needs (a cap, not a basis: from 0, so it never squeezes the card above
@@ -358,11 +370,11 @@ export function HomeScreen({
           </div>
 
           {/* The first run's first Test card, in the carousel's place, under the greeting (the v6 board). */}
-          {firstRun && <div className="mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]">{firstRun.card}</div>}
+          {firstRun && <div className="peer mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]">{firstRun.card}</div>}
 
           {/* Every skill, by stage, under the greeting, scrolling with the page; from md up in the
               field's 720. It stays while the "/" list is open: that opens over the field. */}
-          {guide(firstRun ? "mt-4 md:mx-auto md:mt-4 md:max-w-[720px]" : "mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
+          {guide(firstRun ? `mt-4 md:mx-auto md:mt-4 md:max-w-[720px] ${SKILLS_UNDER_TASK_TIGHT}` : "mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
 
           {/* The remix carousel (owner 2026-11-26), in the field's column. On a phone it takes the room left above
               the field, its cards sized to it (`CAROUSEL_FIT`). Not in the first run: its card is in its place. */}

@@ -17,47 +17,78 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const LINE = `${W.sheet.background} ${W.sheet.mailWhenReady}`;
 const BUILDING: SheetView = {
-  title: "Building your audience", stopped: false, ready: false, lit: 3,
-  steps: [{ name: CALIBRATION_PLAN[0]!, at: "done" }, { name: CALIBRATION_PLAN[1]!, at: "now" }, { name: CALIBRATION_PLAN[2]!, at: "next" }],
-  line: W.sheet.background, button: { label: "Look around", action: "close" }, evidence: { count: 12, covers: [] },
+  title: "Building your audience", stopped: false, lit: 3,
+  caption: { name: CALIBRATION_PLAN[1]!, detail: "Step 2 of 3 · 12 videos read" },
+  line: LINE, button: { label: "Look around", action: "close" },
 };
+const FACE = { initial: "S", picture: null };
 
 describe("BuildSheetView", () => {
-  it("building: the ring, the three steps, the background line, the evidence, Look around closes", () => {
+  it("building: the ring with the face in it, 176 across; the step in words, its count, how long; Look around closes", () => {
     const onAction = vi.fn();
-    const { container } = render(<BuildSheetView open onOpenChange={vi.fn()} sheet={BUILDING} face={{ initial: "S", picture: null }} onAction={onAction} />);
+    render(<BuildSheetView open onOpenChange={vi.fn()} sheet={BUILDING} face={FACE} onAction={onAction} />);
     expect(screen.getByRole("heading", { name: "Building your audience" })).toBeTruthy();
-    expect(document.querySelector("[data-building-ring]")?.getAttribute("data-lit")).toBe("3");
-    expect([...document.querySelectorAll("[data-step]")].map((li) => li.getAttribute("data-step"))).toEqual(["done", "now", "next"]);
-    expect(screen.getByText(W.sheet.background)).toBeTruthy();
-    expect(screen.getByText("12 read")).toBeTruthy();
+    const ring = document.querySelector<HTMLElement>("[data-building-ring]")!;
+    expect(ring.getAttribute("data-lit")).toBe("3");
+    expect(ring.className).toContain("size-[176px]");
+    // The face, not the figure, while it builds.
+    expect(ring.textContent).toBe("S");
+    expect(screen.getByText(CALIBRATION_PLAN[1]!).className).toContain("font-semibold");
+    expect(screen.getByText(CALIBRATION_PLAN[1]!).getAttribute("role")).toBe("status");
+    expect(screen.getByText("Step 2 of 3 · 12 videos read")).toBeTruthy();
+    expect(screen.getByText(LINE)).toBeTruthy();
+    // No checklist, no evidence card.
+    expect(document.querySelectorAll("[data-step]")).toHaveLength(0);
+    expect(document.querySelector("[data-evidence]")).toBeNull();
+    expect(screen.queryByText("12 read")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Look around" }));
     expect(onAction).toHaveBeenCalledWith("close");
-    expect(container).toBeTruthy();
   });
 
-  it("ready with the result in: 1,000 simulated viewers in the ring, See your first result", () => {
+  it("ready with the result in: as building, the face in the full ring; 1,000 simulated viewers bold under it, what it was built from; See your first result", () => {
     const onAction = vi.fn();
     render(
-      <BuildSheetView open onOpenChange={vi.fn()} sheet={{ ...BUILDING, title: "Your audience is ready", ready: true, lit: 10, line: W.sheet.resultIn, button: { label: "See your first result", action: "result" }, evidence: null }} face={{ initial: "S", picture: null }} onAction={onAction} />,
+      <BuildSheetView
+        open
+        onOpenChange={vi.fn()}
+        sheet={{ title: "Your audience is ready", stopped: false, lit: 10, caption: { name: W.sheet.viewers, detail: "Built from 12 of your videos." }, line: null, button: { label: "See your first result", action: "result" } }}
+        face={FACE}
+        onAction={onAction}
+      />,
     );
-    expect(screen.getByText("1,000")).toBeTruthy();
-    expect(screen.getByText("simulated viewers")).toBeTruthy();
+    const ring = document.querySelector("[data-building-ring]")!;
+    expect(ring.getAttribute("data-lit")).toBe("10");
+    // No words in the ring: the face, as while it builds.
+    expect(ring.textContent).toBe("S");
+    const name = screen.getByText("1,000 simulated viewers");
+    expect(name.className).toContain("font-semibold");
+    // Said when the sheet turns from building to ready.
+    expect(name.getAttribute("role")).toBe("status");
+    expect(screen.getByText("Built from 12 of your videos.")).toBeTruthy();
+    expect(document.querySelector("[data-sheet-line]")).toBeNull();
+    // The result is said once: by the button.
+    expect(screen.queryByText(/result is in/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "See your first result" }));
     expect(onAction).toHaveBeenCalledWith("result");
   });
 
-  it("stopped: the status line is the title; no ring, no steps, no line under them; Done closes", () => {
+  it("stopped: the short title, the reason under it, no ring and no step; Done closes", () => {
     const onAction = vi.fn();
-    const thin = W.status.thin("sierra");
     render(
-      <BuildSheetView open onOpenChange={vi.fn()} sheet={{ ...BUILDING, title: thin, stopped: true, lit: 0, line: thin, button: { label: W.sheet.done, action: "close" }, evidence: null }} face={{ initial: "S", picture: null }} onAction={onAction} />,
+      <BuildSheetView
+        open
+        onOpenChange={vi.fn()}
+        sheet={{ title: W.sheet.thinTitle("sierra"), stopped: true, lit: 0, caption: null, line: W.sheet.thinLine, button: { label: W.sheet.done, action: "close" } }}
+        face={FACE}
+        onAction={onAction}
+      />,
     );
-    expect(screen.getByRole("heading", { name: thin })).toBeTruthy();
-    expect(screen.getAllByText(thin)).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "We couldn't read @sierra" })).toBeTruthy();
+    expect(screen.getByText("It may be private or have no posts yet.")).toBeTruthy();
     expect(document.querySelector("[data-building-ring]")).toBeNull();
-    expect(document.querySelectorAll("[data-step]")).toHaveLength(0);
+    expect(document.querySelector("[data-sheet-caption]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: W.sheet.done }));
     expect(onAction).toHaveBeenCalledWith("close");
   });

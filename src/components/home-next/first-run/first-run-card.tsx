@@ -27,7 +27,8 @@ export function FirstRunCard() {
   if (mode === "account") {
     // Part 1's step, compact: the card's label names it (as the niche card's does), no second h1 on Home.
     return (
-      <section data-first-run-account="" aria-labelledby={accountTitle} className={cn(FIRST_RUN_CARD, "flex flex-col gap-3 p-4")}>
+      // A task: on a phone too short for it and the skills card whole, Home leaves the skills card out (home-screen.tsx).
+      <section data-first-run-account="" data-first-run-task="account" aria-labelledby={accountTitle} className={cn(FIRST_RUN_CARD, "flex flex-col gap-3 p-4")}>
         <p id={accountTitle} className={FIRST_RUN_CARD_TITLE}>
           {V3_WORDS.account.title}
         </p>

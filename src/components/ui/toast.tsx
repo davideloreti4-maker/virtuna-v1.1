@@ -105,9 +105,14 @@ const NEXT_ICON: Record<ToastVariant, string> = {
   info: "text-foreground-secondary",
 };
 
-/** The stack under the new look: under the phone's top safe area, 16 from the edges. */
+/**
+ * The stack under the new look, 16 from the right. On a phone (below md) it stands 8 under the top bar's band
+ * (`PHONE_BAND`, 57 below the safe area: `shell/band.ts`), never over Menu and New chat (funnel v3 design pass
+ * 2026-12-11, F5: a toast covered both for its 5 s). From md up, 16 under the top as before.
+ * The 65 is PHONE_BAND + 8 (a class must be a literal for Tailwind to see it); the flag-on test holds them together.
+ */
 const NEXT_CONTAINER =
-  "fixed right-4 top-[calc(env(safe-area-inset-top)+16px)] z-[var(--z-toast)] flex w-[380px] max-w-[calc(100vw-2rem)] flex-col gap-3";
+  "fixed right-4 top-[calc(env(safe-area-inset-top)+65px)] md:top-[calc(env(safe-area-inset-top)+16px)] z-[var(--z-toast)] flex w-[380px] max-w-[calc(100vw-2rem)] flex-col gap-3";
 
 // ============================================
 // Context

@@ -19,11 +19,14 @@
  *   Test; a video of theirs failed and waits for Try again);
  * - a held Test goes after the first, in a chat of its own, whenever the first is out (this page or an earlier one);
  * - leaves the buyer's open chat (the active-thread cookie) as it was after each of its runs;
+ * - says "Your first result is in" (View opens it) only for a result this tab saw arrive, and only when the buyer is
+ *   not on Home as it lands (design pass 2026-12-11, F5: on Home the card turns into the result, which says it), once
+ *   per result; no trial toast and no ready toast (the status line and the ring say both);
  * - asks for the confirm code once; says one toast at a time; counts the part's events.
  */
 import * as React from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { useToast } from "@/components/ui/toast";
 import { FirstTestError, latestPostUrl, runFirstTest, type FirstTestInput } from "@/lib/funnel-next/first-test";
@@ -47,6 +50,7 @@ import { usePlanLanded } from "@/lib/paywall/use-plan-landed";
 import { resultHref } from "@/lib/result/href";
 import { clearActiveThreadCookie, getActiveThreadCookie, setActiveThreadCookie } from "@/lib/threads/active-thread-cookie";
 import { validateVideoFile } from "@/lib/video-file";
+import { useShellStore } from "@/stores/shell-store";
 
 import { notePaidReturn, useFirstRunRead } from "./use-first-run-read";
 
@@ -177,12 +181,18 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
   const userId = (v3 && query.data?.userId) || null;
   const confirm = (v3 && query.data?.confirm) || null;
   const router = useRouter();
+  // Home with its first run in view: /home with no chat open in it (the shell's own reading, `next-shell.tsx`).
+  const pathname = usePathname();
+  const threadOpen = useShellStore((s) => s.threadOpen);
+  const onHome = pathname === "/home" && !threadOpen;
   const { toast, dismissAll } = useToast();
   const [local, setLocal] = useState<FirstRunLocal>(NO_LOCAL);
   const [sheetOpen, setSheetOpen] = useState(false);
   /** This tab's first Test is on its way (one at a time). */
   const running = useRef(false);
   const claimAsked = useRef(false);
+  /** This tab read the first Test before its result was in (or started it): a result it reads now arrived here. */
+  const sawPending = useRef(false);
   /** An upload first Test that went out and got no answer (`unknown`): Try again plays it again (a cache hit). */
   const unanswered = useRef<FirstTestInput | null>(null);
   /** The latest read and user, for a decision taken after an await. */
@@ -244,30 +254,14 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
     [toast, dismissAll],
   );
 
-  // Events and the trial toast, once per tab.
+  // The part's events, once per tab. No toast for the trial (design pass 2026-12-11, F5): the status line says it
+  // starts, then builds; Whop sends the receipt.
   useEffect(() => {
     if (!fr) return;
     const tab = browserStorage("session");
     if (once(tab, "attila.firstRun.seen")) trackStep("home_first_run", { goal: fr.goal, noAccount: fr.noAccount });
-    if (fr.plan && paidReturn && once(tab, "attila.firstRun.trial")) {
-      trackStep("trial_ready");
-      say({ variant: "success", title: W.toast.trial });
-    }
-  }, [fr, paidReturn, say]);
-
-  // "Your simulated audience is ready · View", once per build in this browser.
-  const readyBuild = fr && isReady(fr) ? fr.build!.id : null;
-  useEffect(() => {
-    if (!readyBuild || !once(browserStorage("local"), `attila.firstRun.ready.${readyBuild}`)) return;
-    say({ variant: "default", title: W.toast.ready, action: { label: W.toast.view, onClick: () => setSheetOpen(true) } });
-  }, [readyBuild, say]);
-
-  // "Your first result is in", once per result.
-  const resultId = fr?.test.status === "done" ? fr.test.resultId : null;
-  useEffect(() => {
-    if (!resultId || !once(browserStorage("local"), `attila.firstRun.result.${resultId}`)) return;
-    say({ variant: "success", title: W.toast.result });
-  }, [resultId, say]);
+    if (fr.plan && paidReturn && once(tab, "attila.firstRun.trial")) trackStep("trial_ready");
+  }, [fr, paidReturn]);
 
   // The confirm code, asked once (spec "Confirming the email", 1).
   useEffect(() => {
@@ -344,6 +338,7 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
           refresh();
           return;
         }
+        sawPending.current = true;
         trackStep("first_test_sent");
         refresh();
         try {
@@ -460,6 +455,20 @@ export function FirstRunProvider({ children }: { children: React.ReactNode }): R
     setSheetOpen(false);
     router.push(resultHref(id));
   }, [fr, router]);
+
+  // "Your first result is in · View", once per result in this browser, and only for a result this tab saw arrive, off
+  // Home: on Home the card turns into the result, which says it. One already in at this tab's first read did not
+  // arrive here: Home's card (or the result) says it, and the read can come while the shell still takes /home for a
+  // chat (`threadOpen` while the composer rehydrates). Either way it is spent: a later page does not say it either.
+  const resultId = fr?.test.status === "done" ? fr.test.resultId : null;
+  useEffect(() => {
+    if (fr && !resultId) sawPending.current = true;
+  }, [fr, resultId]);
+  useEffect(() => {
+    if (!resultId || !once(browserStorage("local"), `attila.firstRun.result.${resultId}`)) return;
+    if (!sawPending.current || onHome) return;
+    say({ variant: "success", title: W.toast.result, action: { label: W.toast.view, onClick: openResult } });
+  }, [resultId, onHome, openResult, say]);
 
   const value = useMemo<FirstRun>(
     () => ({

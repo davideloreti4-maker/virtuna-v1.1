@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { startSupabaseStub, stubSessionCookie, SUPABASE_STUB_PORT, type SupabaseStub } from "./supabase-stub";
 
@@ -206,6 +206,51 @@ async function phoneFits(page: Page, whole?: string) {
   return m;
 }
 
+/**
+ * The phone's skills card is whole or not drawn, never cut at its foot (owner's open item, 375×667): drawn, its last
+ * row ends inside the card (the card clips what does not fit: its own box would end above the field even when cut),
+ * inside the page's box and above the field. Says which it was.
+ */
+async function skillsWholeOrGone(page: Page): Promise<"whole" | "gone"> {
+  const m = await page.evaluate(() => {
+    const card = document.querySelector<HTMLElement>('[data-part="skill-guide"]');
+    if (!card || card.getClientRects().length === 0) return null;
+    const rows = card.querySelectorAll("li");
+    const last = (rows[rows.length - 1] ?? card).getBoundingClientRect();
+    return {
+      last: last.bottom,
+      card: card.getBoundingClientRect().bottom,
+      page: document.querySelector('[data-part="page"]')!.getBoundingClientRect().bottom,
+      field: document.querySelector('[data-part="dock"] > div')!.getBoundingClientRect().top,
+    };
+  });
+  if (m === null) return "gone";
+  expect(m.last, "the skills card's last row is cut by the card").toBeLessThanOrEqual(m.card + 0.5);
+  expect(m.last, "the skills card's last row is past the page's foot").toBeLessThanOrEqual(m.page + 0.5);
+  expect(m.last, "the skills card's last row is under the field").toBeLessThanOrEqual(m.field + 0.5);
+  return "whole";
+}
+
+/** Each line of the pending first-Test card (its head, its subject, its line) on one line: none wraps. */
+async function cardLinesOneEach(page: Page) {
+  const heights = await page
+    .locator('section[data-first-test="pending"] [role="status"] > span')
+    .evaluateAll((spans) => spans.map((s) => s.getBoundingClientRect().height));
+  expect(heights).toHaveLength(3);
+  // One line is 18 (13 / 18) or 21 (the subject); two would be 36 or more.
+  for (const h of heights) expect(h, "a line of the first-Test card wraps").toBeLessThan(30);
+}
+
+/**
+ * The sheet's buttons: `main` and the sheet's own Close, nothing else. By name, not by text: the phone's Close is the
+ * bar's glass ✕ (named, no text; the Claude app's sheet, #743), the desk's a keyboard-only "Close".
+ */
+async function sheetButtons(sheet: Locator, main: string) {
+  await expect(sheet.getByRole("button")).toHaveCount(2);
+  await expect(sheet.getByRole("button", { name: main, exact: true })).toHaveCount(1);
+  await expect(sheet.getByRole("button", { name: "Close", exact: true })).toHaveCount(1);
+}
+
 function fresh(): State {
   let release = () => {};
   const analyzeGate = new Promise<void>((ok) => (release = ok));
@@ -244,8 +289,11 @@ for (const v of VIEWPORTS) {
       await shot(page, `${v.name}-1-starting`);
 
       state.stage = "queued";
-      await expect(page.getByText("Trial started · $1 paid")).toBeVisible({ timeout: 30_000 });
-      await expect(status).toHaveText("Building your audience");
+      await expect(status).toHaveText("Building your audience", { timeout: 30_000 });
+      // No trial toast (design pass 2026-12-11, F5): the status line says it; Whop sends the receipt.
+      await expect(page.getByText("Trial started · $1 paid")).toHaveCount(0);
+      // No upload row before the first result is in (F8): the field's + takes a video.
+      await expect(page.getByRole("button", { name: /Test a video you haven't posted/ })).toHaveCount(0);
 
       state.stage = "read4";
       await expect(status).toHaveText("Building your audience · 4 videos read", { timeout: 10_000 });
@@ -253,6 +301,21 @@ for (const v of VIEWPORTS) {
       if (v.name === "desktop") await expect(page.locator("[data-first-run-nav]")).toContainText("Building");
       if (v.name === "phone") await phoneFits(page);
       await shot(page, `${v.name}-2-building`);
+
+      // The build sheet while it builds (F6): the ring with the face, the step it is on and its count, how long.
+      await status.click();
+      const building = page.getByRole("dialog");
+      await expect(building.getByRole("heading", { name: "Building your audience", exact: true })).toBeVisible();
+      await expect(building.locator("[data-building-ring]")).toHaveAttribute("data-lit", "3");
+      await expect(building.getByText("Watching your videos", { exact: true })).toBeVisible();
+      await expect(building.getByText("Step 2 of 3 · 4 videos read", { exact: true })).toBeVisible();
+      await expect(building.getByText("About two minutes. It keeps going if you close Attila. We'll email you when it's ready.")).toBeVisible();
+      await expect(building.locator("[data-step]")).toHaveCount(0);
+      await expect(building.locator("[data-evidence]")).toHaveCount(0);
+      await sheetButtons(building, "Look around");
+      await shot(page, `${v.name}-2b-building-sheet`);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
 
       // A reload mid-build keeps the ring and the count (the server holds them).
       await page.reload();
@@ -266,7 +329,6 @@ for (const v of VIEWPORTS) {
       expect(state.analyze, "no Test while the audience builds").toHaveLength(0);
 
       state.stage = "ready";
-      await expect(page.getByText("Your simulated audience is ready")).toBeVisible({ timeout: 10_000 });
       // The provider claims the first Test, pins a thread to the audience, then plays the latest post (held here).
       await expect.poll(() => state.analyze.length, { timeout: 10_000 }).toBe(1);
       expect(state.posts.map((p) => p.action)).toContain("test_started");
@@ -275,6 +337,9 @@ for (const v of VIEWPORTS) {
       await expect(page.getByText("Playing it to your simulated audience").first()).toBeVisible({ timeout: 15_000 });
       await expect(status).toHaveText("Your 1,000 simulated viewers are ready");
       await expect(page.locator("[data-first-run-face]").first()).toHaveAttribute("data-first-run-face", "10");
+      // No ready toast (F5): the first Test starts by itself; the ring and the status line say it.
+      await expect(page.getByText("Your simulated audience is ready")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /Test a video you haven't posted/ })).toHaveCount(0);
       if (v.name === "phone") await phoneFits(page);
       await shot(page, `${v.name}-3-playing`);
 
@@ -285,14 +350,29 @@ for (const v of VIEWPORTS) {
       await expect(page.getByText("20%", { exact: true })).toBeVisible();
       await expect(page.getByText("604", { exact: true })).toBeVisible();
       await expect(page.getByText("views so far", { exact: true })).toBeVisible();
-      await expect(page.getByText("Your first result is in", { exact: true })).toBeVisible();
-      if (v.name === "phone") await phoneFits(page);
+      // On Home the card turns into the result, which says it: no toast (F5).
+      await expect(page.getByText("Your first result is in", { exact: true })).toHaveCount(0);
+      // The upload row, now the first result is in (F8).
+      await expect(page.getByRole("button", { name: /Test a video you haven't posted/ })).toContainText("Play it to your 1,000 simulated viewers");
+      if (v.name === "phone") {
+        await phoneFits(page);
+        expect(await skillsWholeOrGone(page), "the skills card at 390×844").toBe("whole");
+      }
       await shot(page, `${v.name}-4-result`);
+      // Still none after the shot (it arrived while on Home).
+      await expect(page.getByText("Your first result is in", { exact: true })).toHaveCount(0);
 
       await status.click();
-      await expect(page.getByRole("heading", { name: "Your audience is ready", exact: true })).toBeVisible();
-      await expect(page.getByText("Your first result is in. It's on Home.")).toBeVisible();
-      await expect(page.getByRole("button", { name: "See your first result" })).toBeVisible();
+      const ready = page.getByRole("dialog");
+      await expect(ready.getByRole("heading", { name: "Your audience is ready", exact: true })).toBeVisible();
+      // The ring full with the face in it (as while building); the figure under it, in the step name's place.
+      await expect(ready.locator("[data-building-ring]")).toHaveAttribute("data-lit", "10");
+      await expect(ready.locator("[data-building-ring]")).toHaveText("S");
+      await expect(ready.getByText("1,000 simulated viewers", { exact: true })).toBeVisible();
+      // What it was built from; the result is said once, by the button.
+      await expect(ready.getByText("Built from 12 of your videos.", { exact: true })).toBeVisible();
+      await expect(ready.getByText(/result is in/)).toHaveCount(0);
+      await sheetButtons(ready, "See your first result");
       await shot(page, `${v.name}-5-sheet`);
       await page.keyboard.press("Escape");
       await expect(page.getByRole("heading", { name: "Your audience is ready", exact: true })).toBeHidden();
@@ -332,7 +412,10 @@ for (const v of VIEWPORTS) {
       await page.goto("/home?funnel=paid");
       await expect(page.locator("[data-first-run-status]")).toHaveText("Add your niche to build your audience");
       await expect(page.getByLabel("What's your niche?")).toBeVisible();
-      if (v.name === "phone") await phoneFits(page);
+      if (v.name === "phone") {
+        await phoneFits(page, "form[data-first-run-task]");
+        await skillsWholeOrGone(page);
+      }
       await shot(page, `${v.name}-7-niche`);
 
       // "Add your account instead": part 1's account step, compact, inside the card: its label names it, no second h1;
@@ -343,7 +426,10 @@ for (const v of VIEWPORTS) {
       await expect(account.getByText("What's your account?", { exact: true })).toBeVisible();
       await expect(account.getByLabel("Your @")).toBeVisible();
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-      if (v.name === "phone") await phoneFits(page, "section[data-first-run-account]");
+      if (v.name === "phone") {
+        await phoneFits(page, "section[data-first-run-account]");
+        await skillsWholeOrGone(page);
+      }
       await shot(page, `${v.name}-10-account-step`);
       await account.getByRole("button", { name: "I don't have an account yet" }).click();
       await expect(page.locator("section[data-first-run-account]")).toHaveCount(0);
@@ -357,20 +443,25 @@ for (const v of VIEWPORTS) {
       await expect(page.getByText("Add one to test it on them")).toBeVisible();
       state.stage = "ready";
       await expect(page.locator("[data-first-run-status]")).toHaveText("Your 1,000 simulated viewers are ready", { timeout: 10_000 });
-      await expect(page.getByText("Your simulated audience is ready")).toBeVisible();
+      await expect(page.getByText("Your simulated audience is ready")).toHaveCount(0);
       await expect(page.getByText("Your first video")).toBeVisible();
       await expect(page.getByText("Add one to test it on them")).toBeVisible();
       await expect(page.getByRole("button", { name: "Choose a video" })).toBeVisible();
       // No video yet: nothing is claimed or played.
       expect(state.analyze).toHaveLength(0);
       expect(state.posts.map((p) => p.action)).not.toContain("test_started");
-      if (v.name === "phone") await phoneFits(page);
+      if (v.name === "phone") {
+        await phoneFits(page);
+        // "Choose a video" stands under the words, full width: no line of the card wraps beside it.
+        await cardLinesOneEach(page);
+        expect(await skillsWholeOrGone(page)).toBe("whole");
+      }
       await shot(page, `${v.name}-8-first-video`);
       expect(log.pageErrors, "uncaught exceptions").toEqual([]);
       expect(state.offsite, "requests to another origin").toEqual([]);
     });
 
-    test("a stopped build: the problem card, and the sheet is its status and Done", async ({ page }) => {
+    test("a stopped build: the problem card, the face all pale, and the sheet is a short title, its reason and Done", async ({ page }) => {
       const state: State = { ...fresh(), stage: "thin" };
       const log = watch(page);
       await stub(page, state);
@@ -383,16 +474,18 @@ for (const v of VIEWPORTS) {
       await expect(page.locator("section[data-first-run-problem=thin]")).toBeVisible();
       await expect(page.getByRole("button", { name: "Use a different @" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Describe your niche instead" })).toBeVisible();
+      // A stopped build lights no arc (owner's open item): all pale, not the step it got to.
+      await expect(page.locator("[data-first-run-face]").first()).toHaveAttribute("data-first-run-face", "0");
       if (v.name === "phone") await phoneFits(page);
 
       await status.click();
       const sheet = page.getByRole("dialog");
-      await expect(sheet.getByRole("heading", { name: thin, exact: true })).toBeVisible();
-      // No promise: no ring, no steps, no line; one Done (beside the sheet's keyboard-only Close, as every sheet has).
+      await expect(sheet.getByRole("heading", { name: "We couldn't read @meals.with.sierra", exact: true })).toBeVisible();
+      await expect(sheet.getByText("It may be private or have no posts yet.", { exact: true })).toBeVisible();
+      // No promise: no ring, no steps; one Done (beside the sheet's keyboard-only Close, as every sheet has).
       await expect(sheet.locator("[data-building-ring]")).toHaveCount(0);
       await expect(sheet.locator("[data-step]")).toHaveCount(0);
-      await expect(sheet.getByRole("button", { name: "Done", exact: true })).toHaveCount(1);
-      expect(await sheet.getByRole("button").allInnerTexts()).toEqual(["Done", "Close"]);
+      await sheetButtons(sheet, "Done");
       await shot(page, `${v.name}-9-stopped-sheet`);
       // The sheet drops a click in its first 320 ms (`SETTLE_MS`, answer-sheet.tsx): Done is pressed after it.
       await page.waitForTimeout(400);
@@ -400,6 +493,40 @@ for (const v of VIEWPORTS) {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       // Nothing was sent for it.
       expect(state.posts).toEqual([]);
+      expect(log.pageErrors, "uncaught exceptions").toEqual([]);
+      expect(state.offsite, "requests to another origin").toEqual([]);
+    });
+
+    test("the first result lands off Home: one toast under the top bar, View opens it", async ({ page }) => {
+      // The first Test plays in another tab (or from before a reload) as the buyer opens Library; its result lands there.
+      const state: State = { ...fresh(), stage: "running" };
+      const log = watch(page);
+      await stub(page, state);
+      await page.goto("/?funnel=v3");
+      // This tab reads the Test playing first (a result already in at the first read did not arrive here: no toast).
+      const firstRead = page.waitForResponse((r) => r.url().includes("/api/funnel/first-run") && r.request().method() === "GET");
+      await page.goto("/library");
+      await firstRead;
+      const toast = page.getByRole("alert").filter({ hasText: "Your first result is in" });
+      state.resultId = RESULT_ID;
+      state.stage = "result";
+      // The read asks every 10 s while the Test plays.
+      await expect(toast).toBeVisible({ timeout: 20_000 });
+      // On a phone the stack stands 8 under the top bar's band, never over Menu and New chat (F5).
+      const box = await page.locator('[aria-label="Notifications"]').boundingBox();
+      if (v.name === "phone") {
+        const band = await page.locator('[data-part="band"]').first().boundingBox();
+        expect(band, "the top bar's band").not.toBeNull();
+        expect(box!.y, "the toast is under the top bar").toBeGreaterThanOrEqual(band!.y + band!.height + 8 - 0.5);
+      } else {
+        expect(box!.y).toBe(16);
+      }
+      await shot(page, `${v.name}-11-result-toast-off-home`);
+      await toast.getByRole("button", { name: "View", exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/simulation/${RESULT_ID}$`));
+      await expect.poll(() => state.posts.map((p) => p.action)).toContain("result_seen");
+      // Nothing ran here: the Test was another tab's.
+      expect(state.analyze).toHaveLength(0);
       expect(log.pageErrors, "uncaught exceptions").toEqual([]);
       expect(state.offsite, "requests to another origin").toEqual([]);
     });
@@ -416,8 +543,9 @@ for (const v of VIEWPORTS) {
       await page.goto("/?funnel=v3");
       await page.goto("/home?funnel=paid");
       await expect(page.locator("[data-first-run-status]")).toHaveText("Building your audience · 4 videos read");
+      // No upload row before the first result is in (F8): the field takes the video.
       const uploadRow = page.getByRole("button", { name: /Test a video you haven't posted/ });
-      await expect(uploadRow).toContainText("Runs after your latest post");
+      await expect(uploadRow).toHaveCount(0);
 
       // Arm the Test skill, paste a link, send: held for the audience (no chat made, nothing run).
       await page.getByRole("button", { name: "Before you post" }).click();
@@ -428,7 +556,8 @@ for (const v of VIEWPORTS) {
       await expect(field).toHaveValue("");
       const held = await page.evaluate(() => JSON.parse(localStorage.getItem("attila.firstRun.held") ?? "null") as { test?: unknown; userId?: unknown } | null);
       expect(held).toMatchObject({ test: { kind: "link", url: HELD }, userId: "u-e2e" });
-      await expect(uploadRow).toContainText("Runs when your audience is ready");
+      // The field's own toast says where it went (the card's line says the same, so the toast is found by its role).
+      await expect(page.getByRole("alert").filter({ hasText: "Runs when your audience is ready" })).toBeVisible();
       expect(madeThreads, "no chat made for a held Test").toEqual([]);
       expect(state.analyze).toHaveLength(0);
 
@@ -443,11 +572,66 @@ for (const v of VIEWPORTS) {
       await expect(page.getByText("Your video's result is in")).toBeVisible({ timeout: 10_000 });
       await expect(page.getByRole("button", { name: "Library" })).toBeVisible();
       expect(await page.evaluate(() => localStorage.getItem("attila.firstRun.held"))).toBeNull();
+      // The first result in: the row is there for the next one.
+      await expect(uploadRow).toContainText("Play it to your 1,000 simulated viewers");
       expect(log.pageErrors, "uncaught exceptions").toEqual([]);
       expect(state.offsite, "requests to another origin").toEqual([]);
     });
   });
 }
+
+test.describe("a small phone (375×667)", () => {
+  test.use({ viewport: { width: 375, height: 667 } });
+
+  test("the result, the niche, the account step, the building: the skills card whole or left out, never cut", async ({ page }) => {
+    test.setTimeout(90_000);
+    // The result first (the first Test ran before this page): nothing plays here.
+    const state: State = { ...fresh(), stage: "result", resultId: RESULT_ID };
+    const log = watch(page);
+    await stub(page, state);
+    await page.goto("/?funnel=v3");
+    await page.goto("/home?funnel=paid");
+    const status = page.locator("[data-first-run-status]");
+    const said: Record<string, "whole" | "gone"> = {};
+
+    await expect(page.getByText("A third leave by 0:03.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Open", exact: true })).toBeVisible();
+    await phoneFits(page);
+    said.result = await skillsWholeOrGone(page);
+    await shot(page, "small-1-result");
+    // Already in at this tab's first read: no toast on Home (the card says it), not even while the shell rehydrates.
+    await expect(page.getByText("Your first result is in", { exact: true })).toHaveCount(0);
+
+    // The building state (the account read, 4 videos in).
+    state.stage = "read4";
+    await page.reload();
+    await expect(status).toHaveText("Building your audience · 4 videos read", { timeout: 10_000 });
+    await phoneFits(page);
+    said.building = await skillsWholeOrGone(page);
+    await shot(page, "small-4-building");
+
+    // No account: the niche card, then the account step inline.
+    state.noAccount = true;
+    state.stage = "niche";
+    await page.reload();
+    await expect(status).toHaveText("Add your niche to build your audience", { timeout: 10_000 });
+    await expect(page.getByLabel("What's your niche?")).toBeVisible();
+    await phoneFits(page, "form[data-first-run-task]");
+    said.niche = await skillsWholeOrGone(page);
+    await shot(page, "small-2-niche");
+
+    await page.getByRole("button", { name: "Add your account instead" }).click();
+    await expect(page.locator("section[data-first-run-account]")).toBeVisible();
+    await phoneFits(page, "section[data-first-run-account]");
+    said.account = await skillsWholeOrGone(page);
+    await shot(page, "small-3-account-step");
+
+    console.log("[375×667] the skills card:", JSON.stringify(said));
+    expect(state.analyze, "nothing played").toHaveLength(0);
+    expect(log.pageErrors, "uncaught exceptions").toEqual([]);
+    expect(state.offsite, "requests to another origin").toEqual([]);
+  });
+});
 
 test.describe("a second tab", () => {
   test.use({ viewport: VIEWPORTS[1].viewport });

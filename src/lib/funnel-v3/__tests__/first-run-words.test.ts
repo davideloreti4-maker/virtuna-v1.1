@@ -48,19 +48,33 @@ describe("FIRST_RUN_WORDS", () => {
     expect(W.card.waits).toBe("Runs when your audience is ready");
     expect(W.card.playing).toBe("Playing it to your simulated audience");
     expect(W.upload.title).toBe("Test a video you haven't posted");
-    expect(W.upload.afterLatest).toBe("Runs after your latest post");
     expect(W.upload.ready).toBe("Play it to your 1,000 simulated viewers");
-    expect(W.toast.trial).toBe("Trial started · $1 paid");
-    expect(W.toast.ready).toBe("Your simulated audience is ready");
     expect(W.toast.result).toBe("Your first result is in");
-    // The spec's one line, in two keys: the mail promise is said only to a buyer with an address (first-run-state).
-    expect(W.sheet.background).toBe("It keeps building in the background, even if you close Attila.");
-    expect(W.sheet.mailWhenReady).toBe("We'll email you when it's ready.");
-    expect(`${W.sheet.background} ${W.sheet.mailWhenReady}`).toBe("It keeps building in the background, even if you close Attila. We'll email you when it's ready.");
     expect(W.niche.placeholder).toBe("e.g. busy parents who meal-prep");
     expect(W.confirm.line).toBe("Confirm your email to keep your account");
     expect(W.mail.built("sierra")).toBe("1,000 simulated viewers, built from @sierra's videos.");
     expect(W.mail.otherDevice).toBe("On another device? Use the button in our 'Confirm your email' message to sign in there.");
+  });
+
+  it("the build sheet's lines (design pass 2026-12-11, F6), word for word", () => {
+    expect(W.sheet.building).toBe("Building your audience");
+    expect(W.sheet.ready).toBe("Your audience is ready");
+    expect(`${W.sheet.step(2, 3)} · ${W.sheet.read(12)}`).toBe("Step 2 of 3 · 12 videos read");
+    expect([W.sheet.read(1), W.sheet.read(1200)]).toEqual(["1 video read", "1,200 videos read"]);
+    // The spec's line, in two keys: the mail promise is said only to a buyer with an address (first-run-state).
+    expect(`${W.sheet.background} ${W.sheet.mailWhenReady}`).toBe("About two minutes. It keeps going if you close Attila. We'll email you when it's ready.");
+    expect([W.sheet.builtFrom(12), W.sheet.builtFromNiche]).toEqual(["Built from 12 of your videos.", "Built from your niche."]);
+    expect(W.sheet.builtFrom(1200)).toBe("Built from 1,200 of your videos.");
+    // Stopped: a short title, the reason under it.
+    expect([W.sheet.thinTitle("sierra"), W.sheet.thinLine]).toEqual(["We couldn't read @sierra", "It may be private or have no posts yet."]);
+    expect(W.sheet.thinTitle(null)).toBe("We couldn't read your account");
+    expect([W.sheet.nicheThinTitle, W.sheet.nicheThinLine]).toEqual(["Not enough videos for that niche", "Try other words."]);
+    expect([W.sheet.failedTitle, W.sheet.failedLine]).toEqual(["Something went wrong", "That's on our side. Try again."]);
+    expect(W.sheet.trialTitle).toBe("Starting your trial");
+  });
+
+  it("no em dash in any line, and no arrow (a button never carries one)", () => {
+    for (const s of leaves(W)) expect(s, s).not.toMatch(/[—–→←]/);
   });
 
   it("the rest of the spec's lines, word for word (split where the spec joins two with ' · ')", () => {
@@ -75,9 +89,10 @@ describe("FIRST_RUN_WORDS", () => {
     expect([W.niche.title, W.niche.submit, W.niche.account]).toEqual(["What's your niche?", "Build my audience", "Add your account instead"]);
     expect(W.toast.view).toBe("View");
     expect(W.toast.held).toBe("Runs when your audience is ready");
-    expect(`${W.sheet.viewers} ${W.sheet.viewersWord}`).toBe("1,000 simulated viewers");
-    expect([W.sheet.lookAround, W.sheet.playing, W.sheet.done]).toEqual(["Look around", "Your latest post is playing to them now.", "Done"]);
-    expect([W.sheet.resultIn, W.sheet.seeResult]).toEqual(["Your first result is in. It's on Home.", "See your first result"]);
+    expect(W.sheet.viewers).toBe("1,000 simulated viewers");
+    // The first sentence of TestingCard's lines: "Choose a video" stands right under them (design pass 2026-12-11).
+    expect([W.card.untestable, W.card.noLatest]).toEqual(["We couldn't test your latest post.", "We couldn't find your latest post."]);
+    expect([W.sheet.lookAround, W.sheet.playing, W.sheet.done, W.sheet.seeResult]).toEqual(["Look around", "Your latest post is playing to them now.", "Done", "See your first result"]);
     expect(W.sidebar.building).toBe("Building");
     expect(W.confirm.action).toBe("Enter code");
     expect(W.confirm.taken).toBe("This email has an account. Sign in to move your trial there.");

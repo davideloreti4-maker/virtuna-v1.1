@@ -57,10 +57,12 @@ export function testsUpload(fr: FirstRunData, local: FirstRunLocal): boolean {
 /** The ring's wedges by steps done (`audience-next/build-state.ts`'s rule: 0, 3, 7, 10). */
 export const WEDGES_BY_STEP = [0, 3, 7, 10] as const;
 
+/** The face's lit arcs. A build that stopped (thin, failed) lights none: all pale, not the steps it got to. */
 export function litOf(fr: FirstRunData): number {
-  if (!fr.build) return 0;
-  if (fr.build.status === "done") return 10;
-  return WEDGES_BY_STEP[Math.max(0, Math.min(3, fr.build.step))]!;
+  const b = fr.build;
+  if (!b || b.status === "thin" || b.status === "failed") return 0;
+  if (b.status === "done") return 10;
+  return WEDGES_BY_STEP[Math.max(0, Math.min(3, b.step))]!;
 }
 
 export interface StatusView {
@@ -161,76 +163,102 @@ export interface UploadRowView {
   busy: boolean;
 }
 
-/** The row under the card ("Test a video you haven't posted"); null when the card itself takes the video. */
+/**
+ * The row under the card ("Test a video you haven't posted"): only once the first result is in (design pass
+ * 2026-12-11, F8: before that it is a second promise beside the first; the field's + takes a video at any time, and the
+ * provider holds it). Null before, and whenever the card itself takes the video. A video held then goes at once (the
+ * provider sends it as soon as the first Test is out): it reads as playing.
+ */
 export function uploadRowOf(fr: FirstRunData, local: FirstRunLocal): UploadRowView | null {
   if (testsUpload(fr, local)) return null;
-  if (local.extraRunning) return { line: W.upload.playing, busy: true };
-  if (local.held) return { line: isReady(fr) ? W.upload.afterLatest : W.upload.waits, busy: false };
-  return { line: isReady(fr) && firstTestSent(fr) ? W.upload.ready : W.upload.afterLatest, busy: false };
+  if (fr.test.status !== "done" || !fr.test.resultId) return null;
+  if (local.extraRunning || local.held) return { line: W.upload.playing, busy: true };
+  return { line: W.upload.ready, busy: false };
 }
 
 export interface SheetView {
   title: string;
-  /** Nothing builds (no build yet, a thin build, a failed one not retried): the sheet is its title and Done. */
+  /** Nothing builds (before the plan, before a niche, a thin build, a failed one): the title, its reason, Done. */
   stopped: boolean;
-  ready: boolean;
   lit: number;
-  steps: Array<{ name: string; at: "done" | "now" | "next" }>;
-  line: string;
+  /**
+   * Under the ring (the face in it), building and ready alike: a bold line and a quiet one under it. Building: the step
+   * it is on and "Step 2 of 3 · 12 videos read". Ready: "1,000 simulated viewers" and what it was built from, then the
+   * first Test's state while it is on its way.
+   */
+  caption: { name: string; detail: string } | null;
+  /** Building: how long, and that it goes on (the mail sentence only for a buyer with an address). Stopped: the reason,
+   *  under the title. Ready: none (the caption says it all). */
+  line: string | null;
   button: { label: string; action: "close" | "result" };
-  evidence: { count: number; covers: string[] } | null;
 }
 
+const CLOSE_DONE = { label: W.sheet.done, action: "close" } as const;
+
+const stoppedSheet = (title: string, line: string): SheetView => ({ title, stopped: true, lit: 0, caption: null, line, button: CLOSE_DONE });
+
 /**
- * The build sheet. `local` (this tab's knowledge) says whether the first Test plays the latest post or a video of
+ * The build sheet (design pass 2026-12-11, F6): one progress, the step, how long; no checklist, no evidence card (the
+ * count is in the words). `local` (this tab's knowledge) says whether the first Test plays the latest post or a video of
  * theirs while it runs: the read names the subject only once the result is in.
  *
- * While it builds, the line promises the ready mail only to a buyer with an address to send it to (`email.address`).
- *
- * When nothing builds (no build yet: before the plan lands or before a niche is given; a thin build; a failed one not
- * retried, which gets no retry and no mail) the sheet makes no promise (`stopped`): the status line is its title, then
- * the close button only; no ring, no steps.
+ * - Building (an account buyer's build before its row lands too: the status line says it builds): the step it is on
+ *   and "Step N of M", with the videos read for an account; "About two minutes", the mail promised only to a buyer
+ *   with an address (`email.address`); Look around.
+ * - Ready: as building, the ring (full) with the face in it, then "1,000 simulated viewers" and under it what it was
+ *   built from, then the first Test's state only while it is on its way (or a niche buyer's next step, or that it did
+ *   not finish); "See your first result" once it is in, else Done. The result itself is not said in the words: the
+ *   title, the line and the button had said it three times.
+ * - Stopped (before the plan lands, before a niche is given, a thin build, a failed one: no retry, no mail): a short
+ *   title and the reason under it, Done; no ring. The fix is on Home's card, behind the sheet.
  */
 export function sheetOf(fr: FirstRunData, local: FirstRunLocal): SheetView {
   const b = fr.build;
+  if (!b && !fr.plan) return stoppedSheet(W.sheet.trialTitle, W.sheet.trialLine);
+  if (!b && fr.noAccount) return stoppedSheet(W.sheet.nicheTitle, W.sheet.nicheLine);
+  if (b?.status === "thin") {
+    return b.kind === "account"
+      ? stoppedSheet(W.sheet.thinTitle(b.handle ?? fr.handle), W.sheet.thinLine)
+      : stoppedSheet(W.sheet.nicheThinTitle, W.sheet.nicheThinLine);
+  }
+  if (b?.status === "failed") return stoppedSheet(W.sheet.failedTitle, W.sheet.failedLine);
+
   const described = fr.noAccount || b?.kind === "described";
-  const plan = described ? CALIBRATION_PLAN_DESCRIBED : CALIBRATION_PLAN;
-  const ready = isReady(fr);
-  const step = ready ? plan.length : (b?.step ?? 0);
-  const going = isBuilding(fr);
-  const stopped = !b || b.status === "thin" || (b.status === "failed" && !b.retrying);
+  const read = !described && b ? b.videosRead : 0;
+  if (!isReady(fr)) {
+    const plan = described ? CALIBRATION_PLAN_DESCRIBED : CALIBRATION_PLAN;
+    // `step` counts the steps done: the one it is on is the next (the last while it settles).
+    const at = Math.max(0, Math.min(plan.length - 1, b?.step ?? 0));
+    const count = W.sheet.step(at + 1, plan.length);
+    return {
+      title: W.sheet.building,
+      stopped: false,
+      lit: litOf(fr),
+      caption: { name: plan[at]!, detail: read > 0 ? `${count} · ${W.sheet.read(read)}` : count },
+      line: fr.email.address ? `${W.sheet.background} ${W.sheet.mailWhenReady}` : W.sheet.background,
+      button: { label: W.sheet.lookAround, action: "close" },
+    };
+  }
+
   const result = fr.test.status === "done" && fr.test.resultId !== null;
+  const built = described ? W.sheet.builtFromNiche : read > 0 ? W.sheet.builtFrom(read) : W.sheet.builtFromAccount;
   const upload = testsUpload(fr, local);
-  const line = stopped
-    ? statusOf(fr).text
-    : !ready
-      ? fr.email.address
-        ? `${W.sheet.background} ${W.sheet.mailWhenReady}`
-        : W.sheet.background
-      : result
-        ? W.sheet.resultIn
-        : testFailed(fr, local)
-          ? W.card.failed
-          : !upload
-            ? W.sheet.playing
-            : fr.test.status === "running"
-              ? W.card.playing
-              : W.sheet.readyNoAccount;
+  const after = result
+    ? null
+    : testFailed(fr, local)
+      ? W.card.failed
+      : !upload
+        ? W.sheet.playing
+        : fr.test.status === "running" || local.held
+          ? W.sheet.videoPlaying
+          : W.sheet.readyNoAccount;
   return {
-    title: stopped ? line : ready ? W.sheet.ready : W.sheet.building,
-    stopped,
-    ready,
+    title: W.sheet.ready,
+    stopped: false,
     lit: litOf(fr),
-    steps: plan.map((name, i) => ({ name, at: i < step ? "done" : i === step && going ? "now" : "next" })),
-    line,
-    button: stopped
-      ? { label: W.sheet.done, action: "close" }
-      : !ready
-        ? { label: W.sheet.lookAround, action: "close" }
-        : result
-          ? { label: W.sheet.seeResult, action: "result" }
-          : { label: W.sheet.done, action: "close" },
-    evidence: !described && b && b.videosRead > 0 ? { count: b.videosRead, covers: b.coverUrl ? [b.coverUrl] : [] } : null,
+    caption: { name: W.sheet.viewers, detail: after ? `${built} ${after}` : built },
+    line: null,
+    button: result ? { label: W.sheet.seeResult, action: "result" } : CLOSE_DONE,
   };
 }
 

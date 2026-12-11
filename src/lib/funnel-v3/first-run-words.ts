@@ -40,15 +40,16 @@ export const FIRST_RUN_WORDS = {
     // TestingCard's words (FUNNEL_WORDS.testing / .upload), as the spec says.
     failed: "The Test didn't finish.",
     tryAgain: "Try again",
-    untestable: "We couldn't test your latest post. Upload a video instead.",
-    noLatest: "We couldn't find your latest post. Upload it here instead.",
+    /** The first sentence of TestingCard's lines: "Choose a video" stands right under it (design pass 2026-12-11), and
+     *  the whole sentence took three lines beside it on a 390 phone. */
+    untestable: "We couldn't test your latest post.",
+    noLatest: "We couldn't find your latest post.",
     choose: "Choose a video",
   },
   upload: {
+    /** Shown once the first result is in (design pass 2026-12-11, F8): before that it is a second promise. */
     title: "Test a video you haven't posted",
-    afterLatest: "Runs after your latest post",
     ready: "Play it to your 1,000 simulated viewers",
-    waits: "Runs when your audience is ready",
     playing: "Playing it to your simulated audience",
     /** Today's upload words (FUNNEL_WORDS.upload.failed). */
     failed: "The upload didn't finish. Try again.",
@@ -61,29 +62,51 @@ export const FIRST_RUN_WORDS = {
     submit: "Build my audience",
     account: "Add your account instead",
   },
+  /** The design pass of 2026-12-11 (F5): no trial toast, no ready toast; the result's only off Home, with View. */
   toast: {
-    trial: "Trial started · $1 paid",
-    ready: "Your simulated audience is ready",
-    view: "View",
     result: "Your first result is in",
+    view: "View",
     held: "Runs when your audience is ready",
     /** Not in the spec: a held video's Test finished (its result is in a chat of its own), and its Library action. */
     heldDone: "Your video's result is in",
     library: "Library",
   },
+  /** The build sheet as the design pass of 2026-12-11 (F6) draws it. */
   sheet: {
     building: "Building your audience",
     /** Not in the spec: the sheet's title once the audience is ready (the ready mail's subject). */
     ready: "Your audience is ready",
-    viewers: "1,000",
-    viewersWord: "simulated viewers",
-    /** The spec's background line is these two sentences; the second only for a buyer with an address to mail. */
-    background: "It keeps building in the background, even if you close Attila.",
+    /** Ready: the bold line under the ring (the face in it, as while it builds). */
+    viewers: "1,000 simulated viewers",
+    /** Under the step's name: "Step 2 of 3", then " · 12 videos read" for an account with videos read. */
+    step: (n: number, of: number) => `Step ${n} of ${of}`,
+    read: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "video" : "videos"} read`,
+    /** How long and that it goes on ("About two minutes", the app's own words for a build); the mail sentence only
+     *  for a buyer with an address to mail. */
+    background: "About two minutes. It keeps going if you close Attila.",
     mailWhenReady: "We'll email you when it's ready.",
+    /** Ready: what the audience was built from. */
+    builtFrom: (n: number) => `Built from ${n.toLocaleString("en-US")} of your videos.`,
+    /** Not in the spec: an account build that read no video. */
+    builtFromAccount: "Built from your account.",
+    builtFromNiche: "Built from your niche.",
+    /** Ready, after what it was built from: the first Test's state while it runs (or a niche buyer's next step). */
     playing: "Your latest post is playing to them now.",
+    /** Not in the spec: a video of theirs is the first Test and it plays. */
+    videoPlaying: "Your video is playing to them now.",
     /** Not in the spec: a buyer without an account, audience ready, no video yet. */
     readyNoAccount: "Add your first video on Home to play it to them.",
-    resultIn: "Your first result is in. It's on Home.",
+    /** Nothing builds: a short title and the reason under it (the fix is on Home's card, behind the sheet). */
+    trialTitle: "Starting your trial",
+    trialLine: "This usually takes a few seconds.",
+    nicheTitle: "Add your niche first",
+    nicheLine: "Your audience is built from it.",
+    thinTitle: (handle: string | null) => (handle ? `We couldn't read @${handle}` : "We couldn't read your account"),
+    thinLine: "It may be private or have no posts yet.",
+    nicheThinTitle: "Not enough videos for that niche",
+    nicheThinLine: "Try other words.",
+    failedTitle: "Something went wrong",
+    failedLine: "That's on our side. Try again.",
     lookAround: "Look around",
     done: "Done",
     seeResult: "See your first result",

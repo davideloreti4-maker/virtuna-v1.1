@@ -19,13 +19,15 @@ import { TenArcs } from "./ten-arcs";
  *   ▶ (cover)  Your first Test · More views          pending: the subject, the line; a spinner while it plays
  *              Your latest post
  *              Runs when your audience is ready
- *   ──────────────────────────────────────────
- *   (+) Test a video you haven't posted     ›        the upload row (none when the card itself takes the video)
+ *   [ Choose a video ]                               when the card takes a video of theirs: under the words, full width
  *
  *   Your first Test · More views          [Open]     the result: the ring (ink stayed, coral left), the sentence,
  *   (ring)  A third leave by 0:03.                   After posting's two tiles ("Attila said", "It got")
  *           Your latest post
  *   [ Attila said 20% watch to the end ] [ It got 604 views so far ]
+ *   ──────────────────────────────────────────
+ *   (+) Test a video you haven't posted     ›        the upload row: once the result is in (design pass 2026-12-11,
+ *                                                    F8); none when the card itself takes the video
  */
 
 const W = FIRST_RUN_WORDS;
@@ -40,6 +42,12 @@ const FIGURE = "mt-0.5 text-heading font-bold leading-7 tracking-[-0.03em] text-
  * `FIRST_RUN_PAGE`), as the carousel's `CAROUSEL_TIGHT` is on its own room.
  */
 const TILES_TIGHT = "[@container_first-run-page_(max-height:644.98px)]:hidden";
+/**
+ * Shorter still (a 375×667 phone: 538 of room; Safari's page on most iPhones: about 530), the upload row gives way
+ * too, so the skills card's foot is not cut: the head (68, 92 with the greeting on two lines), this card without its
+ * tiles (140) and the row (64), the skills card (256) need 552 to 576. The field's + still takes a video.
+ */
+const ROW_TIGHT = "[@container_first-run-page_(max-height:575.98px)]:hidden";
 /** The board's 16 / 21 at 600: the title role at the board's line. A first-run card's own label too. */
 export const FIRST_RUN_CARD_TITLE = "text-title font-semibold leading-[21px] text-foreground";
 
@@ -127,28 +135,32 @@ export function FirstTestCard({ card, upload, onOpen, onRetry, onPick }: FirstTe
           )}
         </div>
       ) : (
-        <div className="flex items-center gap-3 p-4">
-          <Cover src={card.cover} />
-          <span role="status" aria-live="polite" className="min-w-0 flex-1">
-            <span className={cn("block", LABEL)}>{card.head}</span>
-            <span className={cn("block", FIRST_RUN_CARD_TITLE)}>{card.title}</span>
-            <span className={cn("mt-px block", LABEL)}>{card.line}</span>
-          </span>
-          {card.running && <Spinner />}
-          {card.failed && (
-            <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-              {W.card.tryAgain}
-            </Button>
-          )}
+        <div className="p-4">
+          <div className="flex items-center gap-3">
+            <Cover src={card.cover} />
+            <span role="status" aria-live="polite" className="min-w-0 flex-1">
+              <span className={cn("block", LABEL)}>{card.head}</span>
+              <span className={cn("block", FIRST_RUN_CARD_TITLE)}>{card.title}</span>
+              <span className={cn("mt-px block", LABEL)}>{card.line}</span>
+            </span>
+            {card.running && <Spinner />}
+            {card.failed && (
+              <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+                {W.card.tryAgain}
+              </Button>
+            )}
+          </div>
+          {/* Under the words, full width, as the first run's other cards' buttons (the niche card, the problem card):
+              beside them it took the row and wrapped every line (a 390 phone, 2026-12-11). */}
           {card.picks && (
-            <Button type="button" variant="primary" size="sm" onClick={onPick}>
+            <Button type="button" variant="primary" size="lg" className="mt-3 w-full" onClick={onPick}>
               {W.card.choose}
             </Button>
           )}
         </div>
       )}
       {upload && (
-        <>
+        <div data-first-run-upload="" className={ROW_TIGHT}>
           <div aria-hidden className="ml-4 h-px bg-border" />
           <button
             type="button"
@@ -173,7 +185,7 @@ export function FirstTestCard({ card, upload, onOpen, onRetry, onPick }: FirstTe
               </svg>
             )}
           </button>
-        </>
+        </div>
       )}
     </section>
   );
@@ -181,7 +193,8 @@ export function FirstTestCard({ card, upload, onOpen, onRetry, onPick }: FirstTe
 
 /** The build could not read the account (thin): another @ or a niche; or it failed on our side: Try again. The status
  *  line under the greeting says which. A niche that found too little (`described`) leads with other words (the
- *  niche card), as its status line asks; an account that could not be read leads with another @. */
+ *  niche card), as its status line asks, then "Add your account instead" (the niche card's own words: they never gave
+ *  an @, so not "a different" one); an account that could not be read leads with another @. */
 export function ProblemCard({
   problem,
   described = false,
@@ -196,7 +209,7 @@ export function ProblemCard({
   onDescribe(): void;
   onRetry(): void;
 }): React.JSX.Element {
-  const otherHandle = { label: W.problem.otherHandle, onClick: onOtherHandle };
+  const otherHandle = { label: described ? W.niche.account : W.problem.otherHandle, onClick: onOtherHandle };
   const describe = { label: W.problem.describe, onClick: onDescribe };
   const [first, second] = described ? [describe, otherHandle] : [otherHandle, describe];
   return (
@@ -238,6 +251,8 @@ export function NicheCard({
   return (
     <form
       noValidate
+      // A task: on a phone too short for it and the skills card whole, Home leaves the skills card out (home-screen.tsx).
+      data-first-run-task="niche"
       className={cn(FIRST_RUN_CARD, "flex flex-col gap-3 p-4")}
       onSubmit={async (e) => {
         e.preventDefault();

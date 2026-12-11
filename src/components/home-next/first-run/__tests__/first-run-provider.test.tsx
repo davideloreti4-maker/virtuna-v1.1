@@ -1,9 +1,9 @@
 /** @vitest-environment happy-dom */
 /**
  * The first-run provider (spec part 2, D4 "the browser runs it"). Real: the provider, the read hook, the plan wait,
- * the view rules, runFirstTest, latestPostUrl, the held store, the claim, the events (`__funnelBuffer`). Stood in for:
- * the network (`fetch`, by address), the router, and Supabase's browser client (the claim's `updateUser`, the upload's
- * storage call).
+ * the view rules, runFirstTest, latestPostUrl, the held store, the claim, the events (`__funnelBuffer`), the toasts, the
+ * shell's store (whether a chat is open on Home). Stood in for: the network (`fetch`, by address), the router and its
+ * path, and Supabase's browser client (the claim's `updateUser`, the upload's storage call).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
@@ -15,6 +15,7 @@ import { PLAN_WAIT } from "@/lib/paywall/open";
 import { QUIET_MS } from "@/lib/paywall/use-plan-landed";
 import { resultHref } from "@/lib/result/href";
 import { clearActiveThreadCookie, getActiveThreadCookie, setActiveThreadCookie } from "@/lib/threads/active-thread-cookie";
+import { useShellStore } from "@/stores/shell-store";
 import { renderWithClient } from "@/test/render-with-client";
 
 const h = vi.hoisted(() => ({
@@ -35,8 +36,10 @@ const h = vi.hoisted(() => ({
   updateUser: vi.fn(async () => ({ data: { user: { id: "u1", new_email: "a@b.co" } }, error: null })),
   upload: vi.fn(async (..._args: unknown[]) => ({ error: null })),
   push: vi.fn(),
+  /** The page the buyer is on (`usePathname`). */
+  pathname: "/home",
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push, replace: vi.fn(), refresh: vi.fn() }), usePathname: () => h.pathname }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { updateUser: h.updateUser, getUser: async () => ({ data: { user: { id: "u1" } } }) },
@@ -150,6 +153,8 @@ beforeEach(() => {
   h.updateUser.mockClear();
   h.upload.mockClear();
   h.push.mockClear();
+  h.pathname = "/home";
+  useShellStore.setState({ threadOpen: false });
   __resetFunnel();
   vi.stubGlobal("fetch", fetchStub);
 });
@@ -211,7 +216,9 @@ describe("FirstRunProvider", () => {
     await waitFor(() => expect(h.calls.slice(doneAt + 1).some((c) => c.method === "GET" && c.url.startsWith("/api/funnel/first-run"))).toBe(true));
     await waitFor(() => expect(probe().test).toBe("done"));
     expect(firstRunHoldOn()).toBe(false);
-    expect(await screen.findByText("Your first result is in")).toBeTruthy();
+    // On Home the card turns into the result, which says it: no toast.
+    await settle();
+    expect(screen.queryByText("Your first result is in")).toBeNull();
     expect(steps()).toEqual(["home_first_run", "first_test_sent"]);
   });
 
@@ -353,32 +360,106 @@ describe("FirstRunProvider", () => {
     expect(h.updateUser).toHaveBeenCalledWith({ email: "a@b.co" });
   });
 
-  it("the first result in: one toast; opening it stamps it, counts it and goes to the result", async () => {
-    h.read = readOf({ test: { ...base.test, status: "done", subject: "latest", resultId: "r1", headline: "A third leave by 0:03.", completion: 20 } });
-    mount();
-    expect(await screen.findByText("Your first result is in")).toBeTruthy();
-    // One at a time: the ready toast of the same read gave way.
-    expect(screen.queryByText("Your simulated audience is ready")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "open" }));
-    expect(h.push).toHaveBeenCalledWith(resultHref("r1"));
-    await waitFor(() => expect(actions()).toEqual(["result_seen"]));
-    expect(steps()).toContain("first_result_seen");
+  describe("the toasts (design pass 2026-12-11, F5)", () => {
+    const result = { test: { ...base.test, status: "done" as const, subject: "latest" as const, resultId: "r1", headline: "A third leave by 0:03.", completion: 20 } };
+    const running = { test: { ...base.test, status: "running" as const } };
+    /** The first Test is out (another tab's, or before a reload) as this tab first reads; then its result lands. */
+    async function lands() {
+      await waitFor(() => expect(probe().test).toBe("running"));
+      h.read = readOf(result);
+      fireEvent.click(screen.getByRole("button", { name: "refresh" }));
+      await waitFor(() => expect(probe().test).toBe("done"));
+    }
+
+    it("the first result lands off Home: one toast; View stamps it, counts it and goes to the result", async () => {
+      h.pathname = "/library";
+      h.read = readOf(running);
+      mount();
+      await lands();
+      expect(await screen.findByText("Your first result is in")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "View" }));
+      expect(h.push).toHaveBeenCalledWith(resultHref("r1"));
+      await waitFor(() => expect(actions()).toEqual(["result_seen"]));
+      expect(steps()).toContain("first_result_seen");
+    });
+
+    it("it lands on Home: no toast, and it is spent (a later page does not say it)", async () => {
+      h.read = readOf(running);
+      const first = mount();
+      await lands();
+      await settle();
+      expect(screen.queryByText("Your first result is in")).toBeNull();
+      first.unmount();
+      h.pathname = "/library";
+      mount();
+      await waitFor(() => expect(probe().test).toBe("done"));
+      await settle();
+      expect(screen.queryByText("Your first result is in")).toBeNull();
+    });
+
+    it("already in at this tab's first read, the shell taking /home for a chat at that moment (it rehydrates): no toast, and spent", async () => {
+      useShellStore.setState({ threadOpen: true });
+      h.read = readOf(result);
+      const first = mount();
+      await waitFor(() => expect(probe().test).toBe("done"));
+      await settle();
+      expect(screen.queryByText("Your first result is in")).toBeNull();
+      act(() => useShellStore.setState({ threadOpen: false }));
+      await settle();
+      expect(screen.queryByText("Your first result is in")).toBeNull();
+      first.unmount();
+      // Spent: off Home later, it is not said either.
+      h.pathname = "/library";
+      mount();
+      await waitFor(() => expect(probe().test).toBe("done"));
+      await settle();
+      expect(screen.queryByText("Your first result is in")).toBeNull();
+    });
+
+    it("already in at this tab's first read, off Home: no toast (it did not arrive here)", async () => {
+      h.pathname = "/library";
+      h.read = readOf(result);
+      mount();
+      await waitFor(() => expect(probe().test).toBe("done"));
+      await settle();
+      expect(screen.queryByText("Your first result is in")).toBeNull();
+    });
+
+    it("once per result: said off Home, not again on the next page", async () => {
+      h.pathname = "/library";
+      h.read = readOf(running);
+      const first = mount();
+      await lands();
+      expect(await screen.findByText("Your first result is in")).toBeTruthy();
+      first.unmount();
+      h.pathname = "/discover";
+      h.read = readOf(running);
+      mount();
+      await lands();
+      await settle();
+      expect(screen.queryByText("Your first result is in")).toBeNull();
+    });
+
+    it("lands on /home with a chat open (the card is not in view): the toast", async () => {
+      useShellStore.setState({ threadOpen: true });
+      h.read = readOf(running);
+      mount();
+      await lands();
+      expect(await screen.findByText("Your first result is in")).toBeTruthy();
+    });
+
+    it("the audience ready: no toast (the first Test starts by itself; Home's ring and status line say it)", async () => {
+      h.read = readOf({ test: { ...base.test, status: "running" } });
+      h.pathname = "/library";
+      mount();
+      await waitFor(() => expect(probe().test).toBe("running"));
+      await settle();
+      expect(screen.queryByText("Your simulated audience is ready")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
   });
 
-  it("the audience ready: its toast once per build in this browser; View opens the sheet", async () => {
-    h.read = readOf({ test: { ...base.test, status: "running" } });
-    const first = mount();
-    expect(await screen.findByText("Your simulated audience is ready")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "View" }));
-    await waitFor(() => expect(probe().sheet).toBe(true));
-    first.unmount();
-    mount();
-    await waitFor(() => expect(probe().test).toBe("running"));
-    await settle();
-    expect(screen.queryByText("Your simulated audience is ready")).toBeNull();
-  });
-
-  it("before the plan: the plan wait asks (not the read's poll); the read follows when it lands; the paying tab's toast", async () => {
+  it("before the plan: the plan wait asks (not the read's poll); the read follows when it lands; the paying tab's event, no toast", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     window.history.replaceState(null, "", "/home?funnel=paid");
     h.plan = false;
@@ -402,8 +483,10 @@ describe("FirstRunProvider", () => {
     await waitFor(() => expect(probe().plan).toBe(true));
     expect(reads().length).toBeGreaterThanOrEqual(2);
     expect(reads().every((c) => c.url === "/api/funnel/first-run?paid=1")).toBe(true);
-    expect(await screen.findByText("Trial started · $1 paid")).toBeTruthy();
-    expect(steps()).toEqual(["home_first_run", "trial_ready"]);
+    // Counted, never said: the status line says the trial starts, then builds; Whop sends the receipt.
+    await waitFor(() => expect(steps()).toEqual(["home_first_run", "trial_ready"]));
+    expect(screen.queryByText("Trial started · $1 paid")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     // Landed: the plan wait asks no more.
     const after = sent("/api/subscription").length;
     await act(async () => {

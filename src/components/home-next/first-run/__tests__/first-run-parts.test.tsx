@@ -73,16 +73,30 @@ describe("the face and the status line", () => {
     expect(container.querySelector("[data-first-run-status]")?.getAttribute("data-first-run-status")).toBe("done");
     expect(screen.getAllByText(W.status.ready).length).toBeGreaterThan(0);
   });
+
+  it("a build that stopped (thin, failed): every arc pale, not the steps it got to", () => {
+    for (const status of ["thin", "failed"] as const) {
+      use(fr({}, { status, step: 1 }));
+      const { container } = render(<FirstRunFace fallback={null} />);
+      expect(container.querySelector("[data-first-run-face]")?.getAttribute("data-first-run-face")).toBe("0");
+      const ops = [...container.querySelectorAll("[data-arc]")].map((p) => (p as SVGPathElement).style.opacity);
+      expect(new Set(ops)).toEqual(new Set(["0.13"]));
+      cleanup();
+    }
+  });
 });
 
 describe("FirstRunCard", () => {
   it("no account: the niche card; the account step inline and back; an @ given goes to the provider", async () => {
     const run = use(fr({ noAccount: true, handle: null, platform: null }, null));
-    render(<FirstRunCard />);
+    const { container } = render(<FirstRunCard />);
     expect(screen.getByLabelText(W.niche.title)).toBeTruthy();
+    // Both are tasks: Home leaves the skills card out under them on a short phone.
+    expect(container.querySelector("[data-first-run-task]")?.getAttribute("data-first-run-task")).toBe("niche");
     fireEvent.click(screen.getByRole("button", { name: W.niche.account }));
     // Part 1's step, compact: the card's label names it; no second h1 on Home.
     expect(screen.getByRole("region", { name: V3_WORDS.account.title })).toBeTruthy();
+    expect(container.querySelector("[data-first-run-task]")?.getAttribute("data-first-run-task")).toBe("account");
     expect(document.querySelectorAll("h1, h2")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: V3_WORDS.account.noAccount }));
     expect(screen.getByLabelText(W.niche.title)).toBeTruthy();
@@ -106,20 +120,40 @@ describe("FirstRunCard", () => {
     expect(run.retryBuild).toHaveBeenCalledTimes(1);
   });
 
-  it("a thin niche (no account): the card leads with other words, and it opens the niche card", () => {
+  it("a thin niche (no account): the card leads with other words, then Add your account instead (never 'a different @')", () => {
     use(fr({ noAccount: true, handle: null, platform: null }, { kind: "described", handle: null, status: "thin" }));
     const { container } = render(<FirstRunCard />);
     const buttons = container.querySelectorAll("[data-first-run-problem] button");
-    expect(Array.from(buttons).map((b) => b.textContent)).toEqual([W.problem.describe, W.problem.otherHandle]);
+    expect(Array.from(buttons).map((b) => b.textContent)).toEqual([W.problem.describe, "Add your account instead"]);
+    expect(screen.queryByRole("button", { name: W.problem.otherHandle })).toBeNull();
     fireEvent.click(buttons[0]!);
     expect(screen.getByLabelText(W.niche.title)).toBeTruthy();
+    cleanup();
+    // The second opens the account step, as "Use a different @" did.
+    const again = render(<FirstRunCard />);
+    fireEvent.click(again.container.querySelectorAll("[data-first-run-problem] button")[1]!);
+    expect(screen.getByRole("region", { name: V3_WORDS.account.title })).toBeTruthy();
   });
 
-  it("building: the first Test waits; the upload row opens the picker and a chosen video goes to the provider", () => {
-    const run = use(fr({}, { step: 1 }));
+  it("building: the first Test waits; no upload row before the first result is in", () => {
+    use(fr({}, { step: 1 }));
     const { container } = render(<FirstRunCard />);
     expect(screen.getByText(W.card.waits)).toBeTruthy();
-    expect(screen.getByText(W.upload.afterLatest)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: new RegExp(W.upload.title) })).toBeNull();
+    // Not a task: the skills card stays under it.
+    expect(container.querySelector("[data-first-run-task]")).toBeNull();
+    cleanup();
+    // Ready, the first Test playing: still none.
+    use(fr({}, { status: "done", step: 3 }, { status: "running" }));
+    render(<FirstRunCard />);
+    expect(screen.getByText(W.card.playing)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: new RegExp(W.upload.title) })).toBeNull();
+  });
+
+  it("the result in: the upload row opens the picker and a chosen video goes to the provider", () => {
+    const run = use(fr({}, { status: "done", step: 3 }, { status: "done", subject: "latest", resultId: "r1", headline: "A third leave by 0:03.", completion: 30 }));
+    const { container } = render(<FirstRunCard />);
+    expect(screen.getByText(W.upload.ready)).toBeTruthy();
     const picker = container.querySelector<HTMLInputElement>("[data-first-run-picker]")!;
     const opened = vi.fn();
     picker.addEventListener("click", opened);
@@ -135,6 +169,8 @@ describe("FirstRunCard", () => {
     const { container } = render(<FirstRunCard />);
     expect(screen.getByText("A third leave by 0:03.")).toBeTruthy();
     expect(container.querySelector("dl")!.className).toContain("[@container_first-run-page_(max-height:644.98px)]:hidden");
+    // Shorter still (a 375×667 phone), the upload row gives way too: the skills card under it is not cut.
+    expect(container.querySelector("[data-first-run-upload]")!.className).toContain("[@container_first-run-page_(max-height:575.98px)]:hidden");
     fireEvent.click(screen.getByRole("button", { name: W.card.open }));
     expect(run.openResult).toHaveBeenCalledTimes(1);
   });
@@ -155,16 +191,30 @@ describe("AccountScreen, part 1's step", () => {
 });
 
 describe("BuildSheet", () => {
-  it("closed: no sheet; a thin build: the status line as the title and Done only, which closes", () => {
+  it("closed: no sheet; a thin build: a short title, the reason under it, and Done only, which closes", () => {
     use(fr({}, { status: "thin" }));
     const { rerender } = render(<BuildSheet />);
     expect(screen.queryByRole("heading")).toBeNull();
     const run = use(fr({}, { status: "thin" }), { sheetOpen: true });
     rerender(<BuildSheet />);
-    expect(screen.getByRole("heading", { name: W.status.thin("sierra") })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "We couldn't read @sierra" })).toBeTruthy();
+    expect(screen.getByText("It may be private or have no posts yet.")).toBeTruthy();
     expect(document.querySelector("[data-building-ring]")).toBeNull();
     expect(document.querySelector("[data-evidence]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: W.sheet.done }));
+    expect(run.closeSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it("building: the face in the ring, the step it is on and its count, how long with the mail, Look around", () => {
+    const run = use(fr({}, { step: 1, videosRead: 12, displayName: "Sierra Lane" }), { sheetOpen: true });
+    render(<BuildSheet />);
+    expect(screen.getByRole("heading", { name: W.sheet.building })).toBeTruthy();
+    expect(document.querySelector("[data-building-ring]")?.getAttribute("data-lit")).toBe("3");
+    expect(document.querySelector("[data-building-ring]")?.textContent).toBe("S");
+    expect(screen.getByText("Watching your videos")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 3 · 12 videos read")).toBeTruthy();
+    expect(screen.getByText("About two minutes. It keeps going if you close Attila. We'll email you when it's ready.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: W.sheet.lookAround }));
     expect(run.closeSheet).toHaveBeenCalledTimes(1);
   });
 
@@ -173,8 +223,10 @@ describe("BuildSheet", () => {
     render(<BuildSheet />);
     expect(screen.getByRole("heading", { name: W.sheet.ready })).toBeTruthy();
     expect(document.querySelector("[data-building-ring]")?.getAttribute("data-lit")).toBe("10");
-    expect(screen.getByText(W.sheet.viewers)).toBeTruthy();
-    expect(screen.getByText("12 read")).toBeTruthy();
+    expect(screen.getByText("1,000 simulated viewers")).toBeTruthy();
+    expect(document.querySelector("[data-building-ring]")?.textContent).toBe("S");
+    expect(screen.getByText("Built from 12 of your videos.")).toBeTruthy();
+    expect(screen.queryByText("12 read")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: W.sheet.seeResult }));
     expect(run.openResult).toHaveBeenCalledTimes(1);
   });

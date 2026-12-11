@@ -12,12 +12,39 @@ const noop = () => {};
 describe("FirstTestCard", () => {
   it("pending: the goal, the subject, the line; the play mark until a cover is read", () => {
     const { container } = render(
-      <FirstTestCard card={{ kind: "pending", head: "Your first Test · More views", title: "Your latest post", line: W.card.waits, cover: null, running: false, failed: false, picks: false }} upload={{ line: W.upload.afterLatest, busy: false }} onOpen={noop} onRetry={noop} onPick={noop} />,
+      <FirstTestCard card={{ kind: "pending", head: "Your first Test · More views", title: "Your latest post", line: W.card.waits, cover: null, running: false, failed: false, picks: false }} upload={null} onOpen={noop} onRetry={noop} onPick={noop} />,
     );
     expect(screen.getByText("Your first Test · More views")).toBeTruthy();
     expect(screen.getByText("Runs when your audience is ready")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.getByRole("button", { name: /Test a video you haven't posted/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Test a video you haven't posted/ })).toBeNull();
+  });
+
+  it("a video of theirs to add: Choose a video under the words, full width (beside them it wrapped every line on a 390 phone)", () => {
+    const onPick = vi.fn();
+    render(
+      <FirstTestCard card={{ kind: "pending", head: "Your first Test · More views", title: "Your first video", line: W.card.addOne, cover: null, running: false, failed: false, picks: true }} upload={null} onOpen={noop} onRetry={noop} onPick={onPick} />,
+    );
+    const choose = screen.getByRole("button", { name: "Choose a video" });
+    expect(choose.className).toContain("w-full");
+    // Not in the words' row: after it.
+    const words = screen.getByRole("status");
+    expect(words.parentElement!.contains(choose)).toBe(false);
+    expect(words.compareDocumentPosition(choose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(choose);
+    expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it("the upload row, when given: its title and line, a tap picks; busy while a video of theirs plays", () => {
+    const onPick = vi.fn();
+    const result = { kind: "result" as const, head: "Your first Test · More views", title: "Your latest post", headline: "A third leave by 0:03.", completion: 20, got: null, resultId: "r1" };
+    const { rerender } = render(<FirstTestCard card={result} upload={{ line: W.upload.ready, busy: false }} onOpen={noop} onRetry={noop} onPick={onPick} />);
+    const row = screen.getByRole("button", { name: /Test a video you haven't posted/ });
+    expect(row.textContent).toContain(W.upload.ready);
+    fireEvent.click(row);
+    expect(onPick).toHaveBeenCalledTimes(1);
+    rerender(<FirstTestCard card={result} upload={{ line: W.upload.playing, busy: true }} onOpen={noop} onRetry={noop} onPick={onPick} />);
+    expect((screen.getByRole("button", { name: /Test a video you haven't posted/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("the result: the sentence, Attila said, It got, Open", () => {
@@ -82,7 +109,7 @@ describe("ProblemCard", () => {
     expect(calls).toEqual(["handle", "niche", "retry"]);
   });
 
-  it("an account that could not be read leads with another @; a niche that found too little leads with other words", () => {
+  it("an account that could not be read leads with another @; a niche that found too little leads with other words, then its account", () => {
     const { container, rerender } = render(<ProblemCard problem="failed" onOtherHandle={noop} onDescribe={noop} onRetry={noop} />);
     const primary = screen.getByRole("button", { name: "Try again" }).className;
     const names = () => Array.from(container.querySelectorAll("button")).map((b) => b.textContent);
@@ -94,9 +121,11 @@ describe("ProblemCard", () => {
 
     const calls: string[] = [];
     rerender(<ProblemCard problem="thin" described onOtherHandle={() => calls.push("handle")} onDescribe={() => calls.push("niche")} onRetry={noop} />);
-    expect(names()).toEqual(["Describe your niche instead", "Use a different @"]);
+    // They never gave an @: not "a different" one, the niche card's own words (the same account step opens).
+    expect(names()).toEqual(["Describe your niche instead", "Add your account instead"]);
     expect(lead().className).toBe(primary);
     fireEvent.click(lead());
-    expect(calls).toEqual(["niche"]);
+    fireEvent.click(screen.getByRole("button", { name: "Add your account instead" }));
+    expect(calls).toEqual(["niche", "handle"]);
   });
 });

@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 // near-black panel inline under `text-foreground`: ink on black in the new look's light theme.
 vi.mock('@/lib/flags/new-look', () => ({ NEW_LOOK_ENABLED: true }));
 
+import { PHONE_BAND } from '@/components/shell/band';
+
 import { ToastProvider, useToast, type ToastData, type ToastVariant } from '../toast';
 
 /** A button that shows `options` as a toast: the app's own `useToast`, called as a page calls it. */
@@ -105,10 +107,28 @@ describe('flag on: the toast is the new look floating panel', () => {
     }
   });
 
-  it('on the phone it sits under the top safe area and is never wider than the screen minus the 16 px gutters', () => {
+  it('on the phone it sits 8 under the top bar (never over Menu and New chat) and is never wider than the screen minus the 16 px gutters', () => {
     const { container } = renderToast({ variant: 'default', title: 'Saved.' });
     const classes = classesOf(container);
-    expect(classes).toEqual(expect.arrayContaining(['fixed', 'right-4', 'top-[calc(env(safe-area-inset-top)+16px)]', 'max-w-[calc(100vw-2rem)]']));
+    // The phone's band is the shell's own measure: the stack follows it.
+    expect(classes).toEqual(
+      expect.arrayContaining(['fixed', 'right-4', `top-[calc(env(safe-area-inset-top)+${PHONE_BAND + 8}px)]`, 'max-w-[calc(100vw-2rem)]']),
+    );
     expect(classes).not.toContain('top-4');
+  });
+
+  it('from md up it sits 16 under the top, as before', () => {
+    const { container } = renderToast({ variant: 'default', title: 'Saved.' });
+    const classes = classesOf(container);
+    expect(classes).toContain('md:top-[calc(env(safe-area-inset-top)+16px)]');
+    // One top per width: the phone's and the desk's, nothing else.
+    expect(classes.filter((c) => /(^|:)top-/.test(c))).toHaveLength(2);
+  });
+
+  it('an action is a button in the panel that runs its handler', () => {
+    const onClick = vi.fn();
+    renderToast({ variant: 'success', title: 'Your first result is in', action: { label: 'View', onClick } });
+    fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });
