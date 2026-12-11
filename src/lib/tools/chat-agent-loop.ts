@@ -911,8 +911,9 @@ function toolUseDirective(
       "what is trending this week, a creator's or a brand's latest), and read_page when the creator gives a link. " +
       "Use them only when the answer needs such a fact, at most twice a turn. Do NOT search for advice or craft you can " +
       "answer yourself (how often to post, what makes a hook work, how to film), and never to write ideas, hooks or " +
-      "scripts (the tools above make those). A lookup takes a while, so say in a few words that you are checking before " +
-      "you call it. Say where a fact came from, and never state a number the lookup did not return."
+      "scripts (the tools above make those). Comparing craft approaches is craft too (which works better, X or Y, about " +
+      "hooks, formats, lengths or posting): answer it from what you know, without the web. A lookup takes a while, so " +
+      "say in a few words that you are checking before you call it. Say where a fact came from, and never state a number the lookup did not return."
     : "";
   // CHAT_APIFY_TOOLS: the live tools, named only when bound. Each spends the Apify plan and takes a while.
   const liveLine = liveTools
@@ -1517,6 +1518,11 @@ export async function runChatAgentStream(
   let paidRuns = 0;
   /** Web lookups made this turn (MAX_WEB_CALLS). */
   let webCalls = 0;
+  /**
+   * A lookup this turn timed out or failed: the web is done for the turn, withdrawn and refused like a spent cap.
+   * Measured in prod 2026-12-11: a timed-out lookup was searched again and the turn took 71 s.
+   */
+  let webFailed = false;
   /** Live tool calls made this turn (MAX_LIVE_CALLS). */
   let liveCalls = 0;
   /** The turn's steps (step progress §4.2): each started step ends exactly once. */
@@ -1956,8 +1962,8 @@ export async function runChatAgentStream(
     // with nothing composed: measured at production's 4 rounds, flash finished 1 of 6 asks that
     // way. Withdrawing the tool is what turns the final round into "compose now".
     //
-    // The web tools follow the same rule: withdrawn once this turn's lookups are spent, and on the last round. So do
-    // the live tools, once one ran this turn.
+    // The web tools follow the same rule: withdrawn once this turn's lookups are spent or one failed, and on the last
+    // round. So do the live tools, once one ran this turn.
     const lastRound = round === maxRounds;
     const roundTools = tools.filter((t) => {
       const name = (t as { function?: { name?: string } }).function?.name ?? "";
@@ -1965,7 +1971,7 @@ export async function runChatAgentStream(
       // composes it every time, and the card is where 60% of a library question's wait went). Later rounds get both back.
       if (prefetch && round === 1 && (name === "search_corpus" || name === "emit_card")) return false;
       if (name === "search_corpus") return !(searchGovernor.exhausted() || lastRound);
-      if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || lastRound);
+      if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || webFailed || lastRound);
       if (LIVE_TOOL_NAMES.has(name)) return !(liveCalls >= MAX_LIVE_CALLS || lastRound);
       return true;
     });
@@ -2388,18 +2394,25 @@ export async function runChatAgentStream(
         } catch {
           /* webRequest says what is missing */
         }
-        if (webCalls >= MAX_WEB_CALLS) {
+        // A lookup that failed ends the web for the turn (a second one in the same round included): the model answers
+        // from what it knows and says the live check did not answer, never a result that did not happen.
+        if (webFailed || webCalls >= MAX_WEB_CALLS) {
           steps.done(call.step);
-          toolCalls.push({ name: call.name, ran: false, note: "web limit reached" });
-          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error: "no more web lookups this turn: answer from what you found" }) });
+          toolCalls.push({ name: call.name, ran: false, note: webFailed ? "the live check did not answer" : "web limit reached" });
+          const error = webFailed
+            ? "no more web lookups this turn, the last one did not answer: answer from what you know and say the live check did not answer"
+            : "no more web lookups this turn: answer from what you found";
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: false, error }) });
           continue;
         }
         webCalls++;
         steps.detail(call.step, stepDetail(stepKindOf(call.name) ?? "web", parsed));
         const result = await web(call.name as WebToolName, parsed);
-        // A lookup that ran and failed (timed out, a page that would not load) is crossed, never ✓ done (D6).
+        // A lookup that ran and failed (timed out, a page that would not load) is crossed, never ✓ done (D6), and it
+        // is the turn's last.
         if (result.ok) steps.done(call.step);
         else steps.fail(call.step);
+        if (!result.ok) webFailed = true;
         toolCalls.push({ name: call.name, ran: result.ok, ...(result.ok ? {} : { note: result.error }) });
         // The links the answer came from, under it (step progress §4.4): saved like the library's Sources card.
         // Only a block the registry takes: the save re-validates every block, and one it refuses would lose
