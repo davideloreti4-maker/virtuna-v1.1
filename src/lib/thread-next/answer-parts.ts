@@ -23,6 +23,9 @@
  * - `web-sources` (the links a web answer came from, spec 2026-12-07 step progress §4.4): one part per turn, every
  *   such block merged (in order, each page once, at most five), placed right after the last text part, else before
  *   how the turn ended, else last. Not a result card.
+ * - `ask-user` (the ask-back panel, Part 2): one `ask` part, the turn's last. The route stores the panel's row
+ *   before the text's, but the panel ends the turn: after the words, right above the field. A turn holds one
+ *   panel (the loop's rule); were there two, the newer is drawn. Not a result card, so the prose beside it stays.
  * - Every index is the block's position in the ORIGINAL array, so a part can reach back to it.
  *
  * Pure: no React, no fetch.
@@ -31,6 +34,7 @@
 import { validateBlock } from "@/lib/tools/block-registry";
 import type {
   AccountReadBlock,
+  AskUserBlock,
   CorpusReferencesBlock,
   HookCardBlock,
   IdeaCardBlock,
@@ -69,6 +73,8 @@ export type AnswerPart =
   | { kind: "status"; index: number; status: "stopped" | "cut-off"; turnId: string; resumable: boolean }
   /** The links a web answer came from: every `web-sources` block in the turn, merged, under its words. */
   | { kind: "web-sources"; index: number; sources: WebSource[] }
+  /** The ask-back panel (Part 2): open, answered or not answered, as the thread's answers say. */
+  | { kind: "ask"; index: number; block: AskUserBlock }
   /** `input-request`, `outlier-grid`: the validated block, for its legacy renderer. */
   | { kind: "legacy"; index: number; block: unknown }
   | { kind: "fallback"; index: number; block: { type: string; props: unknown } };
@@ -140,6 +146,8 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
   // Every web-sources block in the turn, drawn as ONE row under the words (step progress §4.4).
   const webLists: WebSourcesBlock["props"]["sources"][] = [];
   let webIndex: number | null = null;
+  // The turn's ask-back panel, drawn last.
+  let ask: Extract<AnswerPart, { kind: "ask" }> | null = null;
 
   blocks.forEach((raw, index) => {
     const v = validateBlock(raw);
@@ -194,6 +202,9 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
         if (webIndex === null) webIndex = index;
         return;
       }
+      case "ask-user":
+        ask = { kind: "ask", index, block: block as AskUserBlock };
+        return;
       case "script-card":
         parts.push({ kind: "script", item: { index, block: block as ScriptCardBlock } });
         return;
@@ -243,6 +254,7 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
       parts.splice(at, 0, { kind: "web-sources", index: webIndex, sources });
     }
   }
+  if (ask) parts.push(ask);
 
   return parts;
 }

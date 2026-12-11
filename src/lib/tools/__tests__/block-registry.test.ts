@@ -118,6 +118,41 @@ describe("validateBlock", () => {
   });
 });
 
+describe("validateBlock — ask-user (Part 2)", () => {
+  const ask = (over: Record<string, unknown> = {}) => ({
+    type: "ask-user",
+    props: {
+      askId: "11111111-1111-4111-8111-111111111111",
+      origin: "model",
+      toolCallId: "c1",
+      questions: [{ question: "Which platform is this for?", header: "Platform", multi: false,
+        options: [{ label: "TikTok", description: "Vertical." }, { label: "Instagram", description: "Reels." }] }],
+      ...over,
+    },
+  });
+  const question = (over: Record<string, unknown>) => [{ ...ask().props.questions[0], ...over }];
+
+  it("an ask-user block validates", () => {
+    expect(validateBlock(ask()).ok).toBe(true);
+  });
+
+  it("a 13-character header does not", () => {
+    expect(validateBlock(ask({ questions: question({ header: "Thirteen char" }) })).ok).toBe(false);
+  });
+
+  it("five options do not", () => {
+    const options = ["A", "B", "C", "D", "E"].map((label) => ({ label, description: "" }));
+    expect(validateBlock(ask({ questions: question({ options }) })).ok).toBe(false);
+  });
+
+  it("a markdown block keeps the answer it carries", () => {
+    const answer = { askId: "11111111-1111-4111-8111-111111111111", picks: [{ q: 0, options: [1], other: "duets" }] };
+    const result = validateBlock({ type: "markdown", props: { text: "Instagram", answer } });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect((result.block.props as { answer?: unknown }).answer).toEqual(answer);
+  });
+});
+
 describe("assertBlocksInRegistry", () => {
   it("does not throw when all block types are in the allowed subset", () => {
     const blocks = [

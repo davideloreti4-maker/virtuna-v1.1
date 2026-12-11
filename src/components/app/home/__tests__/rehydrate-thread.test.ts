@@ -271,6 +271,19 @@ describe("a turn's steps (spec 2026-12-07 §1.3, §0.5)", () => {
     ]);
     expect(turns[0]).not.toHaveProperty("steps");
   });
+
+  it("a question row that answers an ask-back panel keeps its answer on the turn (Part 2); others carry none", () => {
+    const answer = { askId: "9f4a7d4c-ce91-4a5c-9d6e-5b6c7d8e9fa0", picks: [{ q: 0, options: [1] }] };
+    const turns = orderedTurns([
+      { id: "u1", role: "user", blocks: [md("q")] },
+      { id: "a1", role: "assistant", blocks: [{ type: "ask-user", props: { askId: answer.askId } }] },
+      { id: "u2", role: "user", blocks: [{ type: "markdown", props: { text: "Instagram", answer } }] },
+      { id: "a2", role: "assistant", blocks: [md("ok")] },
+    ]);
+    expect(turns[0]).not.toHaveProperty("answer");
+    expect(turns[1]!.answer).toEqual(answer);
+    expect(turns[1]!.userTurn).toBe("Instagram");
+  });
 });
 
 describe("orderedTurns with versions (chat regenerate and edit §6.1)", () => {

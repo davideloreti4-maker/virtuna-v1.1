@@ -51,7 +51,7 @@ import {
   OutlierGridActionsContext,
 } from "@/lib/hook-test-context";
 import { InThreadInputContext } from "@/lib/in-thread-input-context";
-import { FollowupContext } from "@/lib/followup-context";
+import { FollowupContext, type FollowupHandler } from "@/lib/followup-context";
 import { PlatformContext } from "@/lib/platform-context";
 import { ScriptTestContext } from "@/lib/script-test-context";
 import { RemixDevelopContext } from "@/lib/remix-develop-context";
@@ -175,7 +175,7 @@ import type { Audience } from "@/lib/audience/audience-types";
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
 import { useIdeasStream } from "@/hooks/queries/use-ideas-stream";
 import { useHooksStream } from "@/hooks/queries/use-hooks-stream";
-import { useChatStream } from "@/hooks/queries/use-chat-stream";
+import { useChatStream, type ChatStartOutcome } from "@/hooks/queries/use-chat-stream";
 import { PersistedThreadStream, type LiveTurn } from "@/components/thread/persisted-thread-stream";
 import { useActiveRun } from "@/components/app/home/use-active-run";
 import type { ChatTurnKind } from "@/lib/tools/chat-followups";
@@ -2722,8 +2722,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // turn's own ask. The route stores no ask for it and its answer joins the cut-off turn, so it sets
   // no bubble (`lastUserTurn` is left as it is): the live turn draws none while that turn is in
   // history (`liveTurn`, below). No skill and no rider: a resume carries no chip.
+  //
+  // `opts.answer` is an ask-back panel's answer (Part 2, `AskPanel`): `prompt` is its visible text, drawn as the
+  // sent bubble, and the answer goes as the chat body's `answer` (no skill, no rider: the route reads what an
+  // option runs from the stored panel). Held like a chip while the last answer's stream is still open. It resolves
+  // to the start's outcome: on `"refused"` (the weekly meter, before anything was saved; the wall is up) the
+  // question on screen goes back to what it was, as a typed send's does, and the panel is answerable again.
   const sendChatFollowup = useCallback(
-    (prompt: string, skill?: string, opts?: { cards?: string[]; anchor?: string; resumeOf?: string }) => {
+    (prompt: string, skill?: string, opts?: Parameters<FollowupHandler>[2]) => {
       const t = prompt.trim();
       if (!t) return;
       const resumeOf = opts?.resumeOf;
@@ -2734,6 +2740,24 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           void chat.start(t, platform, undefined, { resumeOf });
         });
         return;
+      }
+      const answer = opts?.answer;
+      if (answer) {
+        return new Promise<ChatStartOutcome>((resolve) => {
+          sendOrHold(() => {
+            const turnBefore = lastUserTurnRef.current;
+            showSentTurn();
+            setLastUserTurn(t);
+            chat.reset();
+            void chat.start(t, platform, undefined, { answer }).then((outcome) => {
+              if (outcome === "refused") {
+                setLastUserTurn((cur) => (cur === t ? turnBefore : cur));
+                releaseSend();
+              }
+              resolve(outcome);
+            });
+          });
+        });
       }
       // New look: held while the last answer's stream is still open (`sendOrHold`, as a card's script).
       sendOrHold(() => {
@@ -2756,7 +2780,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         );
       });
     },
-    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn],
+    [chat, platform, showSentTurn, sendOrHold, setLastUserTurn, releaseSend],
   );
 
   // ── Try again, Edit and the version arrows (spec 2026-12-07-chat-regenerate-edit §6.3–§6.6) ──

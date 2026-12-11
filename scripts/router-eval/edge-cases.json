@@ -1,0 +1,161 @@
+[
+  { "id": "e01", "message": "write 7 hooks for a video about fixing a squeaky door", "expect": "hooks" },
+  { "id": "e02", "message": "I need 10 video ideas for my dog grooming salon", "expect": "ideas" },
+  { "id": "e03", "message": "write a 45 second script about why sourdough starters die", "expect": "script" },
+  { "id": "e04", "message": "two ideas for a reel about thrift flipping", "expect": "ideas" },
+  { "id": "e05", "message": "write 2 scripts about meal prepping on a Sunday", "expect": "script" },
+  { "id": "e06", "message": "content ideas for a vintage furniture shop", "expect": "ideas" },
+  { "id": "e07", "message": "write some opening lines for a video about learning piano at 40", "expect": "hooks" },
+
+  { "id": "e08", "message": "is it better to start a hook with a question or a bold claim?", "expect": "chat" },
+  { "id": "e09", "message": "how do I know if a video idea is too niche?", "expect": "chat" },
+  { "id": "e10", "message": "should my script end with a call to action?", "expect": "chat" },
+  { "id": "e11", "message": "is \"nobody warns you about this part of renting\" a good hook?", "expect": "chat" },
+  {
+    "id": "e12", "message": "which of these sounds the least clickbaity?", "expect": "chat",
+    "cards": [
+      { "id": "c1", "line": "I tried waking up at 5am for a month", "kind": "hook" },
+      { "id": "c2", "line": "The 5am club lied to you", "kind": "hook" },
+      { "id": "c3", "line": "What 30 early mornings did to my focus", "kind": "hook" }
+    ]
+  },
+
+  {
+    "id": "e13", "message": "make the second one a script", "expect": "script", "expectAnchor": "c2",
+    "cards": [
+      { "id": "c1", "line": "Three plants that survive a dark flat", "kind": "idea" },
+      { "id": "c2", "line": "Repotting a monstera without killing it", "kind": "idea" },
+      { "id": "c3", "line": "The watering schedule myth", "kind": "idea" }
+    ]
+  },
+  {
+    "id": "e14", "message": "hooks for the monstera one", "expect": "hooks", "expectAnchor": "c2",
+    "cards": [
+      { "id": "c1", "line": "Three plants that survive a dark flat", "kind": "idea" },
+      { "id": "c2", "line": "Repotting a monstera without killing it", "kind": "idea" },
+      { "id": "c3", "line": "The watering schedule myth", "kind": "idea" }
+    ]
+  },
+  {
+    "id": "e15", "message": "rewrite these, they are way too long", "expect": "hooks",
+    "cards": [
+      { "id": "c1", "line": "If you have ever wondered why your bread never rises the way it does in the bakery, this is for you", "kind": "hook" },
+      { "id": "c2", "line": "Here is the one thing every home baker gets wrong about proofing and how to fix it today", "kind": "hook" },
+      { "id": "c3", "line": "Stop buying expensive flour until you have watched this whole video about hydration", "kind": "hook" }
+    ]
+  },
+  {
+    "id": "e16", "message": "these feel flat, tighten them up", "expect": "hooks",
+    "cards": [
+      { "id": "c1", "line": "Here is how I save money on groceries", "kind": "hook" },
+      { "id": "c2", "line": "Grocery tips that actually work", "kind": "hook" }
+    ]
+  },
+
+  { "id": "e17", "message": "give me 5 hooks about home espresso, and honestly is coffee content oversaturated?", "expect": "hooks" },
+  { "id": "e18", "message": "write a script about finishing my first marathon, also how long should that video be?", "expect": "script" },
+
+  { "id": "e19", "message": "Schreib mir ein Skript über günstige Wochenendtrips mit dem Zug", "expect": "script" },
+  { "id": "e20", "message": "dame 5 ideas para videos sobre jardinería en balcones", "expect": "ideas" },
+  { "id": "e21", "message": "scrivimi 3 hook per un video sulla pasta fatta in casa", "expect": "hooks" },
+  { "id": "e22", "message": "donne-moi des idées de vidéos sur le vélo en ville", "expect": "ideas" },
+  { "id": "e23", "message": "Wie oft sollte ich pro Woche posten?", "expect": "chat" },
+
+  {
+    "id": "e24", "message": "hooks?", "expect": "hooks", "askOk": true,
+    "cards": [
+      { "id": "c1", "line": "A week of eating only from the corner shop", "kind": "idea" },
+      { "id": "c2", "line": "Cooking a three course dinner in a kettle", "kind": "idea" },
+      { "id": "c3", "line": "Rating every instant noodle in my local shop", "kind": "idea" }
+    ]
+  },
+  { "id": "e25", "message": "hooks?", "expect": "hooks", "askOk": true, "niche": "home baking" },
+
+  { "id": "e26", "message": "can you rebuild this one for my channel https://www.tiktok.com/@example/video/7000000000000000001", "expect": "remix", "link": "tiktok" },
+  { "id": "e27", "message": "make my own version of this https://www.instagram.com/reel/XXXXXXXXXXX/", "expect": "remix", "link": "instagram" },
+
+  { "id": "e28", "message": "test my video before I post it", "expect": "test" },
+  { "id": "e29", "message": "score my latest upload against my audience", "expect": "test" },
+
+  { "id": "e30", "message": "read my account please", "expect": "account" },
+  { "id": "e31", "message": "look at my profile and tell me what my strengths and weak spots are", "expect": "account" },
+
+  { "id": "e32", "message": "find viral videos about van life", "expect": "explore" },
+  { "id": "e33", "message": "what is @example_creator doing that works?", "expect": "explore" },
+
+  { "id": "e34", "message": "thanks", "expect": "chat" },
+  { "id": "e35", "message": "lol", "expect": "chat" },
+  { "id": "e36", "message": "how do credits work?", "expect": "chat" },
+  { "id": "e37", "message": "can I cancel my trial anytime?", "expect": "chat" },
+  { "id": "e38", "message": "what time of day should a fitness account post?", "expect": "chat" },
+
+  {
+    "id": "e39", "message": "now for paying off student loans", "expect": "hooks",
+    "recent": [
+      { "role": "user", "text": "6 hooks about saving for a house deposit" },
+      { "role": "assistant", "text": "Here are 6 hooks about saving for a house deposit." }
+    ],
+    "cards": [
+      { "id": "c1", "line": "I saved a deposit on a nurse's salary", "kind": "hook" },
+      { "id": "c2", "line": "The boring account that bought my flat", "kind": "hook" },
+      { "id": "c3", "line": "Nobody talks about the deposit math", "kind": "hook" }
+    ]
+  },
+  {
+    "id": "e40", "message": "what about bouldering for beginners", "expect": "ideas", "askOk": true,
+    "recent": [
+      { "role": "user", "text": "ideas about indoor climbing" },
+      { "role": "assistant", "text": "Here are 3 ideas about indoor climbing." }
+    ],
+    "cards": [
+      { "id": "c1", "line": "My first month at a climbing gym", "kind": "idea" },
+      { "id": "c2", "line": "Climbing shoes that do not hurt", "kind": "idea" },
+      { "id": "c3", "line": "What route grades actually mean", "kind": "idea" }
+    ]
+  },
+
+  {
+    "id": "e41", "message": "Give me a few more hook options.", "expect": "hooks", "armed": "hooks",
+    "recent": [
+      { "role": "user", "text": "hooks about learning to swim as an adult" },
+      { "role": "assistant", "text": "Here are 3 hooks about learning to swim as an adult." }
+    ],
+    "cards": [
+      { "id": "c1", "line": "I learned to swim at 34", "kind": "hook" },
+      { "id": "c2", "line": "Adult swim lessons are not embarrassing", "kind": "hook" },
+      { "id": "c3", "line": "The breathing trick my coach taught me", "kind": "hook" }
+    ]
+  },
+  {
+    "id": "e42", "message": "Turn this into a full script.", "expect": "script", "armed": "script",
+    "cards": [
+      { "id": "c1", "line": "Fixing a wobbly table with a coin", "kind": "idea" }
+    ]
+  },
+  { "id": "e43", "message": "More ideas like these.", "expect": "ideas", "armed": "ideas",
+    "recent": [
+      { "role": "user", "text": "ideas for a cat cafe" },
+      { "role": "assistant", "text": "Here are 3 ideas for a cat cafe." }
+    ],
+    "cards": [
+      { "id": "c1", "line": "A day in the life of the cafe's oldest cat", "kind": "idea" },
+      { "id": "c2", "line": "Customers guess which cat picks them", "kind": "idea" }
+    ]
+  },
+
+  { "id": "e44", "message": "how would my followers take this line: \"I quit my gym and got stronger at home\"?", "expect": "chat" },
+  { "id": "e45", "message": "do you think my audience would buy this opener: \"Your plants are not dying, they are bored\"", "expect": "chat" },
+  {
+    "id": "e46", "message": "skip the cards this time, just write the lines out for me here", "expect": "hooks", "askOk": true,
+    "recent": [
+      { "role": "user", "text": "hooks about fixing a bike puncture on the road" },
+      { "role": "assistant", "text": "Here are 3 hooks about fixing a bike puncture on the road." }
+    ],
+    "cards": [
+      { "id": "c1", "line": "Two minutes, one lever, no panic", "kind": "hook" },
+      { "id": "c2", "line": "The puncture kit nobody carries", "kind": "hook" },
+      { "id": "c3", "line": "I fixed a flat in the rain so you do not have to", "kind": "hook" }
+    ]
+  },
+  { "id": "e47", "message": "test this video against my audience https://www.tiktok.com/@example/video/7000000000000000002", "expect": "test", "link": "tiktok" }
+]

@@ -39,6 +39,13 @@ import type { ProfileBundle, ProfileData, ResolvedVideo, ScrapePartial, VideoDat
 export const IG_REEL_ACTOR = "apify/instagram-reel-scraper";
 /** Profile counters (followers, following, posts). Probe-verified plan-compatible 2026-07-07. */
 export const IG_PROFILE_ACTOR = "apify/instagram-profile-scraper";
+/**
+ * Reels under one hashtag (official; $0.0026 a result on the free tier, which reads the first page only). Probed
+ * 2026-12-10, `{ hashtags, resultsLimit: 20, resultsType: "reels" }`: 20 items in 26 s for $0.052; 14 were reels with a
+ * play count and a shortcode (4 reels had no play count, 1 photo, 1 carousel); same fields as the reel actor, with
+ * `ownerUsername` and no follower count; 6 of the 14 were posted in the last 90 days.
+ */
+export const IG_HASHTAG_ACTOR = "apify/instagram-hashtag-scraper";
 
 /** How long the wait for a run lasts (the probe's runs took 48–59 s). */
 export const WAIT_SECS = 150;
@@ -229,6 +236,55 @@ export async function scrapeInstagramReels(
   return reels.sort((a, b) => b.postedAt.getTime() - a.postedAt.getTime());
 }
 
+/**
+ * A subject as the one hashtag the actor searches: lower case, letters, digits and underscores only (the actor merges
+ * the words of one entry into one tag and refuses punctuation). null when fewer than 2 characters are left.
+ */
+export function hashtagOf(query: string): string | null {
+  const tag = query.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}_]/gu, "");
+  return tag.length >= 2 ? tag : null;
+}
+
+/**
+ * The reels under a subject's hashtag, in the actor's order (find_videos on Instagram). Photos, carousels and reels
+ * with no play count are dropped (remapInstagramReel). An empty list is a real answer only from a run that finished;
+ * a failed or unfinished run throws. A subject with no hashtag form starts no run.
+ */
+export async function searchInstagramReels(query: string, limit: number, deps: ApifyDeps = {}): Promise<VideoData[]> {
+  const tag = hashtagOf(query);
+  if (!tag) return [];
+  const { run, items } = await runInstagramActor(
+    deps.client ?? defaultApifyClient(),
+    IG_HASHTAG_ACTOR,
+    { hashtags: [tag], resultsLimit: limit, resultsType: "reels" },
+    "instagram-hashtag",
+  );
+  const reels = items.map((item) => remapInstagramReel(item)).filter((v): v is VideoData => v !== null);
+  const outcome = classifyApifyRun(run, reels.length);
+  if (outcome !== "ok" && outcome !== "not_found_or_private") {
+    throw new ApifyRunError(outcome, `Apify run status ${run.status}: nothing to read`);
+  }
+  return reels;
+}
+
+/**
+ * One account's profile (its follower count), one profile run. Throws `not_found_or_private` for an empty finished run
+ * or an error item, the run's own failure otherwise. `signal`: the caller gave up (its budget); the run is aborted.
+ */
+export async function readInstagramProfile(handle: string, deps: ApifyDeps = {}, signal?: AbortSignal): Promise<ProfileData> {
+  const clean = handle.replace(/^@/, "").trim().toLowerCase();
+  const { run, items } = await runInstagramActor(
+    deps.client ?? defaultApifyClient(),
+    IG_PROFILE_ACTOR,
+    { usernames: [clean] },
+    "instagram-profile",
+    signal,
+  );
+  const first = items[0] as Record<string, unknown> | undefined;
+  if (!first || first.error !== undefined) throw nothingUsable(run, `No profile data returned for handle: ${clean}`);
+  return remapInstagramProfile(first);
+}
+
 /** A progressive nicety must never fail the build it decorates (same rule as runWithPartials). */
 function emitSafely(onPartial: ScrapePartial | undefined, partial: Parameters<ScrapePartial>[0]): void {
   if (!onPartial) return;
@@ -248,20 +304,25 @@ function emitSafely(onPartial: ScrapePartial | undefined, partial: Parameters<Sc
  * Throws ApifyRunError: `not_found_or_private` when the account is missing, or private with no reels
  * we can read; the run's own failure kind otherwise. A public account with few or no reels returns
  * them as they are (the caller's thin rule decides).
+ *
+ * `signal` (optional): the caller gave up (a Stop, its own deadline). Both runs are aborted and the
+ * build rejects. Absent: exactly as before.
  */
 export async function scrapeInstagramBundle(
   handle: string,
   limit = 12,
   onPartial?: ScrapePartial,
   deps: ApifyDeps = {},
+  signal?: AbortSignal,
 ): Promise<ProfileBundle> {
   const client = deps.client ?? defaultApifyClient();
   const clean = handle.replace(/^@/, "").trim().toLowerCase();
   const capped = Math.min(Math.max(limit, 10), 20); // the TikTok bundle's 10–20 cap
 
   // One run failing ends the bundle, so the other run is stopped rather than left to finish (and
-  // charge) for a result nobody reads.
+  // charge) for a result nobody reads. The caller giving up stops both.
   const giveUp = new AbortController();
+  const stop = signal ? AbortSignal.any([signal, giveUp.signal]) : giveUp.signal;
   const failFast = <T>(read: Promise<T>): Promise<T> =>
     read.catch((err: unknown) => {
       giveUp.abort(err);
@@ -269,7 +330,7 @@ export async function scrapeInstagramBundle(
     });
 
   const profileRead = failFast(
-    runInstagramActor(client, IG_PROFILE_ACTOR, { usernames: [clean] }, "instagram-profile", giveUp.signal).then(
+    runInstagramActor(client, IG_PROFILE_ACTOR, { usernames: [clean] }, "instagram-profile", stop).then(
       ({ run, items }) => {
         const first = items[0] as Record<string, unknown> | undefined;
         if (!first || first.error !== undefined) {
@@ -281,7 +342,7 @@ export async function scrapeInstagramBundle(
       },
     ),
   );
-  const reelsRead = failFast(scrapeInstagramReels(clean, capped, { client }, giveUp.signal));
+  const reelsRead = failFast(scrapeInstagramReels(clean, capped, { client }, stop));
 
   const [{ profile, isPrivate }, reels] = await Promise.all([profileRead, reelsRead]).catch(async (err: unknown) => {
     // Report only once the other run is stopped: its abort is made before the build moves on.

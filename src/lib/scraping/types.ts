@@ -201,12 +201,13 @@ export interface ScrapingProvider {
    * profile, posts, covers and subtitle links come back, with no `mediaUrl` and no mp4 downloaded.
    * Default true. `opts.platform` (default "tiktok"): "instagram" runs the Instagram profile + reel
    * actors instead (instagram.ts `scrapeInstagramBundle`); `downloadVideos` does not apply there.
+   * `opts.signal`: the caller gave up, the run is aborted. `opts.waitSecs` (TikTok, default 240): the wait.
    */
   scrapeProfileBundle?(
     handle: string,
     limit?: number,
     onPartial?: ScrapePartial,
-    opts?: { downloadVideos?: boolean; platform?: VideoPlatform },
+    opts?: { downloadVideos?: boolean; platform?: VideoPlatform; signal?: AbortSignal; waitSecs?: number },
   ): Promise<ProfileBundle>;
 
   /**

@@ -33,7 +33,7 @@ import {
   scrapeInstagramPostMetrics,
 } from "./instagram";
 import { PRIVATE_IP_PATTERNS, isAllowedMp4Host } from "./media-hosts";
-import { RUN_TIMEOUT_MARGIN_SECS, abortRun, isRunOver, recordRunCost, runActor, startRun } from "./apify-run";
+import { RUN_TIMEOUT_MARGIN_SECS, abortRun, isRunOver, recordRunCost, runActor, startRun, untilGivenUp } from "./apify-run";
 
 // Moved to instagram.ts (2026-12-07); re-exported for multiplatform-remap.test.ts and any other importer.
 export { remapInstagramProfile } from "./instagram";
@@ -303,18 +303,20 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    * arriving at the end.
    *
    * A run still going at the deadline is aborted before the method returns: nobody reads what
-   * it would write next (apify-run.ts).
+   * it would write next (apify-run.ts). So is a run whose caller gave up (`signal`), and the
+   * method then throws the signal's reason. No signal: exactly as before.
    */
   private async runWithPartials(
     actorId: string,
     input: Record<string, unknown>,
     onPartial: (items: unknown[]) => void,
-    { waitSecs = 240, pollMs = 3_000 }: { waitSecs?: number; pollMs?: number } = {},
+    { waitSecs = 240, pollMs = 3_000, signal }: { waitSecs?: number; pollMs?: number; signal?: AbortSignal } = {},
   ) {
     // A run the platform refuses to start (the usage cap) throws HERE, before any polling.
     const started = await startRun(this.client, actorId, input, {
       timeoutSecs: waitSecs + RUN_TIMEOUT_MARGIN_SECS,
       ctx: actorId,
+      signal,
     });
     const runClient = this.client.run(started.id);
     const deadline = Date.now() + waitSecs * 1_000;
@@ -322,7 +324,12 @@ export class ApifyScrapingProvider implements ScrapingProvider {
     let seen = 0;
     try {
       for (;;) {
-        await new Promise((r) => setTimeout(r, pollMs));
+        try {
+          await untilGivenUp(new Promise((r) => setTimeout(r, pollMs)), signal);
+        } catch (reason) {
+          await abortRun(this.client, started.id, { ctx: actorId, reason: "given_up" });
+          throw reason;
+        }
 
         let status: string | undefined;
         try {
@@ -386,8 +393,8 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    * leaving the caller a bare client error to print as a bad handle. A run still going when the
    * wait ends is aborted before this returns (apify-run.ts); the caller reads what it wrote.
    */
-  private async callActor(actorId: string, input: Record<string, unknown>, waitSecs: number) {
-    return runActor(this.client, actorId, input, { waitSecs, ctx: actorId });
+  private async callActor(actorId: string, input: Record<string, unknown>, waitSecs: number, signal?: AbortSignal) {
+    return runActor(this.client, actorId, input, { waitSecs, ctx: actorId, signal });
   }
 
   async scrapeProfile(handle: string): Promise<ProfileData> {
@@ -490,18 +497,24 @@ export class ApifyScrapingProvider implements ScrapingProvider {
    *   subtitle links but no `mediaUrl`, and Apify downloads nothing. Following a creator
    *   (channels/ingest.ts) is that caller — it stored counts and captions while every follow made
    *   Apify download twelve mp4s nobody read.
+   *
+   * @param opts.signal optional: the caller gave up (a Stop, its own deadline). The run is aborted and
+   *   the call rejects with the signal's reason. @param opts.waitSecs optional, default 240: how long
+   *   the TikTok run is waited for (and, plus a minute, Apify's own timeout for it). Both absent:
+   *   exactly today's behaviour.
    */
   async scrapeProfileBundle(
     handle: string,
     limit = 12,
     onPartial?: ScrapePartial,
-    opts: { downloadVideos?: boolean; platform?: VideoPlatform } = {},
+    opts: { downloadVideos?: boolean; platform?: VideoPlatform; signal?: AbortSignal; waitSecs?: number } = {},
   ): Promise<ProfileBundle> {
     // Instagram runs its own two actors (instagram.ts). `downloadVideos` does not apply there: a
     // reel's file is its own CDN link, on every item, at no extra cost.
     if (opts.platform === "instagram") {
-      return scrapeInstagramBundle(handle, limit, onPartial, { client: this.client });
+      return scrapeInstagramBundle(handle, limit, onPartial, { client: this.client }, opts.signal);
     }
+    const waitSecs = opts.waitSecs ?? 240;
     const capped = Math.min(Math.max(limit, 10), 20); // §P.10b 10-20 cap
     const input = {
         profiles: [handle],
@@ -536,8 +549,8 @@ export class ApifyScrapingProvider implements ScrapingProvider {
       : undefined;
 
     const run = emitPartial
-      ? await this.runWithPartials(DISCOVER_PROFILE_ACTOR, input, emitPartial)
-      : await this.callActor(DISCOVER_PROFILE_ACTOR, input, 240);
+      ? await this.runWithPartials(DISCOVER_PROFILE_ACTOR, input, emitPartial, { waitSecs, signal: opts.signal })
+      : await this.callActor(DISCOVER_PROFILE_ACTOR, input, waitSecs, opts.signal);
 
     const items = (await this.listRunItems(run, "scrape")).items.filter((item) => !isErrorItem(item));
 

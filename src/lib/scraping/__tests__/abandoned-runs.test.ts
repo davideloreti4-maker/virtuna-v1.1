@@ -280,6 +280,18 @@ describe("the Instagram bundle stops the other run when one fails", () => {
     expect([...apify.aborts].sort()).toEqual([IG_PROFILE_RUN, IG_REEL_RUN].sort());
   });
 
+  it("the caller gives up (a Stop, its own deadline): both runs are aborted and the build rejects with its reason", async () => {
+    apify.scripts[IG_PROFILE_ACTOR] = { wait: "hang" };
+    apify.scripts[IG_REEL_ACTOR] = { wait: "hang" };
+    const stop = new AbortController();
+    const pending = caught(scrapeInstagramBundle("garyvee", 12, undefined, { client: client() }, stop.signal));
+    await vi.waitFor(() => expect(apify.waits).toHaveLength(2));
+    const why = new Error("stopped");
+    stop.abort(why);
+    expect(apifyFailureKind(await pending)).toBe("provider_unavailable");
+    expect([...apify.aborts].sort()).toEqual([IG_PROFILE_RUN, IG_REEL_RUN].sort());
+  });
+
   it("a bundle that succeeds aborts nothing", async () => {
     apify.scripts[IG_PROFILE_ACTOR] = { items: [PROFILE] };
     apify.scripts[IG_REEL_ACTOR] = { items: REELS };
@@ -302,6 +314,44 @@ describe("the TikTok provider", () => {
     apify.scripts[TIKTOK_PROFILE_ACTOR] = { items: [TIKTOK_ITEM] };
     await provider().scrapeProfileBundle("zachking");
     expect(apify.aborts).toEqual([]);
+  });
+
+  it("a caller that passes no signal and no wait: today's 240 s wait and run timeout", async () => {
+    apify.scripts[TIKTOK_PROFILE_ACTOR] = { items: [TIKTOK_ITEM] };
+    await provider().scrapeProfileBundle("zachking", 12, undefined, { downloadVideos: false });
+    expect(apify.starts[0]?.options).toEqual({ timeout: 240 + RUN_TIMEOUT_MARGIN_SECS });
+    expect(apify.waits).toEqual([{ runId: TIKTOK_PROFILE_RUN, waitSecs: 240 }]);
+  });
+
+  it("opts.waitSecs sets the wait and Apify's own timeout", async () => {
+    apify.scripts[TIKTOK_PROFILE_ACTOR] = { items: [TIKTOK_ITEM] };
+    await provider().scrapeProfileBundle("zachking", 12, undefined, { downloadVideos: false, waitSecs: 110 });
+    expect(apify.starts[0]?.options).toEqual({ timeout: 110 + RUN_TIMEOUT_MARGIN_SECS });
+    expect(apify.waits).toEqual([{ runId: TIKTOK_PROFILE_RUN, waitSecs: 110 }]);
+  });
+
+  it("a blocking pull whose caller gives up: the run is aborted and the call rejects with the caller's reason", async () => {
+    apify.scripts[TIKTOK_PROFILE_ACTOR] = { wait: "hang" };
+    const stop = new AbortController();
+    const pending = caught(provider().scrapeProfileBundle("zachking", 12, undefined, { downloadVideos: false, signal: stop.signal }));
+    await vi.waitFor(() => expect(apify.waits).toHaveLength(1));
+    const why = new Error("stopped");
+    stop.abort(why);
+    expect(await pending).toBe(why);
+    expect(apify.aborts).toEqual([TIKTOK_PROFILE_RUN]);
+  });
+
+  it("the progressive pull whose caller gives up between polls: the run is aborted and the call rejects with the reason", async () => {
+    vi.useFakeTimers();
+    apify.scripts[TIKTOK_PROFILE_ACTOR] = { polled: "RUNNING", items: [] };
+    const stop = new AbortController();
+    const pending = caught(provider().scrapeProfileBundle("zachking", 12, () => {}, { signal: stop.signal }));
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(apify.aborts).toEqual([]);
+    const why = new Error("stopped");
+    stop.abort(why);
+    expect(await pending).toBe(why);
+    expect(apify.aborts).toEqual([TIKTOK_PROFILE_RUN]);
   });
 
   it("the progressive pull (calibration) still RUNNING at its 240 s deadline: aborted, timed_out", async () => {

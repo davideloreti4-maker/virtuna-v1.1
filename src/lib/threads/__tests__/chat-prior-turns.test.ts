@@ -711,3 +711,91 @@ describe("a skill-button run, as the chat model receives it", () => {
     expect(hooks.run).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Part 2 (spec §4): the chat model's question panel travels with the turn that asked it, and the creator's answer
+ * (a later user row carrying `answer`) is filled in, so the loop replays the ask_user call and its result. The
+ * router's own panels are not replayed: the creator's next message carries what they picked.
+ */
+describe("openChatPriorTurns — ask-back panels", () => {
+  const ASK_ID = "11111111-1111-4111-8111-111111111111";
+  const questions = [{ question: "Which platform is this for?", header: "Platform", multi: false,
+    options: [{ label: "TikTok", description: "Vertical, sound on." }, { label: "Instagram", description: "Reels." }] }];
+  const modelAsk = { type: "ask-user", props: { askId: ASK_ID, origin: "model", questions, toolCallId: "c1" } };
+  const answer = (t: string, picks: unknown[]) => ({ type: "markdown", props: { text: t, answer: { askId: ASK_ID, picks } } });
+
+  it("a model panel rides the turn that asked it, with the creator's answer as labels", () => {
+    const turns = openChatPriorTurns([
+      msg("user", [text("plan my week")]),
+      msg("assistant", [modelAsk]),
+      msg("assistant", [text("Quick question first.", "chat-agent")]),
+      msg("user", [answer("TikTok", [{ q: 0, options: [0] }])]),
+    ]);
+    expect(turns).toEqual([
+      { role: "user", text: "plan my week" },
+      { role: "assistant", text: "Quick question first.", askUser: { toolCallId: "c1", questions, answer: [{ question: "Which platform is this for?", picked: ["TikTok"] }] } },
+      { role: "user", text: "TikTok" },
+    ]);
+  });
+
+  it("a panel with no line after it becomes its own turn before the creator's message", () => {
+    const turns = openChatPriorTurns([
+      msg("user", [text("plan my week")]),
+      msg("assistant", [modelAsk]),
+      msg("user", [answer("Instagram, and duets", [{ q: 0, options: [1], other: "duets" }])]),
+    ]);
+    expect(turns[1]).toEqual({
+      role: "assistant", text: "",
+      askUser: { toolCallId: "c1", questions, answer: [{ question: "Which platform is this for?", picked: ["Instagram"], other: "duets" }] },
+    });
+    expect(turns[2]).toEqual({ role: "user", text: "Instagram, and duets" });
+  });
+
+  it("an unanswered panel followed by a typed message replays with answer null", () => {
+    const turns = openChatPriorTurns([
+      msg("user", [text("plan my week")]),
+      msg("assistant", [modelAsk]),
+      msg("assistant", [text("Quick question first.", "chat-agent")]),
+      msg("user", [text("never mind, hooks about gyms")]),
+    ]);
+    expect(turns[1]!.askUser).toEqual({ toolCallId: "c1", questions, answer: null });
+  });
+
+  it("a panel at the very end of the thread is still a turn (the route fills in this message's answer)", () => {
+    const turns = openChatPriorTurns([msg("user", [text("plan my week")]), msg("assistant", [modelAsk])]);
+    expect(turns).toEqual([
+      { role: "user", text: "plan my week" },
+      { role: "assistant", text: "", askUser: { toolCallId: "c1", questions, answer: null } },
+    ]);
+  });
+
+  it("an answer that does not fit the panel leaves it unanswered", () => {
+    const turns = openChatPriorTurns([
+      msg("assistant", [modelAsk]),
+      msg("user", [answer("both", [{ q: 0, options: [0, 1] }])]),
+    ]);
+    expect(turns[0]!.askUser!.answer).toBeNull();
+  });
+
+  it("a router panel produces no askUser", () => {
+    const routerAsk = {
+      type: "ask-user",
+      props: {
+        askId: ASK_ID, origin: "router",
+        questions: [{ question: "Make hooks about “gyms”, or just answer?", header: "Next step", multi: false,
+          options: [{ label: "Make hooks", description: "Runs on “gyms”." }, { label: "Just answer", description: "Answer in the chat. Nothing runs." }] }],
+        intents: [{ kind: "run", skill: "hooks", topic: "gyms" }, { kind: "chat", ask: "gym hooks?" }],
+        other: { kind: "route" },
+      },
+    };
+    const turns = openChatPriorTurns([
+      msg("user", [text("gym hooks?")]),
+      msg("assistant", [routerAsk]),
+      msg("user", [answer("Make hooks", [{ q: 0, options: [0] }])]),
+    ]);
+    expect(turns).toEqual([
+      { role: "user", text: "gym hooks?" },
+      { role: "user", text: "Make hooks" },
+    ]);
+  });
+});

@@ -64,6 +64,9 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  *   fetched, then the six slots, then the frames) · w5f / w5o the answered remix, folded / opened · w6 explore's first step · w7 a chat that searched the web · wa / wap the
  *   account read's phases, then its picture · wl w3, then after 2,500 ms the p3 pack lands with its steps
  *   folded to one line (a reload plays it again) · wc an answered chat, its steps folded above it
+ * - The ask-back panel (Part 2): ask1 the chat model's one question, open · ask3 three questions (the second
+ *   multi), open · askr the router's confirm panel, open · askd ask1 answered: its one line, then the answer's
+ *   bubble and the reply
  * - skin: paints that theme on <html> for this page without storing it
  * - frames: the recorded run's scenes get the frames `<base>/<index>.jpg` (its stored ones have
  *   expired), so the video's thumbnail is the first scene frame, as in a thread
@@ -78,7 +81,10 @@ const STATES: readonly DevAnswersState[] = ["p3", "p3v", "p3n", "p4", "p5", "p12
 const SKINS: readonly DevAnswersSkin[] = ["light", "dark"];
 /** The remix hook's test (owner 2026-12-08). */
 const REMIX_HOOK_STATES: readonly DevAnswersState[] = ["s11w", "s11r", "s11d", "s11n", "s11f"];
-const isState = (value: string): value is DevAnswersState => ([...STATES, ...REMIX_HOOK_STATES] as readonly string[]).includes(value);
+/** The ask-back panel (Part 2). */
+const ASK_STATES: readonly DevAnswersState[] = ["ask1", "ask3", "askr", "askd"];
+const isState = (value: string): value is DevAnswersState =>
+  ([...STATES, ...REMIX_HOOK_STATES, ...ASK_STATES] as readonly string[]).includes(value);
 const isSkin = (value: string): value is DevAnswersSkin => (SKINS as readonly string[]).includes(value);
 
 export default async function DevAnswersPage({ searchParams }: { searchParams: Promise<Params> }) {

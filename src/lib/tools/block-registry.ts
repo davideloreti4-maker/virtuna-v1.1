@@ -29,6 +29,7 @@ import {
   PersonaChatTurnBlockSchema,
   AccountReadBlockSchema,
   InputRequestBlockSchema,
+  AskUserBlockSchema,
   CorpusReferencesBlockSchema,
   BroughtCardBlockSchema,
   WebSourcesBlockSchema,
@@ -64,6 +65,9 @@ export const BLOCK_REGISTRY = {
   "persona-chat-turn": { schema: PersonaChatTurnBlockSchema as z.ZodType },
   "account-read": { schema: AccountReadBlockSchema as z.ZodType },
   "input-request": { schema: InputRequestBlockSchema as z.ZodType },
+  // The ask-back panel (Part 2): the chat model's ask_user questions or the router's own panel, answered by the
+  // creator's next message. Registered so the turn that shows one can be saved (D-14 re-validates every block).
+  "ask-user": { schema: AskUserBlockSchema as z.ZodType },
   "corpus-references": { schema: CorpusReferencesBlockSchema as z.ZodType },
   // The ＋ door's own card — a stimulus the creator brought, and the room's measured read of it.
   // It exists so a brought text HAS a descriptor: without one its seal is orphaned (see blocks.ts).

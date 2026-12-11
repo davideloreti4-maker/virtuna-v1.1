@@ -8,7 +8,7 @@
 
 import { hostOf } from "@/lib/tools/web-sources";
 
-export type StepKind = "library" | "web" | "page" | "card";
+export type StepKind = "library" | "web" | "page" | "card" | "video" | "find" | "creator";
 
 /** One `step` frame. Live only: never saved, never replayed (ruling 1). */
 export interface StepFrame {
@@ -32,15 +32,21 @@ export interface StepFrame {
 /** What a turn shows: the latest step still running, without its wire fields. */
 export type ActiveStep = Pick<StepFrame, "kind" | "detail">;
 
-/** The tool calls that are steps. Skills speak through `dispatch` and their stages; the other free tools are quick. */
+/**
+ * The tool calls that are steps. Skills speak through `dispatch` and their stages; the other free tools are quick.
+ * The live tools (Part 2 §5: read_video, find_videos, read_creator) take 30 to 90 seconds, so each is a step.
+ */
 const STEP_TOOLS: ReadonlyMap<string, StepKind> = new Map<string, StepKind>([
   ["search_corpus", "library"],
   ["web_search", "web"],
   ["read_page", "page"],
   ["emit_card", "card"],
+  ["read_video", "video"],
+  ["find_videos", "find"],
+  ["read_creator", "creator"],
 ]);
 
-const KINDS: ReadonlySet<string> = new Set<StepKind>(["library", "web", "page", "card"]);
+const KINDS: ReadonlySet<string> = new Set<StepKind>(["library", "web", "page", "card", "video", "find", "creator"]);
 
 export function stepKindOf(toolName: string): StepKind | null {
   return STEP_TOOLS.get(toolName) ?? null;
@@ -51,12 +57,19 @@ export const MAX_STEP_DETAIL = 120;
 
 const oneLine = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
 
-/** What a step says once its arguments are complete: the model's own words, on one line, capped. */
+/**
+ * What a step says once its arguments are complete: the model's own words, on one line, capped. A video read says
+ * its link's site, a live search its words, a creator read the @handle (an `@` the model added is not doubled).
+ */
 export function stepDetail(kind: StepKind, args: Record<string, unknown>): string | undefined {
   let detail = "";
-  if (kind === "library") detail = oneLine(args.query);
+  if (kind === "library" || kind === "find") detail = oneLine(args.query);
   else if (kind === "web") detail = oneLine(args.question);
-  else if (kind === "page") detail = hostOf(oneLine(args.url)) ?? "";
+  else if (kind === "page" || kind === "video") detail = hostOf(oneLine(args.url)) ?? "";
+  else if (kind === "creator") {
+    const handle = oneLine(args.handle).replace(/^@+/, "").trim();
+    detail = handle ? `@${handle}` : "";
+  }
   if (!detail) return undefined;
   return detail.length > MAX_STEP_DETAIL ? detail.slice(0, MAX_STEP_DETAIL).trimEnd() : detail;
 }

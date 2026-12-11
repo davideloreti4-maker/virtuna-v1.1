@@ -92,6 +92,7 @@ import type { RunStep } from "@/lib/tools/run-steps";
 import type { BlockOrigin } from "@/components/app/home/rehydrate-thread";
 
 import { AccountAnswer, accountLands } from "./account-answer";
+import { AskPanel } from "./ask-panel";
 import { NextAssistantTurn } from "./assistant-label";
 import { AudienceMark } from "./audience-mark";
 import type { GaugeState } from "./answer-gauge";
@@ -496,6 +497,9 @@ function PartView({
     case "web-sources":
       // The links a web answer came from (step progress §4.4): under its words, above the chips.
       return <WebSourcesRow sources={part.sources} />;
+    case "ask":
+      // The ask-back panel (Part 2): the turn's last part, open, answered or not, as the thread's answers say.
+      return <AskPanel block={part.block} />;
   }
 }
 

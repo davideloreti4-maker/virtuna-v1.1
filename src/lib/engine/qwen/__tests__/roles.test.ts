@@ -58,6 +58,7 @@ describe("roles registry", () => {
       "write.fallback": "qwen3.8-flash",
       "remix.revise": "qwen3.8-flash",
       utility: "qwen3.8-flash",
+      router: "qwen3.8-flash",
       "grounding.adapt": "qwen3.8-flash",
       "grounding.extract": "qwen3.7-flash",
       "judge.checkable": "qwen3.8-flash",

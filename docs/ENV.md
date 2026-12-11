@@ -376,6 +376,16 @@ grep -rn "process.env.<NAME>" src/ | grep -v __tests__
 Re-run on **2026-08-21** against `79375d59`: still 80 names; `ONE_BRAIN` is the **only** polarity
 that moved. Every other row in §8a and §8b verified unchanged.
 
+### 8e. Part 2 chat flags (`=== "on"`, default unset) — 2026-12-10
+
+Read at request time (`src/lib/tools/router/flags.ts`). Unset, or any value but `on`, is today's chat: the model
+request is byte-identical (no tool, no directive line). Neither is ever bound for a sealed (anonymous `/go`) visitor.
+
+| Var | Build-time? | What `on` binds |
+|---|---|---|
+| `CHAT_ROUTER` | no | a router call on each typed signed-in turn that runs the app's skills itself (the chat model is offered no generator), the `ask_user` tool and the ask-back panel |
+| `CHAT_APIFY_TOOLS` | no | the live tools `read_video`, `find_videos`, `read_creator`: one a turn, at most 20 calls a UTC day across the platform (`claim_chat_live_call`, migration `20261211090000_chat_live_tool_cap.sql`; fails closed: no migration or a database error means paused). 💰 Spends the Apify free plan: **off in production** until a paid plan |
+
 ---
 
 ## 9. 🔴 Moving to a new Vercel account — the checklist

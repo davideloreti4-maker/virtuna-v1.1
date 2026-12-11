@@ -82,9 +82,22 @@ import { readThreadSummaries } from "@/lib/threads/thread-summary-store";
 import { foldMayBeDue, isThreadSummaryEnabled, windowFor, type ChatWindow } from "@/lib/threads/thread-summary";
 import { foldThreadSummary } from "@/lib/threads/fold-thread-summary";
 import { runChatPipeline, isColdStart } from "@/lib/tools/runners/chat-runner";
-import { runChatAgentStream, sanitizeCards, type SkillBilling } from "@/lib/tools/chat-agent-loop";
+import {
+  runChatAgentStream,
+  sanitizeCards,
+  type ChatAgentPriorTurn,
+  type ChatAgentStreamInput,
+  type SkillBilling,
+} from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
-import { FREE_SKILL_TOOLS } from "@/lib/tools/skill-dispatch";
+import { FREE_SKILL_TOOLS, type SkillToolArgs } from "@/lib/tools/skill-dispatch";
+import { isChatApifyToolsEnabled, isChatRouterEnabled } from "@/lib/tools/router/flags";
+import { routeTurn } from "@/lib/tools/router/router";
+import { decideRoute, type Decision } from "@/lib/tools/router/decide";
+import { cardsOnScreen } from "@/lib/tools/router/cards-on-screen";
+import { isGeneratorRoute, type GeneratorRoute, type Route } from "@/lib/tools/router/route-schema";
+import { findOpenAsk, newAskId, parseAskAnswer, resolveAskAnswer, routerPanelBlock } from "@/lib/tools/ask-user";
+import { parseVideoLink, type VideoLink } from "@/lib/platform/video-link";
 import { turnChoiceBlock, turnStatusBlock, type MarkdownBlock, type TurnStatusBlock } from "@/lib/tools/blocks";
 import { guessSkill } from "@/lib/tools/pre-router";
 import { detectRepeatAsk, isRepeatAskPinEnabled } from "@/lib/tools/repeat-ask";
@@ -106,7 +119,7 @@ import { applyCreatorPersona } from "@/lib/audience/apply-creator-persona";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
 import { ARCHETYPES, type Archetype } from "@/lib/engine/wave3/persona-registry";
-import type { ProfileRow } from "@/lib/kc/profile-role-map";
+import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { metered, noteUsageUser } from "@/lib/billing/usage-context";
 import { markDelivered } from "@/lib/billing/cost-ledger";
 
@@ -143,6 +156,37 @@ function chipOf(row: HydratedMessage | undefined): Chip | undefined {
 function chipRider(skill: string | undefined, anchor: string | undefined, cards: string[] | undefined): { chip?: Chip } {
   if (!skill) return {};
   return { chip: { skill, ...(anchor ? { anchor } : {}), ...(cards ? { cards } : {}) } };
+}
+
+/**
+ * The first TikTok or Instagram video link in a message (CHAT_ROUTER). `parseVideoLink` judges one link and refuses
+ * any text with a space in it, so "can you remix this <link>" is read word by word, with the punctuation a sentence
+ * puts around a link taken off.
+ */
+function videoLinkIn(text: string): VideoLink | null {
+  for (const word of text.split(/\s+/)) {
+    const link = parseVideoLink(word.replace(/^[(<"'“‘]+/, "").replace(/[)>"'”’.,!?;:]+$/, ""));
+    if (link) return link;
+  }
+  return null;
+}
+
+/**
+ * A routed run's arguments (CHAT_ROUTER), held to the caps the loop puts on a model-written call (chat-agent-loop.ts
+ * `parseSkillArgs`: topic 2,000, anchor 5,000, the pack through `sanitizeCards`). The loop runs a routed decision's
+ * args as given, and they can carry a card line, an earlier message or a panel's stored intent.
+ */
+const ROUTED_TOPIC_CAP = 2000;
+const ROUTED_ANCHOR_CAP = 5000;
+function routedRunArgs(args: SkillToolArgs): SkillToolArgs {
+  const topic = args.topic?.trim().slice(0, ROUTED_TOPIC_CAP);
+  const cards = sanitizeCards(args.cards);
+  return {
+    ...(topic ? { topic } : {}),
+    ...(args.anchor ? { anchor: args.anchor.slice(0, ROUTED_ANCHOR_CAP) } : {}),
+    ...(args.count ? { count: args.count } : {}),
+    ...(cards ? { cards } : {}),
+  };
 }
 
 /** What the turn's race resolves with when it ended early while the loop was still working (I1). */
@@ -460,6 +504,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
     resumeOf?: unknown;
     replaces?: unknown;
     chosen?: unknown;
+    answer?: unknown;
   } = {};
   try {
     body = await request.json();
@@ -721,6 +766,55 @@ async function handleChatTurn(request: Request): Promise<Response> {
   const rawAnchor = keepChip ? askedAnchor : undefined;
   const rawCards = keepChip ? askedCards : undefined;
 
+  // ── (6d) Part 2: the router (CHAT_ROUTER, spec 2026-12-10-router-askback-tools §3) ──
+  // Open chat's agent path, signed in. Flag unset, a sealed visitor, persona or meet: none of this runs, and the turn
+  // is today's. An answer to an ask-back panel is resolved against the STORED block (what an option runs is never the
+  // body's say-so); one that does not resolve (a stale panel, an index the panel does not have) is a typed message.
+  const routerOn = isChatRouterEnabled() && agentPath && !isSealedVisitor(user);
+  const askAnswer = routerOn && openThread ? parseAskAnswer(body.answer) : null;
+  const openAsk = askAnswer ? findOpenAsk(pathMessages, askAnswer.askId) : null;
+  const answered = openAsk && askAnswer ? resolveAskAnswer(openAsk, askAnswer) : null;
+  if (routerOn && body.answer != null && !answered) {
+    log.info("chat ask answer ignored", {
+      turnId,
+      reason: !askAnswer ? "malformed" : !openAsk ? "no open panel" : "does not fit the panel",
+    });
+  }
+  // A skill the creator already chose: a chip, a card button, a Try again, or a panel option that runs one.
+  const armedFromAnswer = answered?.kind === "intent" && answered.intent.kind === "run" ? answered.intent : null;
+  const armed: GeneratorRoute | null =
+    rawSkill && isGeneratorRoute(rawSkill)
+      ? rawSkill
+      : (armedFromAnswer?.skill ?? (answered?.kind === "topic" ? answered.skill : null));
+  const link = routerOn ? videoLinkIn(rawAsk) : null;
+  const cards = routerOn ? cardsOnScreen(pathMessages) : [];
+  const lastUserText = routerOn ? ([...priorTurns].reverse().find((t) => t.role === "user")?.text ?? null) : null;
+  // Started here, before the question is written, so the call overlaps (7) (plan decision 11). Skipped when the turn
+  // is already decided: a words-only resume, or an answer that names its own action. It never rejects: routeTurn
+  // returns a null route on failure, and a throw (sync or async) is caught here the same way.
+  const skipRouter =
+    !routerOn ||
+    deliveredSkills.length > 0 ||
+    answered?.kind === "model" ||
+    answered?.kind === "intent" ||
+    answered?.kind === "topic";
+  const routerPromise: Promise<{ route: Route | null; ms: number; error?: string }> = skipRouter
+    ? Promise.resolve({ route: null, ms: 0 })
+    : (async () =>
+        routeTurn({
+          message: rawAsk,
+          armed,
+          link: link ? { platform: link.platform } : null,
+          recent: priorTurns
+            .filter((t) => t.text.trim())
+            .slice(-4)
+            .map((t) => ({ role: t.role, text: t.text })),
+          summary: chatWindow?.summary ?? null,
+          cards,
+        }))().catch((err: unknown) => ({ route: null, ms: 0, error: err instanceof Error ? err.message : String(err) }));
+  // The question row keeps the answer it carries, so the panel shows as answered and is never resolved twice.
+  const answerRider = askAnswer && openAsk && answered ? { answer: askAnswer } : {};
+
   // ── (7) Persist the USER turn first (mirrors grounded-chat route ordering) ──
   // Persona-grounded → persist as a `persona-chat-turn` block (the sub-thread, D-03);
   // open chat → the existing `markdown` block. Both round-trip loadMessages validation.
@@ -739,7 +833,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
           deriveRowId(turnId, "user"),
           openThread.id,
           "user",
-          [{ type: "markdown", props: { text: rawAsk, replaces, ...chipRider(rawSkill, rawAnchor, rawCards) } }],
+          [{ type: "markdown", props: { text: rawAsk, replaces, ...chipRider(rawSkill, rawAnchor, rawCards), ...answerRider } }],
           kcStamp().kcGenVersion,
         );
         // The run is kept on its question (spec 2026-12-07 §4): a request handled twice gets no row back from
@@ -752,7 +846,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
     } else {
       const userBlock = personaGrounding
         ? { type: "persona-chat-turn", props: { archetype: personaGrounding.archetype, role: "user", text: rawAsk } }
-        : { type: "markdown", props: { text: rawAsk, ...chipRider(rawSkill, rawAnchor, rawCards) } };
+        : { type: "markdown", props: { text: rawAsk, ...chipRider(rawSkill, rawAnchor, rawCards), ...answerRider } };
       // Not stored again when it is already the thread's last message (a Retry of a failed run). A chip's
       // question carries the chip (final review 2026-12-08), so a Try again of it can re-run it as asked.
       question = await insertUserTurnUnlessRepeat(openThread.id, userBlock, kcStamp().kcGenVersion);
@@ -883,7 +977,105 @@ async function handleChatTurn(request: Request): Promise<Response> {
             //     client renders next to the thinking dots — the real `dispatch` frame, which still
             //     fires only after the gate admits the run, confirms or replaces it.
             // Sealed visitors bind no generators, so neither claim would be honest — no frame.
-            if (ONE_BRAIN && !isSealedVisitor(user)) {
+            //
+            // CHAT_ROUTER (spec §3): the router's decision replaces the hint, the pins and the count hint below. A run
+            // it decided is certain (the loop makes it before round 1); nothing else gets a frame.
+            let routedInput: ChatAgentStreamInput["routed"];
+            let loopPriorTurns = priorTurns;
+            if (routerOn) {
+              const routed = await routerPromise;
+              // The Stop watch starts with the loop, after this: a Stop pressed during the router's wait is read
+              // here, so a routed run never starts on a turn the creator already stopped.
+              await control.checkpoint();
+              const stoppedEarly = await reasonSettled();
+              if (stoppedEarly) {
+                await endEarly(stoppedEarly);
+                return;
+              }
+              const guess = guessSkill(rawAsk);
+              const fallbackGuess = guess && isGeneratorRoute(guess) ? guess : null;
+              const decision: Decision =
+                deliveredSkills.length > 0 ||
+                answered?.kind === "model" ||
+                (answered?.kind === "intent" && answered.intent.kind === "chat")
+                  ? { kind: "chat" }
+                  : answered?.kind === "topic"
+                      ? { kind: "run", skill: answered.skill, args: { topic: answered.topic }, alsoAnswer: false }
+                      : decideRoute({
+                          route: routed.route,
+                          armed,
+                          armedAnchor: armedFromAnswer?.anchor ?? rawAnchor,
+                          armedCards: armedFromAnswer?.cards ?? rawCards,
+                          rawAsk,
+                          cards,
+                          link: link?.canonicalUrl ?? null,
+                          niche: creatorNiche(profileRow) ?? null,
+                          lastUserText,
+                          fallbackGuess,
+                        });
+              // A panel option's own topic and count win over the router's re-read: the creator picked exactly that.
+              let finalDecision: Decision =
+                armedFromAnswer && decision.kind === "run"
+                  ? {
+                      ...decision,
+                      args: {
+                        ...decision.args,
+                        topic: armedFromAnswer.topic || decision.args.topic,
+                        ...(armedFromAnswer.count ? { count: armedFromAnswer.count } : {}),
+                      },
+                    }
+                  : decision;
+              if (finalDecision.kind === "ask") {
+                // The panel's words come from code (decide.ts), but its block is schema-checked: a label that comes
+                // out empty (a blank niche) throws. The turn then answers in words rather than breaking.
+                try {
+                  routedInput = { kind: "ask", block: routerPanelBlock(newAskId(), finalDecision.panel) };
+                } catch (err) {
+                  log.error("chat route panel failed", { turnId, error: String(err) });
+                  finalDecision = { kind: "chat" };
+                }
+              } else if (finalDecision.kind === "run") {
+                routedInput = {
+                  kind: "run",
+                  skill: finalDecision.skill,
+                  args: routedRunArgs(finalDecision.args),
+                  alsoAnswer: finalDecision.alsoAnswer,
+                };
+              } else if (finalDecision.kind === "field") {
+                routedInput = {
+                  kind: "field",
+                  action: finalDecision.action,
+                  ...(finalDecision.prefill ? { prefill: finalDecision.prefill } : {}),
+                };
+              }
+              log.info("chat route", {
+                turnId,
+                route: routed.route?.route ?? null,
+                confidence: routed.route?.confidence ?? null,
+                ms: routed.ms,
+                error: routed.error,
+                decision: finalDecision.kind,
+                skill:
+                  finalDecision.kind === "run"
+                    ? finalDecision.skill
+                    : finalDecision.kind === "field"
+                      ? finalDecision.action
+                      : null,
+              });
+              if (finalDecision.kind === "run") send("predispatch", { skill: finalDecision.skill, certain: true });
+              // The creator's answer to the model's own panel: priorTurns were read before this message was written,
+              // so the panel replays unanswered ("did not answer"). The copy carries the answer the model asked for.
+              const toolCallId = openAsk?.props.toolCallId;
+              if (answered?.kind === "model" && toolCallId) {
+                const { summary } = answered;
+                // Open chat's turns (routerOn implies the agent path, never persona).
+                loopPriorTurns = (priorTurns as ChatAgentPriorTurn[]).map((t) =>
+                  t.role === "assistant" && t.askUser?.toolCallId === toolCallId
+                    ? { ...t, askUser: { ...t.askUser, answer: summary } }
+                    : t,
+                );
+              }
+            } else if (ONE_BRAIN && !isSealedVisitor(user)) {
               if (rawSkill && ["ideas", "hooks", "script"].includes(rawSkill)) {
                 send("predispatch", { skill: rawSkill, certain: true });
               } else if (!rawSkill && !resumeOf) {
@@ -907,7 +1099,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // None of the three pins applies to a resume: its ask is the cut-off turn's, and a pin would
             // force the very run the resume exists to skip.
             const repeatAskSkill =
-              isRepeatAskPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user)
+              !routerOn && isRepeatAskPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user)
                 ? detectRepeatAsk(rawAsk, priorTurns)
                 : null;
 
@@ -919,7 +1111,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // guess fire — so the two compose by subsumption rather than by precedence. See
             // guess-pin.ts for why the trigger is the guess and not the observed non-dispatch.
             const guessPinSkill =
-              isGuessPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? detectGuessPin(rawAsk) : null;
+              !routerOn && isGuessPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? detectGuessPin(rawAsk) : null;
 
             // Grounding (niche/audience/platform) rides the fenced user message, exactly as
             // runChatPipeline builds it (assembleBundle → <<<USER_CONTENT>>>). Prior turns go to the loop
@@ -939,7 +1131,15 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // so unlike the pin above it carries no wrong-run exposure at all. BUNDLE ONLY:
             // `currentAsk` below stays the creator's real message, because it feeds the conversation
             // digest and the app must never quote back words the creator did not type.
-            const countHinted = isCountHintEnabled() && !isSealedVisitor(user) ? addCountHint(rawAsk) : rawAsk;
+            // Under the router no generator is offered, so there is no dispatch to nudge: the bundle carries the
+            // creator's words, or, when they tapped "Just answer" on a panel, the question that panel was about.
+            const countHinted = routerOn
+              ? answered?.kind === "intent" && answered.intent.kind === "chat"
+                ? answered.intent.ask
+                : rawAsk
+              : isCountHintEnabled() && !isSealedVisitor(user)
+                ? addCountHint(rawAsk)
+                : rawAsk;
 
             // ── (8a-0d2) THE COMPARE HINT (2026-08-13) ───────────────────────────────────────
             // The composed-card directive fires on "when the answer has structure", and a comparison
@@ -969,7 +1169,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // runs). 🔴 The guess, NOT the name the model wrote: 3 of the 8 fires named the wrong
             // tool. See prose-call.ts.
             const proseCallPinSkill =
-              isProseCallPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
+              !routerOn && isProseCallPinEnabled() && !rawSkill && !resumeOf && !isSealedVisitor(user) ? guessSkill(rawAsk) : null;
 
             // ── (8a-0f) THE SELECTED AUDIENCE, in the chat's own bundle ───────────────────────
             // `activeAudience` (5a) reached the generators through `context` below, but the bundle
@@ -1007,7 +1207,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 // A resume adds the app's note after the bundle (see RESUME_NOTE).
                 ask: resumeOf ? `${userMessage}${RESUME_NOTE}` : userMessage,
                 systemPrompt: KC_CHAT_SYSTEM_PROMPT,
-                priorTurns,
+                priorTurns: loopPriorTurns,
                 // The rolling summary (§4.4): one app note after the system message, when the chat has one.
                 ...(chatWindow?.summary ? { threadSummary: chatWindow.summary } : {}),
                 // The creator's own words this turn, for the conversation digest ONLY. `priorTurns`
@@ -1025,7 +1225,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 // fix has to be structural: the directive already forbids the claim in the
                 // strongest words available and is ignored, since the transcript showing the pack
                 // is stronger precedent than any instruction. Never overrides a real chip.
-                ...(rawSkill
+                ...(!routerOn && rawSkill
                   ? { forceSkill: rawSkill }
                   : repeatAskSkill
                     ? { forceSkill: repeatAskSkill }
@@ -1037,8 +1237,14 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 // instead of making one. The loop ignores it whenever a `forceSkill` above won.
                 ...(proseCallPinSkill ? { proseCallPin: proseCallPinSkill } : {}),
                 // Stage B data riders (see (2d)) — round-1 pinned call only, inside the loop.
-                ...(rawAnchor ? { forceAnchor: rawAnchor } : {}),
-                ...(rawCards ? { forceCards: rawCards } : {}),
+                ...(!routerOn && rawAnchor ? { forceAnchor: rawAnchor } : {}),
+                ...(!routerOn && rawCards ? { forceCards: rawCards } : {}),
+                // CHAT_ROUTER: the loop offers the model no generator and makes the router's decision itself, before
+                // round 1. The pins and riders above are folded into `routed` (its args carry the anchor and pack).
+                ...(routerOn ? { routerMode: true, ...(routedInput ? { routed: routedInput } : {}) } : {}),
+                // CHAT_APIFY_TOOLS (Part 2 §5): read_video, find_videos, read_creator. Never for a sealed visitor; the loop
+                // also refuses them on any turn its artefact guard covers. Off: no tool, no directive line.
+                liveTools: isChatApifyToolsEnabled() && !isSealedVisitor(user),
                 // Stage B (B2): bind the `cards` slot on the generator schemas (flag-gated).
                 cardsSlot: ONE_BRAIN,
                 grounding: isCorpusChatToolEnabled(),
