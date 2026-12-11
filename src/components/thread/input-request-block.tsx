@@ -54,21 +54,35 @@ export interface InputRequestBlockRendererProps {
 
 // ── Shared presentation ────────────────────────────────────────────────────────
 
+// The new look (`next:`) draws Claude's in-chat card, measured 2026-12-11: #202020 on the #191919
+// page (foreground at 3%), no line, radius 12, padding 16. Under the new look `rounded-2xl` is 12
+// (globals.css re-values the radius scale there; `rounded-xl` would read 10). Flag off: unchanged.
 const SHELL_CLASS =
-  'flex flex-col gap-3 rounded-xl border border-white/[0.06] bg-surface-sunken px-4 py-4';
+  'flex flex-col gap-3 rounded-xl border border-white/[0.06] bg-surface-sunken px-4 py-4 next:rounded-2xl next:border-0 next:bg-foreground/[0.03]';
+/** The field: under the new look Claude's text field, foreground 5%, no line, radius 8, 36 tall. */
 const INPUT_CLASS =
-  'min-w-0 flex-1 rounded-md border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-body text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20';
-// The field CTA is the shared cream primary (<CardPrimaryAction className="shrink-0">) — the
-// old CTA_CLASS string was the third hand-rolled copy of it in the thread.
+  'min-w-0 flex-1 rounded-md border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-body text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 next:rounded-lg next:border-0 next:bg-foreground/[0.05] next:text-sm next:placeholder:text-foreground-muted';
+/** The field's label: under the new look Claude's card text, 14 in the full ink. */
+const LABEL_CLASS = 'text-body font-medium text-foreground-secondary next:text-sm next:font-normal next:text-foreground';
+/**
+ * The field's button under the new look: the cream primary, 36 tall, radius 8. CardPrimaryAction is
+ * shared (card-primitives.tsx) and keeps its own look everywhere else; these `next:` classes only
+ * apply inside the new look, so flag off the button is the one it always was. A disabled button
+ * does not react to hover, as the shared one does not.
+ */
+const FIELD_ACTION_NEXT =
+  'next:rounded-lg next:border-0 next:bg-action next:px-3.5 next:text-sm next:font-[560] next:text-action-foreground next:hover:border-0 next:hover:bg-action/90 next:disabled:hover:bg-action';
+/** The button beside a one-line field. */
+const FIELD_ACTION = `shrink-0 ${FIELD_ACTION_NEXT}`;
 
 /** The quiet receipt left in the field's place once the real card is in the thread above. */
 function DoneReceipt({ text }: { text: string }) {
   return (
     <div
-      className="rounded-xl border border-white/[0.06] bg-surface-sunken px-4 py-3"
+      className="rounded-xl border border-white/[0.06] bg-surface-sunken px-4 py-3 next:rounded-2xl next:border-0 next:bg-foreground/[0.03]"
       data-testid="input-request-done"
     >
-      <p className="text-body text-foreground-muted">{text}</p>
+      <p className="text-body text-foreground-muted next:text-sm">{text}</p>
     </div>
   );
 }
@@ -167,18 +181,18 @@ function PredictField({ block }: InputRequestBlockRendererProps) {
       setDone(true);
       void onComplete();
     } catch {
-      setError('Something went wrong — try again.');
+      setError('Something went wrong. Try again.');
     } finally {
       setSubmitting(false);
     }
   }, [scenario, submitting, onComplete]);
 
-  if (done) return <DoneReceipt text="Predicted — your panel's forecast is in the thread above." />;
+  if (done) return <DoneReceipt text="Done. Your panel's forecast is in the thread above." />;
 
   return (
     <div className={SHELL_CLASS} data-testid="input-request">
       {!submitting && (
-        <label htmlFor="in-thread-predict" className="text-body font-medium text-foreground-secondary">
+        <label htmlFor="in-thread-predict" className={LABEL_CLASS}>
           {label}
         </label>
       )}
@@ -200,8 +214,8 @@ function PredictField({ block }: InputRequestBlockRendererProps) {
             placeholder={placeholder ?? 'Describe the outcome to predict…'}
             className={`${INPUT_CLASS} resize-none`}
           />
-          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!scenario.trim()} className="self-end">
-            Predict it →
+          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!scenario.trim()} className={`self-end ${FIELD_ACTION_NEXT}`}>
+            Predict
           </CardPrimaryAction>
         </div>
       )}
@@ -253,18 +267,18 @@ function ProfileField({ block }: InputRequestBlockRendererProps) {
       setDone(true);
       void onComplete();
     } catch {
-      setError('Something went wrong — try again.');
+      setError('Something went wrong. Try again.');
     } finally {
       setSubmitting(false);
     }
   }, [evidence, submitting, onComplete]);
 
-  if (done) return <DoneReceipt text="Read — the profile is in the thread above." />;
+  if (done) return <DoneReceipt text="Done. The profile is in the thread above." />;
 
   return (
     <div className={SHELL_CLASS} data-testid="input-request">
       {!submitting && (
-        <label htmlFor="in-thread-profile" className="text-body font-medium text-foreground-secondary">
+        <label htmlFor="in-thread-profile" className={LABEL_CLASS}>
           {label}
         </label>
       )}
@@ -286,8 +300,8 @@ function ProfileField({ block }: InputRequestBlockRendererProps) {
             placeholder={placeholder ?? 'Paste the evidence…'}
             className={`${INPUT_CLASS} resize-none`}
           />
-          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!evidence.trim()} className="self-end">
-            Read them →
+          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!evidence.trim()} className={`self-end ${FIELD_ACTION_NEXT}`}>
+            Read
           </CardPrimaryAction>
         </div>
       )}
@@ -326,11 +340,11 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
     void remixStart(trimmed, platform);
   }, [url, isStreaming, remixStart, platform]);
 
-  if (done) return <DoneReceipt text="Adapted — your remix is in the thread above." />;
+  if (done) return <DoneReceipt text="Done. Your remix is in the thread above." />;
 
   return (
     <div className={SHELL_CLASS} data-testid="input-request">
-      <label htmlFor="in-thread-link" className="text-body font-medium text-foreground-secondary">
+      <label htmlFor="in-thread-link" className={LABEL_CLASS}>
         {isStreaming ? SKILL_RUN_META.remix!.running : label}
       </label>
       {isStreaming ? (
@@ -356,8 +370,8 @@ function RemixField({ block }: InputRequestBlockRendererProps) {
             placeholder={placeholder ?? 'Paste a link…'}
             className={INPUT_CLASS}
           />
-          <CardPrimaryAction onClick={handleSubmit} disabled={!url.trim()} className="shrink-0">
-            Adapt it →
+          <CardPrimaryAction onClick={handleSubmit} disabled={!url.trim()} className={FIELD_ACTION}>
+            Adapt
           </CardPrimaryAction>
         </div>
       )}
@@ -382,13 +396,13 @@ function remixErrorCopy(error: string): string {
     case REMIX_UNSUPPORTED_LINK.error:
       return REMIX_UNSUPPORTED_LINK.message;
     case 'resolve_failed':
-      return "Couldn't open that link — check it's a public video URL and try again.";
+      return "Couldn't open that link. Check it's a public video URL and try again.";
     case 'decode_failed':
       return "Couldn't read that video. Try a different one.";
     case 'adapt_failed':
-      return "Couldn't adapt that one — give it another go, or try a different video.";
+      return "Couldn't adapt that one. Try again or use a different video.";
     default:
-      return error || 'Something went wrong — try again.';
+      return error || 'Something went wrong. Try again.';
   }
 }
 
@@ -418,11 +432,11 @@ function ExploreField({ block }: InputRequestBlockRendererProps) {
     void exploreStart({ niche: niche.trim() || undefined });
   }, [isStreaming, exploreStart, niche]);
 
-  if (done) return <DoneReceipt text="Pulled — the outliers are in the thread above." />;
+  if (done) return <DoneReceipt text="Done. The outliers are in the thread above." />;
 
   return (
     <div className={SHELL_CLASS} data-testid="input-request">
-      <label htmlFor="in-thread-explore" className="text-body font-medium text-foreground-secondary">
+      <label htmlFor="in-thread-explore" className={LABEL_CLASS}>
         {isStreaming ? SKILL_RUN_META.explore!.running : label}
       </label>
       {isStreaming ? (
@@ -443,11 +457,11 @@ function ExploreField({ block }: InputRequestBlockRendererProps) {
                 handleSubmit();
               }
             }}
-            placeholder={placeholder ?? 'A niche or a competitor — or leave blank…'}
+            placeholder={placeholder ?? 'fitness coaches, @creator'}
             className={INPUT_CLASS}
           />
-          <CardPrimaryAction onClick={handleSubmit} className="shrink-0">
-            Scan it →
+          <CardPrimaryAction onClick={handleSubmit} className={FIELD_ACTION}>
+            Scan
           </CardPrimaryAction>
         </div>
       )}
@@ -463,7 +477,7 @@ function ExploreField({ block }: InputRequestBlockRendererProps) {
  * and reads as that cause's copy; printed raw it put "maven:run-failure/…" in front of the creator.
  */
 function exploreErrorCopy(error: string): string {
-  if (!runFailureCauseOf(error)) return error || 'Something went wrong — try again.';
+  if (!runFailureCauseOf(error)) return error || 'Something went wrong. Try again.';
   const copy = runErrorCopy(error, 'explore');
   return `${copy.headline} ${copy.body}`;
 }
@@ -506,19 +520,19 @@ function ReadField({ block }: InputRequestBlockRendererProps) {
       setDone(true);
       void onComplete();
     } catch {
-      setError('Something went wrong — try again.');
+      setError('Something went wrong. Try again.');
     } finally {
       setSubmitting(false);
     }
   }, [concept, submitting, onComplete]);
 
-  if (done) return <DoneReceipt text="Read — your audience's take is in the thread above." />;
+  if (done) return <DoneReceipt text="Done. Your audience's take is in the thread above." />;
 
   return (
     <div className={SHELL_CLASS} data-testid="input-request">
       {/* While running the one-row capsule carries the job name — no stale question above it. */}
       {!submitting && (
-        <label htmlFor="in-thread-read" className="text-body font-medium text-foreground-secondary">
+        <label htmlFor="in-thread-read" className={LABEL_CLASS}>
           {label}
         </label>
       )}
@@ -542,8 +556,8 @@ function ReadField({ block }: InputRequestBlockRendererProps) {
             placeholder={placeholder ?? 'Paste a hook, concept, or draft…'}
             className={`${INPUT_CLASS} resize-none`}
           />
-          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!concept.trim()} className="self-end">
-            Read it →
+          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!concept.trim()} className={`self-end ${FIELD_ACTION_NEXT}`}>
+            Read
           </CardPrimaryAction>
         </div>
       )}
@@ -581,11 +595,11 @@ function AccountField({ block }: InputRequestBlockRendererProps) {
     void start({ persist: true });
   }, [isStreaming, start]);
 
-  if (done) return <DoneReceipt text="Read — your account read is in the thread above." />;
+  if (done) return <DoneReceipt text="Done. Your account read is in the thread above." />;
 
   return (
     <div className={SHELL_CLASS} data-testid="input-request">
-      {!isStreaming && <p className="text-body font-medium text-foreground-secondary">{label}</p>}
+      {!isStreaming && <p className={LABEL_CLASS}>{label}</p>}
       {isStreaming ? (
         // 4a — this used to be a ONE-ROW capsule on the premise that "the account read is one
         // scrape call (no stages)". It never was: it is two independent Apify runs, and both
@@ -603,8 +617,8 @@ function AccountField({ block }: InputRequestBlockRendererProps) {
           <SingleStageWait skill="account" name={SKILL_RUN_META.account!.running} />
         )
       ) : (
-        <CardPrimaryAction onClick={handleRun} className="self-start">
-          Read my account →
+        <CardPrimaryAction onClick={handleRun} className={`self-start ${FIELD_ACTION_NEXT}`}>
+          Read my account
         </CardPrimaryAction>
       )}
       {/* Thin-history fallback is a calm warning, not a hard error (SELF-02). */}
@@ -703,8 +717,8 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
         if (!res.ok) {
           setCardError(
             data.error === 'analysis_not_ready'
-              ? 'Still finishing the analysis — give it a moment and try again.'
-              : "Analyzed — but couldn't build the result card.",
+              ? 'Still finishing the analysis. Try again in a moment.'
+              : "Analyzed, but couldn't build the result card.",
           );
           setDegradedId(analysisId); // still let them open the full page
           return;
@@ -717,7 +731,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
         setDone(true);
         void onComplete();
       } catch {
-        setCardError("Analyzed — but couldn't build the result card.");
+        setCardError("Analyzed, but couldn't build the result card.");
         setDegradedId(analysisId);
       } finally {
         setCarding(false);
@@ -746,7 +760,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
         const { data: userData } = await supabase.auth.getUser();
         const userId = userData.user?.id;
         if (!userId) {
-          setStageError('Your session expired — sign in again.');
+          setStageError('Your session expired. Sign in again.');
           return;
         }
         const ext = (file.name.split('.').pop() ?? 'mp4').toLowerCase();
@@ -756,7 +770,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
           upsert: false,
         });
         if (error) {
-          setStageError("Couldn't upload that video — try again.");
+          setStageError("Couldn't upload that video. Try again.");
           return;
         }
         // No client-side cleanup on a later stream error: /api/analyze reads the path in a
@@ -786,7 +800,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
     });
   }, [canSubmit, file, trimmedUrl, start]);
 
-  if (done) return <DoneReceipt text="Tested — your result is in the thread above." />;
+  if (done) return <DoneReceipt text="Done. Your result is in the thread above." />;
 
   // Analyzed but no in-thread card (degrade / card build failed) — the honest link-out.
   if (degradedId) {
@@ -794,13 +808,13 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
       <div className={SHELL_CLASS} data-testid="input-request">
         {cardError && <ErrorLine text={cardError} />}
         <p className="text-body text-foreground-secondary">
-          Analyzed your video — open the full frame-by-frame breakdown:
+          Your video is analyzed.
         </p>
         <Link
           href={resultHref(degradedId)}
           className="self-start text-body font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring)]"
         >
-          See the full breakdown →
+          See the full breakdown
         </Link>
       </div>
     );
@@ -808,7 +822,7 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
 
   return (
     <div className={SHELL_CLASS} data-testid="input-request">
-      <p className="text-body font-medium text-foreground-secondary">
+      <p className={LABEL_CLASS}>
         {busy ? SKILL_RUN_META.test!.running : label}
       </p>
       {busy ? (
@@ -846,8 +860,8 @@ function UploadField({ block }: InputRequestBlockRendererProps) {
               </div>
             </>
           )}
-          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!canSubmit} className="self-end">
-            Test it →
+          <CardPrimaryAction onClick={() => void handleSubmit()} disabled={!canSubmit} className={`self-end ${FIELD_ACTION_NEXT}`}>
+            Test
           </CardPrimaryAction>
         </div>
       )}
@@ -866,5 +880,5 @@ function testErrorCopy(error: string): string {
     const copy = runErrorCopy(error, 'test');
     return `${copy.headline} ${copy.body}`;
   }
-  return error || 'Something went wrong testing that video — try again.';
+  return error || 'Something went wrong testing that video. Try again.';
 }

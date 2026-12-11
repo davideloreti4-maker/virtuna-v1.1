@@ -265,6 +265,18 @@ describe('ComposedCardRenderer', () => {
     }
   });
 
+  it('the action buttons read as plain verbs: no arrow, no em dash (owner 2026-12-11)', () => {
+    const every = Object.keys(SKILL_CAPABILITIES) as (keyof typeof SKILL_CAPABILITIES)[];
+    const all: ComposedCardBlock = { ...block, props: { ...block.props, actions: every } };
+    render(<ComposedCardRenderer block={all} />);
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent ?? '');
+    for (const action of every) {
+      const copy = SKILL_CAPABILITIES[action].cardAction;
+      expect(copy, action).not.toMatch(/[—→]/);
+      expect(buttons, action).toContain(copy);
+    }
+  });
+
   it('renders ONE disclosure, and keeps its slots behind it until it is opened (§0.5 row 6)', () => {
     const withDisclosure: ComposedCardBlock = {
       ...block,
