@@ -6,7 +6,9 @@ import { STRIP_CROP } from "@/components/result/first-block";
 import type { RemixPageBeat, RemixPageModel } from "@/lib/remix/page-model";
 import type { DiffToken } from "@/lib/remix/word-diff";
 import { cn } from "@/lib/utils";
-import { CARD, LABEL, beatTimes, lowerFirst, swapLine } from "./parts";
+import { timecode } from "@/lib/result/format";
+import { beatTimes } from "@/lib/remix/version-text";
+import { CARD, LABEL, lowerFirst, swapLine } from "./parts";
 import { useLitBeat, useRemixPlayhead } from "./playhead";
 import { VersionSwitch } from "./version-switch";
 
@@ -36,33 +38,74 @@ function YourWords({ tokens }: { tokens: readonly DiffToken[] }) {
   ));
 }
 
+/** A beat's shot cell: the shot as written; a merged beat's several shots (one per line) as a short list, 1. 2. 3. */
+function Shots({ shot }: { shot: string }) {
+  const shots = shot.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (shots.length < 2) {
+    return (
+      <div data-line="shot" className="text-ui text-foreground-secondary">
+        {shots[0] ?? shot}
+      </div>
+    );
+  }
+  return (
+    // role="list": a list drawn without markers keeps its semantics in Safari.
+    <ol data-line="shot" role="list" className="flex flex-col gap-1 text-ui text-foreground-secondary">
+      {shots.map((text, i) => (
+        <li key={i} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5">
+          <span className="tabular-nums">{i + 1}.</span> <span>{text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** True while the window's text selection is not collapsed and ends or starts inside `el`: a click that made it. */
+function selectingIn(el: HTMLElement): boolean {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return false;
+  return [selection.anchorNode, selection.focusNode].some((node) => node !== null && el.contains(node));
+}
+
 /**
- * One beat. The original's still for the beat (the result's strip-tile radius and hairline; ringed in ink while the
- * clock is in this beat) with its times under it; the beat's name (ink, always: variant C's grey names read as
- * disabled) and why it works; then the lines: @tom's ("Same words" where yours keeps it), yours (ink, 18, the words
- * it changed on a soft fill), the swap where there is one, the shot. A silent side shows its on-screen text instead;
- * a side with neither has no line at all, never an empty one. The row plays the original from its beat.
+ * One beat. At the left the original's still for the beat (the result's strip-tile radius and hairline; ringed in ink
+ * while the clock is in this beat): the row's button, "Play from 0:04", and the keyboard's way in. At the right the
+ * beat's name (ink, always: variant C's grey names read as disabled) with its times beside it (13, the grey), and why
+ * it works; then the lines: @tom's ("Same words" where yours keeps it), yours (ink, 18, the words it changed on a soft
+ * fill), the swap where there is one, the shot (several as a short numbered list). A silent side shows its on-screen
+ * text instead; a side with neither has no line at all, never an empty one.
+ *
+ * The row is not one big button (polish round 1, item 7): its text can be selected and copied. A click elsewhere on
+ * the row still plays from the beat, unless that click ended a text selection in the row.
  */
 function BeatRow({ beat, index, owner, current, onPlay }: { beat: RemixPageBeat; index: number; owner: string; current: boolean; onPlay: () => void }) {
   const theirs = beat.same ? "Same words" : lineOr(beat.theirs, beat.theirsOnScreen);
   const yours = beat.yours !== null ? <YourWords tokens={beat.tokens} /> : lineOr(null, beat.yoursOnScreen);
+  const onRowClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    // The still plays on its own click; a click that ends a selection is the reader copying, not asking to play.
+    if (event.target instanceof Element && event.target.closest("button")) return;
+    if (selectingIn(event.currentTarget)) return;
+    onPlay();
+  };
   return (
-    <button
-      type="button"
+    <div
       data-beat={index}
       data-current={current ? "" : undefined}
-      aria-current={current ? "true" : undefined}
-      onClick={onPlay}
-      className="-mx-2 my-1 block w-[calc(100%+16px)] cursor-pointer rounded-lg px-2 py-3 text-left motion-safe:transition-colors motion-safe:duration-150 hover:bg-hover"
+      onClick={onRowClick}
+      className="-mx-2 my-1 cursor-pointer rounded-lg px-2 py-3 motion-safe:transition-colors motion-safe:duration-150 hover:bg-hover"
     >
       {/* Phone: the still and the beat's name side by side, the lines under both at the card's full width. Wide: the
           lines under the name, beside the still. */}
-      <span className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3.5 md:gap-x-4">
-        <span className="flex w-16 flex-col items-center gap-1.5 md:row-span-2">
-          <span
+      <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3.5 md:gap-x-4">
+        <div className="flex w-16 justify-center md:row-span-2">
+          <button
+            type="button"
             data-part="beat-still"
+            aria-label={`Play from ${timecode(beat.start)}`}
+            aria-current={current ? "true" : undefined}
+            onClick={onPlay}
             className={cn(
-              "relative block h-[100px] w-14 overflow-hidden rounded-lg bg-surface-sunken motion-safe:transition-shadow motion-safe:duration-150",
+              "relative block h-[100px] w-14 cursor-pointer overflow-hidden rounded-lg bg-surface-sunken motion-safe:transition-shadow motion-safe:duration-150",
               current ? "shadow-[0_0_0_2px_var(--color-foreground)]" : "shadow-[0_0_0_1px_var(--color-border)]",
             )}
           >
@@ -80,57 +123,59 @@ function BeatRow({ beat, index, owner, current, onPlay }: { beat: RemixPageBeat;
                 className={cn("block h-full w-full", STRIP_CROP)}
               />
             )}
-          </span>
-          <span className="whitespace-nowrap text-meta text-foreground-secondary tabular-nums">{beatTimes(beat)}</span>
-        </span>
-        <span className="min-w-0">
-          <span data-part="beat-name" className="block text-ui font-semibold text-foreground">
-            {beat.name}
-          </span>
-          {beat.why && (
-            <span data-part="beat-why" className="mt-0.5 block text-ui text-foreground-secondary">
-              {beat.why}
+          </button>
+        </div>
+        <div className="min-w-0">
+          <p className="flex items-baseline gap-2">
+            <span data-part="beat-name" className="text-ui font-semibold text-foreground">
+              {beat.name}
             </span>
+            <span data-part="beat-time" className="whitespace-nowrap text-meta text-foreground-secondary tabular-nums">
+              {beatTimes(beat)}
+            </span>
+          </p>
+          {beat.why && (
+            <p data-part="beat-why" className="mt-0.5 text-ui text-foreground-secondary">
+              {beat.why}
+            </p>
           )}
-        </span>
-        <span className="col-span-2 mt-3.5 grid grid-cols-[minmax(40px,auto)_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1.5 md:col-span-1 md:col-start-2 md:mt-3 md:grid-cols-[minmax(44px,auto)_minmax(0,1fr)] md:gap-x-3">
+        </div>
+        <div className="col-span-2 mt-3.5 grid grid-cols-[minmax(40px,auto)_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1.5 md:col-span-1 md:col-start-2 md:mt-3 md:grid-cols-[minmax(44px,auto)_minmax(0,1fr)] md:gap-x-3">
           {theirs !== null && (
             <>
-              <span className={cn(GUTTER, "block max-w-[88px] truncate")} title={owner}>
+              <div className={cn(GUTTER, "max-w-[88px] truncate")} title={owner}>
                 {owner}
-              </span>
-              <span data-line="theirs" className="whitespace-pre-line text-ui text-foreground-secondary">
+              </div>
+              <div data-line="theirs" className="whitespace-pre-line text-ui text-foreground-secondary">
                 {theirs}
-              </span>
+              </div>
             </>
           )}
           {yours !== null && (
             <>
-              <span className={GUTTER}>You</span>
-              <span data-line="yours" className="whitespace-pre-line text-subhead font-medium text-foreground">
+              <div className={GUTTER}>You</div>
+              <div data-line="yours" className="whitespace-pre-line text-subhead font-medium text-foreground">
                 {yours}
-              </span>
+              </div>
             </>
           )}
           {beat.swap && (
             <>
-              <span className={GUTTER}>Swap</span>
-              <span data-line="swap" className="text-ui text-foreground">
+              <div className={GUTTER}>Swap</div>
+              <div data-line="swap" className="text-ui text-foreground">
                 {swapLine(beat.swap)}
-              </span>
+              </div>
             </>
           )}
           {beat.shot && (
             <>
-              <span className={GUTTER}>Shot</span>
-              <span data-line="shot" className="whitespace-pre-line text-ui text-foreground-secondary">
-                {beat.shot}
-              </span>
+              <div className={GUTTER}>Shot</div>
+              <Shots shot={beat.shot} />
             </>
           )}
-        </span>
-      </span>
-    </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

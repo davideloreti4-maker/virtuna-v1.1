@@ -1,8 +1,6 @@
-import { timecode } from "@/lib/result/format";
-
 /**
- * Small shared parts of the remix page (variant C, design pass 2026-12-11): the card's label and padding, a beat's
- * times, the result's chevron, and the plain words the page writes.
+ * Small shared parts of the remix page (variant C, design pass 2026-12-11): the card's label and padding, the
+ * result's chevron, and the plain words the page writes. (A beat's times: `beatTimes`, `@/lib/remix/version-text`.)
  */
 
 /** A card's label (the result's "Score", at the 13 the page's labels keep). */
@@ -10,9 +8,6 @@ export const LABEL = "text-meta font-medium text-foreground-secondary";
 
 /** A card's padding: the result's phone cards (18 at the sides) and its desktop first card (22). */
 export const CARD = "px-[18px] pb-[18px] pt-[18px] md:px-[22px] md:pb-[22px] md:pt-[22px]";
-
-/** A beat's times, "0:04–0:09". */
-export const beatTimes = (beat: { start: number; end: number }) => `${timecode(beat.start)}–${timecode(beat.end)}`;
 
 /** The result's "Who left >" chevron. */
 export function Chevron() {

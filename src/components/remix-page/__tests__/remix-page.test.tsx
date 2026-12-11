@@ -117,19 +117,43 @@ describe("the rows (@tom, version 3)", () => {
     expect(within(rows[1]!).getByText("0:04–0:09")).toBeInTheDocument();
     expect(line(rows[1]!, "theirs")).toHaveTextContent("Let's see what he got. Damn. You needed those? Respect bro.");
     expect(line(rows[1]!, "yours")).toHaveTextContent("Damn. You needed those? Respect bro.");
-    expect(line(rows[0]!, "shot")!.textContent).toBe(m.beats[0]!.shot);
-    // A merged beat's shots, one per line: the hook folds three beats, so three set-ups.
-    expect(line(rows[0]!, "shot")!.textContent!.split("\n")).toEqual([
-      "Close-up: Chef holds up a single, ugly raw onion. Text overlay appears instantly.",
-      "Close-up: Onion is tossed straight up, spinning rapidly.",
-      "Low Angle: Onion rises against the ceiling lights. Red trajectory line follows it.",
-    ]);
-    expect(line(rows[0]!, "shot")).toHaveClass("whitespace-pre-line");
+    // One shot: the shot as written, no number.
+    expect(line(rows[1]!, "shot")!.textContent).toBe(m.beats[1]!.shot);
+    expect(line(rows[1]!, "shot")!.querySelector("li")).toBeNull();
     expect(within(rows[0]!).getByText("@tom")).toBeInTheDocument();
     expect(within(rows[0]!).getByText("You")).toBeInTheDocument();
     expect(within(rows[0]!).getByText("Shot")).toBeInTheDocument();
     // Your line is the 18 one.
     expect(line(rows[0]!, "yours")).toHaveClass("text-subhead");
+  });
+
+  it("the beat's name and its time on one line at the right (13, the grey); no time under the still", () => {
+    renderView(model());
+    const rows = rowsOf();
+    rows.forEach((row, k) => {
+      const name = row.querySelector<HTMLElement>('[data-part="beat-name"]')!;
+      const time = row.querySelector<HTMLElement>('[data-part="beat-time"]')!;
+      expect(time.textContent).toBe(["0:00–0:04", "0:04–0:09", "0:09–0:13", "0:13–0:19"][k]);
+      expect(time.parentElement).toBe(name.parentElement);
+      expect(name.parentElement).toHaveClass("flex", "items-baseline");
+      expect(time).toHaveClass("text-meta", "text-foreground-secondary");
+      // The still's column holds the still alone.
+      const still = row.querySelector<HTMLElement>('[data-part="beat-still"]')!;
+      expect(still.parentElement!.textContent).toBe("");
+    });
+  });
+
+  it("a beat with several shots lists them 1. 2. 3. in the Shot cell, in the same type", () => {
+    renderView(model());
+    const shot = line(rowsOf()[0]!, "shot")!;
+    // The hook folds three beats, so three set-ups.
+    expect([...shot.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "1. Close-up: Chef holds up a single, ugly raw onion. Text overlay appears instantly.",
+      "2. Close-up: Onion is tossed straight up, spinning rapidly.",
+      "3. Low Angle: Onion rises against the ceiling lights. Red trajectory line follows it.",
+    ]);
+    expect(shot.tagName).toBe("OL");
+    expect(shot).toHaveClass("text-ui", "text-foreground-secondary");
   });
 
   it("your changed words on the soft fill, the kept ones plain", () => {
@@ -527,6 +551,66 @@ describe("the playhead: one clock leads", () => {
     expect(rowsOf()[2]).toHaveAttribute("data-current");
     expect(videos()[0]).toHaveAttribute("src", "/f/c4.mp4");
     expect(within(tile()).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  describe("a row is not one big button", () => {
+    afterEach(() => {
+      window.getSelection()?.removeAllRanges();
+    });
+    const tilePlaying = () => within(tile()).queryByRole("button", { name: "Pause" }) !== null;
+
+    it("the still is the row's button: 'Play from 0:09', the current outline on it; the text sits outside any button", () => {
+      renderView(model(), { startAt: 10 });
+      const rows = rowsOf();
+      expect(rows.map((r) => r.tagName)).not.toContain("BUTTON");
+      const buttons = rows.map((r) => [...r.querySelectorAll("button")]);
+      expect(buttons.map((b) => b.map((x) => x.getAttribute("aria-label")))).toEqual([
+        ["Play from 0:00"], ["Play from 0:04"], ["Play from 0:09"], ["Play from 0:13"],
+      ]);
+      const still = buttons[2]![0]!;
+      expect(still).toHaveAttribute("data-part", "beat-still");
+      expect(still.className).toContain("var(--color-foreground)");
+      expect(still).toHaveAttribute("aria-current", "true");
+      expect(buttons[1]![0]!).not.toHaveAttribute("aria-current");
+      for (const row of rows) for (const el of row.querySelectorAll("[data-line], [data-part='beat-name']")) expect(el.closest("button")).toBeNull();
+    });
+
+    it("the still plays from its beat (the keyboard's way in)", () => {
+      renderView(model());
+      fireEvent.click(screen.getByRole("button", { name: "Play from 0:09" }));
+      expect(rowsOf()[2]).toHaveAttribute("data-current");
+      expect(tilePlaying()).toBe(true);
+    });
+
+    it("a click on the row's text plays from its beat", () => {
+      renderView(model());
+      fireEvent.click(line(rowsOf()[2]!, "yours")!);
+      expect(rowsOf()[2]).toHaveAttribute("data-current");
+      expect(tilePlaying()).toBe(true);
+    });
+
+    it("a click that ends a text selection in the row does not play", () => {
+      renderView(model());
+      const yours = line(rowsOf()[2]!, "yours")!;
+      const range = document.createRange();
+      range.selectNodeContents(yours);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      fireEvent.click(yours);
+      expect(rowsOf()[2]).not.toHaveAttribute("data-current");
+      expect(tilePlaying()).toBe(false);
+    });
+
+    it("a selection in another row does not hold this one back", () => {
+      renderView(model());
+      const range = document.createRange();
+      range.selectNodeContents(line(rowsOf()[0]!, "yours")!);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      fireEvent.click(line(rowsOf()[2]!, "yours")!);
+      expect(rowsOf()[2]).toHaveAttribute("data-current");
+      expect(tilePlaying()).toBe(true);
+    });
   });
 
   it("a tap on the tile plays and pauses", () => {
