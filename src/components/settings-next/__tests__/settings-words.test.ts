@@ -32,7 +32,7 @@ describe("planLine: the line under the plan's name", () => {
     ["cancelled, still running", plan({ state: "cancelled" }), "Ends 14 Dec. Nothing more is billed."],
     ["payment failed", plan({ state: "pastDue" }), "Whop couldn't take the payment. Update your card there to keep your plan."],
     ["in the trial", plan({ state: "trial", on: "29 Nov" }), "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
-    ["Studio", plan({ name: "Studio", price: "$499 a month", on: "2 Dec" }), "$499 a month · renews 2 Dec"],
+    ["Studio", plan({ name: "Studio", price: "$399 a month", on: "2 Dec" }), "$399 a month · renews 2 Dec"],
     ["no plan, trial unused", { kind: "none", trialAvailable: true }, "Try any plan for $1 for 3 days."],
     ["no plan, trial used", { kind: "none", trialAvailable: false }, "Plans from $49 a month."],
   ])("%s", (_state, view, line) => {
@@ -81,7 +81,7 @@ describe("See plans", () => {
     expect(startPlanLabel(CREATOR, true)).toBe("Start Creator for $1");
     expect(startPlanLabel(PRO, true)).toBe("Start Pro for $1");
     expect(startPlanLabel(CREATOR, false)).toBe("Start Creator · $49 a month");
-    expect(startPlanLabel(STUDIO, false)).toBe("Start Studio · $499 a month");
+    expect(startPlanLabel(STUDIO, false)).toBe("Start Studio · $399 a month");
   });
 
   it("the line under it says what follows the trial, or how the plan is billed", () => {

@@ -17,9 +17,9 @@ import {
  * is exactly the friction we want on what customers are charged.
  */
 describe("pricing — owner-locked plans", () => {
-  it("sells exactly three paid plans at $49 / $99 / $499", () => {
-    expect(PLANS.map((p) => p.price)).toEqual(["$49", "$99", "$499"]);
-    expect(PLANS.map((p) => p.monthlyPriceUsd)).toEqual([49, 99, 499]);
+  it("sells exactly three paid plans at $49 / $99 / $399", () => {
+    expect(PLANS.map((p) => p.price)).toEqual(["$49", "$99", "$399"]);
+    expect(PLANS.map((p) => p.monthlyPriceUsd)).toEqual([49, 99, 399]);
   });
 
   it("names them Creator · Pro · Studio (public names, not tier ids)", () => {

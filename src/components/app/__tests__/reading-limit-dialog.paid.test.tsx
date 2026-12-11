@@ -131,7 +131,7 @@ describe("the plan picked on the landing", () => {
     const offered = (pricing as Record<string, unknown>).OFFERED_PLANS as readonly { id: string }[] | undefined;
     const bought: PaidPlanId = !offered || offered.some((p) => p.id === "studio") ? "studio" : "starter";
     if (!offered) expect(bought).toBe("studio");
-    expect(offer("studio")).toContain("then $499 a month");
+    expect(offer("studio")).toContain("then $399 a month");
 
     writePickedPlan(window.localStorage, { plan: "studio", annual: false });
     render(<CreditWallListener />);

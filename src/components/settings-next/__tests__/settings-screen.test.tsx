@@ -79,7 +79,7 @@ describe("SettingsScreen: the plan card", () => {
     { state: "cancelled, still running", view: CANCELLED, name: "Creator", pill: "Cancelled", line: "Ends 14 Dec. Nothing more is billed.", way: "manage" },
     { state: "payment failed", view: PAST_DUE, name: "Creator", pill: "Payment failed", line: "Whop couldn't take the payment. Update your card there to keep your plan.", way: "update" },
     { state: "in the trial", view: IN_TRIAL, name: "Creator", pill: "Trial", line: "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel.", way: "manage" },
-    { state: "Studio", view: STUDIO, name: "Studio", pill: "Active", line: "$499 a month · renews 2 Dec", way: "manage" },
+    { state: "Studio", view: STUDIO, name: "Studio", pill: "Active", line: "$399 a month · renews 2 Dec", way: "manage" },
     { state: "no plan, trial unused", view: NO_PLAN, name: "No plan", pill: null, line: "Try any plan for $1 for 3 days.", way: "plans" },
     { state: "no plan, trial used", view: NO_PLAN_TRIAL_USED, name: "No plan", pill: null, line: "Plans from $49 a month.", way: "plans" },
   ];

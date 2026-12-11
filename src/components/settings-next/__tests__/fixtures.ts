@@ -16,7 +16,7 @@ export const PAID: Plan = { kind: "plan", name: "Creator", price: "$49 a month",
 export const CANCELLED: Plan = { ...PAID, state: "cancelled" };
 export const PAST_DUE: Plan = { ...PAID, state: "pastDue" };
 export const IN_TRIAL: Plan = { ...PAID, state: "trial", on: "29 Nov" };
-export const STUDIO: Plan = { kind: "plan", name: "Studio", price: "$499 a month", state: "renews", on: "2 Dec" };
+export const STUDIO: Plan = { kind: "plan", name: "Studio", price: "$399 a month", state: "renews", on: "2 Dec" };
 export const NO_PLAN: PlanView = { kind: "none", trialAvailable: true };
 export const NO_PLAN_TRIAL_USED: PlanView = { kind: "none", trialAvailable: false };
 

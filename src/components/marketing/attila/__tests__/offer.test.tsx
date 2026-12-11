@@ -12,7 +12,7 @@ afterEach(cleanup);
 const PLANS = [
   { id: "starter", name: "Creator", price: "$49", monthlyPriceUsd: 49 },
   { id: "pro", name: "Pro", price: "$99", monthlyPriceUsd: 99, badge: "Best value", highlighted: true },
-  { id: "studio", name: "Studio", price: "$499", monthlyPriceUsd: 499 },
+  { id: "studio", name: "Studio", price: "$399", monthlyPriceUsd: 399 },
 ];
 /** main today: Creator, Pro and Studio, all sold. */
 const MAIN: PricingSource = { TRIAL: { price: "$1", days: 3 }, PLANS };
@@ -91,8 +91,8 @@ describe("the offer (owner 2026-12-08): HeyGen's pill bar over Opus Clip's cards
         list: ["5× more usage than Creator", ...EVERY, "Priority support"],
       },
       {
-        name: "Studio", badge: null, who: "For agencies running several accounts", price: "$499/month",
-        button: "Try Studio for $1 Cancel anytime", terms: "$1 for 3 days, then $499/month",
+        name: "Studio", badge: null, who: "For agencies running several accounts", price: "$399/month",
+        button: "Try Studio for $1 Cancel anytime", terms: "$1 for 3 days, then $399/month",
         list: ["20× more usage than Creator", ...EVERY, "Dedicated support"],
       },
     ]);
