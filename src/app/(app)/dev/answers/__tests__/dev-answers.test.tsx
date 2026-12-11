@@ -321,6 +321,49 @@ describe("/dev/answers: a remix's How to film it", () => {
   });
 });
 
+// Remix page plan, Task 7: `remixPage=1` forces the remix page's switch on for this page, so p11, p11b and p11c
+// draw the chat's pointer to each remix's page; without it they are today's cards whatever the build's switch.
+describe("/dev/answers: the remix's pointer (remixPage=1)", () => {
+  const open = () => screen.getByRole("link", { name: /^Open\b/ });
+
+  it("p11: the camera remix points to its page", () => {
+    render(<DevAnswers state="p11" skin="light" frames={null} remixPage />);
+    expect(screen.getByText("Remix of @lacapture")).toBeInTheDocument();
+    expect(screen.getByText("154K views")).toBeInTheDocument();
+    expect(open()).toHaveAttribute("href", "/remix/bp-dev-camera?v=0");
+    expect(open()).toHaveAccessibleName("Open remix of @lacapture");
+    expect(screen.getByRole("button", { name: "Script it" })).toBeInTheDocument();
+    // Polish round 1 (owner 2026-12-11): the hook's test is back on the pointer.
+    expect(screen.getByRole("button", { name: /^Test the hook/ })).toBeInTheDocument();
+  });
+
+  it("p11b: three versions of one run, each page's Open its own version", () => {
+    render(<DevAnswers state="p11b" skin="light" frames={null} remixPage />);
+    const hrefs = [open().getAttribute("href")];
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    hrefs.push(open().getAttribute("href"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    hrefs.push(open().getAttribute("href"));
+    expect(hrefs).toEqual(["/remix/bp-dev-run1?v=0", "/remix/bp-dev-run1?v=1", "/remix/bp-dev-run1?v=2"]);
+    expect(screen.getByRole("region", { name: "Remix 3 of 3" })).toBeInTheDocument();
+  });
+
+  it("p11c: its page's version, the still this site serves, and no How to film it", () => {
+    const { container } = render(<DevAnswers state="p11c" skin="light" frames={null} remixPage />);
+    expect(open()).toHaveAttribute("href", "/remix/bp-fixture-01?v=1");
+    expect(screen.getByText("Remix of @creator_one")).toBeInTheDocument();
+    expect(container.querySelector('[data-part="cover"] img')).toHaveAttribute("src", "/landing/c8.webp");
+    expect(screen.queryByRole("button", { name: "How to film it" })).toBeNull();
+  });
+
+  it.each(["p11", "p11b", "p11c"] as const)("%s without it: today's card, no Open", (state) => {
+    render(<DevAnswers state={state} skin="light" frames={null} />);
+    expect(screen.queryByRole("link", { name: /^Open\b/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Script it" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Test the hook/ })).toBeInTheDocument();
+  });
+});
+
 // The account read's own card (thread depth, second part §3), for looking at: nothing is sent.
 describe("/dev/answers: the account read", () => {
   const part = (name: string) => document.querySelector<HTMLElement>(`[data-part="${name}"]`);

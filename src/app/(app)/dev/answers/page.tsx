@@ -12,7 +12,7 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  * looking at it; nothing here sends anything. Dev-only: the /dev layout opens it in production too (signed in; owner 2026-12-07),
  * and with the flag off it does not exist.
  *
- *   /dev/answers?state=<state>[&skin=light|dark][&frames=<base>]
+ *   /dev/answers?state=<state>[&skin=light|dark][&frames=<base>][&remixPage=1]
  *
  * - p3: three hooks, not tested · p4: "Test all" at 2 of 3 · p5: all tested, Best on
  *   hook 3 (at 1440 wide this is the desktop drawing d2) · p12: four ideas, not tested
@@ -70,6 +70,9 @@ import { DevAnswers, type DevAnswersSkin, type DevAnswersState } from "./dev-ans
  * - skin: paints that theme on <html> for this page without storing it
  * - frames: the recorded run's scenes get the frames `<base>/<index>.jpg` (its stored ones have
  *   expired), so the video's thumbnail is the first scene frame, as in a thread
+ * - remixPage=1: the remix page's switch on for this page only (remix page plan, Task 7): p11, p11b (each
+ *   version its own page) and p11c draw the chat's pointer to the remix's page, as does any other state's remix
+ *   with a blueprint (w5f / w5o). Without it every remix is today's card, whatever the build's switch.
  */
 
 type Params = Record<string, string | string[] | undefined>;
@@ -95,5 +98,6 @@ export default async function DevAnswersPage({ searchParams }: { searchParams: P
   const skin = one(params.skin) ?? "light";
   if (!isState(state) || !isSkin(skin)) notFound();
   const frames = one(params.frames) ?? null;
-  return <DevAnswers key={`${state}-${skin}-${frames ?? ""}`} state={state} skin={skin} frames={frames} />;
+  const remixPage = one(params.remixPage) === "1";
+  return <DevAnswers key={`${state}-${skin}-${frames ?? ""}-${remixPage}`} state={state} skin={skin} frames={frames} remixPage={remixPage} />;
 }
