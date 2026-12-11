@@ -67,7 +67,7 @@ const RECIPE_IDS = Object.keys(RECIPES) as RecipeId[];
  * The composed-card recipes that ARE the app's artefacts. Under the router (CHAT_ROUTER) only the app makes ideas,
  * hooks and scripts, so a free `emit_card` of one of these would be the same pack by another door: the loop refuses
  * one, judged on the raw card's `recipe` (`cardRecipes`), and ends emit_card for the turn. The tool itself still
- * offers every recipe in router mode: a variant without these ran away more often in measurement (2026-12-11) and no
+ * offers every recipe in router mode: a variant without these was measured (2026-12-11) and bought nothing, since no
  * app recipe was called in 71 calls with either tool.
  */
 export const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);

@@ -419,7 +419,7 @@ describe("handleEmitCard: the card's prose slots get the same dash pass as the c
 
 /**
  * Task 17: `EMIT_CARD_TOOL` stays byte-identical to main's, and router mode binds this same object (a variant without
- * the app's recipes ran away more often in measurement, 2026-12-11). The app's recipes are refused by the loop when
+ * the app's recipes bought nothing measurable, 2026-12-11). The app's recipes are refused by the loop when
  * called (`ROUTER_APP_RECIPES`, judged on the raw recipe via `cardRecipes`).
  */
 describe("EMIT_CARD_TOOL and the app's recipes (Task 17)", () => {

@@ -1,9 +1,9 @@
 /**
  * A comparison answer no longer loses a minute to failed cards (Task 17). Measured: a comparison ask in router mode
- * spent two ~30 s rounds on `emit_card` calls that failed, then answered in prose. Under the router the bound
- * `emit_card` offers no app recipe (the app makes ideas, hooks and scripts), an app recipe that is called anyway ends
- * emit_card for the turn, and two failures of any kind withdraw it from the later rounds. Every failed call carries a
- * short class code (`kind`) for the route's `chat card` log. With the router off every request byte stays as on main.
+ * spent two ~30 s rounds on `emit_card` calls that ran to `max_tokens`. Under the router an app recipe (the app makes
+ * ideas, hooks and scripts) ends emit_card for the turn, two failures of any kind withdraw it from the later rounds,
+ * and a composing turn with reasoning off is capped at 2500 tokens. Every failed call carries a short class code
+ * (`kind`) for the route's `chat card` log. With the router off every request byte stays as on main.
  * Real loop; the model's stream is the only thing scripted.
  */
 import { createHash } from "node:crypto";
@@ -75,7 +75,7 @@ const BAD_HOOK_SET = { recipe: "hook-set", deliverable: { kind: "claim", text: "
 
 describe("emit_card under the router (Task 17)", () => {
   it("router mode binds main's emit_card, every recipe offered, the same bytes as router off", async () => {
-    // A router variant without the app's recipes ran away more often (measured 2026-12-11); the loop refuses those
+    // A router variant without the app's recipes bought nothing measurable (2026-12-11); the loop refuses those
     // recipes when called instead (below).
     const on = scripted([[text("Faces hold.")]]);
     await runChatAgentStream(input(), deps(on));
