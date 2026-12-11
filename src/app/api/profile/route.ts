@@ -82,7 +82,7 @@ export async function GET() {
         || creatorProfile?.avatar_url
         || user.user_metadata?.avatar_url
         || null,
-      photo: settings?.avatar_url ?? null,
+      photo: settings?.avatar_url || null,
       account,
       notifications: {
         emailUpdates: settings?.notification_email_updates ?? true,

@@ -120,6 +120,11 @@ describe("GET /api/profile", () => {
     expect(body.avatar).toBe(AVATAR);
   });
 
+  it("an empty upload column is no photo (null), as the neighbouring fallbacks read it", async () => {
+    tables.user_settings = [{ user_id: "u-1", avatar_url: "", last_audience_id: null }];
+    expect((await get()).photo).toBeNull();
+  });
+
   describe("the account follows the last-picked audience", () => {
     const IG_AVATAR = "https://proj.supabase.co/storage/v1/object/public/avatars/account/instagram/nia.cooks.jpg";
     const second = () =>

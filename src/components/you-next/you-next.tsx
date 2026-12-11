@@ -137,7 +137,10 @@ export function YouNext(): React.JSX.Element {
         name: savedName || profile.data?.email?.trim() || "",
         unnamed: savedName === "",
         initials: initialsOf(profile.data?.name, profile.data?.email),
+        // The button's face follows the picked account; the photo editor shows the creator's own
+        // upload first (as Settings does), so a new photo shows where it was changed.
         avatar: profile.data?.avatar ?? null,
+        photo: profile.data?.photo || profile.data?.avatar || null,
         // Not known while the accounts failed: no line rather than "No account connected".
         line: accountsFailed ? "" : whoLine(current, you.data?.followers ?? null),
       }}
