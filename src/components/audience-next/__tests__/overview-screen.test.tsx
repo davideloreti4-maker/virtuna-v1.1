@@ -5,6 +5,7 @@
  */
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DESK_PILL, DESK_PILL_QUIET, DESK_TITLE } from "@/components/shell/desk-list";
 import { overviewOf } from "@/lib/audience-next/overview-model";
 import * as A from "@/lib/audience-next/__tests__/audiences";
 import { OverviewScreen } from "../overview-screen";
@@ -134,5 +135,46 @@ describe("OverviewScreen", () => {
   it("loading: the outline, busy, said once", () => {
     render(<OverviewScreen state={{ kind: "loading" }} />);
     expect(screen.getByRole("status")).toHaveTextContent("Loading the overview");
+  });
+});
+
+describe("OverviewScreen from md: Claude desktop's Projects (item 10)", () => {
+  it("the title, and its actions on the title's line: Compare the grey pill, New audience the white one", () => {
+    const leo = A.other({ id: A.uuid(2), name: "@leo.makes" }, { handle: "leo.makes" });
+    show([A.own(), leo], null);
+    const header = document.querySelector("header")!;
+    expect(within(header).getByRole("heading", { level: 1, name: "Audience" })).toHaveClass(...DESK_TITLE.split(" "));
+    // Its capitals at 63, the first card's top at 140 (the title's line ends at 88).
+    expect(header).toHaveClass("md:pt-14", "md:pb-[52px]");
+    const compare = within(header).getByRole("link", { name: "Compare" });
+    expect(compare).toHaveClass(...DESK_PILL_QUIET.split(" "));
+    expect(compare).toHaveAttribute("href", "/audience/compare");
+    const add = within(header).getByRole("link", { name: "New audience" });
+    expect(add).toHaveClass(...DESK_PILL.split(" "), "max-md:hidden");
+    expect(compare.parentElement).toHaveClass("md:ml-auto", "md:flex", "max-md:hidden");
+  });
+
+  it("cards from md: 12 corners, no rim, a tint under the pointer; the phone's card as before", () => {
+    show([MINE, LEO]);
+    const cards = document.querySelectorAll("[data-audience-card]");
+    expect(cards.length).toBe(2);
+    for (const card of cards) {
+      expect(card).toHaveClass("md:rounded-2xl", "md:shadow-none", "md:hover:shadow-none", "md:hover:bg-hover", "bg-surface");
+      expect(card).toHaveClass("max-md:rounded-[var(--radius-phone-card)]", "rounded-3xl", "shadow-[var(--shadow-rest)]");
+    }
+  });
+
+  it("the invitation follows the corners only", () => {
+    show([A.own()], null);
+    const invite = screen.getByRole("link", { name: /Compare with another creator/ });
+    expect(invite).toHaveClass("md:rounded-2xl", "border-dashed");
+    expect(invite).not.toHaveClass("md:shadow-none");
+  });
+
+  it("loading: the outline's cards take the same corners and no rim", () => {
+    const { container } = render(<OverviewScreen state={{ kind: "loading" }} />);
+    const outline = container.querySelectorAll("[aria-hidden] .grid > div");
+    expect(outline.length).toBe(2);
+    for (const box of outline) expect(box).toHaveClass("md:rounded-2xl", "md:shadow-none");
   });
 });

@@ -39,6 +39,9 @@ export function OverviewCard({ card }: { card: OverviewCardModel }) {
       data-audience-card={card.id}
       className={cn(
         "flex h-full flex-col rounded-3xl bg-surface p-4 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)] transition-shadow duration-150 hover:shadow-[var(--shadow-lift)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]",
+        // From 768 Claude desktop's project card (item 10): 12 corners, no rim, the hover a tint (white 7.5% over the
+        // page) in place of the lifted rim. The fill stays the card's #1f1f1f (Claude's white 3% over #191919: #202020).
+        "md:rounded-2xl md:shadow-none md:transition-colors md:hover:shadow-none md:hover:bg-hover",
         CARD_ROOM,
       )}
     >

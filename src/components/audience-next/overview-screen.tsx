@@ -4,12 +4,12 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { DESK_ACTIONS, DESK_HEAD, DESK_PILL, DESK_PILL_QUIET, DESK_TITLE } from "@/components/shell/desk-list";
 import { GLASS, GLASS_FILL } from "@/components/shell/glass";
 import { PlusIcon } from "@/components/shell/icons";
 import { MenuButton } from "@/components/shell/menu-button";
 import { LIST_LINE, LIST_NAME } from "@/components/shell/phone-list";
 import { PlaceTopBar } from "@/components/shell/place-top-bar";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
@@ -63,7 +63,7 @@ function InviteCard({ name, line, href }: { name: string; line: string; href: st
   return (
     <Link
       href={href}
-      className="flex h-full min-h-[132px] flex-col items-center justify-center gap-1 rounded-3xl border border-dashed max-md:rounded-[var(--radius-phone-card)] border-border-hover p-4 text-center transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
+      className="flex h-full min-h-[132px] flex-col items-center justify-center gap-1 rounded-3xl border border-dashed max-md:rounded-[var(--radius-phone-card)] md:rounded-2xl border-border-hover p-4 text-center transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
     >
       <PlusIcon size={18} strokeWidth={2} aria-hidden className="text-foreground-secondary" />
       <span className={cn("text-ui font-[560] text-foreground", LIST_NAME)}>{name}</span>
@@ -106,8 +106,8 @@ function Loading() {
       </p>
       <div aria-hidden className="@container">
         <div className="grid grid-cols-1 gap-3 @min-[720px]:grid-cols-2">
-          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]" />
-          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]" />
+          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)] md:rounded-2xl md:shadow-none" />
+          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)] md:rounded-2xl md:shadow-none" />
         </div>
       </div>
     </>
@@ -139,22 +139,24 @@ export function OverviewScreen({ state }: { state: OverviewState }) {
       {/* 16 under the top bar's band on a phone, as the other places. */}
       <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-6 md:pb-12">
         {/* Phone: the top bar names the place, so the heading stays for the outline, unseen, and the row's
-            actions are a desk's (Compare is in the bar; New audience closes the grid). */}
-        <header className="flex items-center gap-3 max-md:sr-only md:pb-[22px] md:pt-11">
-          <h1 className="shrink-0 text-3xl font-bold leading-[35px] text-foreground" style={HEADING_STYLE}>
+            actions are a desk's (Compare is in the bar; New audience closes the grid). From 768 Claude desktop's
+            Projects (item 10): the title's line holds the actions, Compare the grey pill and New audience the page's
+            one white one; the first card 52 under the line (y 140). */}
+        <header className={cn("flex items-center gap-3 max-md:sr-only", DESK_HEAD, "md:pb-[52px]")}>
+          <h1 className={cn("shrink-0 text-3xl font-bold leading-[35px] text-foreground", DESK_TITLE)} style={HEADING_STYLE}>
             {S.title}
           </h1>
           {(canCompare || newInHeader) && (
-            <div className="ml-auto flex items-center gap-2 max-md:hidden">
+            <div className={cn(DESK_ACTIONS, "max-md:hidden")}>
               {canCompare && (
-                <Button asChild variant="secondary" size="sm" className="whitespace-nowrap">
-                  <Link href={COMPARE_HREF}>{S.compare}</Link>
-                </Button>
+                <Link href={COMPARE_HREF} className={DESK_PILL_QUIET}>
+                  {S.compare}
+                </Link>
               )}
               {newInHeader && (
-                <Button asChild variant="secondary" size="sm" className="whitespace-nowrap max-md:hidden">
-                  <Link href={INVITE.new.href}>{S.newAudience}</Link>
-                </Button>
+                <Link href={INVITE.new.href} className={cn(DESK_PILL, "max-md:hidden")}>
+                  {S.newAudience}
+                </Link>
               )}
             </div>
           )}
