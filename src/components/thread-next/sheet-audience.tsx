@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, type Ref } from "react";
 
 import { AudienceRing } from "@/components/result/audience-ring";
-import { Button } from "@/components/ui/button";
 import type { Archetype } from "@/lib/engine/wave3/persona-registry";
 import { ringDots, type RingLayout, type WedgeLook } from "@/lib/result/ring-layout";
 import { stopExtremes, sweepOrdered, textRingLooks, type TextGroup, type TextResultModel } from "@/lib/result/text-result";
@@ -12,14 +11,16 @@ import { stopExtremes, sweepOrdered, textRingLooks, type TextGroup, type TextRes
 import type { GaugeState } from "./answer-gauge";
 import { ChevronIcon } from "./field-icons";
 import { useLandedNews } from "./landed-news";
-import { NO_RING, useFocusHold } from "./use-focus-hold";
+import { NO_RING } from "./use-focus-hold";
 
 /**
- * "Your audience" in the detail sheet (spec 2026-12-07 §2.2; owner 2026-12-07: a test's result lives in
- * the sheet, one tap from the overview). Three states:
+ * The test's result in the detail sheet (spec 2026-12-07 §2.2; owner 2026-12-07: a test's result lives in
+ * the sheet, one tap from the overview). Since the 2026-12-10 redesign (`.scratch/sc/SPEC.md` PR A rule 5)
+ * it has no label and no hairline, and it is drawn only once there is something to show; the Test that
+ * starts it is the sheet's secondary action (`sheet-body.tsx`). Its states:
  *
- * - not tested: one full-width secondary button, "Test on your audience" (no cost shown); after a failure
- *   "Couldn't test" above it, read as its description;
+ * - not tested: nothing drawn (only the live region, so the start of a test is heard);
+ * - failed: "Couldn't test" (`failedId`: it describes the sheet's Test, the retry);
  * - waiting / running: the audience ring at the done ring's 140, ten equal wedges. In the done ring a
  *   solid dot means "would stop", so before a result nothing here may read as a stop rate or as a share
  *   done: while it runs ONE wedge is lit at a time and the light chases round, never building up; while
@@ -31,22 +32,15 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
  *   to the result page once its address is known (never a dead link).
  *
  * The sheet is a modal, so the card's own live region, outside it, may not be heard there: the block says
- * what lands itself (`audience-news`: the number, or "Couldn't test"). Pressing "Test on your audience"
- * takes the button away with it, so focus moves to the block, never out of the sheet's content
- * (`useFocusHold`, shared with the cards' pills; a press the queue refuses keeps the button, and focus).
+ * what lands itself (`audience-news`: the number, or "Couldn't test"). Drawn, the block is a named region
+ * ("Your audience", for a screen reader; no label on the page) that takes focus as a place when the
+ * sheet's Test leaves with its test (`blockRef`, `useFocusHold` in `sheet-body.tsx`).
  *
  * Ink and greys only: the ring's gone dots are pale, never coral.
  */
 
 /** The sheet's ring: 140 square (the result page's is 286), 400 dots so each still reads as one. */
 export const SHEET_RING = { r1: 30, R: 66, n: 400, pad: 8 } as const;
-
-/**
- * A box in a sheet section ("Test on your audience" here, Built on in `sheet-body.tsx`): it steps out of
- * the section's 2 of inset to the section's own edges, where its divider runs and where "Script this one"
- * sits (final review V5); only the words stay inset.
- */
-export const FLUSH_BOX = "-mx-0.5 w-[calc(100%+4px)]";
 
 const WEDGES = 10;
 /** How long the light stays on one wedge before it moves to the next. */
@@ -139,8 +133,9 @@ export function SheetAudience({
   failed,
   result,
   href,
-  onTest,
   statusWords = null,
+  failedId,
+  blockRef,
 }: {
   state: GaugeState;
   /** Its last test failed and it has no number. */
@@ -149,32 +144,20 @@ export function SheetAudience({
   result: TextResultModel | null;
   /** The result page, once tested and its key is known; null: no link (yet). */
   href: string | null;
-  /** Runs the test (the thread's one queue). None: the button is drawn disabled. */
-  onTest?: () => void;
   /** The running line's words. SEAM for the loading session (`activeStepWords(sim?.stepsOf(text) ?? null)`, passed by `PackSheet`); null → "Testing". Ignored while waiting. */
   statusWords?: string | null;
+  /** The id "Couldn't test" carries, so the sheet's Test is described by it. */
+  failedId?: string;
+  /** The drawn block, the place focus goes when the sheet's Test leaves with its test. */
+  blockRef?: Ref<HTMLElement>;
 }) {
-  const headingId = useId();
-  const failedId = useId();
-  const blockRef = useRef<HTMLElement>(null);
   const news = useLandedNews(state, failed);
 
-  // "Test on your audience" leaves as the test starts, and focus would fall out of the sheet's content with
-  // it: once the button is gone, the block takes focus (the heading's rule: a place, no ring). A refused
-  // test keeps its button, and focus on it, and leaves nothing behind to take focus later.
-  const hold = useFocusHold();
-  const startTest = onTest
-    ? () => {
-        hold(() => blockRef.current);
-        onTest();
-      }
-    : undefined;
-
-  let body: React.ReactNode;
+  let body: React.ReactNode = null;
   if (state.kind === "done") {
     const value = Math.round(state.value);
     body = (
-      <div className="mt-1.5">
+      <>
         <p data-part="audience-number" className="text-reading text-foreground-secondary">
           <span className="text-title font-[680] tracking-[-0.02em] text-foreground tabular-nums">{value}%</span> would stop to watch
         </p>
@@ -194,54 +177,39 @@ export function SheetAudience({
             <ChevronIcon size={14} strokeWidth={2.1} aria-hidden className="shrink-0 text-foreground-muted" />
           </Link>
         )}
-      </div>
+      </>
     );
   } else if (state.kind === "running" || state.kind === "waiting") {
     const words = state.kind === "waiting" ? "Waiting" : statusWords?.trim() || "Testing";
     body = (
-      <div className="mt-3 flex flex-col items-center gap-2">
+      <div className="flex flex-col items-center gap-2">
         <RunningRing moving={state.kind === "running"} />
         <p role="status" data-part="audience-status" className="text-meta text-foreground-secondary">
           {words}
         </p>
       </div>
     );
-  } else {
+  } else if (failed) {
     body = (
-      <div className="mt-2.5">
-        {failed && (
-          <p id={failedId} className="mb-2 text-meta text-foreground-secondary">
-            Couldn&apos;t test
-          </p>
-        )}
-        <Button
-          type="button"
-          variant="secondary"
-          size="lg"
-          // As wide as the section's divider and "Script this one", not 2 inside them (final review V5).
-          className={FLUSH_BOX}
-          aria-describedby={failed ? failedId : undefined}
-          disabled={!onTest}
-          onClick={startTest}
-        >
-          Test on your audience
-        </Button>
-      </div>
+      <p id={failedId} data-part="audience-failed" className="text-meta text-foreground-secondary">
+        Couldn&apos;t test
+      </p>
     );
   }
 
+  // Nothing to show before a test: the region alone, in a box that draws nothing and takes no place in the
+  // sheet's column (`contents`), so the blocks around it keep their one gap. The same element in every
+  // state, so the region is never mounted afresh (a region mounted with its words is not always heard).
+  const shown = body !== null;
   return (
     <section
       ref={blockRef}
       data-sheet="audience"
-      aria-labelledby={headingId}
-      tabIndex={-1}
+      aria-label={shown ? "Your audience" : undefined}
+      tabIndex={shown ? -1 : undefined}
       style={NO_RING}
-      className="border-t border-border px-0.5 py-3"
+      className={shown ? undefined : "contents"}
     >
-      <h3 id={headingId} className="text-meta font-[620] text-foreground-secondary">
-        Your audience
-      </h3>
       {body}
       {/* Mounted in every state, so a change is heard. The running line above says only "Waiting",
           "Testing" or the run's words, never the result, so the number is said once. */}

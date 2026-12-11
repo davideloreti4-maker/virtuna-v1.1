@@ -1,6 +1,6 @@
 /**
  * Moves a hook pack (chat.tsx `HooksCard`) through the states the app's card has (thread-next/pack-answer.tsx):
- * not tested ("5 hooks", empty gauges, "Test all 5 on your audience"), then, once "Test all" is pressed, each row in
+ * not tested ("5 hooks", empty gauges, "Test all 5"), then, once "Test all" is pressed, each row in
  * turn (the one being tested turns its small ring, the ones after it wait dimmed, the progress line says "Testing 2 of
  * 5"), a score landing counts up from 0 in 700 ms, and at the end every number, "out of 100", "Best" under the leader
  * and "Script the best".

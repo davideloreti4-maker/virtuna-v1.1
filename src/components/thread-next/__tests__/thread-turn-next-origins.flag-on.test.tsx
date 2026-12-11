@@ -72,7 +72,7 @@ describe("each part's Save ref is its original block's", () => {
     render(<ThreadTurn userTurn="hooks" blocks={blocks} blockOrigins={originsOf([["m1", 4], ["m2", 1]])} />);
     expect(refs("pack")).toEqual(["m1:1"]);
     // The card is the real one, beside the probe.
-    expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
+    expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
   });
 
   it("two packs and a remix run in one turn: each its own first block", () => {

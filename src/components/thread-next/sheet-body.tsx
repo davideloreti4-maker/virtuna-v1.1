@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { RemixPreview } from "@/components/home-next/remix-carousel";
 import type { TextResultModel } from "@/lib/result/text-result";
@@ -11,28 +11,33 @@ import { usableWhy } from "@/lib/thread-next/pick-line";
 import { dropOfProof, sourceStatsOf } from "@/lib/thread-next/run-source";
 import { cn } from "@/lib/utils";
 
-import { AnswerPrimary, PROSE, keepHyphens } from "./answer-card";
-import type { GaugeState } from "./answer-gauge";
-import { ExternalIcon } from "./answer-icons";
-import { useWide } from "./answer-sheet";
+import { AnswerPrimary, AnswerSecondary, PROSE, keepHyphens } from "./answer-card";
+import { PulseGlyph, type GaugeState } from "./answer-gauge";
 import { ChevronIcon, DocIcon, PenIcon } from "./field-icons";
 import { MoreButton, useFold } from "./fold-more";
 import { ProofCover } from "./proof-cover";
-import { FLUSH_BOX, SheetAudience } from "./sheet-audience";
+import { SheetAudience } from "./sheet-audience";
 import { theirOpening } from "./source-strip";
+import { NO_RING, useFocusHold } from "./use-focus-hold";
 
 /**
- * The detail sheet's bodies (skills UI, spec 2026-12-07 §2.2). Under the sheet's large line (its heading,
- * with Copy and Save beside it, `AnswerSheet`'s `headingAside`), top to bottom:
+ * The detail sheet's bodies (skills UI, spec 2026-12-07 §2.2; redesigned with the owner 2026-12-10,
+ * `.scratch/sc/SPEC.md` PR A rule 5: the sheets "read like settings pages", a label and a hairline per
+ * section). Under the sheet's large line (its heading, with Copy and Save beside it, `AnswerSheet`'s
+ * `headingAside`), blocks 20 apart with no label and no hairline, top to bottom:
  *
- * 1. **Built on**: the source's cover, handle, proof line (`sourceStatsOf`) and "Their opening: “…”" (its
- *    own public words, never the curated prose). It opens the video: in the app on a phone (the Home
- *    carousel's preview, no Remix), in a new tab on a desk (`useWide`). No address: a plain row.
- * 2. **Your audience** (`SheetAudience`): Test on your audience → the ring and one line while it runs →
- *    the number, the ring by group, the extremes, Full breakdown. The result is one tap from the overview.
- * 3. A hook: "Visual", "Why it works" (the writer's plain reason whole when usable, else its mechanism's
- *    lead, folded). An idea: "Topic", "The take", "Why it works", "Why it fits" (folded), "Format".
- * 4. "Script this one" (the one primary, no cost shown); an idea's sheet adds the quiet "Write hooks".
+ * 1. **Built on**, unboxed as the card's source row: the cover, "Built on @handle", the proof line
+ *    (`sourceStatsOf`) and "Their opening: “…”" whole (its own public words, never the curated prose). It
+ *    opens the video in the app on a phone and a desk alike (the Home carousel's preview, no Remix; it
+ *    opened a new tab on a desk until 2026-12-10). No address: a plain row.
+ * 2. Why it works, as a plain paragraph: a hook's writer's reason whole when usable, else its mechanism's
+ *    lead, folded. An idea's take, its mechanism (folded) and why it fits (folded), a paragraph each.
+ * 3. The quiet facts, one muted line each: a hook's "Visual: …"; an idea's "Topic: …" and "Format: …".
+ * 4. The test's result (`SheetAudience`), only once there is one to show: running, tested or failed.
+ * 5. The actions, at most two (owner 2026-12-10): "Script this one" (the primary, no cost shown) and
+ *    "Test" (the secondary) until the text is tested or a test of it is in flight; it is the retry after
+ *    a failure, described by "Couldn't test". An idea's sheet keeps its third, quiet "Write hooks" under
+ *    them, as before the redesign (reported to the owner, not dropped).
  *
  * Never: fraction, band, scroll quote, target, rank, seed line, channel.
  */
@@ -76,18 +81,26 @@ function FoldedText({ text }: { text: string }) {
   );
 }
 
-function SheetSection({ label, plain = false, children }: { label: string; plain?: boolean; children: React.ReactNode }) {
+/** A plain paragraph in the ink: the sheet's prose, no label over it. */
+function Paragraph({ part, children }: { part: string; children: React.ReactNode }) {
   return (
-    <section className="border-t border-border px-0.5 py-3">
-      <h3 className="text-meta font-[620] text-foreground-secondary">{label}</h3>
-      {plain ? children : <p className={cn("mt-[3px] text-pretty text-ui leading-[21px] text-foreground", PROSE)}>{children}</p>}
-    </section>
+    <p data-sheet={part} className={cn("text-pretty text-ui leading-[22px] text-foreground", PROSE)}>
+      {children}
+    </p>
+  );
+}
+
+/** A quiet fact on one muted line, its name leading it ("Visual: …"). */
+function Fact({ part, name, children }: { part: string; name: string; children: React.ReactNode }) {
+  return (
+    <p data-sheet={part} className={cn("text-pretty text-reading leading-5 text-foreground-secondary", PROSE)}>
+      {name}: {children}
+    </p>
   );
 }
 
 /** "Built on": the video the line was built on, and the way to watch it. */
 function BuiltOn({ proof }: { proof: HookProof }) {
-  const wide = useWide();
   const openingId = useId();
   // The preview stays drawn while it closes (`open` goes first), so it fades out whole.
   const [preview, setPreview] = useState<{ open: boolean; from: HTMLElement | null } | null>(null);
@@ -98,53 +111,44 @@ function BuiltOn({ proof }: { proof: HookProof }) {
   const name = `Built on @${handle}${stats ? `, ${stats}` : ""}`;
   const body = (
     <>
-      <ProofCover src={proof.coverUrl} />
-      <span className="block min-w-0 flex-1">
-        <span className="block truncate text-reading font-[620] leading-[21px] text-foreground">@{handle}</span>
-        {stats && <span className="block text-meta leading-[21px] text-foreground-secondary tabular-nums">{stats}</span>}
+      <ProofCover src={proof.coverUrl} slim />
+      <span className={cn("block min-w-0 flex-1 text-meta leading-[18px] text-foreground-secondary", PROSE)}>
+        <span className="block truncate">
+          Built on <span className="font-[560] text-foreground">@{handle}</span>
+        </span>
+        {stats && <span className="block tabular-nums">{stats}</span>}
         {opening && (
-          <span id={openingId} data-part="their-opening" className={cn("mt-0.5 block text-pretty text-meta leading-[18px] text-foreground-secondary", PROSE)}>
+          <span id={openingId} data-part="their-opening" className="mt-0.5 block text-pretty">
             Their opening: {opening}
           </span>
         )}
       </span>
-      {href &&
-        (wide ? (
-          <ExternalIcon size={16} aria-hidden className="shrink-0 text-foreground-muted" />
-        ) : (
-          <ChevronIcon size={14} strokeWidth={2.1} aria-hidden className="shrink-0 text-foreground-muted" />
-        ))}
+      {href && (
+        <ChevronIcon
+          size={14}
+          strokeWidth={2.1}
+          aria-hidden
+          className="shrink-0 text-foreground-muted transition-colors duration-150 group-hover:text-foreground-secondary"
+        />
+      )}
     </>
   );
-  const box = cn("mt-2 flex items-center gap-[11px] rounded-xl bg-foreground/5 py-2 pl-2 pr-3.5 text-left", FLUSH_BOX);
-  const describedBy = opening ? openingId : undefined;
+  const row = "flex w-full items-center gap-3 text-left";
   return (
-    <SheetSection label="Built on" plain>
+    <>
       {!href ? (
-        <div data-sheet="built-on" className={box}>
+        <div data-sheet="built-on" className={row}>
           {body}
         </div>
-      ) : wide ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-sheet="built-on"
-          aria-label={`${name}. Opens the video in a new tab`}
-          aria-describedby={describedBy}
-          className={cn(box, "transition-colors duration-150 hover:bg-foreground/8")}
-        >
-          {body}
-        </a>
       ) : (
         <button
           type="button"
           data-sheet="built-on"
           aria-haspopup="dialog"
           aria-label={`${name}. Opens the video`}
-          aria-describedby={describedBy}
+          aria-describedby={opening ? openingId : undefined}
           onClick={(event) => setPreview({ open: true, from: event.currentTarget })}
-          className={cn(box, "cursor-pointer transition-colors duration-150 hover:bg-foreground/8")}
+          className={cn(row, "group cursor-pointer rounded-lg")}
         >
           {body}
         </button>
@@ -159,45 +163,83 @@ function BuiltOn({ proof }: { proof: HookProof }) {
           nested
         />
       )}
-    </SheetSection>
-  );
-}
-
-function AudienceOf({ gauge }: { gauge: SheetGauge }) {
-  return (
-    <SheetAudience
-      state={gauge.state}
-      failed={gauge.failed}
-      result={gauge.result ?? null}
-      href={gauge.href}
-      onTest={gauge.onSimulate}
-      statusWords={gauge.statusWords ?? null}
-    />
+    </>
   );
 }
 
 /**
- * "Script this one", and under an idea's the quiet "Write hooks" (`onHooks`; hooks have none). Given no
- * handler it is drawn disabled, as the primary is.
+ * The test's result and the actions under it: "Script this one", and "Test" while the text has no number
+ * and no test in flight. Given no handler each is drawn disabled. An idea's sheet adds the quiet "Write
+ * hooks" under them (`hooks`).
+ *
+ * Pressing Test takes the button away with it, and focus would fall out of the sheet's content: once it is
+ * gone, the result block that took its place takes focus (`useFocusHold`, final review F1; a place, no
+ * ring), else the actions' row. A test the queue refuses keeps its button, and focus on it.
  */
-function SheetPrimary({ onScript, onHooks, hooks = false }: { onScript?: () => void; onHooks?: () => void; hooks?: boolean }) {
+function ResultAndActions({
+  gauge,
+  onScript,
+  onHooks,
+  hooks = false,
+}: {
+  gauge: SheetGauge;
+  onScript?: () => void;
+  onHooks?: () => void;
+  hooks?: boolean;
+}) {
+  const failedId = useId();
+  const block = useRef<HTMLElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const hold = useFocusHold();
+  const testable = gauge.state.kind === "empty";
+  const { onSimulate } = gauge;
+  const startTest = onSimulate
+    ? () => {
+        hold(() => block.current ?? actions.current);
+        onSimulate();
+      }
+    : undefined;
   return (
-    <div className="mt-2">
-      <AnswerPrimary icon={<DocIcon size={20} aria-hidden className="shrink-0" />} label="Script this one" onClick={onScript} />
-      {hooks && (
-        <button
-          type="button"
-          onClick={onHooks}
-          disabled={!onHooks}
-          className="mt-1.5 flex h-10 w-full cursor-pointer items-center justify-center gap-[7px] rounded-xl text-reading font-[570] text-foreground-secondary transition-colors duration-150 hover:bg-surface-sunken hover:text-foreground active:bg-surface-sunken active:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
-        >
-          <PenIcon size={17} aria-hidden className="shrink-0" />
-          Write hooks
-        </button>
-      )}
-    </div>
+    <>
+      <SheetAudience
+        state={gauge.state}
+        failed={gauge.failed}
+        result={gauge.result ?? null}
+        href={gauge.href}
+        statusWords={gauge.statusWords ?? null}
+        failedId={failedId}
+        blockRef={block}
+      />
+      <div data-sheet="actions" ref={actions} tabIndex={-1} style={NO_RING} className="flex flex-col items-start gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <AnswerPrimary icon={<DocIcon size={18} aria-hidden className="shrink-0" />} label="Script this one" onClick={onScript} />
+          {testable && (
+            <AnswerSecondary
+              icon={<PulseGlyph size={18} className="shrink-0" />}
+              label="Test"
+              onClick={startTest}
+              describedBy={gauge.failed ? failedId : undefined}
+            />
+          )}
+        </div>
+        {hooks && (
+          <button
+            type="button"
+            onClick={onHooks}
+            disabled={!onHooks}
+            className="-ml-2.5 inline-flex h-10 cursor-pointer items-center gap-[7px] rounded-xl px-2.5 text-reading font-[570] text-foreground-secondary transition-colors duration-150 hover:bg-surface-sunken hover:text-foreground active:bg-surface-sunken active:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent"
+          >
+            <PenIcon size={17} aria-hidden className="shrink-0" />
+            Write hooks
+          </button>
+        )}
+      </div>
+    </>
   );
 }
+
+/** The column every body is: its blocks 20 apart, 2 in from the sheet's edges as its heading is. */
+const BODY = "mt-4 flex flex-col gap-5 px-0.5";
 
 export function HookSheetBody({ hook, gauge, onScript }: { hook: HookCardBlock["props"]; gauge: SheetGauge; onScript?: () => void }) {
   const mechanism = hook.mechanism.trim();
@@ -206,12 +248,15 @@ export function HookSheetBody({ hook, gauge, onScript }: { hook: HookCardBlock["
   const why = usableWhy(hook.why, hook.hookLine);
   const visual = hook.visualHook?.onScreen?.trim();
   return (
-    <div data-sheet="body" className="mt-3">
+    <div data-sheet="body" className={BODY}>
       {hook.proof && <BuiltOn proof={hook.proof} />}
-      <AudienceOf gauge={gauge} />
-      {visual && <SheetSection label="Visual">{keepHyphens(visual)}</SheetSection>}
-      {(why || mechanism) && <SheetSection label="Why it works">{why ? keepHyphens(why) : <FoldedText text={mechanism} />}</SheetSection>}
-      <SheetPrimary onScript={onScript} />
+      {(why || mechanism) && <Paragraph part="why">{why ? keepHyphens(why) : <FoldedText text={mechanism} />}</Paragraph>}
+      {visual && (
+        <Fact part="visual" name="Visual">
+          {keepHyphens(visual)}
+        </Fact>
+      )}
+      <ResultAndActions gauge={gauge} onScript={onScript} />
     </div>
   );
 }
@@ -244,23 +289,35 @@ export function IdeaSheetBody({
   const why = GROUNDING_LINE.test(stored) ? "" : stored;
   const format = idea.format?.trim();
   return (
-    <div data-sheet="body" className="mt-3">
+    <div data-sheet="body" className={BODY}>
       {idea.proof && <BuiltOn proof={idea.proof} />}
-      <AudienceOf gauge={gauge} />
-      {topic && <SheetSection label="Topic">{keepHyphens(topic)}</SheetSection>}
-      {take && <SheetSection label="The take">{keepHyphens(take)}</SheetSection>}
+      {take && <Paragraph part="take">{keepHyphens(take)}</Paragraph>}
       {mechanism && (
-        <SheetSection label="Why it works">
+        <Paragraph part="why">
           <FoldedText text={mechanism} />
-        </SheetSection>
+        </Paragraph>
       )}
       {why && (
-        <SheetSection label="Why it fits">
+        <Paragraph part="fits">
           <FoldedText text={why} />
-        </SheetSection>
+        </Paragraph>
       )}
-      {format && <SheetSection label="Format">{keepHyphens(format)}</SheetSection>}
-      <SheetPrimary onScript={onScript} onHooks={onHooks} hooks />
+      {(topic || format) && (
+        // The quiet facts together, 4 apart: one group in the column, not two blocks.
+        <div className="flex flex-col gap-1">
+          {topic && (
+            <Fact part="topic" name="Topic">
+              {keepHyphens(topic)}
+            </Fact>
+          )}
+          {format && (
+            <Fact part="format" name="Format">
+              {keepHyphens(format)}
+            </Fact>
+          )}
+        </div>
+      )}
+      <ResultAndActions gauge={gauge} onScript={onScript} onHooks={onHooks} hooks />
     </div>
   );
 }

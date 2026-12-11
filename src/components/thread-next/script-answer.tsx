@@ -15,9 +15,10 @@ import type { GaugeState } from "./answer-gauge";
 import { CheckIcon, CopyIcon, UploadIcon } from "./answer-icons";
 import { ChevronIcon } from "./field-icons";
 import { WithFilmButton } from "./film-button";
-import { FilmSheet } from "./film-sheet";
+import { FILM_TITLE, FilmSheet } from "./film-sheet";
 import { useLandedNews } from "./landed-news";
 import { useCopyText } from "./sheet-actions";
+import { useAdoptDetail } from "./side-panel";
 import { SourceStrip } from "./source-strip";
 import { TestStatus } from "./test-status";
 import { NO_RING, useFocusHold } from "./use-focus-hold";
@@ -122,6 +123,9 @@ export function ScriptAnswer({
   const notes = filmNotesOf(block.props);
   const [film, setFilm] = useState<boolean | null>(null);
   const [filmButton, setFilmButton] = useState<HTMLButtonElement | null>(null);
+  // Desktop side panel (owner 2026-12-10): this card's copy after the fold opens its "How to film it" again
+  // when the panel was showing it (`useAdoptDetail`).
+  useAdoptDetail(notes ? [FILM_TITLE] : [], () => setFilm(true));
   const primary = (
     <AnswerPrimary icon={<UploadIcon size={20} aria-hidden className="shrink-0" />} label="Add your take" onClick={onAddTake} trailingArrow />
   );

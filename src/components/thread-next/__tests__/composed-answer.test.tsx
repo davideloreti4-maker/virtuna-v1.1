@@ -141,7 +141,8 @@ describe("ComposedAnswer, one video one reading (D4)", () => {
       </div>,
     );
     const source = screen.getByRole("button", { name: "Built on @lacapture" });
-    expect(source).toHaveTextContent("@lacapture154K views");
+    // "@handle · stats" on one line since the 2026-12-10 source row (the dot is drawn, hidden from the tree).
+    expect(source).toHaveTextContent("@lacapture · 154K views");
     expect(source).toHaveAccessibleDescription(/^154K views\b/);
     expect(receiptLine("lacapture")).toBe("154K views");
     expect(parts("composed-proof")[0]).toHaveAccessibleName("@lacapture, 154K views. Opens the video in a new tab");
