@@ -238,6 +238,15 @@ describe("RemixCarousel", () => {
     expect(region.querySelectorAll('[data-part="remix-ghost"]')).toHaveLength(4);
     for (const ghost of region.querySelectorAll('[data-part="remix-ghost"]')) expect(ghost).toHaveAttribute("aria-hidden", "true");
     expect(within(region).queryAllByRole("button")).toHaveLength(0);
+    // The ghost's Remix is marked as the card's is, so a page that drops the Remix under the cards drops it here too.
+    for (const ghost of region.querySelectorAll('[data-part="remix-ghost"]')) expect(ghost.querySelector('[data-part="remix-go"]')).not.toBeNull();
+  });
+
+  it("the Remix under each card is marked (`remix-go`): the phone's Home hides it when the cards are small", () => {
+    render(<RemixCarousel drops={DROPS} status="ready" onRemix={vi.fn()} />);
+    for (const name of ["Remix: Stop meal prepping on Sundays", "Remix: The grocery list that fed me for a week"]) {
+      expect(screen.getByRole("button", { name })).toHaveAttribute("data-part", "remix-go");
+    }
   });
 
   it("warmed and empty: nothing at all, no space", () => {

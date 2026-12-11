@@ -528,13 +528,26 @@ describe("HomeScreen — one screen on a phone (owner 2026-12-10: \"users should
   it("the carousel takes the room left, up to what its widest cards need; the page centres the rest", () => {
     const { container } = render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
     const tight = screen.getByTestId("carousel").parentElement!;
-    expect(tight.className).toContain("(max-height:271.98px)]:hidden");
+    // Hidden only under what its smallest card needs (88 wide: 132 tall + 50 around it), not under a 120 card's 272.
+    expect(tight.className).toContain("[@container_home-room_(max-height:181.98px)]:hidden");
+    expect(tight.className).not.toContain("(max-height:271.98px)]:hidden");
     const room = tight.parentElement!;
+    expect(room).toHaveClass("mt-5", "md:mt-8");
     // 320: the room a 152 card needs (152 × 3 / 2 + 92 around it). A tall phone's slack is shared above and below.
     expect(room).toHaveClass("max-md:flex-1", "max-md:max-h-[320px]", "max-md:min-h-0", "max-md:[container-type:size]");
     expect(container.querySelector('[data-part="page"]')).toHaveClass("max-md:justify-center");
     expect(room.className).toContain("[--remix-card-w:clamp(120px,");
     expect(room).toHaveClass("max-md:[container-name:home-room]");
+  });
+
+  it("with less room than a 120 card and its Remix need (Safari's page on most iPhones), smaller cards and no Remix under them", () => {
+    render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
+    const tight = screen.getByTestId("carousel").parentElement!;
+    // 50 = the section's head and its row's padding; the card's preview still has Remix.
+    expect(tight).toHaveClass(
+      "[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,calc((100cqh_-_50px)*2/3),120px)]",
+      "[@container_home-room_(max-height:271.98px)]:[&_[data-part=remix-go]]:hidden",
+    );
   });
 
   it("no Recent on a phone (the menu lists the chats)", () => {
