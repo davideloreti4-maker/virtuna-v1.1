@@ -1464,6 +1464,18 @@ async function handleChatTurn(request: Request): Promise<Response> {
               return;
             }
 
+            // One line per turn that called emit_card (Task 17): calls, how many showed a card, and each failure's
+            // class code (the loop's `kind`). Codes only: no error text, no model text, no user text.
+            const cardCalls = agentResult.toolCalls.filter((t) => t.name === "emit_card");
+            if (cardCalls.length > 0) {
+              log.info("chat card", {
+                turnId,
+                calls: cardCalls.length,
+                shown: cardCalls.filter((t) => t.ran).length,
+                failures: cardCalls.flatMap((t) => (t.kind ? [t.kind] : [])),
+              });
+            }
+
             // The runners' REAL warnings (Stage A) — the loop used to hardcode `[]`, so a
             // degraded chat-dispatched run (grounding failed, a card dropped, an anchor not
             // honored) was indistinguishable from a clean one. Same SSE event the dedicated

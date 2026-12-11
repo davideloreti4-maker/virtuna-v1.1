@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
+import { EMIT_CARD_TOOL, ROUTER_APP_RECIPES, ROUTER_EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import { ACTION_IDS, RECIPES, SlotSchema, type SlotKind } from "@/lib/tools/composed-card-schema";
 import type { HookProof } from "@/lib/tools/proof-schema";
 
@@ -413,5 +414,62 @@ describe("handleEmitCard: the card's prose slots get the same dash pass as the c
     expect(r.blocks[0]!.props.body).toEqual([
       { kind: "script_timeline", lines: [{ t: "0–3s", text: "Twenty dollars — go." }, { t: "3–9s", text: "Here." }] },
     ]);
+  });
+});
+
+/**
+ * Task 17: under the router the app makes ideas, hooks and scripts, so the bound `emit_card` must not offer them. The
+ * router variant is built by the same generator with `ROUTER_APP_RECIPES` left out (one list, no second menu), and
+ * `EMIT_CARD_TOOL` stays byte-identical to main's.
+ */
+describe("ROUTER_EMIT_CARD_TOOL", () => {
+  const recipeEnum = (tool: typeof EMIT_CARD_TOOL) =>
+    (tool.function.parameters.properties.cards.items.properties.recipe as { enum: string[] }).enum;
+
+  it("EMIT_CARD_TOOL is byte-identical to main's (pinned)", () => {
+    // Pinned against main b09061aa8. A deliberate change to the tool updates this hash in the same commit.
+    const sha = createHash("sha256").update(JSON.stringify(EMIT_CARD_TOOL)).digest("hex");
+    expect(sha).toBe("62b4844a34cd476bec493469f4363efccb57ac770b1e5af44e12518e9af4bd82");
+  });
+
+  it("offers every recipe except the app's, from the same list", () => {
+    expect(recipeEnum(ROUTER_EMIT_CARD_TOOL)).toEqual(recipeEnum(EMIT_CARD_TOOL).filter((id) => !ROUTER_APP_RECIPES.has(id as never)));
+    expect([...ROUTER_APP_RECIPES].sort()).toEqual(["hook-set", "idea-set", "script"]);
+  });
+
+  it("its ceiling is the largest of the recipes it offers", () => {
+    const offered = recipeEnum(ROUTER_EMIT_CARD_TOOL) as Array<keyof typeof RECIPES>;
+    expect(ROUTER_EMIT_CARD_TOOL.function.parameters.properties.cards.maxItems).toBe(
+      Math.max(...offered.map((id) => RECIPES[id].cardCount.max)),
+    );
+  });
+
+  it("its description differs only in the examples and the menu", () => {
+    const strip = (d: string) => d.replace(/\([^)]*\)/, "()").replace(/RECIPES: .* SLOTS: /, "RECIPES: SLOTS: ");
+    expect(strip(ROUTER_EMIT_CARD_TOOL.function.description)).toBe(strip(EMIT_CARD_TOOL.function.description));
+    expect(ROUTER_EMIT_CARD_TOOL.function.description).not.toMatch(/hook|idea|a script|• script —/);
+    // Everything else in the schema is the same object shape.
+    const { recipe: _r, ...rest } = ROUTER_EMIT_CARD_TOOL.function.parameters.properties.cards.items.properties;
+    const { recipe: _m, ...mainRest } = EMIT_CARD_TOOL.function.parameters.properties.cards.items.properties;
+    expect(rest).toEqual(mainRest);
+  });
+});
+
+describe("handleEmitCard: the failure class (Task 17)", () => {
+  it("names each failure it can see", async () => {
+    expect((await handleEmitCard({ cards: '[{"recipe": "brief" "x"}]' }, { materialize: noReceipts })).kind).toBe("string-unparseable");
+    expect((await handleEmitCard({ cards: [] }, { materialize: noReceipts })).kind).toBe("missing-cards");
+    expect((await handleEmitCard({}, { materialize: noReceipts })).kind).toBe("missing-cards");
+    expect((await handleEmitCard({ cards: [{ recipe: "brief" }] }, { materialize: noReceipts })).kind).toBe("invalid");
+    expect((await handleEmitCard({ cards: [{ recipe: "nope" }] }, { materialize: noReceipts })).kind).toBe("invalid");
+  });
+
+  it("a rendered card has no kind", async () => {
+    const r = await handleEmitCard(
+      { cards: [{ recipe: "brief", deliverable: { kind: "claim", text: "x" }, body: [{ kind: "bullets", items: ["y"] }] }] },
+      { materialize: noReceipts },
+    );
+    expect(r.blocks).toHaveLength(1);
+    expect(r.kind).toBeUndefined();
   });
 });

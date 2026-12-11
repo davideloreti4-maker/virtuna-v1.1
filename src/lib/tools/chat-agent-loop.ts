@@ -36,7 +36,15 @@ import {
 } from "@/lib/tools/conversation-digest";
 import { describeRunOutput, isChatCardsOnScreenEnabled } from "@/lib/tools/on-screen";
 import { SEARCH_CORPUS_TOOL, executeCorpusSearch, type ToolCallRecord } from "@/lib/grounding/corpus-tool";
-import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
+import {
+  EMIT_CARD_TOOL,
+  ROUTER_APP_RECIPES,
+  ROUTER_EMIT_CARD_TOOL,
+  cardRecipes,
+  handleEmitCard,
+  type EmitCardFailureKind,
+  type EmitCardResult,
+} from "@/lib/tools/emit-card-tool";
 import type { RecipeId } from "@/lib/tools/composed-card-schema";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
 import { MAX_WEB_CALLS, READ_PAGE_TOOL, WEB_SEARCH_TOOL, WEB_TOOL_NAMES, runWebTool, type WebRunner, type WebToolName } from "@/lib/tools/web-tool";
@@ -155,6 +163,8 @@ function resolvePrefill(shape: SkillCapability["prefill"], raw: unknown): string
 /** One streamed chunk (the OpenAI/DashScope streaming delta shape we consume). */
 export interface StreamChunk {
   choices?: Array<{
+    /** Set on a round's last chunk: "length" means the round hit `max_tokens` (a call's arguments are cut off). */
+    finish_reason?: string | null;
     delta?: {
       content?: string | null;
       tool_calls?: Array<{
@@ -535,8 +545,11 @@ export interface ChatAgentStreamResult {
    * reloads the thread from the server. Empty on a normal turn.
    */
   uiBlocks: unknown[];
-  /** Telemetry: every tool the model called. */
-  toolCalls: Array<{ name: string; ran: boolean; note?: string }>;
+  /**
+   * Telemetry: every tool the model called. `kind` is set on an `emit_card` call that rendered nothing: why, as a
+   * short code (the route's `chat card` log carries these, never the note's text).
+   */
+  toolCalls: Array<{ name: string; ran: boolean; note?: string; kind?: EmitCardFailureKind }>;
   /**
    * Blocks drawn under the answer's words (already emitted via onBlock): a prefetched answer's Sources (`prefetched`).
    * The route writes them in their own row after the text row, so the stored order is the drawn one.
@@ -738,11 +751,6 @@ const ALSO_ANSWER_NOTE =
   "The creator's message also asks a question. Your whole reply is the answer to it, in at most three " +
   "sentences, and nothing about the cards: they are already on screen, so do not list, name, rank or " +
   "introduce them, and add no line about what to do with them.";
-/**
- * The composed-card recipes that ARE the app's artefacts. Under the router only the app makes ideas, hooks and
- * scripts, so a free `emit_card` of one of these would be the same pack by another door: it renders nothing.
- */
-const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);
 /** Live tool calls a chat turn may make (Part 2 §5): each spends the Apify plan and takes 30 to 90 seconds. */
 const MAX_LIVE_CALLS = 1;
 
@@ -1419,7 +1427,8 @@ export async function runChatAgentStream(
     // only from the remix_sheets data block.
     REVISE_REMIX_TOOL,
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
-    ...(cardsBound ? [EMIT_CARD_TOOL] : []),
+    // Under the router, the variant without the app's recipes (ROUTER_APP_RECIPES): the app makes those.
+    ...(cardsBound ? [routerMode ? ROUTER_EMIT_CARD_TOOL : EMIT_CARD_TOOL] : []),
     ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
     ...(live ? [READ_VIDEO_TOOL, FIND_VIDEOS_TOOL, READ_CREATOR_TOOL] : []),
     // CHAT_ROUTER: the chat model's question panel (free, renders a block). Under the router only.
@@ -1504,6 +1513,12 @@ export async function runChatAgentStream(
    * malformed tree is told to write words rather than spending the round budget on retries.
    */
   let emitCardFailures = 0;
+  /**
+   * Router mode: emit_card is done for the turn, withdrawn from the later rounds' tools like a spent search or a failed
+   * lookup (naming a tool the loop will not service invites the call). Set by the app-recipe refusal, and by a second
+   * failure of any kind, whose result already says not to call emit_card again. A failed card round can cost ~30 s.
+   */
+  let emitCardWithdrawn = false;
   /** ask_user (router mode): one panel per turn; a turn that shows one ends after its round. */
   let askedThisTurn = false;
   /** Invalid ask_user calls this turn: the first is told what to fix, the second to ask in words. */
@@ -1973,6 +1988,7 @@ export async function runChatAgentStream(
       if (name === "search_corpus") return !(searchGovernor.exhausted() || lastRound);
       if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || webFailed || lastRound);
       if (LIVE_TOOL_NAMES.has(name)) return !(liveCalls >= MAX_LIVE_CALLS || lastRound);
+      if (name === "emit_card") return !emitCardWithdrawn;
       return true;
     });
     const roundToolNames = new Set(roundTools.map((t) => (t as { function?: { name?: string } }).function?.name ?? ""));
@@ -2039,8 +2055,11 @@ export async function runChatAgentStream(
     const proseGuard = proseCallTool && !alreadyProsePinned ? createProseCallGuard(guard.push) : null;
     const sink = proseGuard ? proseGuard.push : guard.push;
     const toolAcc = new Map<number, { id?: string; name?: string; args: string }>();
+    /** The round's `finish_reason` ("length": cut at `max_tokens`), read only to name an emit_card failure. */
+    let roundFinish: string | null = null;
     try {
       for await (const chunk of stream) {
+        roundFinish = chunk.choices?.[0]?.finish_reason ?? roundFinish;
         const delta = chunk.choices?.[0]?.delta;
         if (!delta) continue;
         if (delta.content && roundText.length < textCap) {
@@ -2286,16 +2305,25 @@ export async function runChatAgentStream(
       // skips this branch and falls through to the unknown-skill refusal below, on purpose.
       if (cardsBound && call.name === "emit_card") {
         let parsed: unknown = {};
+        let argsUnparseable = false;
         try {
           parsed = JSON.parse(call.args || "{}");
         } catch {
-          /* handleEmitCard reports the empty shape */
+          argsUnparseable = true; // handleEmitCard reports the empty shape; the failure's kind says what happened
         }
-        const { blocks: composed, error } = await handleEmitCard(parsed);
-        // Under the router a card of the app's own artefacts (ROUTER_APP_RECIPES) renders nothing. Judged on the
-        // validated blocks, so the recipe read is the one that would have rendered.
-        const appRecipe = routerMode ? composed.find((b) => ROUTER_APP_RECIPES.has(b.props.recipe))?.props.recipe : undefined;
-        const blocks = appRecipe ? [] : composed;
+        // Under the router a card of the app's own artefacts (ROUTER_APP_RECIPES) renders nothing. Judged on the raw
+        // cards before validation, so a hook-set card that also breaks its recipe gets this refusal, not a retry.
+        const appRecipe = routerMode ? cardRecipes(parsed).find((r) => ROUTER_APP_RECIPES.has(r as RecipeId)) : undefined;
+        const { blocks, error, kind: handled }: EmitCardResult = appRecipe ? { blocks: [] } : await handleEmitCard(parsed);
+        // Why nothing rendered, for the route's `chat card` log: the router's refusal, then a cut-off round, then
+        // arguments that are not JSON (the handler saw `{}`), then the handler's own reading.
+        let kind: EmitCardFailureKind | undefined;
+        if (blocks.length === 0) {
+          if (appRecipe) kind = "app-recipe";
+          else if (roundFinish === "length") kind = "truncated";
+          else if (argsUnparseable) kind = "args-unparseable";
+          else kind = handled ?? "invalid";
+        }
 
         for (const block of blocks) {
           input.onBlock(block); // live render this turn…
@@ -2308,6 +2336,7 @@ export async function runChatAgentStream(
           name: "emit_card",
           ran: blocks.length > 0,
           ...(appRecipe ? { note: `router: ${appRecipe} not offered` } : error ? { note: error } : {}),
+          ...(kind ? { kind } : {}),
         });
 
         if (blocks.length > 0) {
@@ -2329,17 +2358,20 @@ export async function runChatAgentStream(
         // structured answer. The second ends it: prose beats another round of the same tree.
         emitCardFailures++;
         if (appRecipe) {
-          // Counts toward the one-retry rule above like any refused card; the model may still compose another recipe.
+          // Ends emit_card for the turn (router mode): the model answers in words, and writes no pack in them.
+          emitCardWithdrawn = true;
           messages.push({
             role: "tool",
             tool_call_id: call.id,
             content: JSON.stringify({
-              error: "the app makes ideas, hooks and scripts; compose other answers only",
-              note: "do NOT write them in prose",
+              error: "the app makes ideas, hooks and scripts",
+              note: "do not call emit_card again this turn; answer the creator in prose, without writing ideas, hooks or scripts",
             }),
           });
           continue;
         }
+        // Router mode: the second failure (any kind) ends emit_card for the turn, as its result below says.
+        if (routerMode && emitCardFailures >= 2) emitCardWithdrawn = true;
         messages.push({
           role: "tool",
           tool_call_id: call.id,
