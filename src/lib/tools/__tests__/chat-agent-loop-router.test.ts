@@ -115,6 +115,80 @@ describe("runChatAgentStream [router mode]", () => {
     expect(res.text).toBe(long);
   });
 
+  // Task 13: the answer is drawn under the cards, so the closing round writes only the answer.
+  const routedNote = (stream: ReturnType<typeof scripted>) => {
+    const msgs = stream.mock.calls[0]![0].messages as Msg[];
+    return JSON.parse(msgs.find((m) => m.role === "tool" && m.tool_call_id === ROUTED_CALL_ID)!.content!).note as string;
+  };
+  const systemOf = (stream: ReturnType<typeof scripted>) => (stream.mock.calls[0]![0].messages as Msg[])[0]!.content ?? "";
+  const ANSWER_RULE = "your reply is only the answer to that question";
+
+  it("also_answer: the note asks only for the answer, in at most three sentences, and nothing about the cards", async () => {
+    const stream = scripted([[text("Post four or five times a week.")]]);
+    await runChatAgentStream(input({ routed: { kind: "run", skill: "hooks", args: { topic: "x" }, alsoAnswer: true } }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    const note = routedNote(stream);
+    expect(note).toContain("also asks a question");
+    expect(note).toContain("at most three sentences");
+    expect(note).toContain("nothing about the cards");
+    expect(note).not.toContain("closing line");
+    expect(note).not.toContain("Name the strongest");
+    expect(note).not.toContain("one short line about the cards");
+    // The directive's general "add ONE short line" after a run gives way to it, in router mode only.
+    expect(systemOf(stream)).toContain(ANSWER_RULE);
+  });
+
+  it("a plain routed run keeps the closing-line note", async () => {
+    const stream = scripted([[text("The meal prep one opens strongest.")]]);
+    await runChatAgentStream(input({ routed: { kind: "run", skill: "hooks", args: { topic: "x" }, alsoAnswer: false } }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    const note = routedNote(stream);
+    expect(note).toContain("ONE short closing line");
+    expect(note).not.toContain("also asks a question");
+  });
+
+  it("with the router off the directive has no side-answer rule", async () => {
+    const stream = scripted([[text("Sure.")]]);
+    await runChatAgentStream(input({ routerMode: false }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    expect(systemOf(stream)).not.toContain(ANSWER_RULE);
+  });
+
+  // Task 13 fix round 1: a side answer is drawn under the cards, so what is stored must be what streamed. Each
+  // round is cut at the cap live, but the dash pass runs after the cut and rounds add up: neither may drop it.
+  const sideAnswerRun = async (rounds: StreamChunk[][], alsoAnswer = true) => {
+    const onToken = vi.fn();
+    const res = await runChatAgentStream(
+      input({ onToken, routed: { kind: "run", skill: "hooks", args: { topic: "x" }, alsoAnswer } }),
+      { streamComplete: scripted(rounds), model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null },
+    );
+    return { res, streamed: onToken.mock.calls.map((c) => c[0] as string).join("") };
+  };
+  // "3–5" reads "3 to 5" once the dash pass has run: each sentence grows by three characters.
+  const RANGES = Array.from({ length: 40 }, () => "Post 3–5 times a week.").join(" ");
+
+  it("a side answer cut at the cap that the dash pass lengthens is stored as it streamed", async () => {
+    const { res, streamed } = await sideAnswerRun([[text(RANGES)]]);
+    expect(streamed.length).toBeGreaterThan(900);
+    expect(res.text).toBe(streamed);
+  });
+
+  it("a side answer written over two rounds after the cards, longer than the cap together, is stored as it streamed", async () => {
+    const first = "Post three to five times a week. ".repeat(15).trim();
+    const second = "Keep the same days so your audience knows when to look. ".repeat(9).trim();
+    const { res, streamed } = await sideAnswerRun([[text(first), toolCall("generate_hooks", { topic: "x" })], [text(second)]]);
+    expect(first.length).toBeLessThan(900);
+    expect(second.length).toBeLessThan(900);
+    expect(streamed.length).toBeGreaterThan(900);
+    expect(res.text).toBe(streamed);
+  });
+
+  it("a plain routed run's closing line over the cap is still dropped whole (unchanged)", async () => {
+    const { res, streamed } = await sideAnswerRun([[text("a".repeat(400)), toolCall("generate_hooks", { topic: "x" })], [text("b".repeat(400))]], false);
+    expect(streamed.length).toBeGreaterThan(600);
+    expect(res.text).toBe("");
+  });
+
   it("a routed field shows the prefilled input-request and the model writes one line", async () => {
     const onBlock = vi.fn();
     const stream = scripted([[text("Paste it in the field.")]]);
