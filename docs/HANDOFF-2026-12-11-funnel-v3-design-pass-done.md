@@ -75,3 +75,16 @@ scheduled `/api/cron/funnel-mail` 200 with its counts in the runtime logs; Whop 
 confirm link in a second browser (needs SMTP + template); probe (b) one real build through `POST /api/builds/run` for a
 throwaway user (time + Apify cost; check the free Apify account's $5 cap first). Optional on his word:
 `revoke select on public.funnel_leads from anon`.
+
+## Update, 2026-12-11 ~13:40
+
+- main merged in a third time (`e24ed1da2`, main `67f7651fb`: #752, #755, #756). #756 makes Studio $399; the funnel reads
+  prices from `pricing.ts`, only its tests' strings changed (`1dca83391`). tsc 0; related tests 85 files / 1,222 passed;
+  type, radius and drift guards green; e2e with production's flags: first run 13/13, checkout 22/22.
+- PR #744 is still a DRAFT (the owner thought it was merged): "Ready for review", then merge.
+- Production env (names only): `RESEND_API_KEY` set (12-11). `MAIL_POSTAL_ADDRESS` NOT set, kept open on the owner's
+  word: only the abandoned-checkout mail waits on it (`abandoned-mail.ts`); the code, ready and reminder mails send
+  without it.
+- Supabase rate limits set by the owner (emails 200/h, anonymous 200/h). Recommended to him: "Minimum interval per
+  user" 45 s (the app's resend cooldown, `RESEND_COOLDOWN_SECONDS`), not 1 s; and Resend's paid plan before paid
+  traffic (the free plan caps at about 100 mails a day). Whether he did either: not known.
