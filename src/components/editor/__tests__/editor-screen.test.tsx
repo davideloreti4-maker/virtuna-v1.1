@@ -131,6 +131,10 @@ describe("the editor page, with a cut", () => {
     expect(await screen.findByText("Captions are on.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Good morning" })).toBeInTheDocument();
     expect(button("Back")).toBeEnabled();
+    // From md, 12 in and `--desk-lead` more while the desktop sidebar is hidden (Back clear of its toggle); the phone's px-4 stays.
+    const head = document.querySelector("[data-part=editor-header]")!.className.split(/\s+/);
+    expect(head).toEqual(expect.arrayContaining(["px-4", "md:pl-[calc(12px+var(--desk-lead,0px))]", "md:pr-7"]));
+    expect(head).not.toContain("md:pl-3");
     expect(button("Undo")).toBeDisabled();
     expect(button("Redo")).toBeDisabled();
     expect(button("Export")).toBeEnabled();

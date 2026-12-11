@@ -222,6 +222,13 @@ describe("VideoNext — the header", () => {
     expect(router.back).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith("/feed");
   });
+
+  it("starts 12 in, and `--desk-lead` more while the desktop sidebar is hidden: Back clear of its toggle", () => {
+    renderVideo({ video: VIDEO });
+    const row = screen.getByRole("button", { name: "Back" }).parentElement!;
+    expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(["hidden", "md:flex", "pl-[calc(12px+var(--desk-lead,0px))]"]));
+    expect(row.className.split(/\s+/)).not.toContain("pl-3");
+  });
 });
 
 describe("VideoNext — the cover", () => {
