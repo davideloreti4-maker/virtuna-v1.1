@@ -1,6 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["dub1"],
+  "regions": [
+    "dub1"
+  ],
   "ignoreCommand": "[ \"$VERCEL_ENV\" = \"production\" ] && exit 1 || exit 0",
   "functions": {
     "src/app/api/analyze/route.ts": {
@@ -19,18 +21,6 @@
     }
   },
   "crons": [
-    {
-      "path": "/api/cron/sync-whop",
-      "schedule": "0 6 * * *"
-    },
-    {
-      "path": "/api/cron/delete-retained-videos",
-      "schedule": "0 3 * * *"
-    },
-    {
-      "path": "/api/cron/sweep-orphan-videos",
-      "schedule": "0 4 * * 0"
-    },
     {
       "path": "/api/cron/funnel-mail",
       "schedule": "*/15 * * * *"
