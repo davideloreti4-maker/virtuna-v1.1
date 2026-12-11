@@ -154,6 +154,41 @@ describe("runChatAgentStream [router mode]", () => {
     expect(systemOf(stream)).not.toContain(ANSWER_RULE);
   });
 
+  // Task 13 fix round 1: a side answer is drawn under the cards, so what is stored must be what streamed. Each
+  // round is cut at the cap live, but the dash pass runs after the cut and rounds add up: neither may drop it.
+  const sideAnswerRun = async (rounds: StreamChunk[][], alsoAnswer = true) => {
+    const onToken = vi.fn();
+    const res = await runChatAgentStream(
+      input({ onToken, routed: { kind: "run", skill: "hooks", args: { topic: "x" }, alsoAnswer } }),
+      { streamComplete: scripted(rounds), model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null },
+    );
+    return { res, streamed: onToken.mock.calls.map((c) => c[0] as string).join("") };
+  };
+  // "3–5" reads "3 to 5" once the dash pass has run: each sentence grows by three characters.
+  const RANGES = Array.from({ length: 40 }, () => "Post 3–5 times a week.").join(" ");
+
+  it("a side answer cut at the cap that the dash pass lengthens is stored as it streamed", async () => {
+    const { res, streamed } = await sideAnswerRun([[text(RANGES)]]);
+    expect(streamed.length).toBeGreaterThan(900);
+    expect(res.text).toBe(streamed);
+  });
+
+  it("a side answer written over two rounds after the cards, longer than the cap together, is stored as it streamed", async () => {
+    const first = "Post three to five times a week. ".repeat(15).trim();
+    const second = "Keep the same days so your audience knows when to look. ".repeat(9).trim();
+    const { res, streamed } = await sideAnswerRun([[text(first), toolCall("generate_hooks", { topic: "x" })], [text(second)]]);
+    expect(first.length).toBeLessThan(900);
+    expect(second.length).toBeLessThan(900);
+    expect(streamed.length).toBeGreaterThan(900);
+    expect(res.text).toBe(streamed);
+  });
+
+  it("a plain routed run's closing line over the cap is still dropped whole (unchanged)", async () => {
+    const { res, streamed } = await sideAnswerRun([[text("a".repeat(400)), toolCall("generate_hooks", { topic: "x" })], [text("b".repeat(400))]], false);
+    expect(streamed.length).toBeGreaterThan(600);
+    expect(res.text).toBe("");
+  });
+
   it("a routed field shows the prefilled input-request and the model writes one line", async () => {
     const onBlock = vi.fn();
     const stream = scripted([[text("Paste it in the field.")]]);

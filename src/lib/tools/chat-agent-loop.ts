@@ -627,8 +627,10 @@ const DEFAULT_MAX_SKILL_RUNS = 2;
 const POST_TOOL_TEXT_CAP = 600;
 /**
  * The same budget on a turn whose routed run comes with a question (`routed.alsoAnswer`): the closing round
- * answers it in at most three sentences and writes nothing else. Kept wider than three sentences need: a round
- * that overruns it is cut live and its text dropped whole at assembly, so the margin guards a long sentence.
+ * answers it in at most three sentences and writes nothing else. Each round after the cards streams at most this
+ * much, cut live where the cap falls, so it is kept wider than three sentences need. Unlike a closing line, a
+ * side answer is never dropped for length at assembly: it is drawn under the cards, so the stored text is the one
+ * that streamed (the dash pass may lengthen a cut round, and two rounds may add up past the cap).
  */
 const ALSO_ANSWER_TEXT_CAP = 900;
 /**
@@ -2467,9 +2469,11 @@ export async function runChatAgentStream(
   // `RUNAWAY_PROSE_CAP` sits in the empty gap between the largest real answer ever measured (3,791)
   // and the smallest leak (18,484) — it is not the prose cap the lane forbids, which would have to
   // reach down to ~600 to bite the search-and-answer turns it protects.
+  // A side answer (`routedAlsoAnswer`) is the exception: it is the creator's answer, drawn under the cards, so it
+  // is stored as it streamed (ALSO_ANSWER_TEXT_CAP), never dropped for length.
   const closingLine = (() => {
     const closing = stripLeakedReasoning(postCardText);
-    return closing.length > closingCap ? "" : closing;
+    return closing.length > closingCap && !routedAlsoAnswer ? "" : closing;
   })();
   const answer = cardsDelivered ? closingLine : capRunawayProse(stripLeakedReasoning(fullText));
   // ⚠️ The unbound exit gets the SAME treatment, not just the strip. It short-circuits `answer`
