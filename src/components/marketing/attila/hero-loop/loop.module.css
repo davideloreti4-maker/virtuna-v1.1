@@ -152,9 +152,20 @@
   .stage { --pw: 112px; --side: 82px; --pg: 4px; --gap: 8px; }
   .views { font-size: 17px; line-height: 22px; }
   .word { font-size: 12px; }
-  .fig { font-size: 10px; }
-  .fig b { font-size: 14px; }
   .panel { padding: 6px 6px; border-radius: 10px; }
+}
+/* a short phone screen (390 x 664, TikTok's in-app browser on a smaller phone; 360 x 640): a smaller phone, so the
+   headline, the loop and the whole button stay in the first screen */
+@media (max-width: 959.98px) and (max-height: 719.98px) {
+  .stage { --pw: 104px; --side: 92px; --pg: 6px; --gap: 8px; --head-h: 40px; }
+  .views { font-size: 18px; line-height: 22px; }
+  .word { font-size: 12px; }
+}
+/* on both small phones the figure stands over its words, two lines: one line is wider than the phone there */
+@media (max-width: 359.98px), (max-width: 959.98px) and (max-height: 719.98px) {
+  .stage { --fig-h: 34px; }
+  .fig { font-size: 10px; line-height: 14px; white-space: normal; }
+  .fig b { display: block; font-size: 15px; line-height: 19px; }
 }
 /* from 960 px: the hero's right column (hero.module.css .top), 548 wide */
 @media (min-width: 960px) {
