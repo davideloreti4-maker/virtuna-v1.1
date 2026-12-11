@@ -115,9 +115,6 @@ export const DISCOVER_STRINGS = {
     tryAgain: TRY_AGAIN,
   },
   follow: {
-    title: FOLLOW_A_CREATOR,
-    fieldName: "TikTok @handle",
-    placeholder: "@handle or link",
     button: FOLLOW,
     badInput: "Paste a TikTok @handle or link.",
   },

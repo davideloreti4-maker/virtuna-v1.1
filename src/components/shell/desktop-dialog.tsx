@@ -34,13 +34,19 @@ const SURFACE = cn(
 const BUTTON =
   "inline-flex h-7 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-sm font-[560] transition-colors duration-150 focus-visible:outline-1! focus-visible:outline-offset-1! disabled:opacity-40";
 
-/** A dialog button's classes: `primary` the action fill (#efefef on #191919 in dark), `secondary` white 15%. */
-export function desktopDialogButton(tone: "primary" | "secondary"): string {
+/**
+ * A dialog button's classes: `primary` the action fill (#efefef on #191919 in dark), `secondary` white 15%,
+ * `destructive` Claude's delete (its "Delete session?": the red words on a red tint, #e69592 on #4f3534 measured; ours
+ * the app's red, `text-error`, on 15% of it).
+ */
+export function desktopDialogButton(tone: "primary" | "secondary" | "destructive"): string {
   return cn(
     BUTTON,
     tone === "primary"
       ? "bg-action text-action-foreground hover:bg-action/90 focus-visible:outline-action!"
-      : "bg-active text-foreground hover:bg-foreground/20 focus-visible:outline-foreground/40!",
+      : tone === "destructive"
+        ? "bg-error/15 text-error hover:bg-error/25 focus-visible:outline-error!"
+        : "bg-active text-foreground hover:bg-foreground/20 focus-visible:outline-foreground/40!",
   );
 }
 
