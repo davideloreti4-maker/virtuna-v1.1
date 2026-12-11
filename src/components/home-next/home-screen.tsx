@@ -189,13 +189,20 @@ const SKILLS_UNDER_TASK_TIGHT = [
  * at 182 or less, but a room cannot size itself from its own query, so it kept its 140 empty on a 375x600 (the
  * greeting and the card at the top, 172 empty under them). What the page holds above the room: the greeting 16 + 31,
  * the card 24 + 240, the room's own 20 = 331; so with 513 of page or less the room would be under 182: not drawn, and
- * the page centres the rest. A greeting on two lines (a long name on a narrow phone) needs 31 more: there the room's
- * own query still hides the carousel, with the room kept, as before.
+ * the page centres the rest. With the creator's picture above the greeting (#764: 16 + 48 + 16, and the greeting's
+ * own 16 goes) it holds 395, so the room goes at 577 or less: the page's own face child (`data-part="face"`) picks
+ * that threshold. A greeting on two lines (a long name on a narrow phone) needs 31 more: there the room's own query
+ * still hides the carousel, with the room kept, as before.
  */
 const HOME_PAGE = "max-md:[container-type:size] max-md:[container-name:home-page]";
-/** The room gone: on a page too short for it (`HOME_PAGE`), or when the carousel draws nothing (no proven videos came
- *  back: `RemixCarousel` renders nothing, the room's inner box is empty). */
-const CAROUSEL_ROOM_GONE = "max-md:[@container_home-page_(max-height:512.98px)]:hidden max-md:has-[>:empty]:hidden";
+/** The room gone: on a page too short for it (`HOME_PAGE`; the taller threshold when the page holds the picture), or
+ *  when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing, the room's inner box
+ *  is empty). */
+const CAROUSEL_ROOM_GONE = [
+  "max-md:[@container_home-page_(max-height:512.98px)]:hidden",
+  "max-md:in-[[data-part=page]:has(>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
+  "max-md:has-[>:empty]:hidden",
+].join(" ");
 const CAROUSEL_TIGHT = [
   "[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,calc((100cqh_-_50px)*2/3),120px)]",
   "[@container_home-room_(max-height:271.98px)]:[&_[data-part=remix-go]]:hidden",
