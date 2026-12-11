@@ -202,6 +202,13 @@ describe("decideRoute", () => {
     expect(rawAsk.startsWith(topic)).toBe(true);
     expect(d.panel.options[1]!.intent).toEqual({ kind: "chat", ask: rawAsk });
   });
+  it("a failed router with cards on screen never takes the certain path: the subject may be one of them", () => {
+    for (const rawAsk of ["5 hooks about meal prep for students", "script for the first", "hooks for option 2"]) {
+      const d = decideRoute(base({ route: null, rawAsk, cards, fallbackGuess: "hooks" }));
+      expect(d.kind).toBe("ask");
+    }
+    expect(decideRoute(base({ route: null, rawAsk: "5 hooks about meal prep for students", cards }))).toEqual({ kind: "chat" });
+  });
   it("a failed router with no guess and no certain ask goes to chat", () => {
     expect(decideRoute(base({ route: null, rawAsk: "what should I post today" }))).toEqual({ kind: "chat" });
   });

@@ -186,8 +186,9 @@ export function decideRoute(d: DecideInput): Decision {
   const r = d.route;
   if (!r) {
     // The router failed. An ask in the one shape a question cannot take still runs (certain-ask.ts); its count rides
-    // only on hooks, as a router run's does (argsFor).
-    const certain = certainAsk(d.rawAsk);
+    // only on hooks, as a router run's does (argsFor). Never with cards on screen: "the first", "option 2" or a
+    // card's own words may be the subject, and only the router can resolve that to a card.
+    const certain = d.cards.length > 0 ? null : certainAsk(d.rawAsk);
     if (certain) {
       const { skill, topic, count } = certain;
       const args: SkillToolArgs = { topic, ...(count && skill === "hooks" ? { count } : {}) };
