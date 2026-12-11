@@ -94,7 +94,7 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <div data-testid="new-audience" className="flex w-full flex-1 flex-col">
       {/* On a phone the foot clears the home indicator: the shell keeps no safe area under a pushed page. */}
-      <div className="mx-auto flex w-full max-w-[592px] flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] max-md:pt-3 md:pb-12">
+      <div className="mx-auto flex w-full max-w-[592px] flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] max-md:px-5 max-md:pt-3 md:pb-12">
         <header className="hidden h-[68px] items-center gap-2.5 md:flex">
           <IconButton aria-label={S.back} onClick={() => router.push(BACK_HREF)}>
             <BackIcon aria-hidden />
@@ -117,7 +117,7 @@ function Doors({ door, onDoor }: { door: NewDoor; onDoor(door: NewDoor): void })
         <legend className="sr-only">{S.newAudienceLine}</legend>
         <div className="divide-y divide-border">
           {DOORS.map((d) => (
-            <label key={d.key} className="flex min-h-[60px] cursor-pointer items-center gap-3.5 px-4 py-3">
+            <label key={d.key} className="flex min-h-[60px] cursor-pointer items-center gap-3.5 px-4 py-3 max-md:min-h-[72px] max-md:px-5">
               <input
                 type="radio"
                 name="door"
@@ -129,7 +129,7 @@ function Doors({ door, onDoor }: { door: NewDoor; onDoor(door: NewDoor): void })
                 className={RADIO}
               />
               <span className="min-w-0">
-                <span id={`${base}-${d.key}`} className="block break-words text-ui font-[620] text-foreground">
+                <span id={`${base}-${d.key}`} className="block break-words text-ui font-[620] text-foreground max-md:text-lead max-md:font-normal!">
                   {d.title}
                 </span>
                 <span id={`${base}-${d.key}-line`} className="block text-meta text-foreground-secondary">

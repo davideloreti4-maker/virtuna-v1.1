@@ -44,18 +44,18 @@ export function CompareReads({ a, b, shared }: { a: CompareSide; b: CompareSide;
   ].filter((l): l is { key: string; head: string; items: string[] } => l !== null);
   if (rows.length === 0 && interestLines.length === 0) return null;
   return (
-    <Card className="mt-5 px-4 py-1">
+    <Card className="mt-5 px-4 py-1 max-md:px-5">
       <div className="@container divide-y divide-border">
         {rows.map((r) => (
           <div key={r.key} data-read-row={r.key} className="py-3 @min-[640px]:grid @min-[640px]:grid-cols-[132px_minmax(0,1fr)_minmax(0,1fr)] @min-[640px]:gap-4">
-            <h2 className="text-meta font-[600] text-foreground-secondary">{r.label}</h2>
+            <h2 className="text-meta font-[600] text-foreground-secondary max-md:text-ui max-md:font-normal!">{r.label}</h2>
             <Cell side={a} text={r.a} />
             <Cell side={b} text={r.b} />
           </div>
         ))}
         {interestLines.length > 0 && (
           <div data-read-row="interests" className="py-3 @min-[640px]:grid @min-[640px]:grid-cols-[132px_minmax(0,1fr)] @min-[640px]:gap-4">
-            <h2 className="text-meta font-[600] text-foreground-secondary">{S.interests}</h2>
+            <h2 className="text-meta font-[600] text-foreground-secondary max-md:text-ui max-md:font-normal!">{S.interests}</h2>
             <div className="mt-2 flex flex-col gap-1 @min-[640px]:mt-0">
               {interestLines.map((l) => {
                 // The head in bold, its colon with it: the line's words are the words file's.

@@ -325,8 +325,9 @@ export function AudienceScreen(props: AudienceScreenProps) {
     <div data-testid="audience-next" className="flex w-full flex-1 flex-col">
       {/* Phone, the place itself: the Claude app's top bar (owner 2026-12-10), the menu and the place's name. */}
       {!pushed && <PlaceTopBar leading={opener} title={S.title} titleAs="div" />}
-      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. */}
-      <div className={cn("mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12", !pushed && "max-md:pt-4")}>
+      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. Pushed, the first
+          card 25 under the header's buttons, as every pushed page. 20 at the sides on a phone, as the Claude app's pages of cards. */}
+      <div className={cn("mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:px-5 md:pb-12", pushed ? "max-md:pt-3" : "max-md:pt-4")}>
         {/* Phone: the header row sits where the band was, 44 tall, as Library's. Pushed, the phone has no row
             at all: the shell's pushed header names the page and has Back. A desk's pushed row: the way back
             over the audience's name. */}

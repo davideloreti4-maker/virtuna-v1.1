@@ -53,7 +53,7 @@ function Page({ title, busy, children }: { title: string; busy?: boolean; childr
   return (
     <div data-testid="collection-next" aria-busy={busy || undefined} className="flex min-h-full flex-col">
       <PushedHeader title={title} />
-      <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
+      <div className="px-5 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
         <div className="mx-auto flex w-full max-w-[980px] flex-col max-md:pt-[7px]">{children}</div>
       </div>
     </div>
