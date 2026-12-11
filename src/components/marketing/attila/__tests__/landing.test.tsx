@@ -57,7 +57,7 @@ describe("AttilaLanding", () => {
     const hero = h1.closest("section")!;
     // no pill over the headline (owner 2026-12-09: "remove the pill from the hero"): the headline opens the hero, and
     // nothing in the hero links to the simulation's section, which still follows it
-    expect(hero.firstElementChild).toBe(h1);
+    expect(hero.firstElementChild!.firstElementChild).toBe(h1);
     expect(hero.querySelector('a[href="#clone"]')).toBeNull();
     // (its words, "Simulate how your audience reacts", now open the line under the headline: owner 2026-12-09)
     expect([...hero.querySelectorAll("a")].map((l) => l.textContent).join(" ")).not.toMatch(/Simulate how your audience reacts/);
@@ -82,12 +82,15 @@ describe("AttilaLanding", () => {
     expect(within(screen.getByRole("contentinfo")).getByText(WORDS.brand.line)).toBeInTheDocument();
     // no rating and no proof block while proof-data.ts holds only open slots
     expect(hero.textContent).not.toMatch(/Placeholder/);
-    // no review pill under the button for now (owner 2026-12-08: "remove the review pill for now"); the pair (604 views
-    // beside 2M, owner 2026-12-09) follows the button, the strip of real posts follows the pair
+    // no review pill under the button for now (owner 2026-12-08: "remove the review pill for now"); the loop (owner
+    // 2026-12-11, before and after) stands between the headline and the button, the strip of real posts under them
     expect(hero.querySelector("[data-trust]")).toBeNull();
-    const pair = hero.querySelector("[data-vs]")!;
-    expect(pair.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
-    expect(pair.nextElementSibling).toBe(hero.querySelector("[data-formats]"));
+    const loop = hero.querySelector("[data-loop]")!;
+    expect(loop.previousElementSibling).toBe(screen.getByRole("heading", { level: 1 }));
+    expect(loop.parentElement!.lastElementChild!.querySelector("a[data-start-main]")).not.toBeNull();
+    expect(loop.parentElement!.nextElementSibling).toBe(hero.querySelector("[data-formats]"));
+    // the 604 → 2M cards it replaced are gone from the page
+    expect(document.querySelector("[data-vs]")).toBeNull();
   });
 
   it("starts from the hero, the offer (its plan) and the close (the button alone), with the same plain link", () => {
@@ -140,7 +143,7 @@ describe("AttilaLanding", () => {
     expect(document.querySelector("main")!.textContent).not.toMatch(/example account/i);
   });
 
-  it("names real creators only where their own post stands: the strip, the remixers and the pair under the hero's button", () => {
+  it("names real creators only where their own post stands: the strip and the remixers", () => {
     render(<AttilaLanding />);
     // the strip (owner 2026-12-08, "with @ and views"): each post's creator once, beside the post, read from its link
     const strip = document.querySelector<HTMLElement>("[data-formats]")!;
@@ -150,18 +153,11 @@ describe("AttilaLanding", () => {
     // the remixers (owner 2026-12-08): each post's creator beside it, read from its link
     const fmt = document.getElementById("remixers")!;
     for (const r of REMIXERS) for (const p of [r.original, r.remix]) expect(fmt.textContent!.split(handleOf(p))).toHaveLength(2);
-    // the pair under the hero's button (owner 2026-12-09): her @ on each of her own two posts, read from its link, and
-    // nowhere else on the page
-    const pair = document.querySelector<HTMLElement>("[data-vs]")!;
-    for (const run of [FLOP_TO_VIRAL.flop, FLOP_TO_VIRAL.hit]) {
-      const stayed = count(Math.round(run.points.at(-1)![1] * 10));
-      const card = within(pair).getByRole("region", { name: WORDS.flop.card(run.views, stayed, count(SCALE.viewersPerTest)) });
-      expect(card.textContent!.split(handleOf(run))).toHaveLength(2);
-    }
-    expect(document.body.textContent!.replace(pair.textContent!, "")).not.toContain(handleOf(FLOP_TO_VIRAL.flop).slice(1));
-    // outside those three, nobody is named: the hero's line named the ledger's first row (@paula.eatss) until the
+    // the 604 → 2M pair's creator is off the page with it (owner 2026-12-11: the loop shows the owner's own pairs)
+    expect(document.body.textContent!).not.toContain(handleOf(FLOP_TO_VIRAL.flop).slice(1));
+    // outside those two, nobody is named: the hero's line named the ledger's first row (@paula.eatss) until the
     // 2026-12-09 review; her post stands in the strip
-    const outside = document.body.textContent!.replace(strip.textContent!, "").replace(fmt.textContent!, "").replace(pair.textContent!, "");
+    const outside = document.body.textContent!.replace(strip.textContent!, "").replace(fmt.textContent!, "");
     for (const c of COVERS) expect(outside, handleOf(c)).not.toContain(handleOf(c).slice(1));
     for (const post of LEDGER) expect(outside, handleOf(post)).not.toContain(handleOf(post).slice(1));
   });

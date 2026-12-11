@@ -1,0 +1,171 @@
+/*
+ * The hero's loop (loop-stage.tsx; owner 2026-12-11). Every move is here, keyed on the stage's `data-beat`
+ * (loop-script.ts): the posts slide (an ease out of the split, a spring into it), the panels pop in beside the lone
+ * before and tuck back, the ring's groups go dark at their own leave time. The script only steps the beats and writes the
+ * test's clock (the line's draw, the dot at its head, the ring's centre, the time).
+ *
+ * Sizes hang on four numbers: --pw the phone's width (its height 16:9 to it), --gap between the two posts, --side a
+ * panel's width, --pg a panel's distance from the phone. 358 wide at 390 (the hero's inside); smaller under 390 and 360;
+ * from 960 px the hero's right column.
+ * Tokens: the landing's (landing.module.css .root); the app's dark card (#1f1f1f) for the panels.
+ */
+
+.stage {
+  --pw: 150px;
+  --gap: 10px;
+  --side: 96px;
+  --pg: 8px;
+  --ph: calc(var(--pw) * 16 / 9);
+  --head-h: 44px;
+  --fig-h: 22px;
+  --spring: cubic-bezier(0.3, 1.25, 0.4, 1);
+  --pop: cubic-bezier(0.3, 1.3, 0.4, 1);
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --card: #1f1f1f;
+  --gone: rgba(239, 239, 239, 0.13);
+  --below: #ff5f4c;
+  position: relative;
+  width: calc(var(--pw) + 2 * (var(--side) + var(--pg)));
+  max-width: 100%;
+  height: calc(var(--head-h) + 8px + var(--ph) + 8px + var(--fig-h));
+  margin: 24px auto 0;
+  text-align: center;
+  letter-spacing: normal;
+}
+.stage[data-still] *,
+.stage[data-still] *::before { transition: none !important; }
+
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.posts { position: absolute; inset: 0; }
+.pair { position: absolute; inset: 0; visibility: hidden; }
+.pair[data-active] { visibility: visible; }
+
+/* ── a post: its views and word, its clip, its figure ── */
+.col { position: absolute; top: 0; left: calc(50% - var(--pw) / 2); width: var(--pw); transition: transform 0.5s var(--ease), opacity 0.25s ease, filter 0.4s ease; }
+.col[data-side="before"] { z-index: 2; }
+.col[data-side="after"] { z-index: 1; opacity: 0; transform: scale(0.94); filter: blur(6px); }
+.head { height: var(--head-h); }
+.views { margin: 0; font-size: 22px; line-height: 26px; font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; color: var(--text); font-variant-numeric: tabular-nums; }
+.word { margin: 2px 0 0; font-size: 13px; line-height: 16px; font-weight: 500; color: var(--mute); }
+.phone { position: relative; height: var(--ph); margin-top: 8px; overflow: hidden; border-radius: 18px; background: var(--card); box-shadow: 0 0 0 1px var(--line); transition: box-shadow 0.5s ease; }
+.phone img,
+.phone video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.phone video { opacity: 0; transition: opacity 0.3s ease; }
+.phone video[data-on] { opacity: 1; }
+.fig { height: var(--fig-h); margin: 8px 0 0; white-space: nowrap; font-size: 11px; line-height: var(--fig-h); color: var(--mute); opacity: 0; transition: opacity 0.25s ease; }
+.fig b { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* the result: the two posts side by side, each with its figure; the after a step forward. Into it on the spring */
+.stage[data-beat="result"] .col { transition: transform 0.6s var(--spring), opacity 0.35s ease, filter 0.5s ease; }
+.stage[data-beat="result"] .col[data-side="before"] { transform: translateX(calc((var(--pw) + var(--gap)) / -2)); }
+.stage[data-beat="result"] .col[data-side="after"] { opacity: 1; transform: translateX(calc((var(--pw) + var(--gap)) / 2)); filter: blur(0); }
+.stage[data-beat="result"] .col[data-side="after"] .phone { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3), 0 22px 44px -18px rgba(0, 0, 0, 0.9); }
+.stage[data-beat="result"] .fig { opacity: 1; transition: opacity 0.3s ease 0.35s; }
+/* the swap: the before steps out while the next pair takes its place */
+.stage[data-beat="swap"] .col[data-side="before"] { opacity: 0; }
+
+/* ── the panels, beside the lone before (the app's own pieces, cut down) ── */
+.mid { position: absolute; top: calc(var(--head-h) + 8px); left: calc(50% - var(--pw) / 2); width: var(--pw); height: var(--ph); pointer-events: none; }
+/* the panels stand in two columns, one each side of the phone, 8 apart whatever their height (a long group name wraps) */
+.side { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 8px; width: var(--side); }
+.side[data-s="l"] { top: 4%; right: calc(100% + var(--pg)); }
+.side[data-s="r"] { top: 7%; left: calc(100% + var(--pg)); }
+.panel {
+  position: relative;
+  box-sizing: border-box;
+  padding: 8px 9px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 30px -14px rgba(0, 0, 0, 0.9);
+  container-type: inline-size;
+  text-align: left;
+  opacity: 0;
+  transition: transform 0.3s var(--ease), opacity 0.2s ease;
+}
+.side[data-s="l"] .panel { transform-origin: right center; transform: translateX(14px) scale(0.92); }
+.side[data-s="r"] .panel { transform-origin: left center; transform: translateX(-14px) scale(0.92); }
+
+/* they pop in one by one: the ring as the test starts, the line 0.15 s after it, the rows 0.9 s in (of the test's 2 s,
+   loop-script.ts LOOP_MS.test), the moment when it ends */
+.stage[data-beat="test"] .panel[data-p="ring"],
+.stage[data-beat="test"] .panel[data-p="line"],
+.stage[data-beat="test"] .panel[data-p="rows"],
+.stage[data-beat="tested"] .panel { opacity: 1; transform: none; transition: transform 0.5s var(--pop), opacity 0.25s ease; }
+.stage[data-beat="test"] .panel[data-p="line"] { transition-delay: 0.15s; }
+.stage[data-beat="test"] .panel[data-p="rows"] { transition-delay: 0.9s; }
+
+/* the ring (audience-ring.tsx): 1,000 dots, a wedge per group. During the test each group that leaves goes dark at its
+   own time (its leave time over the clip, `--at`, of the test's 2 s): the gone at 13%, those gone in the named moment
+   in the app's coral (the hero film's ring) */
+.ring { position: relative; }
+.ring svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ring g { stroke: var(--text); }
+.stage:is([data-beat="test"], [data-beat="tested"], [data-beat="tuck"]) .ring g[data-look="l"] { opacity: 0.13; transition: opacity 0.45s var(--ease) calc(var(--at, 0) * 2000ms); }
+.stage:is([data-beat="test"], [data-beat="tested"], [data-beat="tuck"]) .ring g[data-look="c"] {
+  stroke: var(--below);
+  opacity: 0.42;
+  transition: stroke 0.45s var(--ease) calc(var(--at, 0) * 2000ms), opacity 0.45s var(--ease) calc(var(--at, 0) * 2000ms);
+}
+.centre { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; text-align: center; }
+.centre b { font-size: clamp(13px, 17cqw, 24px); line-height: 1; font-weight: 620; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; color: var(--text); }
+.centre small { margin-left: 1px; font-size: 0.5em; font-weight: 560; letter-spacing: -0.02em; color: var(--faint); }
+.centre > span { margin-top: 2px; font-size: clamp(8px, 9cqw, 12px); line-height: 1.2; color: var(--mute); }
+
+/* the line (curve.tsx / MiniCurve): drawn from the left by the test's clock, the dot at its head; ink, no coral */
+.ph { display: flex; justify-content: space-between; gap: 4px; margin: 0; font-size: clamp(9px, 10.4cqw, 13px); line-height: 1.35; color: var(--mute); }
+.ph span:last-child { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.plot { position: relative; margin-top: 6px; aspect-ratio: 120 / 48; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.base { fill: none; stroke: var(--line); vector-effect: non-scaling-stroke; }
+.area { fill: rgba(239, 239, 239, 0.05); }
+.stroke { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.dot { position: absolute; left: 0; top: 6.25%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 4px rgba(239, 239, 239, 0.16); }
+
+/* the rows (audience-panel.tsx): "Left", earliest first, then "Stayed"; a group's dot in its look */
+.rh { margin: 0; font-size: clamp(9px, 9.6cqw, 12px); line-height: 1.3; font-weight: 500; color: var(--mute); }
+.rows + .rh { margin-top: 5px; }
+.rows { margin: 1px 0 0; padding: 0; list-style: none; }
+/* a long name ("From other niches") takes a second line where the panel is narrow, its dot on the first */
+.rows li { display: flex; align-items: flex-start; gap: 5px; padding: 1px 0; font-size: clamp(9px, 10.6cqw, 13px); line-height: 1.25; color: var(--text); }
+.rows li span { min-width: 0; text-wrap: balance; }
+.rows i { flex: none; width: 6px; height: 6px; margin-top: calc(0.625em - 3px); border-radius: 50%; background: var(--text); }
+.rows li[data-look="l"] i { background: var(--gone); box-shadow: inset 0 0 0 1px rgba(239, 239, 239, 0.25); }
+.rows li[data-look="c"] i { background: var(--below); opacity: 0.55; }
+
+/* the moment (moment.tsx): the app's sentence for when most of them went */
+.moment { margin: 0; font-size: clamp(11.5px, 12.6cqw, 16px); line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; color: var(--text); text-wrap: balance; }
+
+/* the page's Example tag (proof-parts.tsx MockTag, sections.module.css .mock) on a loop of example pairs, at its top right */
+.tag { position: absolute; z-index: 4; top: -22px; right: 0; background: var(--paper); }
+/* an example pair's phone: empty, a quiet play mark in its middle (owner 2026-12-11: no videos until the real posts) */
+.play { position: absolute; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; fill: none; stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.6; stroke-linejoin: round; }
+
+/* narrower phones: the same frame, the phone smaller so the panels keep their words whole (375 wide: 324; 320 wide:
+   284; "Fast scrollers", the longest name of the ten, fits on one line at both) */
+@media (max-width: 389.98px) {
+  .stage { --pw: 134px; --side: 90px; --pg: 5px; }
+  .views { font-size: 20px; line-height: 24px; }
+  .panel { padding: 7px 7px; }
+}
+@media (max-width: 359.98px) {
+  .stage { --pw: 112px; --side: 82px; --pg: 4px; --gap: 8px; }
+  .views { font-size: 17px; line-height: 22px; }
+  .word { font-size: 12px; }
+  .fig { font-size: 10px; }
+  .fig b { font-size: 14px; }
+  .panel { padding: 6px 6px; border-radius: 10px; }
+}
+/* from 960 px: the hero's right column (hero.module.css .top), 548 wide */
+@media (min-width: 960px) {
+  .stage { --pw: 220px; --side: 150px; --pg: 14px; --gap: 16px; --head-h: 56px; --fig-h: 28px; margin: 0; }
+  .views { font-size: 28px; line-height: 32px; }
+  .word { margin-top: 4px; font-size: 14px; line-height: 18px; }
+  .phone { border-radius: 22px; }
+  .fig { font-size: 13px; }
+  .fig b { font-size: 22px; }
+  .side { gap: 12px; }
+  .panel { padding: 12px 14px; border-radius: 14px; }
+  .rows i { width: 7px; height: 7px; }
+  .dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+}

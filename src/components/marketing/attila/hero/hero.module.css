@@ -74,9 +74,14 @@
   color: var(--mute);
   text-wrap: balance;
 }
-/* the action, full width. On a phone it stands alone (a second button there only competes with it, and the page
-   goes on under it anyway); from 960 px the tour stands beside it */
-.go { display: grid; gap: 10px; max-width: 380px; margin: 40px auto 0; }
+/* Under 960 px the line stands out of the first screen's way: the loop under the headline shows what it says
+   (owner 2026-12-11: headline, loop, button, all in the ~740 px TikTok's in-app browser shows) */
+@media (max-width: 959.98px) {
+  .sub { display: none; }
+}
+/* the action, full width, 24 under the loop. On a phone it stands alone (a second button there only competes with it,
+   and the page goes on under it anyway); from 960 px the tour stands beside it */
+.go { display: grid; gap: 10px; max-width: 380px; margin: 24px auto 0; }
 .go > a { width: 100%; }
 .demo { display: none; }
 /* The funnel's field before the page runs (field-room.tsx marks <html> when its cookie says on). The server draws today's
@@ -97,11 +102,28 @@
 .simH > span { display: block; }
 @media (min-width: 960px) {
   .hero { padding-top: 64px; }
-  /* 60 × 40/36, the phone's step */
-  .h1 { max-width: 19em; font-size: 67px; line-height: 1; letter-spacing: -0.044em; }
-  .sub { max-width: 660px; margin-top: 32px; padding: 0; font-size: 19px; line-height: 30px; }
-  /* the two buttons side by side, the lines under them centred on the pair */
-  .go { grid-template-columns: auto auto; justify-content: center; gap: 12px; max-width: none; margin-top: 40px; }
+  /* two columns (owner 2026-12-11): the headline, its line and the action at the left, centred on the loop at the
+     right (hero-loop/, 548 wide); the empty rows over and under the words take the loop's extra height */
+  .top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 548px;
+    grid-template-rows: 1fr auto auto auto 1fr;
+    grid-template-areas: ". loop" "h1 loop" "sub loop" "go loop" ". loop";
+    column-gap: 56px;
+    max-width: 1200px;
+    margin: 0 auto;
+    text-align: left;
+  }
+  .top > [data-loop] { grid-area: loop; }
+  /* with no loop (no pair to show) the words stand alone, centred, as before */
+  .top:not(:has(> [data-loop])) { display: block; text-align: center; }
+  .h1 { grid-area: h1; max-width: 11em; margin: 0; font-size: 58px; line-height: 1.02; letter-spacing: -0.044em; }
+  .top:not(:has(> [data-loop])) .h1 { max-width: 19em; margin: 0 auto; font-size: 67px; line-height: 1; }
+  .sub { grid-area: sub; max-width: 520px; margin: 24px 0 0; padding: 0; font-size: 19px; line-height: 30px; }
+  .top:not(:has(> [data-loop])) .sub { max-width: 660px; margin: 32px auto 0; }
+  /* the two buttons side by side, the lines under them on the pair */
+  .go { grid-area: go; grid-template-columns: auto auto; justify-content: start; gap: 12px; max-width: none; margin: 32px 0 0; }
+  .top:not(:has(> [data-loop])) .go { justify-content: center; margin-top: 40px; }
   .go > a { width: auto; padding: 0 30px; }
   .demo { display: flex; }
   .go > p, .go > :not(a) { grid-column: 1 / -1; }
