@@ -5,6 +5,8 @@ import { CloseIcon } from "@/components/thread-next/field-icons";
 import { VideoThumb } from "@/components/thread-next/video-answer";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { useWide } from "@/components/discover-next/use-wide";
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { STAGE } from "@/lib/edit";
 import type { ExportShown } from "@/lib/edit/edit-view";
@@ -93,6 +95,7 @@ export interface ReadySheetProps {
 type Got = { job: string; file: File | null };
 
 export function ReadySheet({ open, onOpenChange, job, filmUrl, poster, seconds, sound }: ReadySheetProps) {
+  const wide = useWide();
   const [shares] = useState(() => touchScreen() && canShareFiles(typeof navigator === "undefined" ? undefined : navigator));
   const [got, setGot] = useState<Got | null>(null);
 
@@ -147,14 +150,19 @@ export function ReadySheet({ open, onOpenChange, job, filmUrl, poster, seconds, 
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom" showCloseButton={false} aria-describedby={undefined} onHandleDismiss={close}
-        className="gap-0 px-4 pb-[max(34px,env(safe-area-inset-bottom))] md:mx-auto md:max-w-[440px]"
+        className={wide ? "gap-0 px-4 pb-[max(34px,env(safe-area-inset-bottom))] md:mx-auto md:max-w-[440px]" : undefined}
+        // A phone: the Claude app's sheet (owner 2026-12-10), the title and the ✕ in its bar.
+        bar={wide ? undefined : <PhoneSheetBar title="Ready" />}
+        bodyClassName="[&>:first-child]:mt-0"
       >
-        <div className="mb-2 flex h-11 items-center justify-between gap-3">
-          <SheetTitle className="text-subhead font-[640] text-foreground">Ready</SheetTitle>
-          <IconButton surface="card" aria-label="Close" onClick={close} className="h-9 w-9 [&_svg]:size-4">
-            <CloseIcon strokeWidth={2.6} aria-hidden />
-          </IconButton>
-        </div>
+        {wide && (
+          <div className="mb-2 flex h-11 items-center justify-between gap-3">
+            <SheetTitle className="text-subhead font-[640] text-foreground">Ready</SheetTitle>
+            <IconButton surface="card" aria-label="Close" onClick={close} className="h-9 w-9 [&_svg]:size-4">
+              <CloseIcon strokeWidth={2.6} aria-hidden />
+            </IconButton>
+          </div>
+        )}
         <div className="mb-4.5 mt-1.5 flex items-center gap-3.5">
           <VideoThumb src={poster} className="w-[72px] rounded-lg" />
           <div className="min-w-0">

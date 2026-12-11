@@ -163,6 +163,7 @@ function SheetContent({
   overlayClassName,
   bar,
   bodyClassName,
+  fullHeight = true,
   ref,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
@@ -179,12 +180,15 @@ function SheetContent({
   bar?: React.ReactNode
   /** The phone's sheet: classes for the content's box (the 20 at the sides and the foot by default). */
   bodyClassName?: string
+  /** The phone's sheet: false keeps it floating however tall its content (it scrolls inside a height the
+   *  caller caps: the editor's captions leave the video in sight). Default true. */
+  fullHeight?: boolean
 }) {
   const phone = bar !== undefined && side === "bottom"
   const sheetRef = React.useRef<HTMLDivElement | null>(null)
   const bodyRef = React.useRef<HTMLDivElement | null>(null)
   const [inner, setInner] = React.useState<HTMLDivElement | null>(null)
-  const full = useFullHeight(sheetRef, bodyRef, phone ? inner : null)
+  const full = useFullHeight(sheetRef, bodyRef, phone && fullHeight ? inner : null)
   const setRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       sheetRef.current = node

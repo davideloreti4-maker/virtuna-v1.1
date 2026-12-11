@@ -6,7 +6,8 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { DISCOVER_ORDERS, DISCOVER_PLATFORMS, type DiscoverOrder, type DiscoverPlatform } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS, showVideos } from "@/lib/discover-next/discover-words";
 import type { NicheOption } from "@/lib/discover-next/niches";
@@ -15,7 +16,7 @@ import { useWide } from "./use-wide";
 
 /**
  * The filter (spec 3.2; drawing frame 2): Niche, Platform and Order as rows of chips, and "Show N
- * videos". One body, two stands: on a phone a bottom sheet (opened from the mark at the field's end),
+ * videos". One body, two stands: on a phone the Claude app's sheet (opened from the mark at the field's end),
  * from 768 a menu standing on the Filter button (modal, as a row's menu in Library), without the Order
  * row there: the order's own menu stands beside Filter. Presentational: the container counts and applies.
  *
@@ -53,12 +54,13 @@ export interface FilterPanelProps {
 
 const TITLE = "text-subhead font-[640] tracking-[-0.018em] text-foreground";
 
-/** One group of chips, named by its label. */
+/** One group of chips, named by its label (a phone's: the Claude app's section label, 15 in the light grey,
+ *  25 under what is above and 9 over its chips). */
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
   const id = useId();
   return (
-    <div role="group" aria-labelledby={id} className="mt-4">
-      <p id={id} className="mb-2 text-meta text-foreground-secondary">
+    <div role="group" aria-labelledby={id} className="mt-4 max-md:mt-[25px]">
+      <p id={id} className="mb-2 text-meta text-foreground-secondary max-md:mb-[9px] max-md:text-ui max-md:text-foreground/80">
         {label}
       </p>
       <div className="flex flex-wrap gap-2">{children}</div>
@@ -203,9 +205,10 @@ export function FilterPanel({ open, onOpenChange, anchor, niches, applied, count
           aria-describedby={undefined}
           onHandleDismiss={() => onOpenChange(false)}
           {...focus}
-          className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(26px,env(safe-area-inset-bottom))] pt-0"
+          // The Claude app's sheet (owner 2026-12-10): its bar, the groups from 26 under it.
+          bar={<PhoneSheetBar title={DISCOVER_STRINGS.filter.title} />}
+          bodyClassName="[&>:first-child]:mt-0"
         >
-          <SheetTitle className={`${TITLE} mt-1`}>{DISCOVER_STRINGS.filter.title}</SheetTitle>
           {body}
         </SheetContent>
       </Sheet>

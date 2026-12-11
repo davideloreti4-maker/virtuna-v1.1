@@ -23,26 +23,34 @@ export function PhoneSheetBar({
   title,
   trailing,
   closeLabel = "Close",
+  onClose,
 }: {
-  title: React.ReactNode;
+  /** None: the bar holds the ✕ (and `trailing`) alone, and the sheet names itself with its own `SheetTitle`
+   *  (the answer sheet's heading is the text it is about). */
+  title?: React.ReactNode;
   trailing?: React.ReactNode;
   closeLabel?: string;
+  /** The ✕'s own close (a row's menu resets its step on close); none: the sheet's `onOpenChange(false)`. */
+  onClose?: () => void;
 }): React.JSX.Element {
+  const close = (
+    <GlassButton aria-label={closeLabel} onClick={onClose} className="[&_svg]:size-7">
+      <CloseIcon strokeWidth={1.6} aria-hidden />
+    </GlassButton>
+  );
   return (
     <div data-slot="sheet-bar" className="relative mx-5 mb-[26px] mt-5 flex h-11 shrink-0 items-center justify-between">
-      <SheetClose asChild>
-        <GlassButton aria-label={closeLabel} className="[&_svg]:size-7">
-          <CloseIcon strokeWidth={1.6} aria-hidden />
-        </GlassButton>
-      </SheetClose>
+      {onClose ? close : <SheetClose asChild>{close}</SheetClose>}
       {/* Centred on the sheet and on the ✕, clear of it and of an action as wide as it (56 each side). Two
           lines at most (a pulled video's caption, an address to delete): two of 22 are the ✕'s 44. */}
-      <SheetTitle
-        style={TITLE_TRACKING}
-        className="pointer-events-none absolute inset-x-14 top-1/2 line-clamp-2 -translate-y-1/2 break-words text-center text-[17px] font-[600] leading-[22px] text-foreground"
-      >
-        {title}
-      </SheetTitle>
+      {title !== undefined && (
+        <SheetTitle
+          style={TITLE_TRACKING}
+          className="pointer-events-none absolute inset-x-14 top-1/2 line-clamp-2 -translate-y-1/2 break-words text-center text-[17px] font-[600] leading-[22px] text-foreground"
+        >
+          {title}
+        </SheetTitle>
+      )}
       {trailing}
     </div>
   );
@@ -71,22 +79,29 @@ SheetTextAction.displayName = "SheetTextAction";
  * - A leading glyph (the "Add to session" rows'): 20, 22 in, the words 53 in, the hairline from them.
  */
 
-/** A card of the sheet's rows; `glyphs`: its rows lead with a glyph (the hairlines start at the words). */
+/** Where a card's hairlines start: at the words, after what leads its rows. */
+const HAIRLINE_FROM = { none: "left-5", glyph: "left-[53px]", face: "left-[68px]" } as const;
+
+/** A card of the sheet's rows; `glyphs`: its rows lead with a 20 glyph, `face`: with a 36 face (the
+ *  hairlines start at the words: 53, 68). */
 export function SheetGroup({
   glyphs = false,
+  face = false,
   className,
   children,
 }: {
   glyphs?: boolean;
+  face?: boolean;
   className?: string;
   children: React.ReactNode;
 }): React.JSX.Element {
+  const from = HAIRLINE_FROM[face ? "face" : glyphs ? "glyph" : "none"];
   return (
     <ul data-slot="sheet-group" className={cn("overflow-hidden rounded-3xl bg-surface [&+&]:mt-4", className)}>
       {React.Children.toArray(children).map((child, i) => (
         <li key={i} className="relative">
           {i > 0 && (
-            <span aria-hidden data-part="row-hairline" className={cn("absolute right-5 top-0 h-px bg-border", glyphs ? "left-[53px]" : "left-5")} />
+            <span aria-hidden data-part="row-hairline" className={cn("absolute right-5 top-0 h-px bg-border", from)} />
           )}
           {child}
         </li>
@@ -125,3 +140,7 @@ export function SheetGlyph({ children }: { children: React.ReactNode }): React.J
 /** A section's name over a card (the Settings sheet's): 15 regular, the light grey, in line with the rows'
  *  words, 25 under what is above it and 9 over its card. */
 export const SHEET_SECTION = "mb-[9px] mt-[25px] px-5 text-ui text-foreground/80";
+
+/** A line under the bar that says what the sheet is for (its description): 15, the light grey, in line with
+ *  the rows' words. */
+export const SHEET_LEAD = "mb-4 px-5 text-ui text-foreground/80";

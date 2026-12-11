@@ -128,13 +128,15 @@ describe("AccountMenu on the phone", () => {
     expect(item("Make primary")).toHaveFocus();
   });
 
-  it("the menu's hairlines are its own; the question's step keeps them unseen (transparent)", () => {
+  it("the menu is one card with its own hairlines; the question's step stands on the sheet, no card, no hairline", () => {
     renderMenu();
     open();
-    expect(rowsBox().className.split(/\s+/)).toEqual(expect.arrayContaining(["max-md:divide-y", "max-md:divide-border"]));
+    const classes = () => rowsBox().className.split(/\s+/);
+    expect(classes()).toContain("bg-surface");
+    expect(classes().some((c) => c.includes("background-position:53px_0"))).toBe(true);
     fireEvent.click(item("Disconnect"));
-    expect(rowsBox().className.split(/\s+/)).toEqual(expect.arrayContaining(["max-md:divide-y", "max-md:divide-transparent"]));
-    expect(rowsBox().className.split(/\s+/)).not.toContain("max-md:divide-border");
+    expect(classes()).not.toContain("bg-surface");
+    expect(classes().some((c) => c.includes("divide-y") || c.includes("linear-gradient"))).toBe(false);
   });
 });
 

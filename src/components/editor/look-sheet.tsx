@@ -5,6 +5,8 @@ import type { ShellIcon } from "@/components/shell/icons";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { useWide } from "@/components/discover-next/use-wide";
+import { PhoneSheetBar } from "@/components/shell/phone-sheet";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { lookName } from "@/lib/edit/said";
 import { HOUSE_STYLE } from "@/lib/edit/style/house";
@@ -131,7 +133,7 @@ export interface LookSheetProps {
 const FIELD = "rounded-xl bg-surface-sunken px-3 text-ui text-foreground placeholder:text-foreground-muted focus:outline-none focus-visible:shadow-[0_0_0_1.7px_var(--focus-ring)]";
 
 /** What the sheet holds while it is open: gone with the sheet's content when it closes, so it opens fresh. */
-function LookBody({ onOpenChange, picked, poster, words, changed, disabled, onPick, reading, onReadVideo, onStopReading }: Omit<LookSheetProps, "open">) {
+function LookBody({ onOpenChange, picked, poster, words, changed, disabled, onPick, reading, onReadVideo, onStopReading, phone = false }: Omit<LookSheetProps, "open"> & { phone?: boolean }) {
   const [way, setWay] = useState<"video" | "words" | null>(null);
   const [link, setLink] = useState("");
   const [said, setSaid] = useState("");
@@ -150,12 +152,15 @@ function LookBody({ onOpenChange, picked, poster, words, changed, disabled, onPi
   };
   return (
     <>
-      <div className="flex h-11 items-center justify-between px-0.5">
-        <SheetTitle className="text-subhead font-[640]">Look</SheetTitle>
-        <IconButton surface="card" aria-label="Close" onClick={close} className="h-9 w-9 [&_svg]:size-4">
-          <CloseIcon strokeWidth={2.6} aria-hidden />
-        </IconButton>
-      </div>
+      {/* A phone's sheet holds the title and the ✕ in its bar (the Claude app's sheet). */}
+      {!phone && (
+        <div className="flex h-11 items-center justify-between px-0.5">
+          <SheetTitle className="text-subhead font-[640]">Look</SheetTitle>
+          <IconButton surface="card" aria-label="Close" onClick={close} className="h-9 w-9 [&_svg]:size-4">
+            <CloseIcon strokeWidth={2.6} aria-hidden />
+          </IconButton>
+        </div>
+      )}
       <div role="group" aria-label="Looks" className="mt-2 grid grid-cols-4 gap-x-2.5 gap-y-3.5">
         {LOOKS.map((look) => (
           <Tile key={look.key} look={look} picked={picked === look.key} poster={poster} words={words} tall={SHEET_TALL} ground="sheet" disabled={disabled} onPick={() => pickTile(look.key)} />
@@ -225,14 +230,18 @@ function LookBody({ onOpenChange, picked, poster, words, changed, disabled, onPi
 }
 
 export function LookSheet({ open, ...props }: LookSheetProps) {
+  const wide = useWide();
   return (
     <Sheet open={open} onOpenChange={props.onOpenChange}>
-      {/* The phone's width at most, on any screen: each look stays drawn at the take's 9:16 (the drawing's 82 × 146 tile). */}
+      {/* The phone's width at most, on any screen: each look stays drawn at the take's 9:16 (the drawing's 82 × 146 tile).
+          A phone: the Claude app's sheet (owner 2026-12-10). */}
       <SheetContent
         side="bottom" showCloseButton={false} aria-describedby={undefined} onHandleDismiss={() => props.onOpenChange(false)}
-        className="mx-auto max-h-[92dvh] max-w-[430px] gap-0 overflow-y-auto px-4 pb-[max(34px,env(safe-area-inset-bottom))]"
+        className={wide ? "mx-auto max-h-[92dvh] max-w-[430px] gap-0 overflow-y-auto px-4 pb-[max(34px,env(safe-area-inset-bottom))]" : "mx-auto max-w-[430px]"}
+        bar={wide ? undefined : <PhoneSheetBar title="Look" />}
+        bodyClassName="[&>:first-child]:mt-0"
       >
-        <LookBody {...props} />
+        <LookBody {...props} phone={!wide} />
       </SheetContent>
     </Sheet>
   );

@@ -7,11 +7,11 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { useReturnFocus } from "@/components/thread-next/use-return-focus";
 import { ErrorLine } from "@/components/you-next/row-parts";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { PhoneSheetBar, SHEET_LEAD } from "@/components/shell/phone-sheet";
+import { Sheet, SheetContent, SheetDescription } from "@/components/ui/sheet";
 import { useAddPosted, type PostedPiece } from "@/hooks/queries/use-posted";
 import { parsePostLink } from "@/lib/posted/posted";
 import { POSTED_STRINGS } from "@/lib/posted/posted-words";
-import { cn } from "@/lib/utils";
 
 /**
  * "Posted it?" (spec 2026-11-24-after-posting §3.1; drawing frame 2): one field, "TikTok link", and
@@ -56,6 +56,7 @@ const LINE = "mt-1.5 text-ui text-foreground-secondary";
 /**
  * "Close", for a screen reader on a touch screen (the handle is hidden from it, the scrim is not a
  * control, there is no Escape key): out of sight until the keyboard reaches it (the answer sheet's).
+ * The desk's dialog; a phone's sheet has its ✕.
  */
 const CLOSE =
   "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-4 focus-visible:top-4 focus-visible:z-[1] focus-visible:rounded-full focus-visible:bg-surface-sunken focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-meta focus-visible:font-[560] focus-visible:text-foreground";
@@ -204,12 +205,11 @@ export function PostedSheet({ open, onOpenChange, piece, returnFocus }: PostedSh
         showCloseButton={false}
         {...focus}
         onHandleDismiss={() => change(false)}
-        className="max-h-[calc(100dvh-24px)] gap-0 overflow-y-auto px-5 pb-[max(34px,env(safe-area-inset-bottom))] pt-0"
+        // The Claude app's sheet (owner 2026-12-10): the title in its bar, what to paste under it, the form.
+        bar={<PhoneSheetBar title={POSTED_STRINGS.sheetTitle} />}
       >
-        <SheetTitle className={cn(TITLE, "mt-1")}>{POSTED_STRINGS.sheetTitle}</SheetTitle>
-        <SheetDescription className={LINE}>{POSTED_STRINGS.sheetText}</SheetDescription>
+        <SheetDescription className={SHEET_LEAD}>{POSTED_STRINGS.sheetText}</SheetDescription>
         {form}
-        <SheetClose className={CLOSE}>Close</SheetClose>
       </SheetContent>
     </Sheet>
   );
