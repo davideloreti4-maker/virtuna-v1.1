@@ -139,6 +139,15 @@ function FaceBlock({ face, className }: { face: HomeFace; className?: string }) 
   );
 }
 
+/**
+ * Home and the empty chat never scroll on a phone, the keyboard up or not (owner 2026-12-11, "the composer or the page
+ * bugs out / moves around" in Safari). The dock's ground under the raised field (`[data-keyboard-dock]::after`,
+ * globals.css) hangs below the dock by what the keyboard covers; inside the page that was overflow, so `<main>` scrolled
+ * by the keyboard's height and one swipe carried the page and its field away under the top bar (measured in the iOS
+ * 26.2 simulator: 337 of scroll). Clipped here, not hidden, so no scroll container is made (the dock stays sticky to
+ * `<main>`); the raised field and its ground lie inside the clip.
+ */
+const HOME_NO_SCROLL = "max-md:[overflow-y:clip]";
 /** Home's dock: the field alone, the Claude app's 8 at the phone's sides and foot. `-mt-5 pt-5` on a phone: the
  *  bottom edge starts 20 above the field (`EDGE_LEAD`) and must lie inside the dock's box (Safari blurs a
  *  backdrop only there), with the layout as before. */
@@ -284,7 +293,7 @@ export function HomeScreen({
     // skill's starters in the middle of the page, the field docked at the bottom as it is inside a
     // thread (the thread's 720 column, 8 above the bottom on the phone, 24 from md up).
     return (
-      <div data-testid="home-next" data-mode="chat" className="flex w-full flex-1 flex-col">
+      <div data-testid="home-next" data-mode="chat" className={cn("flex w-full flex-1 flex-col", HOME_NO_SCROLL)}>
         {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu, no title (the heading is the page's). */}
         {opener && <PlaceTopBar leading={opener} trailing={trailing} />}
         <div className="mx-auto flex w-full max-w-[752px] flex-1 flex-col px-4">
@@ -328,7 +337,7 @@ export function HomeScreen({
     </h1>
   );
   return (
-    <div data-testid="home-next" className="@container relative flex w-full flex-1 flex-col max-md:min-h-0">
+    <div data-testid="home-next" className={cn("@container relative flex w-full flex-1 flex-col max-md:min-h-0", HOME_NO_SCROLL)}>
       {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu at the left, New chat at the right, no
           title (the greeting is the heading). */}
       {opener && <PlaceTopBar leading={opener} trailing={trailing} />}

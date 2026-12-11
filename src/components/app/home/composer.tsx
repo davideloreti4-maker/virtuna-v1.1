@@ -6130,8 +6130,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             {/* New look, phone: room at the thread's end for the keyboard (owner 2026-12-10): the page goes
                 on under the raised field and the keyboard, so the last line can still scroll up above the
                 field. Its height is what the keyboard covers (`--kb-inset`, use-keyboard-viewport), none
-                without it; it grows with the field's rise, and a thread at its end follows it there. */}
-            {NEW_LOOK_ENABLED ? (
+                without it; it grows with the field's rise, and a thread at its end follows it there.
+                Never on Home (`nextHomeShown`, Home and New chat): Home is one screen that does not scroll,
+                and this room made it scroll by the keyboard's height, so a swipe with the keyboard up carried
+                Home and its field away under the top bar (owner 2026-12-11, "the composer or the page bugs
+                out / moves around"; measured in the iOS 26.2 simulator: 337 of scroll, the field at the top). */}
+            {NEW_LOOK_ENABLED && !nextHomeShown ? (
               <div aria-hidden data-part="keyboard-room" className="md:hidden" style={{ height: "var(--kb-inset, 0px)" }} />
             ) : null}
           </div>
