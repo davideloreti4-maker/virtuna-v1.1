@@ -139,9 +139,6 @@ describe("the fixed strings", () => {
       tryAgain: "Try again",
     });
     expect(DISCOVER_STRINGS.follow).toEqual({
-      title: "Follow a creator",
-      fieldName: "TikTok @handle",
-      placeholder: "@handle or link",
       button: "Follow",
       badInput: "Paste a TikTok @handle or link.",
     });

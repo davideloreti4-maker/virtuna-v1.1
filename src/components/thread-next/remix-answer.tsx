@@ -12,12 +12,13 @@ import { cn } from "@/lib/utils";
 import { AnswerCard, AnswerPrimary, CardHeader, PROSE, keepHyphens } from "./answer-card";
 import type { GaugeState } from "./answer-gauge";
 import { WithFilmButton } from "./film-button";
-import { RemixFilmSheet } from "./film-sheet";
+import { FILM_TITLE, RemixFilmSheet } from "./film-sheet";
 import { quoted } from "@/lib/thread-next/quoted";
 import { ChevronIcon, DocIcon } from "./field-icons";
 import { useLandedNews } from "./landed-news";
 import { ProofCover } from "./proof-cover";
 import { QuietCopyButton, useCopyText } from "./sheet-actions";
+import { useAdoptDetail } from "./side-panel";
 import { SourceStrip, theirOpening } from "./source-strip";
 import { TestStatus } from "./test-status";
 import { NO_RING, useFocusHold } from "./use-focus-hold";
@@ -196,12 +197,10 @@ function RemixFoot({
     };
   }, []);
 
-  if (!film) return primary;
-  const id = film.blueprintId;
-
+  const id = film?.blueprintId ?? null;
   const openSheet = () => {
     setOpen(true);
-    if (id === null || read !== undefined || pending) return;
+    if (!film || id === null || read !== undefined || pending) return;
     setPending(true);
     // A reader that throws at once counts as a read that failed.
     new Promise<unknown>((resolve) => resolve(loadBeats(id))).then(
@@ -217,6 +216,11 @@ function RemixFoot({
       },
     );
   };
+  // Desktop side panel (owner 2026-12-10): this page's copy after the fold (or the next page, after a flip)
+  // opens its "How to film it" again when the panel was showing one (`useAdoptDetail`).
+  useAdoptDetail(film ? [FILM_TITLE] : [], openSheet);
+
+  if (!film) return primary;
 
   return (
     <>

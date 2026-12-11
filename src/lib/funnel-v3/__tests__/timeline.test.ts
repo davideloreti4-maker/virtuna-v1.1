@@ -19,6 +19,18 @@ describe("trialTimeline", () => {
   it("crosses a month end", () => {
     expect(trialTimeline(new Date("2026-12-30T10:00:00"), creator, "en-US").map((r) => r.when)).toEqual(["Today", "Jan 1", "Jan 2"]);
   });
+  it("reads in the page's English whatever the visitor's own language (a German phone said \"13. Dez.\", 2026-12-11)", () => {
+    const original = Date.prototype.toLocaleDateString;
+    // The browser's default locale, German: only an unnamed locale falls to it.
+    Date.prototype.toLocaleDateString = function (this: Date, locale?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) {
+      return original.call(this, locale ?? "de-DE", options);
+    };
+    try {
+      expect(trialTimeline(new Date("2026-12-10T15:00:00"), creator).map((r) => r.when)).toEqual(["Today", "Dec 12", "Dec 13"]);
+    } finally {
+      Date.prototype.toLocaleDateString = original;
+    }
+  });
   it("addDays keeps the wall-clock time", () => {
     expect(addDays(new Date("2026-03-28T12:00:00"), 2).getDate()).toBe(30);
   });

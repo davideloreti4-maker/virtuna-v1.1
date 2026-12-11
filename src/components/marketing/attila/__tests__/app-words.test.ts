@@ -199,7 +199,7 @@ describe("the words inside the panels are the app's own", () => {
   it("the hook pack: counted while not tested, measured once it is, by the app's own rules", () => {
     const w = packWords(SAMPLE.hooks);
     const lead = leadOf(SAMPLE.hooks.map((h) => h.score));
-    expect(w).toMatchObject({ count: "5 hooks", all: "Test all 5 on your audience", best: 0, script: "Script the best" });
+    expect(w).toMatchObject({ count: "5 hooks", all: "Test all 5", best: 0, script: "Script the best" });
     expect(w.lead).toBe(leadSentence("hook", lead));
     expect(w.lead).toBe("Hook 1 leads by 12 points.");
     expect(w.pick).toBe(pickLine([{ rank: 1, why: SAMPLE.pick, text: SAMPLE.hooks[0]!.text, simulated: false }, { rank: 2, simulated: false }]));
@@ -207,7 +207,7 @@ describe("the words inside the panels are the app's own", () => {
     expect(w.of(2)).toBe("Testing 2 of 5");
     expect(packWords(SAMPLE.hooks.slice(0, 1)).of(1)).toBe("Testing");
     expect(LABELS).toMatchObject({ packDone: "Would stop to watch", outOf: "out of 100", best: "Best", wouldStop: "would stop to watch" });
-    expect(packWords(SAMPLE.hooks.slice(0, 3))).toMatchObject({ count: "3 hooks", all: "Test all 3 on your audience", best: 0 });
+    expect(packWords(SAMPLE.hooks.slice(0, 3))).toMatchObject({ count: "3 hooks", all: "Test all 3", best: 0 });
   });
 
   /* Owner 2026-12-08: the landing says Test where the app does. The app's cards are drawn here, as the server draws

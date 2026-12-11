@@ -624,23 +624,41 @@ describe("a reloaded hooks thread under the new turn", () => {
     return held;
   }
 
-  const gauge = (hook: string) => screen.getByRole("button", { name: new RegExp(`^Test: ${hook.slice(0, 24).replace(/[$.]/g, "\\$&")}`) });
+  // A sheet takes no click in its first moment (its own test is answer-sheet.test.tsx); here its clock jumps
+  // a second at every read, so the sheet's Test, pressed right after it opens, counts.
+  const realSettleNow = settleClock.now;
+  beforeEach(() => {
+    let tick = 0;
+    settleClock.now = () => (tick += 1000);
+  });
+  afterEach(() => {
+    settleClock.now = realSettleNow;
+  });
+  /** A row's own test is its sheet's Test since the 2026-12-10 redesign (owner: no per-row Test on the card). */
+  const openRow = (hook: string) => fireEvent.click(screen.getByRole("button", { name: (name) => name.startsWith(`Open: ${hook.slice(0, 30)}`) }));
+  async function testFromSheet(hook: string) {
+    openRow(hook);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  }
   const settleQueue = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
-  it("one card, no intro, receipt or outro; each gauge tap runs one `react`, one at a time, and shows its number", async () => {
+  it("one card, no intro, receipt or outro; each row's Test (in its sheet) runs one `react`, one at a time, and shows its number", async () => {
     const held = holdReact();
     threadFixture = hooksThread();
     await renderComposer();
     await screen.findByText(ASK, { selector: "p" });
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3));
     expect(document.querySelectorAll('[data-answer="card"]')).toHaveLength(1);
     for (const gone of [/Pulled hooks/, /Ran your audience/, /#1 is your strongest/, /Write a script from/]) {
       expect(screen.queryByText(gone)).toBeNull();
     }
     expect(screen.queryByTestId("run-receipt")).toBeNull();
 
-    fireEvent.click(gauge(HOOKS[0]!));
-    fireEvent.click(gauge(HOOKS[1]!));
+    await testFromSheet(HOOKS[0]!);
+    await testFromSheet(HOOKS[1]!);
     await settleQueue();
     expect(requests("/api/tools/react")).toHaveLength(1);
     expect(held[0]!.body).toEqual(reactRequestBody({ text: HOOKS[0]!, kind: "hook" }));
@@ -654,9 +672,10 @@ describe("a reloaded hooks thread under the new turn", () => {
     await waitFor(() => expect(simulatedGauge(22)).not.toBeNull());
     await settleQueue();
     expect(requests("/api/tools/react")).toHaveLength(2);
-    // Two of three: no sentence yet, and the third row still offers its gauge.
+    // Two of three: no sentence yet, and the third row's sheet still offers its Test.
     expect(screen.queryByText(/leads by|is ahead by|a tie/)).toBeNull();
-    expect(gauge(HOOKS[2]!)).toBeEnabled();
+    openRow(HOOKS[2]!);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Test" })).toBeEnabled();
   });
 });
 
@@ -2110,7 +2129,7 @@ describe("task 6: nothing opens the room any more", () => {
     await waitFor(() => expect(simulatedGauge(30)).not.toBeNull());
     threadFixture = { ...mealPrepThread("@nia.tests"), threadId: "t2" };
     act(() => useBoardStore.getState().switchThread());
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Test: / })).toHaveLength(3));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Open: / })).toHaveLength(3));
     expect(simulatedGauge(30)).toBeNull();
   });
 });
@@ -2186,7 +2205,7 @@ describe("step 2: 'Script this one' from a result page lands in its thread", () 
     threadFixture = mealPrepThread();
     leave("00000000-0000-4000-8000-00000000dead", hook);
     await renderComposer();
-    await screen.findAllByRole("button", { name: /^Test: / });
+    await screen.findAllByRole("button", { name: /^Open: / });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -2199,7 +2218,7 @@ describe("step 2: 'Script this one' from a result page lands in its thread", () 
     threadFixture = thread;
     leave(thread.threadId, hook, Date.now() - 61_000);
     await renderComposer();
-    await screen.findAllByRole("button", { name: /^Test: / });
+    await screen.findAllByRole("button", { name: /^Open: / });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -2211,7 +2230,7 @@ describe("step 2: 'Script this one' from a result page lands in its thread", () 
     window.history.replaceState({}, "", `/home?scriptFrom=${encodeURIComponent(hook)}`);
     threadFixture = mealPrepThread();
     await renderComposer();
-    await screen.findAllByRole("button", { name: /^Test: / });
+    await screen.findAllByRole("button", { name: /^Open: / });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 30));
     });
@@ -3039,7 +3058,7 @@ const waitMs = (ms: number) =>
   });
 const stopButton = () => inField().queryByRole("button", { name: "Stop the run" });
 /** The live pack's rows, once its cards are drawn. */
-const liveRows = () => screen.getAllByRole("button", { name: /^Test: / });
+const liveRows = () => screen.getAllByRole("button", { name: /^Open: / });
 
 describe("thread feel (Task 4): the field shows Stop only until the answer is in (spec §4.6)", () => {
   it("a chat-dispatched run: Stop while it works and bills; once its cards are in, the send arrow, off, and Enter sends nothing; at rest once the stream closes", async () => {
@@ -3247,7 +3266,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     const live = liveTurn()!;
     expect(live.textContent).toContain(ASK);
     expect(live.textContent).toContain(HOOK_2);
-    expect(within(live).getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
+    expect(within(live).getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
 
     // The closing words, the end of the stream, the fold (the thread read again).
     threadFixture = storedHooksTurn();
@@ -3396,7 +3415,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     expect(stopButton()).toBeEnabled();
     const live = liveTurn()!;
     expect(live.textContent).toContain(ASK);
-    expect(within(live).getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
+    expect(within(live).getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
     // Enter in the field meanwhile sends nothing, and the held one stays held.
     fireEvent.change(text(), { target: { value: "and one more thing" } });
     fireEvent.keyDown(text(), { key: "Enter" });
@@ -3483,7 +3502,7 @@ describe("thread depth (Task 2): a follow-up tapped while the last answer's stre
     const live = liveTurn()!;
     expect(live.textContent).toContain(ASK);
     expect(live.textContent).toContain(HOOK_2);
-    expect(within(live).getAllByRole("button", { name: /^Test: / })).toHaveLength(3);
+    expect(within(live).getAllByRole("button", { name: /^Open: / })).toHaveLength(3);
 
     // The closing line, the close, the fold (the thread read again).
     threadFixture = storedHooksTurn();

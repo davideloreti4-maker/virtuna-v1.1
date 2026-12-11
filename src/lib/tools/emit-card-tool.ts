@@ -64,6 +64,15 @@ const SLOT_KINDS = Object.keys(SLOT_DOC) as SlotKind[];
 const RECIPE_IDS = Object.keys(RECIPES) as RecipeId[];
 
 /**
+ * The composed-card recipes that ARE the app's artefacts. Under the router (CHAT_ROUTER) only the app makes ideas,
+ * hooks and scripts, so a free `emit_card` of one of these would be the same pack by another door: the loop refuses
+ * one, judged on the raw card's `recipe` (`cardRecipes`), and ends emit_card for the turn. The tool itself still
+ * offers every recipe in router mode: a variant without these was measured (2026-12-11) and bought nothing, since no
+ * app recipe was called in 71 calls with either tool.
+ */
+export const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);
+
+/**
  * The recipe menu, generated from `RECIPES`. Written by hand it would be a second list to
  * remember — the exact failure B3 rejected for `ActionId` — and it would drift the first time a
  * recipe's legal slots changed.
@@ -227,11 +236,26 @@ export const EMIT_CARD_TOOL = {
   },
 };
 
+/**
+ * Why an `emit_card` call rendered nothing, as a short code for the route's `chat card` log (no error text, no model
+ * text). `handleEmitCard` sees the last three; the loop adds the rest: `args-unparseable` (the call's arguments are
+ * not JSON), `truncated` (the round ended on `max_tokens`), `app-recipe` (the router's refusal).
+ */
+export type EmitCardFailureKind =
+  | "string-unparseable"
+  | "args-unparseable"
+  | "truncated"
+  | "missing-cards"
+  | "invalid"
+  | "app-recipe";
+
 export interface EmitCardResult {
   /** Validated, receipt-bearing blocks. Empty whenever `error` is set — never a partial set. */
   blocks: ComposedCardBlock[];
   /** A sentence the model can act on: what was wrong, in its own vocabulary. */
   error?: string;
+  /** Set with `error`: `cards` was a string that did not parse, was missing or empty, or a card broke its recipe. */
+  kind?: Extract<EmitCardFailureKind, "string-unparseable" | "missing-cards" | "invalid">;
 }
 
 /**
@@ -255,6 +279,16 @@ function readRecipe(card: unknown): string | undefined {
   if (!card || typeof card !== "object") return undefined;
   const value = (card as { recipe?: unknown }).recipe;
   return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * The `recipe` each card of a call names, read before any validation (a double-encoded `cards` repaired as above).
+ * The router's app-recipe refusal is judged on this, so a hook-set card that also breaks its recipe is refused as
+ * the app's, not invited to fix the recipe and retry.
+ */
+export function cardRecipes(rawArgs: unknown): string[] {
+  const cards = repairCardsArray((rawArgs as { cards?: unknown } | null | undefined)?.cards);
+  return Array.isArray(cards) ? cards.map(readRecipe).filter((r): r is string => r !== undefined) : [];
 }
 
 function isRecipeId(value: string | undefined): value is RecipeId {
@@ -342,21 +376,22 @@ export async function handleEmitCard(
     if (typeof raw === "string") {
       return {
         blocks: [],
+        kind: "string-unparseable",
         error:
           "your `cards` argument arrived as a STRING containing JSON, and that JSON could not be " +
           "parsed. Send `cards` as a real JSON array of card objects — not as a quoted string, and " +
           "not escaped. Keep each card short enough to write out correctly.",
       };
     }
-    return { blocks: [], error: "emit_card needs a non-empty `cards` array" };
+    return { blocks: [], kind: "missing-cards", error: "emit_card needs a non-empty `cards` array" };
   }
 
   const recipe = readRecipe(cards[0]);
   if (!isRecipeId(recipe)) {
-    return { blocks: [], error: `unknown recipe "${recipe ?? "(missing)"}" — choose one of: ${RECIPE_IDS.join(", ")}` };
+    return { blocks: [], kind: "invalid", error: `unknown recipe "${recipe ?? "(missing)"}" — choose one of: ${RECIPE_IDS.join(", ")}` };
   }
   if (cards.some((card) => readRecipe(card) !== recipe)) {
-    return { blocks: [], error: "every card in one emit_card call must use the same recipe" };
+    return { blocks: [], kind: "invalid", error: "every card in one emit_card call must use the same recipe" };
   }
 
   // A CEILING, never a floor (see Recipe.cardCount): this stops a model emitting twenty cards and
@@ -365,6 +400,7 @@ export async function handleEmitCard(
   if (cards.length > max) {
     return {
       blocks: [],
+      kind: "invalid",
       error: `recipe "${recipe}" renders at most ${max} card(s) per call — you sent ${cards.length}`,
     };
   }
@@ -372,7 +408,7 @@ export async function handleEmitCard(
   const blocks: ComposedCardBlock[] = [];
   for (const card of cards) {
     const parsed = parseComposedCard({ type: "composed-card", props: card });
-    if (!parsed.ok) return { blocks: [], error: parsed.reason };
+    if (!parsed.ok) return { blocks: [], kind: "invalid", error: parsed.reason };
     blocks.push(plainCardProse(parsed.block));
   }
 
@@ -415,6 +451,7 @@ export async function handleEmitCard(
     if (withProof.length === 0) {
       return {
         blocks: [],
+        kind: "invalid",
         error:
           "none of the `receiptRef` row ids in that teardown resolved to a real corpus row, so the " +
           "card would claim proof it cannot show. Use a teardown ROW ID returned by search_corpus, " +

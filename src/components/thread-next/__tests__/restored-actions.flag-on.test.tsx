@@ -242,7 +242,11 @@ describe("an idea's sheet", () => {
   const gauge: SheetGauge = { state: { kind: "empty" }, failed: false, text: "t", href: null, onSimulate: vi.fn() };
   it("shows 'Built on' with the receipt's cover, handle, multiple and views, as a hook's sheet does", () => {
     render(<IdeaSheetBody idea={IDEA_SHEET_PROVEN.props} gauge={gauge} />);
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Built on", "Your audience", "Topic", "The take", "Why it works", "Why it fits", "Format"]);
+    // No section labels since the 2026-12-10 redesign: Built on leads the body, its own line says it.
+    expect(screen.queryAllByRole("heading")).toHaveLength(0);
+    const body = document.querySelector('[data-sheet="body"]')!;
+    expect(body.firstElementChild).toHaveAttribute("data-sheet", "built-on");
+    expect(body.firstElementChild).toHaveTextContent(/^Built on @study\.with\.nia/);
     expect(document.querySelector('[data-sheet="built-on"]')).toHaveAccessibleName(/^Built on @study\.with\.nia, 8\.2× their followers · 412K views\. Opens the video/);
   });
 

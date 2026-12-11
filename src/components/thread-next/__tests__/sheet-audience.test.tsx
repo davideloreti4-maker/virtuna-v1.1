@@ -1,19 +1,18 @@
 /** @vitest-environment happy-dom */
 /**
- * SheetAudience — "Your audience" in the detail sheet (spec 2026-12-07 §2.2), rendered for real: the model
- * is the result page's own (`textResultOf` on a fixture population), the rings are `AudienceRing`. The one
- * stand-in is matchMedia (reduced motion or not).
+ * SheetAudience — the test's result in the detail sheet (spec 2026-12-07 §2.2; since the 2026-12-10 redesign
+ * no label, no hairline, drawn only once there is something to show, and its Test is the sheet's secondary
+ * action, `sheet-body.test.tsx`), rendered for real: the model is the result page's own (`textResultOf` on a
+ * fixture population), the rings are `AudienceRing`. The one stand-in is matchMedia (reduced motion or not).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { textResultOf } from "@/lib/result/text-result";
-import type { GaugeState } from "../answer-gauge";
 import { AnswerSheet } from "../answer-sheet";
 import { SheetAudience } from "../sheet-audience";
 import { HOOK_1_POPULATION, population, segmentsPopulation } from "./fixtures/answers";
@@ -45,28 +44,31 @@ const block = () => screen.getByRole("region", { name: "Your audience" });
 const part = (name: string) => block().querySelector<HTMLElement>(`[data-part="${name}"]`);
 
 describe("SheetAudience — not tested", () => {
-  it("one full-width secondary button 'Test on your audience', no cost shown; it fires the test", () => {
-    const onTest = vi.fn();
-    render(<SheetAudience state={{ kind: "empty" }} failed={false} result={null} href={null} onTest={onTest} />);
-    const button = within(block()).getByRole("button", { name: "Test on your audience" });
-    // Full width: the section's own, out to its divider's edges (final review V5).
-    expect(button).toHaveClass("-mx-0.5", "w-[calc(100%+4px)]");
-    expect(button).not.toHaveTextContent(/credit/i);
-    expect(block().querySelector("[data-ring]")).toBeNull();
-    fireEvent.click(button);
-    expect(onTest).toHaveBeenCalledTimes(1);
+  // Owner 2026-12-10 (PR A rule 5): the result block shows only when running, tested or failed; the "Test on
+  // your audience" bar it held is the sheet's secondary "Test" now.
+  it("draws nothing: no label, no button, no ring; only its live region, in a box that takes no place", () => {
+    const { container } = render(<SheetAudience state={{ kind: "empty" }} failed={false} result={null} href={null} />);
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/Your audience/)).toBeNull();
+    const box = container.querySelector<HTMLElement>('[data-sheet="audience"]')!;
+    expect(box).toHaveClass("contents");
+    expect(box).not.toHaveAttribute("tabindex");
+    expect(box.textContent).toBe("");
+    expect(box.querySelector('[data-part="audience-news"]')).toHaveAttribute("aria-live", "polite");
   });
 
-  it("after a failure: 'Couldn't test' above it, read as its description; still enabled", () => {
-    render(<SheetAudience state={{ kind: "empty" }} failed result={null} href={null} onTest={() => {}} />);
-    const button = within(block()).getByRole("button", { name: "Test on your audience" });
-    expect(button).toBeEnabled();
-    expect(button).toHaveAccessibleDescription("Couldn't test");
+  it("after a failure: 'Couldn't test', with the id the sheet's Test is described by; no button of its own", () => {
+    render(<SheetAudience state={{ kind: "empty" }} failed result={null} href={null} failedId="test-failed" />);
+    const failed = within(block()).getByText("Couldn't test");
+    expect(failed).toHaveAttribute("id", "test-failed");
+    expect(within(block()).queryByRole("button")).toBeNull();
   });
 
-  it("no queue: drawn disabled", () => {
-    render(<SheetAudience state={{ kind: "empty" }} failed={false} result={null} href={null} />);
-    expect(within(block()).getByRole("button", { name: "Test on your audience" })).toBeDisabled();
+  it("drawn, it carries no label and no hairline: the sheet's blocks are set apart by space alone", () => {
+    render(<SheetAudience state={{ kind: "running" }} failed={false} result={null} href={null} />);
+    expect(block().querySelector("h3, h2")).toBeNull();
+    expect(block().className).not.toMatch(/border/);
   });
 });
 
@@ -184,39 +186,35 @@ describe("SheetAudience — done", () => {
   });
 });
 
-// Controller amendment E (Task 7a review of Task 6): the pressed button leaves with the test; the sheet is
-// a modal, so the card's live region outside it may not be heard.
+// Controller amendment E (Task 7a review of Task 6): the sheet is a modal, so the card's live region outside
+// it may not be heard. (The focus that follows the sheet's Test is `sheet-body.test.tsx`'s.)
 describe("SheetAudience — focus and what it says", () => {
-  /** The queue as the thread holds it for one text: "Test on your audience" moves it to running, unless it refuses. */
-  function Queued({ refuses = false }: { refuses?: boolean }) {
-    const [state, setState] = useState<GaugeState>({ kind: "empty" });
-    return <SheetAudience state={state} failed={false} result={null} href={null} onTest={() => !refuses && setState({ kind: "running" })} />;
-  }
-  const news = () => part("audience-news")!;
+  const news = () => document.querySelector<HTMLElement>('[data-part="audience-news"]')!;
   /** The block's live parts that say the number. */
   const sayingTheNumber = () => [...block().querySelectorAll('[aria-live], [role="status"]')].filter((n) => /would stop/.test(n.textContent ?? ""));
 
-  it("the test starts: the pressed button is gone, and focus is in the block, never on the page", () => {
-    render(<Queued />);
-    const button = within(block()).getByRole("button", { name: "Test on your audience" });
-    button.focus();
-    fireEvent.click(button);
-    expect(within(block()).queryByRole("button")).toBeNull();
-    expect(document.activeElement).not.toBe(document.body);
-    expect(block()).toContainElement(document.activeElement as HTMLElement);
-  });
-
-  it("the queue refuses it: the button stays, and so does focus", () => {
-    render(<Queued refuses />);
-    const button = within(block()).getByRole("button", { name: "Test on your audience" });
-    button.focus();
-    fireEvent.click(button);
-    expect(document.activeElement).toBe(button);
+  it("drawn, the block is a place focus can be handed to (the sheet's Test leaving), with no ring", () => {
+    let held: HTMLElement | null = null;
+    render(
+      <SheetAudience
+        state={{ kind: "running" }}
+        failed={false}
+        result={null}
+        href={null}
+        blockRef={(el) => {
+          held = el;
+        }}
+      />,
+    );
+    expect(held).toBe(block());
+    expect(block()).toHaveAttribute("tabindex", "-1");
+    expect(block().style.outline).toMatch(/^none/);
   });
 
   it("one polite, atomic, unseen live region in every state; silent on its first render, a result already there or not", () => {
     for (const ui of [
-      <SheetAudience key="e" state={{ kind: "empty" }} failed result={null} href={null} onTest={() => {}} />,
+      <SheetAudience key="n" state={{ kind: "empty" }} failed={false} result={null} href={null} />,
+      <SheetAudience key="e" state={{ kind: "empty" }} failed result={null} href={null} />,
       <SheetAudience key="r" state={{ kind: "running" }} failed={false} result={null} href={null} />,
       <SheetAudience key="d" state={{ kind: "done", value: MODEL.value }} failed={false} result={MODEL} href="/x" />,
     ]) {
@@ -229,8 +227,8 @@ describe("SheetAudience — focus and what it says", () => {
     }
   });
 
-  it("the result lands: the same region says the number, once in the block", () => {
-    const { rerender } = render(<SheetAudience state={{ kind: "empty" }} failed={false} result={null} href={null} onTest={() => {}} />);
+  it("the result lands: the same region, from before the test to its number, says the number once in the block", () => {
+    const { rerender } = render(<SheetAudience state={{ kind: "empty" }} failed={false} result={null} href={null} />);
     const region = news();
     rerender(<SheetAudience state={{ kind: "running" }} failed={false} result={null} href={null} />);
     expect(news()).toBe(region);
@@ -243,14 +241,14 @@ describe("SheetAudience — focus and what it says", () => {
 
   it("the test fails: 'Couldn't test'; asked again, the region clears, so a second failure is said again", () => {
     const { rerender } = render(<SheetAudience state={{ kind: "running" }} failed={false} result={null} href={null} />);
-    rerender(<SheetAudience state={{ kind: "empty" }} failed result={null} href={null} onTest={() => {}} />);
+    rerender(<SheetAudience state={{ kind: "empty" }} failed result={null} href={null} />);
     expect(news()).toHaveTextContent(/^Couldn't test$/);
     rerender(<SheetAudience state={{ kind: "waiting" }} failed={false} result={null} href={null} />);
     expect(news()).toHaveTextContent(/^$/);
     // Waiting to running is the queue moving on: nothing to say.
     rerender(<SheetAudience state={{ kind: "running" }} failed={false} result={null} href={null} />);
     expect(news()).toHaveTextContent(/^$/);
-    rerender(<SheetAudience state={{ kind: "empty" }} failed result={null} href={null} onTest={() => {}} />);
+    rerender(<SheetAudience state={{ kind: "empty" }} failed result={null} href={null} />);
     expect(news()).toHaveTextContent(/^Couldn't test$/);
   });
 });
@@ -271,38 +269,12 @@ it("is never drawn on the server inside the sheet (its first render is always on
 // One block per render, as a sheet holds one: three regions of one name side by side would trip axe's
 // landmark-unique, a page the sheet never draws.
 it.each([
-  ["not tested", <SheetAudience key="empty" state={{ kind: "empty" }} failed result={null} href={null} onTest={() => {}} />],
+  ["not tested", <SheetAudience key="empty" state={{ kind: "empty" }} failed={false} result={null} href={null} />],
+  ["failed", <SheetAudience key="failed" state={{ kind: "empty" }} failed result={null} href={null} />],
   ["running", <SheetAudience key="running" state={{ kind: "running" }} failed={false} result={null} href={null} />],
   ["done", <SheetAudience key="done" state={{ kind: "done", value: MODEL.value }} failed={false} result={MODEL} href="/x" />],
 ])("has no axe violations: %s", async (_, ui) => {
   const { container } = render(ui);
   // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
   expect(await axe(container)).toHaveNoViolations();
-});
-
-// Final review F1: the sheet's own fix kept a flag that went stale when the queue refused the test, so a
-// later start (from the row, say) took focus from wherever the creator had moved on to.
-describe("SheetAudience — a refused press leaves nothing behind", () => {
-  it("refused, then the creator moves on, then the test starts from elsewhere: focus is not taken", () => {
-    function Refusing() {
-      const [state, setState] = useState<GaugeState>({ kind: "empty" });
-      return (
-        <>
-          <button type="button" onClick={() => setState({ kind: "running" })}>
-            Start from the row
-          </button>
-          <SheetAudience state={state} failed={false} result={null} href={null} onTest={() => {}} />
-        </>
-      );
-    }
-    render(<Refusing />);
-    const button = within(block()).getByRole("button", { name: "Test on your audience" });
-    button.focus();
-    fireEvent.click(button);
-    expect(document.activeElement).toBe(button);
-    button.blur();
-    fireEvent.click(screen.getByRole("button", { name: "Start from the row" }));
-    expect(within(block()).queryByRole("button")).toBeNull();
-    expect(document.activeElement).toBe(document.body);
-  });
 });

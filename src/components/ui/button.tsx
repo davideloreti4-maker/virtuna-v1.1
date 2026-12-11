@@ -64,8 +64,9 @@ const buttonVariants = cva(
           "bg-transparent border border-white/[0.06] text-foreground hover:bg-white/[0.1] active:bg-white/[0.15] next:border-transparent next:bg-surface-sunken next:hover:bg-active next:active:bg-active",
         ghost:
           "bg-transparent text-foreground hover:bg-hover active:bg-active",
+        // The new look: Claude's delete, the red words on a red tint (owner 2026-12-11), never a white-on-red fill.
         destructive:
-          "bg-error text-white hover:bg-error/90 active:bg-error/80",
+          "bg-error text-white hover:bg-error/90 active:bg-error/80 next:bg-error/15 next:text-error next:hover:bg-error/25 next:active:bg-error/30",
         quiet:
           "bg-transparent text-foreground-secondary hover:text-foreground",
       },

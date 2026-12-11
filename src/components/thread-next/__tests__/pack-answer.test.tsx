@@ -1,8 +1,8 @@
 /** @vitest-environment happy-dom */
 
 /**
- * PackAnswer — the hook and idea pack (spec 2026-12-07 §2.1), rendered for real from the drawing's
- * fixtures. The numbers come from the fixture seals through the real `stopNumberOf`, as the thread reads
+ * PackAnswer — the hook and idea pack (spec 2026-12-07 §2.1; redesigned with the owner 2026-12-10,
+ * `.scratch/sc/SPEC.md` PR A rule 4), rendered for real from the drawing's fixtures. The numbers come from the fixture seals through the real `stopNumberOf`, as the thread reads
  * them; `leadOf` (real) decides Best and the primary; the strip is the real `SourceStrip`. The one
  * stand-in is the sheet's settle clock (the preview drops a click in its first moment; not this file's subject).
  */
@@ -44,19 +44,30 @@ const sealed = HOOKS.map((text) => done(stopNumberOf(SEALS_DONE[text])!));
 
 const rows = () => screen.getAllByRole("listitem");
 const primary = (name: RegExp) => screen.getByRole("button", { name });
+/** The per-row Test pills the 2026-12-07 card had: none since the owner's 2026-12-10 ruling. */
 const pills = () => screen.queryAllByRole("button", { name: /^Test: / });
+/** The header's right-hand words: the card's one progress indicator. */
+const headerStatus = () => document.querySelector<HTMLElement>('[data-part="pack-status"]');
+/** A row's trailing column. */
+const columnOf = (row: HTMLElement) => row.querySelector<HTMLElement>('[data-part="row-status"]')!;
+/** Attila's pick on hook 1 (rank 1 with a usable reason), as the hooks writer sends it. */
+const picked = (states: GaugeState[], failed: number[] = []): PackRow[] =>
+  hookRows(states, failed).map((r, i) => ({ ...r, rank: i + 1, why: i === 0 ? "Everyone has wasted money on food, so you want the cheap fix." : null }));
 /** A row's line: the element that holds its whole text (spans, valid inside the row's button). */
 const lineOf = (row: HTMLElement, text: string) => [...row.querySelectorAll<HTMLElement>("p, span")].find((el) => el.textContent === text)!;
 
 describe("PackAnswer — hooks", () => {
-  it("not tested: '3 hooks', a labelled Test pill on every row, no cost shown, primary 'Test all 3 on your audience'", () => {
+  // Owner 2026-12-10, reversing the 2026-12-07 ruling "a labelled Test control per row": no row carries a Test;
+  // a hook's own test is in its sheet, the pack's in its foot.
+  it("not tested: '3 hooks', no control on any row, nothing in the header's right, no cost shown, the primary 'Test all 3'", () => {
     const onSimulateAll = vi.fn();
-    render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulate={() => {}} onSimulateAll={onSimulateAll} />);
+    render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulateAll={onSimulateAll} />);
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/credit/i);
-    expect(pills()).toHaveLength(3);
-    for (const pill of pills()) expect(pill).toHaveTextContent(/^Test$/);
-    const button = primary(/^Test all 3 on your audience$/);
+    expect(pills()).toHaveLength(0);
+    for (const row of rows()) expect(within(row).queryAllByRole("button")).toHaveLength(0);
+    expect(headerStatus()).toBeEmptyDOMElement();
+    const button = primary(/^Test all 3$/);
     expect(button).toBeEnabled();
     fireEvent.click(button);
     expect(onSimulateAll).toHaveBeenCalledTimes(1);
@@ -74,11 +85,33 @@ describe("PackAnswer — hooks", () => {
     for (const n of numbers) expect(n).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("a row's Test calls onSimulate with that row's key", () => {
-    const onSimulate = vi.fn();
-    render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulate={onSimulate} />);
-    fireEvent.click(within(rows()[1]!).getByRole("button", { name: /^Test: Stop eating sad desk lunch/ }));
-    expect(onSimulate).toHaveBeenCalledWith(HOOKS[1]);
+  it("a pack of one says 'Test', not 'Test all 1'", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([empty]).slice(0, 1)} queue={null} onSimulateAll={() => {}} />);
+    expect(primary(/^Test$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Test all/)).toBeNull();
+  });
+
+  it("Attila's pick, not tested: 'Pick' in that row's column alone, the row the line under the pack names", () => {
+    render(<PackAnswer kind="hook" rows={picked([empty, empty, empty])} queue={null} />);
+    expect(within(columnOf(rows()[0]!)).getByText("Pick")).toHaveAttribute("data-part", "pick-tag");
+    expect(screen.getAllByText("Pick")).toHaveLength(1);
+  });
+
+  it("the pick goes as its row is asked for or tested, and with no usable reason (no line) there is none; ideas have none", () => {
+    const { rerender } = render(<PackAnswer kind="hook" rows={picked([{ kind: "waiting" }, empty, empty])} queue={null} />);
+    expect(screen.queryByText("Pick")).toBeNull();
+    rerender(<PackAnswer kind="hook" rows={picked([done(30), empty, empty])} queue={null} />);
+    expect(screen.queryByText("Pick")).toBeNull();
+    rerender(<PackAnswer kind="hook" rows={picked([empty, empty, empty], [0])} queue={null} />);
+    expect(screen.queryByText("Pick")).toBeNull();
+    expect(within(columnOf(rows()[0]!)).getByText("Couldn't test")).toBeInTheDocument();
+    rerender(<PackAnswer kind="hook" rows={picked([empty, empty, empty]).map((r) => ({ ...r, why: "ok." }))} queue={null} />);
+    expect(screen.queryByText("Pick")).toBeNull();
+    cleanup();
+    render(
+      <PackAnswer kind="idea" rows={IDEAS_4.map((b, i) => ({ key: b.props.title, text: b.props.title, state: empty, rank: i + 1, why: "A reason long enough to show." }))} queue={null} />,
+    );
+    expect(screen.queryByText("Pick")).toBeNull();
   });
 
   it.each([
@@ -99,24 +132,43 @@ describe("PackAnswer — hooks", () => {
     expect(screen.getByText("1 hook")).toBeInTheDocument();
   });
 
-  it("waiting: 'Waiting', and no Test pill on that row", () => {
-    render(<PackAnswer kind="hook" rows={hookRows([{ kind: "waiting" }, empty, empty])} queue={null} onSimulate={() => {}} />);
-    expect(within(rows()[0]!).getByText("Waiting")).toBeInTheDocument();
-    expect(within(rows()[0]!).queryByRole("button", { name: /^Test: / })).toBeNull();
+  // Owner 2026-12-10: a waiting row was dimmed; now nothing in its column, and its words keep their ink.
+  it("waiting: nothing drawn in its column, and its words in the same ink as a row at rest", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([{ kind: "waiting" }, empty, empty])} queue={null} />);
+    expect(columnOf(rows()[0]!).textContent).toBe("");
+    expect(within(rows()[0]!).queryByRole("button")).toBeNull();
+    expect(lineOf(rows()[0]!, HOOKS[0]!).className).toBe(lineOf(rows()[1]!, HOOKS[1]!).className);
+    expect(lineOf(rows()[0]!, HOOKS[0]!)).toHaveClass("text-foreground");
   });
 
-  it("running: 'Testing' over the thin bar; no control", () => {
-    render(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, empty, empty])} queue={null} onSimulate={() => {}} />);
-    expect(within(rows()[0]!).getByText("Testing")).toBeInTheDocument();
-    expect(rows()[0]!.querySelector('[data-part="test-bar"]')).not.toBeNull();
-    expect(within(rows()[0]!).queryByRole("button", { name: /^Test: / })).toBeNull();
+  it("running: the thin bar alone in its column (the header says 'Testing'); no control", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, empty, empty])} queue={{ done: 0, total: 1 }} />);
+    expect(columnOf(rows()[0]!).querySelector('[data-part="test-bar"]')).not.toBeNull();
+    expect(columnOf(rows()[0]!).textContent).toBe("");
+    expect(headerStatus()).toHaveTextContent(/^Testing$/);
+    expect(within(rows()[0]!).queryByRole("button")).toBeNull();
   });
 
-  it("done: the number as a chip '45%', named '45% would stop to watch'; never a link", () => {
+  it("done: the number as plain text '45%' in the secondary ink, named '45% would stop to watch'; never a link", () => {
     render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, done(45)])} queue={null} />);
-    const chip = within(rows()[2]!).getByRole("img", { name: "45% would stop to watch" });
-    expect(chip).toHaveTextContent(/^45%$/);
+    const number = within(rows()[2]!).getByRole("img", { name: "45% would stop to watch" });
+    expect(number).toHaveTextContent(/^45%$/);
+    expect(number).toHaveClass("text-foreground-secondary", "tabular-nums");
     expect(screen.queryAllByRole("link")).toHaveLength(0);
+  });
+
+  // Finding 6 (2026-12-10): "30%" stood on the card with no unit. The header says what the numbers mean.
+  it("the header's right: nothing before a test, 'would stop to watch' once a number exists (one row is enough)", () => {
+    const { rerender } = render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} />);
+    expect(headerStatus()).toBeEmptyDOMElement();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    rerender(<PackAnswer kind="hook" rows={hookRows([done(30), empty, empty])} queue={null} />);
+    expect(headerStatus()).toHaveTextContent(/^would stop to watch$/);
+    expect(headerStatus()!.closest('[data-answer="card"]')).not.toBeNull();
+    rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} />);
+    expect(headerStatus()).toHaveTextContent(/^would stop to watch$/);
+    // The left still names the card, in the ink, 15 / 560.
+    expect(screen.getByText("3 hooks")).toHaveClass("text-ui", "font-[560]", "text-foreground");
   });
 
   it("counts only the rows not tested: one done, two to go ('Test the rest')", () => {
@@ -125,45 +177,47 @@ describe("PackAnswer — hooks", () => {
     expect(screen.queryByText(/Test all/)).toBeNull();
   });
 
-  it("queue running: no primary; 'Testing 2 of 3' and its bar", () => {
+  it("queue running: no primary; the header says 'Testing 2 of 3', the card's one progress indicator", () => {
     render(
       <PackAnswer
         kind="hook"
         rows={hookRows([done(30), { kind: "running" }, { kind: "waiting" }])}
         queue={{ done: 1, total: 3 }}
-        onSimulate={() => {}}
         onSimulateAll={() => {}}
         onScript={() => {}}
       />,
     );
-    expect(screen.getByText("Testing 2 of 3")).toBeInTheDocument();
+    expect(headerStatus()).toHaveTextContent(/^Testing 2 of 3$/);
     expect(screen.queryByRole("button", { name: /Test all|Test the rest|Script/ })).toBeNull();
-    expect(screen.getByRole("progressbar", { name: "Testing" })).toHaveAttribute("aria-valuetext", "Testing 2 of 3");
+    const progress = screen.getByRole("progressbar", { name: "Testing" });
+    expect(progress).toBe(headerStatus());
+    expect(progress).toHaveAttribute("aria-valuetext", "Testing 2 of 3");
+    expect(progress).toHaveAttribute("aria-valuenow", "1");
+    expect(progress).toHaveAttribute("aria-valuemax", "3");
+    // One indicator: the header's words. No bar in the foot (the rows' small bars are each row's own state).
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    expect(document.querySelector<HTMLElement>('[data-part="pack-foot"]')).toBeEmptyDOMElement();
   });
 
-  // Final review V3: the progress line (pt-3 + one 21 line) was 23 px shorter than the 50 px primary on a
-  // phone (35 on a desk, where the primary's margin is 20), so the card shrank as a batch began and grew
-  // back as it ended. One footer slot now: the same margin, and a box as tall as the primary, the bar centred.
-  it("the footer keeps one height through a batch: the primary's margin, and the progress line in a box as tall as the primary", () => {
+  // The 2026-12-07 card held the progress line in the button's place so the card kept one height (final
+  // review V3); the redesign has ONE progress indicator, the header's words, and the foot holds nothing while
+  // a queue runs (owner 2026-12-10). The foot's row keeps one margin for whichever button it holds.
+  it("through a batch: the foot holds the primary, nothing, then 'Script the best', in one row with one margin", () => {
     const { rerender } = render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulateAll={() => {}} />);
-    const footRow = () => document.querySelector<HTMLElement>('[data-part="pack-foot"]')!.firstElementChild as HTMLElement;
-    const margin = footRow().className;
-    const height = /\bnext:h-\[(\d+px)\]/.exec(primary(/^Test all 3/).className)?.[1];
-    expect(height).toBe("50px");
+    const foot = () => document.querySelector<HTMLElement>('[data-part="pack-foot"]')!;
+    const margin = (foot().firstElementChild as HTMLElement).className;
+    expect(margin).toContain("mt-3");
     rerender(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, { kind: "waiting" }, { kind: "waiting" }])} queue={{ done: 0, total: 3 }} />);
-    expect(footRow().className).toBe(margin);
-    const box = screen.getByRole("progressbar", { name: "Testing" }).parentElement!;
-    expect(box.parentElement).toBe(footRow());
-    expect(box).toHaveClass(`min-h-[${height}]`, "items-center");
-    expect(box.className).not.toMatch(/(^|\s)(pt|pb|py|mt|mb|my)-/);
+    expect(foot()).toBeEmptyDOMElement();
     rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onScript={() => {}} />);
-    expect(footRow().className).toBe(margin);
-    expect(within(footRow()).getByRole("button", { name: "Script the best" })).toBeInTheDocument();
+    expect((foot().firstElementChild as HTMLElement).className).toBe(margin);
+    expect(within(foot()).getByRole("button", { name: "Script the best" })).toBeInTheDocument();
   });
 
-  it("one test alone: the line says 'Testing', not '1 of 1'", () => {
+  it("one test alone: the header says 'Testing', not '1 of 1'", () => {
     render(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, empty, empty])} queue={{ done: 0, total: 1 }} />);
     expect(screen.getByRole("progressbar", { name: "Testing" })).toHaveAttribute("aria-valuetext", "Testing");
+    expect(headerStatus()).toHaveTextContent(/^Testing$/);
     expect(screen.queryByText(/1 of 1/)).toBeNull();
   });
 
@@ -195,33 +249,34 @@ describe("PackAnswer — hooks", () => {
     expect(document.querySelector('[data-part="lead-tag"]')).toBeNull();
   });
 
-  it("a failed row: 'Couldn't test' under its text and the Test pill again", () => {
-    const onSimulate = vi.fn();
-    render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, done(45)], [1])} queue={null} onSimulate={onSimulate} onSimulateAll={() => {}} />);
+  it("a failed row: 'Couldn't test' in its column, no pill; the retry is the foot's 'Test the rest' (and Test in its sheet)", () => {
+    const onSimulateAll = vi.fn();
+    render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, done(45)], [1])} queue={null} onSimulateAll={onSimulateAll} />);
     const row = rows()[1]!;
-    expect(within(row).getByText("Couldn't test")).toBeInTheDocument();
-    const pill = within(row).getByRole("button", { name: /^Test: / });
-    expect(pill).toBeEnabled();
-    fireEvent.click(pill);
-    expect(onSimulate).toHaveBeenCalledWith(HOOKS[1]);
+    expect(within(columnOf(row)).getByText("Couldn't test")).toBeInTheDocument();
+    expect(within(row).queryByRole("button")).toBeNull();
     expect(within(rows()[0]!).queryByText("Couldn't test")).toBeNull();
-    expect(primary(/^Test the rest$/)).toBeInTheDocument();
+    fireEvent.click(primary(/^Test the rest$/));
+    expect(onSimulateAll).toHaveBeenCalledTimes(1);
   });
 
-  it("no handlers: the pills and the primary render disabled, nothing throws", () => {
+  it("no handlers: the primary renders disabled, nothing throws", () => {
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} />);
-    for (const pill of pills()) expect(pill).toBeDisabled();
     expect(primary(/^Test all 3/)).toBeDisabled();
     cleanup();
     render(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} />);
     expect(primary(/^Script the best$/)).toBeDisabled();
   });
 
-  it("the footer's primary is the card's full width at every size", () => {
+  // Owner 2026-12-10: the pack stops using `wide` (a 50 tall near-white bar across the card, louder than the
+  // hooks it acts on): its primary is the shared one, as wide as its words at the card's start, with no arrow.
+  it("the foot's primary is as wide as its words at the card's start, at every size, with no arrow", () => {
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulateAll={() => {}} />);
     const button = primary(/^Test all 3/);
-    expect(button).toHaveClass("w-full");
-    expect(button.className).not.toMatch(/w-auto/);
+    expect(button).toHaveClass("w-fit", "h-10");
+    expect(button).not.toHaveClass("w-full");
+    expect(button.querySelector('[data-part="action-icon"]')).not.toBeNull();
+    expect(button.lastElementChild).toHaveTextContent("Test all 3");
   });
 
   it("keeps a hyphenated word on one line and the text whole", () => {
@@ -238,7 +293,7 @@ describe("PackAnswer — hooks", () => {
   });
 
   it("has no axe violations, not tested and done", async () => {
-    const first = render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulate={() => {}} onSimulateAll={() => {}} />);
+    const first = render(<PackAnswer kind="hook" rows={picked([empty, empty, empty])} queue={null} onSimulateAll={() => {}} />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(first.container)).toHaveNoViolations();
     cleanup();
@@ -270,97 +325,149 @@ describe("PackAnswer — ideas", () => {
     expect(onScript).toHaveBeenCalledWith(0);
   });
 
-  it("four not tested: '4 ideas', 'Test all 4 on your audience', each pill named after its title", () => {
+  it("four not tested: '4 ideas', 'Test all 4', no control on a row", () => {
     render(<PackAnswer kind="idea" rows={ideaRows([empty, empty, empty, empty])} queue={null} onSimulateAll={() => {}} />);
     expect(screen.getByText("4 ideas")).toBeInTheDocument();
-    expect(primary(/^Test all 4 on your audience$/)).toBeInTheDocument();
-    expect(pills()).toHaveLength(4);
-    expect(screen.getByRole("button", { name: "Test: Your To-Do List Is a Mood Board" })).toBeInTheDocument();
+    expect(primary(/^Test all 4$/)).toBeInTheDocument();
+    expect(pills()).toHaveLength(0);
+    for (const row of rows()) expect(within(row).queryAllByRole("button")).toHaveLength(0);
   });
 });
 
 describe("PackAnswer — a row opens its details", () => {
-  it("with onOpen each row is ONE button 'Open: <text>' covering the row (no chevron); its Test pill is its own button beside it", () => {
+  it("with onOpen each row is ONE button 'Open: <text>' covering the row, the only control in it; the chevron says it opens", () => {
     const onOpen = vi.fn();
-    const onSimulate = vi.fn();
-    render(<PackAnswer kind="hook" rows={hookRows([empty, done(22), empty])} queue={null} onSimulate={onSimulate} onOpen={onOpen} />);
+    render(<PackAnswer kind="hook" rows={hookRows([empty, done(22), { kind: "running" }])} queue={null} onOpen={onOpen} />);
     const open = screen.getAllByRole("button", { name: /^Open: / });
     expect(open).toHaveLength(3);
     expect(open[1]).toHaveAttribute("aria-haspopup", "dialog");
     expect(open[1]).toHaveClass("after:absolute", "after:inset-0");
-    expect(open[1]!.querySelector("svg")).toBeNull();
     fireEvent.click(open[1]!);
     expect(onOpen).toHaveBeenCalledWith(1, open[1]);
-    fireEvent.click(within(rows()[0]!).getByRole("button", { name: /^Test: / }));
-    expect(onSimulate).toHaveBeenCalledWith(HOOKS[0]);
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    for (const b of open) expect(b.querySelector("button, a")).toBeNull();
-    for (const pill of pills()) expect(pill.closest('[aria-haspopup="dialog"]')).toBeNull();
-  });
-
-  it("the status slot sits above the row's layer and lets every tap through but the pill's", () => {
-    render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, { kind: "running" }])} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
-    for (const li of rows()) expect(li.querySelector('[data-part="row-status"]')).toHaveClass("pointer-events-none", "relative", "z-[1]");
-    expect(within(rows()[1]!).getByRole("button", { name: /^Test: / })).toHaveClass("pointer-events-auto");
-    expect(within(rows()[0]!).getByRole("img", { name: "30% would stop to watch" }).closest(".pointer-events-auto")).toBeNull();
-  });
-
-  it("the status slot is one fixed box in every state (as tall as the pill, at least as wide as it), so the row never jumps", () => {
-    const states: GaugeState[][] = [[empty], [{ kind: "waiting" }], [{ kind: "running" }], [done(45)]];
-    const boxes = states.map((s) => {
-      const { unmount } = render(<PackAnswer kind="hook" rows={hookRows(s).slice(0, 1)} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
-      const slot = rows()[0]!.querySelector<HTMLElement>('[data-part="row-status"]')!;
-      const box = [...slot.classList].filter((c) => /^(h-|min-w-|shrink-0$|justify-)/.test(c)).sort();
-      unmount();
-      return box;
+    rows().forEach((li, i) => {
+      expect(within(li).getAllByRole("button")).toEqual([open[i]]);
+      // The chevron: 14, muted, the row's last part, outside the button (its ::after covers it), hidden.
+      const chevron = li.querySelector<SVGElement>('[data-part="row-chevron"]')!;
+      expect(li.lastElementChild).toBe(chevron);
+      expect(chevron).toHaveAttribute("width", "14");
+      expect(chevron).toHaveAttribute("aria-hidden", "true");
+      expect(chevron).toHaveClass("text-foreground-muted");
+      expect(open[i]!.contains(chevron)).toBe(false);
     });
-    expect(boxes[0]).toEqual(["h-8", "justify-end", "min-w-14", "shrink-0"]);
-    for (const box of boxes) expect(box).toEqual(boxes[0]);
+    for (const b of open) expect(b.querySelector("button, a")).toBeNull();
   });
 
-  // Final review V4: at 390 the leader's slot grew from 56 to 94 wide when "Best" landed beside its number,
-  // so its text re-wrapped and the row grew a line the moment the batch ended (amendment C: no row jump).
-  it("the leader's tag stacks over its number inside the slot's own box, so its row does not re-wrap as 'Best' lands", () => {
-    const boxOf = (li: HTMLElement) =>
-      [...li.querySelector<HTMLElement>('[data-part="row-status"]')!.classList].filter((c) => /^(h-|min-w-|w-|shrink-0$|justify-)/.test(c)).sort();
+  it("without onOpen a row opens nothing, so it draws no chevron", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} />);
+    expect(document.querySelector('[data-part="row-chevron"]')).toBeNull();
+  });
+
+  it("the trailing column holds no control and sits under the row's layer: a tap anywhere on the row opens it", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, { kind: "running" }], [1])} queue={null} onOpen={() => {}} />);
+    for (const li of rows()) {
+      const column = columnOf(li);
+      expect(column.querySelector("button, a, [tabindex]")).toBeNull();
+      // Not positioned, so the button's ::after (positioned, in the li) paints over it and takes the tap.
+      expect(column.className).not.toMatch(/(^|\s)(relative|absolute|z-)/);
+      expect(column.closest(".pointer-events-auto")).toBeNull();
+    }
+  });
+
+  // Lead's ruling 2026-12-10 (after the first phone captures): an untested pack reserved the 84 column on every
+  // row, a hook 198 wide on a 390 phone and a gap before each chevron. No column until a test state exists.
+  it("an untested pack draws no column: the text runs to the chevron, and only the pick's 'Pick' sits before it, at its own width", () => {
+    render(<PackAnswer kind="hook" rows={picked([empty, empty, empty])} queue={null} onOpen={() => {}} />);
+    const [first, second, third] = rows();
+    const pick = columnOf(first!);
+    expect(pick).toHaveTextContent(/^Pick$/);
+    expect([...pick.classList].some((c) => c.startsWith("w-"))).toBe(false);
+    expect(pick.nextElementSibling).toBe(first!.querySelector('[data-part="row-chevron"]'));
+    for (const li of [second!, third!]) {
+      expect(li.querySelector('[data-part="row-status"]')).toBeNull();
+      // The text's block is the one before the chevron.
+      expect(li.querySelector('[data-part="row-chevron"]')!.previousElementSibling).toBe(li.firstElementChild);
+    }
+    cleanup();
+    // Ideas the same: no column, and no pick.
+    render(<PackAnswer kind="idea" rows={IDEAS_4.map((b) => ({ key: b.props.title, text: b.props.title, state: empty }))} queue={null} onOpen={() => {}} />);
+    expect(document.querySelectorAll('[data-part="row-status"]')).toHaveLength(0);
+  });
+
+  // PR A rule 4: once any row has a test state, one fixed width in every state, sized for "Best 100%", so the
+  // text never changes width again.
+  it("from the first test state on, every row holds the one fixed column, in every state (Pick, waiting, running, a number, Best, failed)", () => {
+    const cases: [GaugeState, { failed?: boolean; best?: boolean }][] = [
+      [empty, {}],
+      [{ kind: "waiting" }, {}],
+      [{ kind: "running" }, {}],
+      [done(45), {}],
+      [done(100), { best: true }],
+      [empty, { failed: true }],
+    ];
+    const shapes = cases.map(([state, { failed, best }]) => {
+      // A row already tested, so the pack has a test state whatever row 1 is in.
+      const others: GaugeState[] = best ? [done(20), done(30)] : [done(20), empty];
+      const { unmount } = render(
+        <PackAnswer kind="hook" rows={picked([state, ...others], failed ? [0] : [])} queue={null} onOpen={() => {}} />,
+      );
+      const li = rows()[0]!;
+      if (best) expect(within(columnOf(li)).getByText("Best")).toBeInTheDocument();
+      if (state.kind === "empty" && !failed) expect(columnOf(li)).toHaveTextContent(/^Pick$/);
+      const boxOf = (row: HTMLElement) => [...columnOf(row).classList].filter((c) => /^(w-|min-w-|max-w-|shrink-0$|justify-)/.test(c)).sort();
+      const column = boxOf(li);
+      // Every row has it, the untested last one included.
+      expect(boxOf(rows()[2]!)).toEqual(column);
+      const text = li.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!.className;
+      unmount();
+      return { column, text };
+    });
+    expect(shapes[0]!.column).toEqual(["justify-end", "shrink-0", "w-[84px]"]);
+    for (const shape of shapes) expect(shape).toEqual(shapes[0]);
+  });
+
+  it("the one reflow is the moment a test starts: no column, then the fixed one on every row, which then holds", () => {
+    const { rerender } = render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onOpen={() => {}} />);
+    expect(document.querySelectorAll('[data-part="row-status"]')).toHaveLength(0);
+    rerender(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, { kind: "waiting" }, { kind: "waiting" }])} queue={{ done: 0, total: 3 }} onOpen={() => {}} />);
+    const during = rows().map((li) => columnOf(li).className);
+    expect(during.every((c) => c.includes("w-[84px]"))).toBe(true);
+    rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onOpen={() => {}} />);
+    expect(rows().map((li) => columnOf(li).className)).toEqual(during);
+  });
+
+  // Owner 2026-12-10: "Best" stacked above its number pushed it down. The tag is beside it, to its left.
+  it("the leader's tag sits to the left of its number on the same line, inside the column's one width", () => {
     const { rerender } = render(
       <PackAnswer kind="hook" rows={hookRows([done(30), done(22), { kind: "running" }])} queue={{ done: 2, total: 3 }} onOpen={() => {}} />,
     );
-    const before = boxOf(rows()[2]!);
+    const before = columnOf(rows()[2]!).className;
     rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onScript={() => {}} onOpen={() => {}} />);
-    const slot = rows()[2]!.querySelector<HTMLElement>('[data-part="row-status"]')!;
-    expect(boxOf(rows()[2]!)).toEqual(before);
-    expect(before).toEqual(["h-8", "justify-end", "min-w-14", "shrink-0"]);
-    const tag = within(slot).getByText("Best");
-    const chip = within(slot).getByRole("img", { name: "45% would stop to watch" });
-    // One column: the tag over the number, never beside it (beside, the two need 94 of the slot's 56).
-    const stack = tag.parentElement!;
-    expect(chip.parentElement).toBe(stack);
-    expect(stack).toHaveClass("flex-col");
-    expect(tag.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Its height: the tag's one 12 line and the chip's 28, nothing between: 40, the content height of the
-    // smallest row (an idea's one-line title and grey line, 20 + 20), so it stays inside the row's padding there.
-    expect(tag).toHaveClass("leading-3");
-    expect(tag.className).not.toMatch(/(^|\s)(h-|min-h-|py-|pt-|pb-|my-|mt-|mb-)/);
-    expect(chip).toHaveClass("h-7");
-    expect(stack.className).not.toMatch(/(^|\s)(gap-|gap-y-|py-|pt-|pb-)/);
-    // The rows keep their 10 above and below.
-    expect(rows()[2]).toHaveClass("py-2.5");
+    expect(columnOf(rows()[2]!).className).toBe(before);
+    const tag = within(columnOf(rows()[2]!)).getByText("Best");
+    const number = within(columnOf(rows()[2]!)).getByRole("img", { name: "45% would stop to watch" });
+    expect(number.parentElement).toBe(tag.parentElement);
+    expect(tag.parentElement).not.toHaveClass("flex-col");
+    expect(tag.compareDocumentPosition(number) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(number).toHaveClass("text-foreground");
+    // The other rows' numbers stay in the secondary ink.
+    expect(within(rows()[0]!).getByRole("img", { name: "30% would stop to watch" })).toHaveClass("text-foreground-secondary");
   });
 
-  it("the slot is the row button's sibling, never inside it; the number sits with the text, under the row's layer", () => {
-    render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, empty], [1])} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
+  it("the column is the row button's sibling, never inside it; the number sits with the text, under the row's layer", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([done(30), empty, empty], [1])} queue={null} onOpen={() => {}} />);
     for (const li of rows()) {
       const open = within(li).getByRole("button", { name: /^Open: / });
-      const slot = li.querySelector<HTMLElement>('[data-part="row-status"]')!;
-      expect(open.contains(slot)).toBe(false);
-      expect(slot.contains(open)).toBe(false);
+      const column = columnOf(li);
+      expect(open.contains(column)).toBe(false);
+      expect(column.contains(open)).toBe(false);
       expect(open.contains(li.querySelector('[data-part="row-number"]'))).toBe(false);
     }
-    // "Couldn't test" is drawn under the row's own text, inside its button; never in the slot.
+    // "Couldn't test" is drawn in the column now, not under the row's text; the button is still described by it.
     const failed = within(rows()[1]!).getByText("Couldn't test");
-    expect(within(rows()[1]!).getByRole("button", { name: /^Open: / }).contains(failed)).toBe(true);
-    expect(lineOf(rows()[1]!, HOOKS[1]!).compareDocumentPosition(failed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const open = within(rows()[1]!).getByRole("button", { name: /^Open: / });
+    expect(open.contains(failed)).toBe(false);
+    expect(columnOf(rows()[1]!).contains(failed)).toBe(true);
+    expect(open).toHaveAccessibleDescription("Hook 2, Couldn't test");
   });
 
   it("the row's name is its text cut to 60 characters", () => {
@@ -383,8 +490,8 @@ describe("PackAnswer — a row opens its details", () => {
     expect(hooks[0]).toHaveAccessibleDescription("Hook 1");
   });
 
-  it("a row with its Test pill (nothing asked yet) is described by its number alone, the live region's noun: never by the pill", () => {
-    render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
+  it("a row not asked for yet is described by its number alone, the live region's noun", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} onOpen={() => {}} />);
     const opens = screen.getAllByRole("button", { name: /^Open: / });
     expect(opens.map((open) => open.getAttribute("aria-describedby")!.split(" ").length)).toEqual([1, 1, 1]);
     opens.forEach((open, i) => expect(open).toHaveAccessibleDescription(`Hook ${i + 1}`));
@@ -396,14 +503,12 @@ describe("PackAnswer — a row opens its details", () => {
     expect(ordinal.closest("[hidden]")).not.toBeNull();
     expect(ordinal.closest("li")).toBeNull();
     cleanup();
-    render(<PackAnswer kind="idea" rows={IDEAS_4.slice(0, 2).map((b) => ({ key: b.props.title, text: b.props.title, state: empty }))} queue={null} onSimulate={() => {}} onOpen={() => {}} />);
+    render(<PackAnswer kind="idea" rows={IDEAS_4.slice(0, 2).map((b) => ({ key: b.props.title, text: b.props.title, state: empty }))} queue={null} onOpen={() => {}} />);
     expect(screen.getAllByRole("button", { name: /^Open: / })[1]).toHaveAccessibleDescription("Idea 2");
   });
 
-  it("the row's button is described by its number and its status, so its result is read with it (the chip is not focusable); never by the pill", () => {
-    render(
-      <PackAnswer kind="hook" rows={hookRows([done(30), { kind: "running" }, { kind: "waiting" }])} queue={null} onSimulate={() => {}} onOpen={() => {}} />,
-    );
+  it("the row's button is described by its number and its status, so its result is read with it (the number is not focusable)", () => {
+    render(<PackAnswer kind="hook" rows={hookRows([done(30), { kind: "running" }, { kind: "waiting" }])} queue={null} onOpen={() => {}} />);
     const [first, second, third] = screen.getAllByRole("button", { name: /^Open: / });
     expect(first).toHaveAccessibleDescription("Hook 1, 30% would stop to watch");
     expect(second).toHaveAccessibleDescription("Hook 2, Testing");
@@ -413,7 +518,8 @@ describe("PackAnswer — a row opens its details", () => {
     expect(words).toHaveTextContent(/^Testing$/);
     expect(words.closest("[hidden]")).not.toBeNull();
     expect(words.closest("li")).toBeNull();
-    expect(within(rows()[1]!).getAllByText("Testing")).toHaveLength(1);
+    // The row itself draws no "Testing" (its bar says it; the header counts): the words are said once.
+    expect(within(rows()[1]!).queryAllByText("Testing")).toHaveLength(0);
     cleanup();
     render(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onOpen={() => {}} />);
     expect(screen.getAllByRole("button", { name: /^Open: / })[2]).toHaveAccessibleDescription("Hook 3, Best: 45% would stop to watch");
@@ -424,6 +530,13 @@ describe("PackAnswer — a row opens its details", () => {
     );
   });
 
+  it("Attila's pick is described as such: 'Hook 1, Attila's pick'", () => {
+    render(<PackAnswer kind="hook" rows={picked([empty, empty, empty])} queue={null} onOpen={() => {}} />);
+    const [first, second] = screen.getAllByRole("button", { name: /^Open: / });
+    expect(first).toHaveAccessibleDescription("Hook 1, Attila's pick");
+    expect(second).toHaveAccessibleDescription("Hook 2");
+  });
+
   it("without onOpen: no row button", () => {
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} />);
     expect(screen.queryAllByRole("button", { name: /^Open: / })).toHaveLength(0);
@@ -431,7 +544,7 @@ describe("PackAnswer — a row opens its details", () => {
 
   it("has no axe violations with the rows as buttons", async () => {
     const { container } = render(
-      <PackAnswer kind="hook" rows={hookRows([empty, done(22), { kind: "running" }])} queue={null} onSimulate={() => {}} onSimulateAll={() => {}} onOpen={() => {}} />,
+      <PackAnswer kind="hook" rows={picked([empty, done(22), { kind: "running" }], [0])} queue={{ done: 1, total: 2 }} onSimulateAll={() => {}} onOpen={() => {}} />,
     );
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(container)).toHaveNoViolations();
@@ -490,7 +603,8 @@ describe("PackAnswer — built on one video (spec 2026-12-07 §2.1)", () => {
   // The shared fixture's address is relative ("Open the original"); the platform's name needs its own.
   const TIKTOK_RUN_SOURCE = { ...RUN_SOURCE, videoUrl: "https://www.tiktok.com/@mealprep.daily/video/7400000000000000001" };
 
-  it("the header '3 hooks' first, then the strip, then the rows (no hairline over the first): one button 'Built on @handle' with the proof line and their opening", () => {
+  // PR A rule 2: the strip has no box of its own any more, so the first row's hairline is what separates it.
+  it("the header '3 hooks' first, then the source row, then the rows (the hairline over the first): one button 'Built on @handle' with the proof line and their opening", () => {
     render(<PackAnswer kind="hook" rows={hookRows([empty, empty, empty])} queue={null} source={RUN_SOURCE} onOpen={() => {}} />);
     const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
     expect(strip.closest('[data-answer="card"]')).not.toBeNull();
@@ -498,8 +612,10 @@ describe("PackAnswer — built on one video (spec 2026-12-07 §2.1)", () => {
     expect(header.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const firstRow = document.querySelector('[data-row="0"]')!;
     expect(strip.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(firstRow.closest("ol")!.className).toContain("[&>li:first-child]:border-t-0");
-    expect(within(strip).getByText("14× their followers · 2.1M views")).toBeInTheDocument();
+    expect(firstRow.closest("ol")!.className).not.toContain("border-t-0");
+    expect(firstRow).toHaveClass("border-t", "border-border");
+    expect(strip).toHaveClass("mb-3");
+    expect(strip.querySelector('[data-part="source-stats"]')).toHaveTextContent(/^14× their followers · 2\.1M views$/);
     expect(within(strip).getByText("“Stop meal prepping on Sundays. Do this instead.”")).toBeInTheDocument();
   });
 
@@ -537,7 +653,7 @@ describe("PackAnswer — built on one video (spec 2026-12-07 §2.1)", () => {
   });
 
   it("has no axe violations with the strip", async () => {
-    const { container } = render(<PackAnswer kind="hook" rows={hookRows([empty, done(30), empty])} queue={null} source={RUN_SOURCE} onSimulate={() => {}} onOpen={() => {}} />);
+    const { container } = render(<PackAnswer kind="hook" rows={hookRows([empty, done(30), empty])} queue={null} source={RUN_SOURCE} onOpen={() => {}} />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -674,36 +790,38 @@ describe("PackAnswer — its places in a landing", () => {
     const place = primary(/^Test all 3/).closest(".land");
     expect(place).not.toBeNull();
     rerender(<PackAnswer kind="hook" rows={hookRows([{ kind: "running" }, { kind: "waiting" }, { kind: "waiting" }])} queue={{ done: 0, total: 3 }} />);
-    expect(screen.getByRole("progressbar").closest(".land")).toBe(place);
+    expect(document.querySelector('[data-part="pack-foot"]')).toBe(place);
     rerender(<PackAnswer kind="hook" rows={hookRows(sealed)} queue={null} onScript={() => {}} />);
     expect(primary(/Script the best/).closest(".land")).toBe(place);
   });
 });
 
-// Final review F1: a press that starts a test takes its control away (the pill becomes "Waiting", "Test all"
-// the progress line). Focus must not fall to the page with it, and must never be taken later by a press
-// the queue refused.
+// Final review F1: a press that starts a test takes its control away ("Test all" leaves with its batch). Focus
+// must not fall to the page with it, and must never be taken later by a press the queue refused. Since the
+// 2026-12-10 redesign there is no row pill: "Test all" is the card's one test control, and the place it hands
+// focus to is the header's progress words.
 describe("PackAnswer — focus when the pressed control leaves", () => {
-  /** The queue as the thread holds it: a press moves rows on, unless the queue refuses. `start` moves row 1
-   *  on from outside the card (another surface's press). `before` runs first in every press. */
+  /** The queue as the thread holds it: "Test all" moves the rows on, unless the queue refuses. `start` moves
+   *  row 1 on from outside the card (its sheet's Test). `before` runs first in every press. */
   function Queued({ refuses = false, before }: { refuses?: boolean; before?: () => void }) {
     const [states, setStates] = useState<GaugeState[]>([empty, empty, empty]);
     const [queue, setQueue] = useState<PackQueue | null>(null);
-    const startRow = (key: string) => setStates((s) => s.map((st, i) => (HOOKS[i] === key ? { kind: "running" } : st)));
     return (
       <>
         <button type="button">Elsewhere</button>
-        <button type="button" onClick={() => startRow(HOOKS[0]!)}>
+        <button
+          type="button"
+          onClick={() => {
+            setStates((s) => s.map((st, i) => (i === 0 ? { kind: "running" } : st)));
+            setQueue({ done: 0, total: 1 });
+          }}
+        >
           Start hook 1 from outside
         </button>
         <PackAnswer
           kind="hook"
           rows={hookRows(states)}
           queue={queue}
-          onSimulate={(key) => {
-            before?.();
-            if (!refuses) startRow(key);
-          }}
           onSimulateAll={() => {
             before?.();
             if (refuses) return;
@@ -715,61 +833,76 @@ describe("PackAnswer — focus when the pressed control leaves", () => {
       </>
     );
   }
-  const openOf = (i: number) => within(rows()[i]!).getByRole("button", { name: /^Open: / });
-  const pillOf = (i: number) => within(rows()[i]!).getByRole("button", { name: /^Test: / });
-  const foot = () => document.querySelector<HTMLElement>('[data-part="pack-foot"]')!;
 
-  it("a row's Test: the pill leaves, and focus goes to that row's Open button (a place that stays), unringed", () => {
+  it("Test all: the button leaves, and focus goes to the header's 'Testing 1 of 3', a place (unringed) that says what happened", () => {
     render(<Queued />);
-    const pill = pillOf(1);
-    pill.focus();
-    fireEvent.click(pill);
-    expect(pill.isConnected).toBe(false);
-    expect(document.activeElement).toBe(openOf(1));
-    expect(openOf(1)).toHaveAccessibleDescription(/^Hook 2, Testing$/);
-  });
-
-  it("Test all: the button leaves, and focus goes to the footer's place, which holds the progress line", () => {
-    render(<Queued />);
-    const all = primary(/^Test all 3 on your audience$/);
+    const all = primary(/^Test all 3$/);
     all.focus();
     fireEvent.click(all);
     expect(all.isConnected).toBe(false);
-    expect(document.activeElement).toBe(foot());
-    expect(foot()).toHaveAttribute("tabindex", "-1");
-    expect(foot().style.outline).toMatch(/^none/);
-    expect(within(foot()).getByRole("progressbar", { name: "Testing" })).toBeInTheDocument();
+    const progress = screen.getByRole("progressbar", { name: "Testing" });
+    expect(document.activeElement).toBe(progress);
+    expect(progress).toHaveTextContent(/^Testing 1 of 3$/);
+    expect(progress).toHaveAttribute("tabindex", "-1");
+    expect(progress.style.outline).toMatch(/^none/);
   });
 
-  it("a press the queue refuses: the pill stays and so does focus; later, nothing takes it", () => {
-    render(<Queued refuses />);
-    const pill = pillOf(0);
-    pill.focus();
-    fireEvent.click(pill);
-    expect(pill.isConnected).toBe(true);
-    expect(document.activeElement).toBe(pill);
-    // The creator moves on (focus back on the page); the row then starts from somewhere else.
-    pill.blur();
-    expect(document.activeElement).toBe(document.body);
-    fireEvent.click(screen.getByRole("button", { name: "Start hook 1 from outside" }));
-    expect(within(rows()[0]!).queryByRole("button", { name: /^Test: / })).toBeNull();
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it("Test all refused: the button stays and so does focus", () => {
-    render(<Queued refuses />);
-    const all = primary(/^Test all 3 on your audience$/);
+  it("the header's words are one element through the batch: focus stays on it as the batch ends and they become 'would stop to watch'", () => {
+    function Batch() {
+      const [states, setStates] = useState<GaugeState[]>([empty, empty, empty]);
+      const [queue, setQueue] = useState<PackQueue | null>(null);
+      return (
+        <>
+          <button type="button" onClick={() => (setStates(sealed), setQueue(null))}>
+            Land every result
+          </button>
+          <PackAnswer
+            kind="hook"
+            rows={hookRows(states)}
+            queue={queue}
+            onSimulateAll={() => (setStates([{ kind: "running" }, { kind: "waiting" }, { kind: "waiting" }]), setQueue({ done: 0, total: 3 }))}
+            onScript={() => {}}
+          />
+        </>
+      );
+    }
+    render(<Batch />);
+    const all = primary(/^Test all 3$/);
     all.focus();
     fireEvent.click(all);
-    expect(document.activeElement).toBe(all);
+    const place = headerStatus()!;
+    expect(document.activeElement).toBe(place);
+    // Every result lands from outside the card (the queue; a synthetic click moves no focus): the same node
+    // stays, focusable, and keeps focus.
+    fireEvent.click(screen.getByRole("button", { name: "Land every result" }));
+    expect(headerStatus()).toBe(place);
+    expect(place).toHaveTextContent(/^would stop to watch$/);
+    expect(place).toHaveAttribute("tabindex", "-1");
+    expect(place).not.toHaveAttribute("role");
+    expect(document.activeElement).toBe(place);
+    expect(screen.getByRole("button", { name: "Script the best" })).toBeInTheDocument();
   });
 
-  it("focus already moved elsewhere before the pill left: it is not taken back", () => {
+  it("Test all refused: the button stays and so does focus; later, a test started elsewhere does not take it", () => {
+    render(<Queued refuses />);
+    const all = primary(/^Test all 3$/);
+    all.focus();
+    fireEvent.click(all);
+    expect(all.isConnected).toBe(true);
+    expect(document.activeElement).toBe(all);
+    all.blur();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(screen.getByRole("button", { name: "Start hook 1 from outside" }));
+    expect(screen.queryByRole("button", { name: /^Test all/ })).toBeNull();
+    expect(document.activeElement).not.toBe(screen.getByRole("progressbar", { name: "Testing" }));
+  });
+
+  it("focus already moved elsewhere before the button left: it is not taken back", () => {
     render(<Queued before={() => screen.getByRole("button", { name: "Elsewhere" }).focus()} />);
-    const pill = pillOf(2);
-    pill.focus();
-    fireEvent.click(pill);
-    expect(pill.isConnected).toBe(false);
+    const all = primary(/^Test all 3$/);
+    all.focus();
+    fireEvent.click(all);
+    expect(all.isConnected).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
   });
 });

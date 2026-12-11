@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
+import { EMIT_CARD_TOOL, ROUTER_APP_RECIPES, cardRecipes, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import { ACTION_IDS, RECIPES, SlotSchema, type SlotKind } from "@/lib/tools/composed-card-schema";
 import type { HookProof } from "@/lib/tools/proof-schema";
 
@@ -413,5 +414,50 @@ describe("handleEmitCard: the card's prose slots get the same dash pass as the c
     expect(r.blocks[0]!.props.body).toEqual([
       { kind: "script_timeline", lines: [{ t: "0–3s", text: "Twenty dollars — go." }, { t: "3–9s", text: "Here." }] },
     ]);
+  });
+});
+
+/**
+ * Task 17: `EMIT_CARD_TOOL` stays byte-identical to main's, and router mode binds this same object (a variant without
+ * the app's recipes bought nothing measurable, 2026-12-11). The app's recipes are refused by the loop when
+ * called (`ROUTER_APP_RECIPES`, judged on the raw recipe via `cardRecipes`).
+ */
+describe("EMIT_CARD_TOOL and the app's recipes (Task 17)", () => {
+  it("EMIT_CARD_TOOL is byte-identical to main's (pinned)", () => {
+    // Pinned against main b09061aa8. A deliberate change to the tool updates this hash in the same commit.
+    const sha = createHash("sha256").update(JSON.stringify(EMIT_CARD_TOOL)).digest("hex");
+    expect(sha).toBe("62b4844a34cd476bec493469f4363efccb57ac770b1e5af44e12518e9af4bd82");
+  });
+
+  it("the app's recipes are hook-set, idea-set and script, and all three are real recipes", () => {
+    expect([...ROUTER_APP_RECIPES].sort()).toEqual(["hook-set", "idea-set", "script"]);
+    for (const id of ROUTER_APP_RECIPES) expect(Object.keys(RECIPES)).toContain(id);
+  });
+
+  it("cardRecipes reads each card's recipe before validation, repairing a double-encoded array", () => {
+    expect(cardRecipes({ cards: [{ recipe: "hook-set" }, { recipe: "comparison", body: "not valid" }] })).toEqual(["hook-set", "comparison"]);
+    expect(cardRecipes({ cards: JSON.stringify([{ recipe: "script" }]) })).toEqual(["script"]);
+    expect(cardRecipes({ cards: "[not json" })).toEqual([]);
+    expect(cardRecipes({})).toEqual([]);
+    expect(cardRecipes(null)).toEqual([]);
+  });
+});
+
+describe("handleEmitCard: the failure class (Task 17)", () => {
+  it("names each failure it can see", async () => {
+    expect((await handleEmitCard({ cards: '[{"recipe": "brief" "x"}]' }, { materialize: noReceipts })).kind).toBe("string-unparseable");
+    expect((await handleEmitCard({ cards: [] }, { materialize: noReceipts })).kind).toBe("missing-cards");
+    expect((await handleEmitCard({}, { materialize: noReceipts })).kind).toBe("missing-cards");
+    expect((await handleEmitCard({ cards: [{ recipe: "brief" }] }, { materialize: noReceipts })).kind).toBe("invalid");
+    expect((await handleEmitCard({ cards: [{ recipe: "nope" }] }, { materialize: noReceipts })).kind).toBe("invalid");
+  });
+
+  it("a rendered card has no kind", async () => {
+    const r = await handleEmitCard(
+      { cards: [{ recipe: "brief", deliverable: { kind: "claim", text: "x" }, body: [{ kind: "bullets", items: ["y"] }] }] },
+      { materialize: noReceipts },
+    );
+    expect(r.blocks).toHaveLength(1);
+    expect(r.kind).toBeUndefined();
   });
 });
