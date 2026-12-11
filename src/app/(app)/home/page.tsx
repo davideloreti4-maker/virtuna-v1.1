@@ -4,7 +4,7 @@ import { HomePageLayout } from "@/components/app/home/home-page-layout";
 
 export const metadata: Metadata = {
   title: "Home | Attila",
-  description: "Start a Simulation — paste a TikTok link or upload a video.",
+  description: "Paste a video link or upload a video to see how your audience reacts.",
 };
 
 /**

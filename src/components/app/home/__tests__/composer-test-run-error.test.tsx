@@ -123,7 +123,7 @@ describe("the Test run's failure turn", () => {
     renderWithClient(<Composer />);
 
     await waitFor(() => expect(screen.getByText('Couldn’t finish that read.')).toBeTruthy());
-    expect(screen.getByText(/nothing was charged/)).toBeTruthy();
+    expect(screen.getByText(/nothing was charged/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry the video test' })).toBeTruthy();
   });
 
@@ -203,6 +203,6 @@ describe("the Test run's failure turn", () => {
       expect(screen.getByText('This read is taking longer than usual.')).toBeTruthy(),
     );
     expect(screen.queryByRole('button', { name: 'Retry the video test' })).toBeNull();
-    expect(screen.queryByText(/nothing was charged/)).toBeNull();
+    expect(screen.queryByText(/nothing was charged/i)).toBeNull();
   });
 });

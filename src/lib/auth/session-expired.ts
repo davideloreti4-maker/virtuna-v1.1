@@ -41,7 +41,7 @@ export const SESSION_EXPIRED_EVENT = "maven:session-expired";
  * built to avoid.
  */
 export const SESSION_EXPIRED_MESSAGE =
-  "You’ve been signed out. Sign in again to run this — nothing was charged.";
+  "You’ve been signed out. Sign in again to run this. Nothing was charged.";
 
 /** Announce a session already known to be dead. Carries no payload — there is nothing to say. */
 export function raiseSessionExpired(): void {

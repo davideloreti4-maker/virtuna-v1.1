@@ -140,7 +140,7 @@ describe('the Test run died because the session expired', () => {
     landFromFunnel();
     renderWithClient(<Composer />);
 
-    await waitFor(() => expect(screen.getByText(/nothing was charged/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/nothing was charged/i)).toBeTruthy());
   });
 
   /**

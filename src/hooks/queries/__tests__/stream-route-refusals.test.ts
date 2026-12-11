@@ -121,7 +121,7 @@ describe('remix stream: the route refuses before the stream opens', () => {
     // What the composer's turn draws: the refusal's sentence, not "the generation dropped out".
     const copy = runErrorCopy(result.current.error, 'remix');
     expect(`${copy.headline} ${copy.body}`).toContain(REMIX_UNSUPPORTED_LINK.message);
-    expect(`${copy.headline} ${copy.body}`).not.toMatch(/dropped out|unsupported_link|maven:/i);
+    expect(`${copy.headline} ${copy.body}`).not.toMatch(/stopped before it finished|unsupported_link|maven:/i);
   });
 
   it('any other refusal that carries a message shows the message, not its code', async () => {

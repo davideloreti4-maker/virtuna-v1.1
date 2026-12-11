@@ -241,7 +241,7 @@ export function OutlierTile({
               aria-label="Remix this outlier into a Read"
               className="flex-1"
             >
-              {remixPending ? "Remixing…" : "Remix →"}
+              {remixPending ? "Remixing…" : "Remix"}
             </CardPrimaryAction>
             <SaveAffordance
               className="shrink-0 text-xs"
@@ -414,7 +414,7 @@ export function OutlierTile({
           cursor: onRemix && !remixPending ? "pointer" : "default",
         }}
       >
-        {remixPending ? "Remixing…" : "Remix →"}
+        {remixPending ? "Remixing…" : "Remix"}
       </button>
 
       {/* Secondary actions — Save (always) + "+ Track account" (only when tile.trackable),
