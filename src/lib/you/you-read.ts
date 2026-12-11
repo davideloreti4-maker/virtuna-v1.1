@@ -1,10 +1,15 @@
 /**
  * you-read.ts — what the You page shows that no existing client request gives (plan 2026-11-24-you,
- * Task 2): the creator's connected accounts, the followers of the primary one, and what Attila read
+ * Task 2): the creator's connected accounts, the followers of the current one, and what Attila read
  * from their account. SERVER ONLY. Reads only, through the caller's session client: row-level
  * security scopes every table to its owner, and every query also filters by `user_id` by hand.
  *
- * What Attila read: the newest audience linked to the primary account (`source_account_id`) whose
+ * The current account is the one the rest of the app shows (`resolveCurrentAccount`): the account the
+ * last-picked audience was built from, else the primary, else the oldest. The follower line and the
+ * read follow it, so picking an audience built from a second account shows that account's numbers.
+ * The `accounts` list and its `primary` flags are unchanged by the pick.
+ *
+ * What Attila read: the newest audience linked to the current account (`source_account_id`) whose
  * `creator_persona` says something, else the newest calibrated personal audience. Only the persona's
  * two description fields are selected (as JSON paths): `writing_style_sample` is a verbatim caption
  * and never leaves the database.
@@ -15,6 +20,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Platform } from "@/lib/connected-accounts/connected-accounts-repo";
+import { resolveCurrentAccount } from "@/lib/current-audience/current-account";
 
 export interface YouAccount {
   id: string;
@@ -40,7 +46,7 @@ export interface YouRead {
 export interface YouPage {
   /** Primary first, then oldest. Empty: no account connected. */
   accounts: YouAccount[];
-  /** The primary account's latest follower count, or null. */
+  /** The current account's latest follower count, or null. */
   followers: number | null;
   /** Null with accounts listed: connected, not read yet. */
   read: YouRead | null;
@@ -63,14 +69,14 @@ function rowsOf(result: Result, what: string): Record<string, unknown>[] {
   return result.data ?? [];
 }
 
-async function followersOf(db: Db, userId: string, primary: YouAccount | null): Promise<number | null> {
-  if (!primary) return null;
+async function followersOf(db: Db, userId: string, current: YouAccount | null): Promise<number | null> {
+  if (!current) return null;
   const rows = rowsOf(
     await db
       .from("account_snapshots")
       .select("follower_count")
       .eq("user_id", userId)
-      .eq("account_id", primary.id)
+      .eq("account_id", current.id)
       .order("snapshot_date", { ascending: false })
       .limit(1),
     "account_snapshots",
@@ -93,7 +99,7 @@ async function newestRead(query: ReadQuery): Promise<YouRead | null> {
   return { contentDescription, context, handle: text(row.handle), readAt: text(row.scraped_at) ?? text(row.updated_at) };
 }
 
-async function readOf(db: Db, userId: string, primary: YouAccount | null): Promise<YouRead | null> {
+async function readOf(db: Db, userId: string, current: YouAccount | null): Promise<YouRead | null> {
   const audiences = () =>
     db
       .from("audiences")
@@ -101,31 +107,35 @@ async function readOf(db: Db, userId: string, primary: YouAccount | null): Promi
       .eq("user_id", userId)
       .eq("is_general", false)
       .not("creator_persona", "is", null);
-  if (primary) {
-    const linked = await newestRead(audiences().eq("source_account_id", primary.id));
-    if (linked) return { ...linked, handle: linked.handle ?? primary.handle };
+  if (current) {
+    const linked = await newestRead(audiences().eq("source_account_id", current.id));
+    if (linked) return { ...linked, handle: linked.handle ?? current.handle };
   }
   return newestRead(audiences().eq("type", "personal").not("calibration->>handle", "is", null));
 }
 
 export async function readYouPage(supabase: SupabaseClient, userId: string): Promise<YouPage> {
   const db = supabase as unknown as Db;
-  const accounts: YouAccount[] = rowsOf(
-    await db
+  // The list read throws on a database error (the page answers 500); the resolver never throws and
+  // falls back to the primary on its own read errors.
+  const [accountRows, resolved] = await Promise.all([
+    db
       .from("connected_accounts")
       .select(ACCOUNT_COLUMNS)
       .eq("user_id", userId)
       .order("is_primary", { ascending: false })
       .order("created_at", { ascending: true }),
-    "connected_accounts",
-  ).map((row) => ({
+    resolveCurrentAccount(supabase, userId),
+  ]);
+  const accounts: YouAccount[] = rowsOf(accountRows, "connected_accounts").map((row) => ({
     id: String(row.id),
     platform: row.platform as Platform,
     handle: String(row.handle),
     primary: row.is_primary === true,
     picture: text(row.avatar_url),
   }));
-  const primary = accounts.find((a) => a.primary) ?? null;
-  const [followers, read] = await Promise.all([followersOf(db, userId, primary), readOf(db, userId, primary)]);
+  // Matched by id in this page's own list, so the follower line and read only ever use a listed account.
+  const current = accounts.find((a) => a.id === resolved?.id) ?? null;
+  const [followers, read] = await Promise.all([followersOf(db, userId, current), readOf(db, userId, current)]);
   return { accounts, followers, read };
 }
