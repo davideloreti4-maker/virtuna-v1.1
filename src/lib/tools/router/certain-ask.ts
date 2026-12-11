@@ -60,9 +60,11 @@ const NOT_A_SUBJECT: RegExp[] = [
   // Advice about the account, which router.ts sends to chat: "improving my retention", "getting more views".
   /\bmy\s+(?:account|reach|following|page|profile|niche|content|channel|stats)\b/i,
   /\b(?:views|followers|retention|engagement|algorithm|analytics)\b/i,
-  // A second clause or instruction: "!!", "&", brackets, a dash, a new sentence, "and rank them".
+  // A second clause or instruction: "!!", "&", brackets, a dash, a new sentence, "and rank them", ", make it punchy",
+  // ", short ones", ", I sell sourdough".
   /[!&()[\]—–]|\s-\s|[.;]\s/,
-  /\b(?:them|those|these)\b|\b(?:and|then|plus|also)\s+(?:rank|rate|score|pick|choose|compare|sort|explain|tell|show|make|give|write|add|turn|rewrite|check|review|test|simulate)\b/i,
+  /\b(?:them|those|these|ones)\b|,\s*(?:i|we|i'm|im|my|our)\b/i,
+  /(?:,|\b(?:and|then|plus|also)\b)\s*(?:rank|rate|score|pick|choose|compare|sort|explain|tell|show|make|give|write|add|turn|rewrite|check|review|test|simulate|keep|use|include|avoid|limit|focus|mention|post)\b/i,
 ];
 
 const SKILL: Record<string, GeneratorRoute> = { hook: "hooks", idea: "ideas", script: "script" };

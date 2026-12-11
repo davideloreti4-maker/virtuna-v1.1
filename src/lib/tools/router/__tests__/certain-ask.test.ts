@@ -140,6 +140,10 @@ const NULLS: string[] = [
   "give me hooks about meal prep and make them funny",
   "5 hooks about meal prep. I post daily and my views are low",
   "5 hooks about meal prep; my last ones flopped",
+  "5 hooks about meal prep and keep it short",
+  "hooks about meal prep, make it punchy",
+  "hooks about meal prep, short ones",
+  "ideas for my bakery, I sell sourdough",
 ];
 
 describe("certainAsk", () => {
