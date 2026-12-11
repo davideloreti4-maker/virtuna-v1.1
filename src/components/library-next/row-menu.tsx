@@ -75,6 +75,9 @@ export interface RowMenuProps {
   onAddPosted?(more: HTMLButtonElement | null): void;
   /** "Remove posted link", confirmed: called with the focus on More. */
   onRemovePosted?(): void;
+  /** More drawn by the caller in place of the three dots (`RowMenuLayer`'s `renderTrigger`): the sidebar's chat
+   *  row draws Claude desktop's small "…". */
+  renderTrigger?: (ref: React.RefObject<HTMLButtonElement | null>) => React.ReactElement;
 }
 
 type Step = "menu" | "rename" | "delete" | "remove-posted";
@@ -103,6 +106,7 @@ export function RowMenu({
   posted = null,
   onAddPosted,
   onRemovePosted,
+  renderTrigger,
 }: RowMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>("menu");
@@ -320,6 +324,7 @@ export function RowMenu({
       firstRef={firstRef}
       triggerRef={triggerRef}
       divided={step === "menu"}
+      renderTrigger={renderTrigger}
     >
       {rows}
     </RowMenuLayer>

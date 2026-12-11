@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -59,6 +59,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 
 import { FirstRunContext, INERT_FIRST_RUN } from '@/components/home-next/first-run/first-run-provider';
+import { CONFIRM_WAIT_MS } from '@/components/posted-next/after-posting-card';
 import type { FirstRunData } from '@/lib/funnel-v3/first-run-types';
 import { NEW_THREAD_SENTINEL, getActiveThreadCookie, setActiveThreadCookie } from '@/lib/threads/active-thread-cookie';
 import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from '../desktop-menu';
@@ -100,6 +101,28 @@ const nav = () => screen.getByRole('navigation', { name: 'App navigation' });
 /** The 44 strip that holds the toggle while the sidebar is hidden. */
 const strip = () => document.querySelector<HTMLElement>('[data-part="desk-strip"]');
 const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? '';
+
+/** A chat's menu reads the window's width (`matchMedia`): from 768 it is the desk's menu, as Library's row-menu tests stub it. */
+function deskWidth() {
+  const spy = vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: /min-width:\s*768px/.test(query),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+}
+/** Radix hands the focus back, and lets go of the page, on a timer once a menu is gone. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
 beforeEach(() => {
   setWidth(1440);
@@ -354,66 +377,39 @@ describe('SideNav — recent threads', () => {
     expect(screen.getByRole('button', { name: 'Why did Tuesday flop' })).not.toHaveAttribute('aria-current');
   });
 
-  it('pins, renames and deletes from the row, and delete asks twice', () => {
-    archive.mockResolvedValue(undefined);
+  // The row's actions are Library's `RowMenu` (its own tests hold the rename and delete flows); this proves the
+  // sidebar's wiring: each action reaches this chat.
+  it('a chat\'s "…" opens its menu: Pin, Rename, Delete (asked once more)', async () => {
+    deskWidth();
+    vi.useFakeTimers({ toFake: ['performance'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     renderNav();
+    const menu = async (title: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `More: ${title}` }));
+      return within(await screen.findByRole('dialog', { name: title }));
+    };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pin Why did Tuesday flop' }));
+    let open = await menu('Why did Tuesday flop');
+    expect(open.getAllByRole('button').map((b) => b.textContent)).toEqual(['Rename', 'Pin', 'Delete']);
+    fireEvent.click(open.getByRole('button', { name: 'Pin' }));
     expect(pin).toHaveBeenCalledWith({ id: 't3', pinned: true });
+    await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' }), { key: 'Enter' });
-    expect(rename).not.toHaveBeenCalled(); // nothing changed, nothing sent
+    open = await menu('Three hooks for the gym video');
+    fireEvent.click(open.getByRole('button', { name: 'Rename' }));
+    fireEvent.change(open.getByRole('textbox', { name: 'Rename Three hooks for the gym video' }), { target: { value: 'Gym hooks' } });
+    fireEvent.click(open.getByRole('button', { name: 'Save' }));
+    expect(rename).toHaveBeenCalledWith({ id: 't2', title: 'Gym hooks' });
+    await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
-    fireEvent.change(field, { target: { value: 'Tuesday post-mortem' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(rename).toHaveBeenCalledWith({ id: 't3', title: 'Tuesday post-mortem' });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
-    expect(archive).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Remix the 19x one' }));
+    open = await menu('Remix the 19x one');
+    fireEvent.click(open.getByRole('button', { name: 'Delete' }));
+    expect(open.getByText('Delete this chat?')).toBeInTheDocument();
+    vi.advanceTimersByTime(CONFIRM_WAIT_MS);
+    fireEvent.click(open.getByRole('button', { name: 'Delete' }));
     expect(archive).toHaveBeenCalledWith('t5');
-  });
-});
-
-describe('SideNav — keyboard focus survives the row changing', () => {
-  it('arming delete lands on Cancel; cancelling returns to the delete button', () => {
-    renderNav();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel delete' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel delete' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
-    expect(archive).not.toHaveBeenCalled();
-  });
-
-  it('leaving rename with Escape returns to the row and sends nothing', () => {
-    renderNav();
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
-    fireEvent.change(field, { target: { value: 'Something else' } });
-    // Default-prevented (false), so Escape never reaches a surrounding dialog or menu.
-    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(false);
-
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Why did Tuesday flop' }));
-    expect(rename).not.toHaveBeenCalled();
-  });
-
-  it('leaving rename with Enter returns to the row and sends the new name once', () => {
-    renderNav();
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
-    fireEvent.change(field, { target: { value: 'Tuesday post-mortem' } });
-    // Default-prevented (false): focus moves to the open button during keydown, and a browser
-    // would turn the rest of this Enter into a click on it (opening the thread).
-    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
-
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Why did Tuesday flop' }));
-    expect(router.push).not.toHaveBeenCalled();
-    expect(rename).toHaveBeenCalledTimes(1);
-    expect(rename).toHaveBeenCalledWith({ id: 't3', title: 'Tuesday post-mortem' });
   });
 });
 
