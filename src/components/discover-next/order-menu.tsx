@@ -3,9 +3,9 @@
 import * as React from "react";
 import { useRef, useState } from "react";
 
+import { DESK_QUIET } from "@/components/shell/desk-list";
 import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
 import { CheckIcon } from "@/components/thread-next/answer-icons";
-import { Chip } from "@/components/ui/chip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DISCOVER_ORDERS, type DiscoverOrder } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
@@ -50,11 +50,13 @@ export function OrderMenu({ order, onOrder }: OrderMenuProps): React.JSX.Element
 
   return (
     <Popover open={open} onOpenChange={setOpen} modal>
+      {/* Claude desktop's quiet control on the tab line (item 10): 28 tall, the order in words, no fill until hovered
+          or open. */}
       <PopoverTrigger asChild>
-        <Chip aria-haspopup="menu" className="gap-1 pr-3">
+        <button type="button" aria-haspopup="menu" className={DESK_QUIET}>
           {DISCOVER_STRINGS.orders[order]}
           <ChevronDownIcon size={16} aria-hidden className="text-foreground-secondary" />
-        </Chip>
+        </button>
       </PopoverTrigger>
       <PopoverContent
         role="menu"

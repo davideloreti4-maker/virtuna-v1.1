@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { DESK_ON_TABS, DESK_QUIET, DESK_TITLE } from "@/components/shell/desk-list";
 import { DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
 import { ToastProvider } from "@/components/ui/toast";
 import type { CardVideo, HubData } from "@/lib/discover-next/hub-data";
@@ -132,11 +133,29 @@ const cardNames = () => cards().map((card) => card.getAttribute("aria-label"));
 const countLine = () => document.querySelector('[data-part="count"]')?.textContent ?? null;
 const field = () => screen.getByRole("textbox", { name: "Search" });
 const searchBox = () => screen.getByRole("search");
-/** The desk's tools beside the field (Filter and the order), hidden on a phone. */
+/** The desk's tools on the tab line (Filter and the order), hidden on a phone. */
 const tools = () => document.querySelector<HTMLElement>('[data-part="tools"]')!;
 const showMore = () => screen.queryByRole("button", { name: "Show more" });
 const tab = (name: string) => within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name });
 const typeInto = (text: string) => fireEvent.change(field(), { target: { value: text } });
+/** A press as a browser makes it: the mousedown, whose default (when not prevented) takes the focus off the input to
+ *  the page (a part that cannot take the focus), then the click. happy-dom has no such default: it is done here.
+ *  True when the press kept the focus where it was (its mousedown's default was prevented). */
+function press(el: Element) {
+  const kept = !fireEvent.mouseDown(el);
+  if (!kept) act(() => (document.activeElement as HTMLElement | null)?.blur());
+  fireEvent.mouseUp(el);
+  fireEvent.click(el);
+  return kept;
+}
+
+/** Whether `el` was drawn (no `hidden` class) each time it took the focus. The icon is handed the focus only once it is
+ *  drawn again (`flushSync`): in a browser a hidden element cannot take it, and happy-dom would let it. */
+function drawnAtFocus(el: HTMLElement): boolean[] {
+  const seen: boolean[] = [];
+  el.addEventListener("focus", () => seen.push(!el.classList.contains("hidden")));
+  return seen;
+}
 
 function widthIs(view: "phone" | "desk") {
   vi.spyOn(window, "matchMedia").mockImplementation(
@@ -476,6 +495,166 @@ describe("DiscoverNext — on a desk: the filter stands on its button, the order
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(trigger).toHaveFocus();
     expect(addressWrites()).toEqual([]);
+  });
+});
+
+describe("DiscoverNext — on a desk: the header as Claude desktop's (item 10)", () => {
+  beforeEach(() => widthIs("desk"));
+  const deskSearch = () => screen.getByRole("button", { name: "Search" });
+
+  it("the title from 768; the tabs as text, every one in the ink, the current one underlined, no line under the row", () => {
+    renderHub();
+    expect(screen.getByRole("heading", { level: 1, name: "Discover" })).toHaveClass(...DESK_TITLE.split(" "));
+    const list = screen.getByRole("tablist", { name: "Discover" });
+    expect(list).toHaveClass("md:gap-7", "md:border-b-0");
+    for (const t of within(list).getAllByRole("tab")) {
+      expect(t).toHaveClass("md:font-normal!", "md:text-foreground", "md:after:hidden", "md:aria-selected:before:opacity-100");
+    }
+  });
+
+  it("the field is not drawn until the tab line's Search opens it; then it has the focus and the icon steps aside", () => {
+    renderHub();
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveClass("h-7", "w-7", "max-md:hidden");
+    fireEvent.click(deskSearch());
+    expect(searchBox()).not.toHaveClass("md:hidden");
+    expect(field()).toHaveFocus();
+    expect(deskSearch()).toHaveClass("hidden");
+  });
+
+  it("a search in the address opens it from the start", () => {
+    renderHub({ href: "/feed?q=meal" });
+    expect(searchBox()).not.toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveClass("hidden");
+  });
+
+  it("Escape empties the field and closes it back into its icon, which takes the focus", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    const drawn = drawnAtFocus(deskSearch());
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(field()).toHaveValue("");
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveFocus();
+    // Drawn again before it took the focus (not hidden at that moment).
+    expect(drawn).toEqual([true]);
+  });
+
+  it("the cross does as Escape (as Library's): empties the field and closes it into its icon, which takes the focus", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    const drawn = drawnAtFocus(deskSearch());
+    fireEvent.click(within(searchBox()).getByRole("button", { name: "Clear search" }));
+    expect(field()).toHaveValue("");
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveFocus();
+    expect(drawn).toEqual([true]);
+  });
+
+  it("a press on the lens of an open field holding a query, the focus elsewhere, puts the focus in the input", () => {
+    renderHub({ href: "/feed?q=meal" });
+    expect(field()).not.toHaveFocus();
+    expect(press(searchBox().querySelector("svg")!)).toBe(true);
+    expect(field()).toHaveFocus();
+    expect(searchBox()).not.toHaveClass("md:hidden");
+  });
+
+  it("left empty, the field closes when the focus leaves; with words in it, it stays", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    act(() => field().blur());
+    expect(searchBox()).toHaveClass("md:hidden");
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    act(() => field().blur());
+    expect(searchBox()).not.toHaveClass("md:hidden");
+  });
+
+  it("left with words, then emptied from outside (a navigation), the field closes: open is a query or the focus", () => {
+    renderHub({ href: "/feed?q=meal" });
+    act(() => field().focus());
+    act(() => field().blur());
+    expect(searchBox()).not.toHaveClass("md:hidden");
+    navigate("/feed");
+    expect(field()).toHaveValue("");
+    expect(field()).not.toHaveFocus();
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).not.toHaveClass("hidden");
+  });
+
+  it("the count line's Clear opens the field to hand it the focus (a field not drawn cannot take it)", () => {
+    renderHub({ href: "/feed?niche=food" });
+    expect(searchBox()).toHaveClass("md:hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(field()).toHaveFocus();
+    expect(searchBox()).not.toHaveClass("md:hidden");
+  });
+
+  it("the tools on the tab line after the search: Filter a 28 icon, the order a quiet 28 text button", () => {
+    renderHub();
+    const row = tools().parentElement!;
+    expect(row).toHaveClass("md:ml-auto", "md:flex");
+    // 2 higher than the line's centre, onto the tabs' words (their underline room under them).
+    expect(row).toHaveClass(DESK_ON_TABS);
+    expect(row.contains(deskSearch())).toBe(true);
+    expect(within(tools()).getByRole("button", { name: "Filter" })).toHaveClass("h-7", "w-7");
+    expect(within(tools()).getByRole("button", { name: "Most viewed" })).toHaveClass(...DESK_QUIET.split(" "));
+  });
+
+  it("a press on the open field's own lens or padding keeps it open, the focus in the input (fix wave F5)", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    expect(field()).toHaveFocus();
+    const lens = searchBox().querySelector("svg")!;
+    for (const part of [searchBox(), lens]) {
+      expect(press(part)).toBe(true);
+      expect(searchBox()).not.toHaveClass("md:hidden");
+      expect(field()).toHaveFocus();
+    }
+  });
+
+  it("a press on the input or on the cross is the browser's own (not prevented)", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    expect(fireEvent.mouseDown(field())).toBe(true);
+    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Clear search" }))).toBe(true);
+  });
+});
+
+describe("DiscoverNext — the phone keeps its field (item 10)", () => {
+  it("drawn always, the filter mark in it; no Search icon", () => {
+    renderHub();
+    expect(searchBox()).toHaveClass("flex");
+    expect(searchBox()).not.toHaveClass("hidden");
+    expect(within(searchBox()).getByRole("button", { name: "Filter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search" })).toHaveClass("max-md:hidden");
+  });
+
+  it("a press on its lens or padding is the browser's own, as before", () => {
+    renderHub();
+    expect(fireEvent.mouseDown(searchBox())).toBe(true);
+    expect(fireEvent.mouseDown(searchBox().querySelector("svg")!)).toBe(true);
+  });
+
+  it("a click on its lens focuses nothing, as before (only its padding does)", () => {
+    renderHub({ href: "/feed?q=meal" });
+    fireEvent.click(searchBox().querySelector("svg")!);
+    expect(field()).not.toHaveFocus();
+    fireEvent.click(searchBox());
+    expect(field()).toHaveFocus();
+  });
+
+  it("the cross clears and keeps the field, the focus in it (a desk's closes it)", () => {
+    renderHub();
+    typeInto("meal");
+    act(() => field().focus());
+    fireEvent.click(within(searchBox()).getByRole("button", { name: "Clear search" }));
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
+    expect(searchBox()).not.toHaveClass("hidden");
   });
 });
 

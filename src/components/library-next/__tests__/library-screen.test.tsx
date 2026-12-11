@@ -3,8 +3,8 @@
 /**
  * LibraryScreen — the new Library (spec 2026-11-23 §3, §5), rendered for real. Every value comes
  * in as a prop, so nothing is stubbed but the browser's width question (`matchMedia`): the search
- * hands the focus back to its button on a phone, where the field closes, and keeps it in the field
- * on a desk, where the field stays.
+ * hands the focus back to its button: the top bar's on a phone, the tab line's Search on a desk, where
+ * the field closes into it from 768 (item 10).
  */
 
 import { createPortal } from "react-dom";
@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 
+import { DESK_ON_TABS, DESK_PILL, DESK_TAB, DESK_TABS, DESK_TITLE } from "@/components/shell/desk-list";
 import { MenuButton } from "@/components/shell/menu-button";
 
 import { LibraryScreen, type ChatRowData, type LibraryScreenProps, type SavedRowData } from "../library-screen";
@@ -105,6 +106,33 @@ const renderLibrary = (over: Partial<LibraryScreenProps> = {}) => {
   const view = render(<LibraryScreen {...p} />);
   return { p, ...view };
 };
+
+/** The phone's Search: the top bar's round button. From 768 the tab line has a "Search" of its own (`deskSearch`):
+ *  both are in the DOM (each hidden at the other width), so a query for one is scoped. */
+const phoneSearch = () => within(document.querySelector<HTMLElement>("[data-place-bar]")!).getByRole("button", { name: "Search" });
+/** The tab line's end from 768: the Search icon, then New chat. */
+const deskActions = () => document.querySelector<HTMLElement>('[data-part="desk-actions"]')!;
+const deskSearch = () => within(deskActions()).getByRole("button", { name: "Search" });
+
+/** Whether `el` was drawn (none of `hidden` / `invisible`) each time it took the focus. A closing field hands the focus
+ *  to its button or icon only once that is drawn again (`flushSync`): in a browser a hidden element cannot take it, and
+ *  happy-dom would let it. */
+function drawnAtFocus(el: HTMLElement): boolean[] {
+  const seen: boolean[] = [];
+  el.addEventListener("focus", () => seen.push(!el.classList.contains("hidden") && !el.classList.contains("invisible")));
+  return seen;
+}
+
+/** A press as a browser makes it: the mousedown, whose default (when not prevented) takes the focus off the input to
+ *  the page (a part that cannot take the focus), then the click. happy-dom has no such default: it is done here.
+ *  True when the press kept the focus where it was (its mousedown's default was prevented). */
+function press(el: Element) {
+  const kept = !fireEvent.mouseDown(el);
+  if (!kept) act(() => (document.activeElement as HTMLElement | null)?.blur());
+  fireEvent.mouseUp(el);
+  fireEvent.click(el);
+  return kept;
+}
 
 describe("LibraryScreen — the header", () => {
   it('"Library" is the page\'s only h1', () => {
@@ -261,7 +289,7 @@ describe("LibraryScreen — the drawer's opener", () => {
   // As a container passes it; given a face, since a screen test has no shell.
   const OPENER = <MenuButton variant="lines" />;
   const slot = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="opener"]');
-  const searchButton = () => screen.getByRole("button", { name: "Search" });
+  const searchButton = phoneSearch;
   const field = () => screen.getByRole("textbox", { name: "Search" });
 
   it("the opener is the top bar's first part, the place's name after it, Search last (owner 2026-12-10)", () => {
@@ -294,14 +322,15 @@ describe("LibraryScreen — the drawer's opener", () => {
 });
 
 describe("LibraryScreen — search on a phone", () => {
-  const searchButton = () => screen.getByRole("button", { name: "Search" });
+  const searchButton = phoneSearch;
   const field = () => screen.getByRole("textbox", { name: "Search" });
 
-  it("closed: a round button in the top bar; the field is hidden on the phone and shown on a desk", () => {
+  it("closed: a round button in the top bar; the field is not drawn, at any width (from 768 the tab line's Search opens it)", () => {
     renderLibrary();
     expect(searchButton().closest("[data-place-bar]")).toHaveClass("md:hidden");
     expect(searchButton()).not.toHaveClass("invisible");
-    expect(field().closest("[data-part='search']")).toHaveClass("hidden", "md:flex");
+    expect(field().closest("[data-part='search']")).toHaveClass("hidden");
+    expect(field().closest("[data-part='search']")).not.toHaveClass("md:flex");
   });
 
   it("the button opens the field and puts the focus in it", () => {
@@ -323,18 +352,23 @@ describe("LibraryScreen — search on a phone", () => {
 
   it("Escape clears the query, closes the field and hands the focus back to the button", () => {
     const { p } = renderLibrary({ query: "morning" });
+    const drawn = drawnAtFocus(searchButton());
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(p.onQuery).toHaveBeenCalledWith("");
     expect(searchButton()).toHaveFocus();
     expect(field().closest("[data-part='search']")).toHaveClass("hidden");
+    // Seen again before it took the focus (not invisible at that moment).
+    expect(drawn).toEqual([true]);
   });
 
   it("the cross does the same", () => {
     const { p } = renderLibrary();
     fireEvent.click(searchButton());
+    const drawn = drawnAtFocus(searchButton());
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(p.onQuery).toHaveBeenCalledWith("");
     expect(searchButton()).toHaveFocus();
+    expect(drawn).toEqual([true]);
   });
 
   it("opens already open when a query is kept", () => {
@@ -353,7 +387,7 @@ describe("LibraryScreen — the phone's field follows the query (fix round 1)", 
     expect(wrap()).toHaveClass("hidden");
     rerender(<LibraryScreen {...p} query="gym" />);
     expect(wrap()).not.toHaveClass("hidden");
-    expect(screen.getByRole("button", { name: "Search" })).toHaveClass("invisible");
+    expect(phoneSearch()).toHaveClass("invisible");
   });
 
   it("a query emptied from outside closes the field, while the focus is elsewhere", () => {
@@ -361,7 +395,7 @@ describe("LibraryScreen — the phone's field follows the query (fix round 1)", 
     expect(wrap()).not.toHaveClass("hidden");
     rerender(<LibraryScreen {...p} query="" />);
     expect(wrap()).toHaveClass("hidden");
-    expect(screen.getByRole("button", { name: "Search" })).not.toHaveClass("invisible");
+    expect(phoneSearch()).not.toHaveClass("invisible");
   });
 
   it("a query emptied while the field has the focus (the last letter deleted) keeps it open", () => {
@@ -523,7 +557,7 @@ describe("LibraryScreen — the focus is never dropped on the page (fix round 1)
   it("the focus moved out of the list and then to the page: the row leaving does not pull it back", () => {
     const { p, rerender } = renderLibrary({ filter: "saved", saved: withState("a", "removed") });
     undoOf("Hook a").focus();
-    const search = screen.getByRole("button", { name: "Search" });
+    const search = phoneSearch();
     search.focus();
     search.blur();
     expect(document.activeElement).toBe(document.body);
@@ -543,22 +577,149 @@ describe("LibraryScreen — the focus is never dropped on the page (fix round 1)
 
   it("a row changing elsewhere does not take the focus from where the creator is", () => {
     const { p, rerender } = renderLibrary({ filter: "saved", saved: withState("a", "removed") });
-    const field = screen.getByRole("button", { name: "Search" });
+    const field = phoneSearch();
     field.focus();
     rerender(<LibraryScreen {...p} filter="saved" saved={SAVED3.filter((s) => s.id !== "a")} />);
     expect(field).toHaveFocus();
   });
 });
 
-describe("LibraryScreen — search on a desk", () => {
-  it("Escape clears the query and the focus stays in the field (it does not close there)", () => {
-    widthIs("desk");
+describe("LibraryScreen — the desk's header, Claude desktop's Recents (item 10)", () => {
+  beforeEach(() => widthIs("desk"));
+  const field = () => screen.getByRole("textbox", { name: "Search" });
+  const wrap = () => field().closest<HTMLElement>("[data-part='search']")!;
+
+  it("the title from 768: 24 regular, its tracking beating the inline one; its capitals at 63", () => {
+    renderLibrary();
+    const h1 = screen.getByRole("heading", { level: 1, name: "Library" });
+    expect(h1).toHaveClass(...DESK_TITLE.split(" "));
+    expect(h1.closest("header")).toHaveClass("md:pt-[57px]", "md:pb-[5px]");
+  });
+
+  it("the chips are text tabs from 768 and still toggles that filter: no fill or box, the pressed one underlined", () => {
+    const { p } = renderLibrary({ filter: "drafts" });
+    const group = screen.getByRole("group", { name: "Filter" });
+    expect(group).toHaveClass(...DESK_TABS.split(" "), "md:order-first", "md:mr-auto");
+    const chips = within(group).getAllByRole("button");
+    for (const chip of chips) expect(chip).toHaveClass(...DESK_TAB.split(" "));
+    expect(chips.map((c) => c.getAttribute("aria-pressed"))).toEqual(["false", "true", "false", "false", "false"]);
+    fireEvent.click(chips[2]!);
+    expect(p.onFilter).toHaveBeenCalledWith("simulated");
+  });
+
+  it("the field is not drawn until the tab line's Search opens it, in the icon's place, with the focus", () => {
+    renderLibrary();
+    expect(wrap()).toHaveClass("hidden");
+    expect(deskSearch()).toHaveClass("h-7", "w-7");
+    fireEvent.click(deskSearch());
+    expect(wrap()).not.toHaveClass("hidden");
+    expect(wrap()).toHaveClass("flex", "md:w-[320px]");
+    expect(field()).toHaveFocus();
+    expect(deskSearch()).toHaveClass("hidden");
+    // On the tab line: the field and the line's end share its box (the tabs are put first by `order`).
+    expect(wrap().parentElement).toBe(deskActions().parentElement);
+  });
+
+  it("a query in the address shows the field from the start, the icon aside", () => {
+    renderLibrary({ query: "gym" });
+    expect(wrap()).not.toHaveClass("hidden");
+    expect(field()).toHaveValue("gym");
+    expect(deskSearch()).toHaveClass("hidden");
+  });
+
+  it("Escape clears the query, closes the field and hands the focus to the tab line's Search", () => {
     const { p } = renderLibrary({ query: "morning" });
-    const field = screen.getByRole("textbox", { name: "Search" });
-    act(() => field.focus());
-    fireEvent.keyDown(field, { key: "Escape" });
+    act(() => field().focus());
+    const drawn = drawnAtFocus(deskSearch());
+    fireEvent.keyDown(field(), { key: "Escape" });
     expect(p.onQuery).toHaveBeenCalledWith("");
-    expect(field).toHaveFocus();
+    expect(wrap()).toHaveClass("hidden");
+    expect(deskSearch()).toHaveFocus();
+    // Drawn again before it took the focus (not hidden at that moment).
+    expect(drawn).toEqual([true]);
+  });
+
+  it("the cross does the same", () => {
+    const { p } = renderLibrary({ query: "morning" });
+    const drawn = drawnAtFocus(deskSearch());
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(p.onQuery).toHaveBeenCalledWith("");
+    expect(deskSearch()).toHaveFocus();
+    expect(drawn).toEqual([true]);
+  });
+
+  it("a press on the lens of an open field holding a query, the focus elsewhere, puts the focus in the input", () => {
+    renderLibrary({ query: "gym" });
+    expect(field()).not.toHaveFocus();
+    expect(press(wrap().querySelector("svg")!)).toBe(true);
+    expect(field()).toHaveFocus();
+    expect(wrap()).not.toHaveClass("hidden");
+  });
+
+  it("a phone's field: a click on its lens focuses nothing, as before (only its padding does)", () => {
+    widthIs("phone");
+    renderLibrary({ query: "gym" });
+    fireEvent.click(wrap().querySelector("svg")!);
+    expect(field()).not.toHaveFocus();
+    fireEvent.click(wrap());
+    expect(field()).toHaveFocus();
+  });
+
+  it("left empty, the field closes back into its icon when the focus leaves; with words in it, it stays", () => {
+    const { p, rerender } = renderLibrary();
+    fireEvent.click(deskSearch());
+    act(() => field().blur());
+    expect(wrap()).toHaveClass("hidden");
+    rerender(<LibraryScreen {...p} query="gym" />);
+    act(() => field().focus());
+    act(() => field().blur());
+    expect(wrap()).not.toHaveClass("hidden");
+  });
+
+  it("a phone's field does not close on leaving it (as before)", () => {
+    widthIs("phone");
+    renderLibrary();
+    fireEvent.click(phoneSearch());
+    act(() => field().blur());
+    expect(wrap()).not.toHaveClass("hidden");
+  });
+
+  it("New chat ends the tab line: the page's one white pill, a desk's only, after the Search icon", () => {
+    const { p } = renderLibrary();
+    expect(deskActions()).toHaveClass("hidden", "md:flex");
+    // 2 higher than the line's centre, onto the tabs' words (their underline room under them).
+    expect(deskActions()).toHaveClass(DESK_ON_TABS);
+    const pill = within(deskActions()).getByRole("button", { name: "New chat" });
+    expect(pill).toHaveClass(...DESK_PILL.split(" "));
+    expect(deskSearch().compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(pill);
+    expect(p.onNewChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("a press on the open field's own lens or padding keeps it open, the focus in the input (fix wave F5)", () => {
+    renderLibrary();
+    fireEvent.click(deskSearch());
+    expect(field()).toHaveFocus();
+    const lens = wrap().querySelector("svg")!;
+    for (const part of [wrap(), lens]) {
+      expect(press(part)).toBe(true);
+      expect(wrap()).not.toHaveClass("hidden");
+      expect(field()).toHaveFocus();
+    }
+  });
+
+  it("a press on the input or on the cross is the browser's own (not prevented)", () => {
+    renderLibrary({ query: "gym" });
+    expect(fireEvent.mouseDown(field())).toBe(true);
+    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Clear search" }))).toBe(true);
+  });
+
+  it("a phone's field: a press on its lens or padding is the browser's own, as before", () => {
+    widthIs("phone");
+    renderLibrary();
+    fireEvent.click(phoneSearch());
+    expect(fireEvent.mouseDown(wrap())).toBe(true);
+    expect(fireEvent.mouseDown(wrap().querySelector("svg")!)).toBe(true);
   });
 
   it("the cross shows on a desk only while there is a query", () => {
@@ -651,6 +812,26 @@ describe("LibraryScreen — the list", () => {
     const { container } = renderLibrary({ hasMore: true });
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("LibraryScreen — the rows on the ground from 768 (Claude desktop's Recents, item 10)", () => {
+  it("the list's box loses its card from md: no fill, corners, rim or side room; the hairlines between rows stay", () => {
+    const { container } = renderLibrary();
+    const card = container.querySelector('[data-part="table-head"]')!.parentElement!;
+    expect(card).toHaveClass("@container", "md:bg-transparent", "md:rounded-none", "md:shadow-none", "md:px-0");
+    expect(card).not.toHaveClass("md:px-6");
+    // The phone's flat list as before (`LIST_FLAT`).
+    expect(card).toHaveClass("max-md:bg-transparent", "max-md:rounded-none", "max-md:px-0", "max-md:shadow-none");
+    expect(screen.getByRole("list", { name: "Chats" })).toHaveClass("divide-y", "divide-border");
+  });
+
+  it("the saved pieces and the loading rows stand on the same ground", () => {
+    renderLibrary({ filter: "saved" });
+    expect(screen.getByRole("list", { name: "Saved" }).parentElement).toHaveClass("md:bg-transparent", "md:px-0");
+    cleanup();
+    const { container } = renderLibrary({ state: "loading", chats: [] });
+    expect(container.querySelector('[aria-busy="true"]')!.parentElement).toHaveClass("md:bg-transparent", "md:px-0");
   });
 });
 
@@ -754,8 +935,9 @@ describe("LibraryScreen — the states", () => {
 
   it("no chats at all: Nothing here yet, and New chat", () => {
     const { p } = renderLibrary({ chats: [] });
-    expect(screen.getByText("Nothing here yet.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("Nothing here yet.");
+    fireEvent.click(within(notice).getByRole("button", { name: "New chat" }));
     expect(p.onNewChat).toHaveBeenCalledTimes(1);
   });
 
@@ -766,7 +948,7 @@ describe("LibraryScreen — the states", () => {
   ] as const)("%s with nothing: %s", (filter, line) => {
     renderLibrary({ filter, chats: [] });
     expect(screen.getByText(line)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+    expect(within(screen.getByRole("status")).queryByRole("button", { name: "New chat" })).toBeNull();
   });
 
   it("saved with nothing: how to save something", () => {
@@ -885,7 +1067,7 @@ describe("LibraryScreen — a chat row that leaves hands the focus on (Task 6)",
 
   it("a row leaving elsewhere does not take the focus from where the creator is", () => {
     const { p, rerender } = renderLibrary({ renderRowMenu: menu });
-    const search = screen.getByRole("button", { name: "Search" });
+    const search = phoneSearch();
     search.focus();
     rerender(<LibraryScreen {...p} chats={CHATS.slice(1)} />);
     expect(search).toHaveFocus();
@@ -895,7 +1077,7 @@ describe("LibraryScreen — a chat row that leaves hands the focus on (Task 6)",
   it("the focus moved out of the list and then to the page: the row leaving does not pull it back", () => {
     const { p, rerender } = renderLibrary({ renderRowMenu: menu });
     moreOf("Hook formats, the $400 test").focus();
-    const search = screen.getByRole("button", { name: "Search" });
+    const search = phoneSearch();
     search.focus();
     search.blur();
     expect(document.activeElement).toBe(document.body);
@@ -945,7 +1127,7 @@ describe("LibraryScreen — order", () => {
   it("reads the top bar's Search, the heading, chips, then the rows (row, its gauge, its More)", () => {
     renderLibrary({ renderRowMenu: (chat) => <button type="button">{`More: ${chat.title}`}</button> });
     const order = [
-      screen.getByRole("button", { name: "Search" }),
+      phoneSearch(),
       screen.getByRole("heading", { level: 1 }),
       screen.getByRole("group", { name: "Filter" }),
       screen.getByRole("button", { name: "Hook formats, the $400 test" }),

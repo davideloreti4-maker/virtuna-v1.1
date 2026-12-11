@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { MenuButton } from "@/components/shell/menu-button";
-import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
 import { shelvesOf } from "@/lib/discover-next/collections";
 import {
   DEFAULT_DISCOVER_VIEW,
@@ -31,7 +31,7 @@ import { GUIDE_PARAM } from "@/lib/guide/guide-steps";
 
 import { CollectionsPanel } from "./collections-panel";
 import { FilterIcon } from "./discover-icons";
-import { DiscoverScreen } from "./discover-screen";
+import { DiscoverScreen, type DiscoverFieldHandle } from "./discover-screen";
 import { FilterPanel, type FilterChoice } from "./filter-panel";
 import { OrderMenu } from "./order-menu";
 import { PullOffer } from "./pull-offer";
@@ -156,7 +156,7 @@ export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverN
 
   const [filterOpen, setFilterOpen] = useState(false);
   const filterOpener = useRef<HTMLElement | null>(null);
-  const fieldRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<DiscoverFieldHandle>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   /** Writes `next` to the address (see `writeAddress`); nothing when it is the address already. */
@@ -288,10 +288,10 @@ export function DiscoverNext({ hub, watchlist, failures, guideWords }: DiscoverN
         open={filterOpen}
         onOpenChange={setFilterOpen}
         anchor={
-          <Chip onClick={(e) => openFilter(e.currentTarget)} className="gap-[7px]">
-            <FilterIcon size={17} aria-hidden />
-            {DISCOVER_STRINGS.hub.filter}
-          </Chip>
+          // Claude desktop's title-line icon (item 10): 28, quiet; the same menu stands on it.
+          <IconButton surface="quiet" size="sm" aria-label={DISCOVER_STRINGS.hub.filter} onClick={(e) => openFilter(e.currentTarget)}>
+            <FilterIcon aria-hidden />
+          </IconButton>
         }
         niches={niches}
         applied={applied}

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { DESK_TAB, DESK_TABS } from "@/components/shell/desk-list";
 import { DISCOVER_TABS, type DiscoverTab } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,8 @@ import { cn } from "@/lib/utils";
  * - Every tab is drawn at the same weight, so selecting one never moves the others.
  * - On a phone the hairline runs from screen edge to screen edge, and should a font make the row wider
  *   than the screen, it scrolls sideways rather than wrap.
+ * - From 768 they are Claude desktop's text tabs (`DESK_TAB`): every tab in the ink and regular, no hairline
+ *   under the row, the current one marked by a 1.5 line under its word.
  */
 
 export interface DiscoverTabsProps {
@@ -56,6 +59,7 @@ export function DiscoverTabs({ tab, onTab, panelId, idBase }: DiscoverTabsProps)
       className={cn(
         "-mx-4 flex gap-6 overflow-x-auto border-b border-border px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:border-b-0",
         "md:mx-0 md:overflow-visible md:px-0",
+        DESK_TABS,
       )}
     >
       {DISCOVER_TABS.map((id) => {
@@ -77,6 +81,10 @@ export function DiscoverTabs({ tab, onTab, panelId, idBase }: DiscoverTabsProps)
               // 2 of it (the tab list scrolls sideways, so anything below its box is cut off).
               "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-foreground after:transition-opacity after:duration-150 max-md:after:bottom-0",
               selected ? "text-foreground after:opacity-100" : "text-foreground-secondary after:opacity-0 hover:text-foreground",
+              // From 768 Claude desktop's text tab (item 10): every tab in the ink, regular; the current one's 1.5 line under
+              // the word is `DESK_TAB`'s ::before, so the 2 line above (on the row's hairline) steps aside there.
+              DESK_TAB,
+              "md:after:hidden",
             )}
           >
             {DISCOVER_STRINGS.tabs[id]}

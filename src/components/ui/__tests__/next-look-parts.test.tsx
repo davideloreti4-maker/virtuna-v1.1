@@ -72,6 +72,27 @@ describe('IconButton', () => {
     expect(button.classList).toContain('disabled:opacity-40');
     expect(button.classList).toContain('disabled:shadow-none');
   });
+
+  it('comes in 28 for a desk\'s tab line (item 10): the icon at 20 in the ink even when quiet, the 44 touch area kept, no size attribute', () => {
+    render(<IconButton aria-label="Search" surface="quiet" size="sm"><svg aria-hidden /></IconButton>);
+    const button = screen.getByRole('button', { name: 'Search' });
+    const cls = button.className.split(/\s+/);
+    expect(cls).toEqual(expect.arrayContaining(['h-7', 'w-7', '[&_svg]:size-5', 'text-foreground', 'tap-44', 'rounded-lg']));
+    expect(cls).not.toContain('h-[38px]');
+    expect(cls).not.toContain('w-[38px]');
+    expect(cls).not.toContain('[&_svg]:size-[18px]');
+    // Claude desktop's tab line is all ink: the quiet grey gives way, its hover fill stays.
+    expect(cls).not.toContain('text-foreground-secondary');
+    expect(cls).toContain('hover:bg-hover');
+    expect(button).not.toHaveAttribute('size');
+  });
+
+  it('is 38 with an 18 icon unless asked smaller', () => {
+    render(<IconButton aria-label="Back"><svg aria-hidden /></IconButton>);
+    const cls = screen.getByRole('button', { name: 'Back' }).className.split(/\s+/);
+    expect(cls).toEqual(expect.arrayContaining(['h-[38px]', 'w-[38px]', '[&_svg]:size-[18px]']));
+    expect(cls).not.toContain('h-7');
+  });
 });
 
 describe('Button: the two additions', () => {

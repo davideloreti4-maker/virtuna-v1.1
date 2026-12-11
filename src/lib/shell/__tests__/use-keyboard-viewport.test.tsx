@@ -134,12 +134,14 @@ describe("useKeyboardViewport: the frame takes the part above the phone's keyboa
 // pan only when its slide ends, so the page slid out of the screen and back. A tap on a docked field is
 // therefore turned into a focus that does not scroll (Safari then does not pan at all).
 
-function DockHarness() {
+/** The dock's place: the phone's docks are sticky (the composer's, Home's) or absolute (Home's on a phone); from md
+ *  Home's is in the page's flow (`static`, item 10). Set inline: happy-dom computes no default `position`. */
+function DockHarness({ position = "sticky" }: { position?: "sticky" | "absolute" | "static" }) {
   useKeyboardViewport();
   return (
     <>
       <input aria-label="Search" />
-      <div data-keyboard-dock="">
+      <div data-keyboard-dock="" style={{ position }}>
         <textarea aria-label="Message" defaultValue="draft" />
       </div>
     </>
@@ -328,6 +330,63 @@ describe("useKeyboardViewport: the field rises with the keyboard, not after Safa
     act(() => getByRole("textbox", { name: "Search" }).focus());
     await twoFrames();
     expect(root()).not.toHaveClass("kb-open");
+  });
+});
+
+// ─── Item 10 (Home from md, Claude desktop's new chat): Home's dock is in the page's flow, mid-page ─────────────────
+// On an iPad (iOS's touch and keyboard at a desk's width) the dock's field is a field like any other: Safari pans for
+// it, and the dock must not rise by the keyboard's height over the greeting.
+
+/** iPadOS's Safari: it says it is a Mac, with a touch screen. */
+function asIPad() {
+  Object.defineProperty(navigator, "userAgent", {
+    value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15",
+    configurable: true,
+  });
+  Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+  Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+}
+
+describe("useKeyboardViewport: a dock in the page's flow is no dock (Home from md on an iPad, item 10)", () => {
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => {
+    for (const key of ["userAgent", "platform", "maxTouchPoints"]) delete (navigator as unknown as Record<string, unknown>)[key];
+    if (userAgent) Object.defineProperty(Navigator.prototype, "userAgent", userAgent);
+    window.localStorage.clear();
+    root().style.removeProperty("--kb-inset");
+    vi.restoreAllMocks();
+  });
+
+  it("a static dock: its tap is the browser's own, its focus raises nothing, and with Safari's keyboard up it rises by 0", async () => {
+    asIPad();
+    const focus = vi.spyOn(HTMLTextAreaElement.prototype, "focus");
+    const { getByRole } = render(<DockHarness position="static" />);
+    const field = getByRole("textbox", { name: "Message" });
+    // Not intercepted: Safari focuses it and pans for it.
+    expect(tap(field).defaultPrevented).toBe(false);
+    expect(focus).not.toHaveBeenCalled();
+    act(() => field.focus());
+    await twoFrames();
+    expect(root()).not.toHaveClass("kb-open");
+    // Safari's keyboard is up: the page is marked as for any field (the band follows a pan), the dock not raised.
+    await keyboard(500, 0);
+    expect(root()).toHaveClass("kb-open");
+    expect(root().style.getPropertyValue("--kb-inset")).toBe("0px");
+  });
+
+  it.each(["sticky", "absolute"] as const)("a %s dock still is one: its tap focuses where it is, its focus raises it", async (position) => {
+    asIPad();
+    const focus = vi.spyOn(HTMLTextAreaElement.prototype, "focus");
+    const { getByRole } = render(<DockHarness position={position} />);
+    const field = getByRole("textbox", { name: "Message" });
+    expect(tap(field).defaultPrevented).toBe(true);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(field);
+    await twoFrames();
+    expect(root()).toHaveClass("kb-open");
+    expect(root().style.getPropertyValue("--kb-inset")).toBe("397px");
+    await keyboard(500, 0);
+    expect(root().style.getPropertyValue("--kb-inset")).toBe("344px");
   });
 });
 

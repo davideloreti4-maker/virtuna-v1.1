@@ -76,11 +76,23 @@ function scrollerTakes(target: EventTarget | null, axis: "x" | "y", delta: numbe
   return false;
 }
 
+/**
+ * The dock a field sits in, as the keyboard meets it: "docked" (sticky, absolute or fixed at the screen's foot: it rises
+ * with the keyboard and its field takes the focus where it is), "flow" (a dock in the page's flow, `position: static`:
+ * Home's from md, item 10, mid-page; on an iPad it is no dock: Safari pans for its field as for any, and it never
+ * rises), or null (no dock).
+ */
+function dockOf(el: Element | null): "docked" | "flow" | null {
+  const dock = el?.closest(`[${KEYBOARD_DOCK}]`);
+  if (!dock) return null;
+  return getComputedStyle(dock).position === "static" ? "flow" : "docked";
+}
+
 /** The docked text field a touch began on, if it is one that is not in focus yet and takes typing. */
 function dockedField(target: EventTarget | null): HTMLTextAreaElement | HTMLInputElement | null {
   if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement)) return null;
   if (!typingInto(target) || target.disabled || target.readOnly) return null;
-  if (!target.closest(`[${KEYBOARD_DOCK}]`) || document.activeElement === target) return null;
+  if (dockOf(target) !== "docked" || document.activeElement === target) return null;
   return target;
 }
 
@@ -154,7 +166,9 @@ export function useKeyboardViewport(): void {
         root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
         // The page's foot under the keyboard and Safari's bars (none of it when Safari panned the page).
         const inset = Math.max(0, Math.round(layout - vv.height - vv.offsetTop));
-        root.style.setProperty("--kb-inset", `${inset}px`);
+        // A field in a dock in the page's flow (Home's from md, mid-page on an iPad): Safari panned for it as for any
+        // field, and its dock must not rise over the page (`[data-keyboard-dock]` rises by this, globals.css).
+        root.style.setProperty("--kb-inset", `${dockOf(document.activeElement) === "flow" ? 0 : inset}px`);
         root.classList.add("kb-open");
         if (vv.offsetTop === 0) rememberInset(inset);
         return;
@@ -197,7 +211,7 @@ export function useKeyboardViewport(): void {
         !root.classList.contains("kb-open") &&
         target instanceof Element &&
         typingInto(target) &&
-        target.closest(`[${KEYBOARD_DOCK}]`) &&
+        dockOf(target) === "docked" &&
         layout - vv.height <= KEYBOARD_MIN
       ) {
         guessed = true;
