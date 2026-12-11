@@ -73,14 +73,17 @@ describe('IconButton', () => {
     expect(button.classList).toContain('disabled:shadow-none');
   });
 
-  it('comes in 28 for a desk\'s tab line (item 10): the icon at 16, the 44 touch area kept, no size attribute', () => {
+  it('comes in 28 for a desk\'s tab line (item 10): the icon at 20 in the ink even when quiet, the 44 touch area kept, no size attribute', () => {
     render(<IconButton aria-label="Search" surface="quiet" size="sm"><svg aria-hidden /></IconButton>);
     const button = screen.getByRole('button', { name: 'Search' });
     const cls = button.className.split(/\s+/);
-    expect(cls).toEqual(expect.arrayContaining(['h-7', 'w-7', '[&_svg]:size-4', 'tap-44', 'rounded-lg']));
+    expect(cls).toEqual(expect.arrayContaining(['h-7', 'w-7', '[&_svg]:size-5', 'text-foreground', 'tap-44', 'rounded-lg']));
     expect(cls).not.toContain('h-[38px]');
     expect(cls).not.toContain('w-[38px]');
     expect(cls).not.toContain('[&_svg]:size-[18px]');
+    // Claude desktop's tab line is all ink: the quiet grey gives way, its hover fill stays.
+    expect(cls).not.toContain('text-foreground-secondary');
+    expect(cls).toContain('hover:bg-hover');
     expect(button).not.toHaveAttribute('size');
   });
 

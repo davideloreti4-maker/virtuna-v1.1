@@ -144,14 +144,17 @@ describe("OverviewScreen from md: Claude desktop's Projects (item 10)", () => {
     show([A.own(), leo], null);
     const header = document.querySelector("header")!;
     expect(within(header).getByRole("heading", { level: 1, name: "Audience" })).toHaveClass(...DESK_TITLE.split(" "));
-    // Its capitals at 63, the first card's top at 140 (the title's line ends at 88).
-    expect(header).toHaveClass("md:pt-14", "md:pb-[52px]");
+    // Its capitals at 63, the first card's top at 140 (the title's line ends at 89); the page's foot wins over DESK_HEAD's.
+    expect(header).toHaveClass("md:pt-[57px]", "md:pb-[51px]");
+    expect(header).not.toHaveClass("md:pb-[5px]");
     const compare = within(header).getByRole("link", { name: "Compare" });
     expect(compare).toHaveClass(...DESK_PILL_QUIET.split(" "));
     expect(compare).toHaveAttribute("href", "/audience/compare");
     const add = within(header).getByRole("link", { name: "New audience" });
     expect(add).toHaveClass(...DESK_PILL.split(" "), "max-md:hidden");
     expect(compare.parentElement).toHaveClass("md:ml-auto", "md:flex", "max-md:hidden");
+    // The pills stay at y 58 to 86 (Claude's) while the title's line starts 1 lower: 1 above its centre.
+    expect(compare.parentElement).toHaveClass("md:mb-0.5");
   });
 
   it("cards from md: 12 corners, no rim, a tint under the pointer; the phone's card as before", () => {

@@ -4,7 +4,7 @@ import * as React from "react";
 import { flushSync } from "react-dom";
 
 import { SearchIcon } from "@/components/library-next/library-icons";
-import { DESK_ACTIONS, DESK_HEAD, DESK_LINE, DESK_TITLE } from "@/components/shell/desk-list";
+import { DESK_ACTIONS, DESK_HEAD, DESK_LINE, DESK_ON_TABS, DESK_TITLE } from "@/components/shell/desk-list";
 import { PlaceBar } from "@/components/shell/place-bar";
 import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
@@ -41,8 +41,9 @@ import { VideosOutline } from "./videos-panel";
  *   - From 768 (Claude desktop's) it is open while it holds a query or has the focus, and otherwise closed
  *     into the tab line's Search icon. The icon, a query, or a container's focus (`DiscoverFieldHandle`)
  *     opens it in its place. Escape empties and closes it, the focus back on the icon. The focus leaving
- *     an empty field closes it, and so does a query emptied from outside once the focus has gone. There
- *     Filter is a 28 icon beside the order (one place for the menu to stand).
+ *     an empty field closes it, and so does a query emptied from outside once the focus has gone; a press on
+ *     the field's own lens or padding keeps it. There Filter is a 28 icon beside the order (one place for the
+ *     menu to stand).
  * - Loading: the same frame, and the grid's outline (busy, no count).
  * - On a phone, once the header has scrolled away (the field's row is its last part), a run of
  *   scrolling up brings the place's bar (`PlaceBar`: the opener, "Discover" back to the top, Search,
@@ -147,7 +148,8 @@ export function DiscoverScreen({
             <DiscoverTabs tab={tab} onTab={onTab} panelId={panelId} idBase={idBase} />
           </div>
 
-          <div ref={fieldRow} className={cn("mt-3 flex items-center gap-3 md:mt-0 md:min-w-0", DESK_ACTIONS)}>
+          {/* From 768 on the tab line's end, 2 higher (`DESK_ON_TABS`): on the tabs' words, Claude's. */}
+          <div ref={fieldRow} className={cn("mt-3 flex items-center gap-3 md:mt-0 md:min-w-0", DESK_ACTIONS, DESK_ON_TABS)}>
             {/* From 768: the field closed into this icon; it opens the field in its place with the focus. */}
             <IconButton
               ref={searchButton}
@@ -171,6 +173,15 @@ export function DiscoverScreen({
               )}
               onClick={(e) => {
                 if (e.target === e.currentTarget) input.current?.focus();
+              }}
+              onMouseDown={(e) => {
+                // From 768 a press on the field's own lens or padding keeps the focus in the input: else the input
+                // blurs to the page before the click lands, and an empty field closes on that blur. The input and
+                // the buttons press as usual. A phone's field does as before.
+                if (!wide) return;
+                const target = e.target as Element;
+                if (target === input.current || target.closest("button")) return;
+                e.preventDefault();
               }}
               onFocus={() => setSearching(true)}
               onBlur={(e) => {

@@ -15,6 +15,7 @@ describe("desk-list: Claude desktop's list frame (item 10)", () => {
       DESK_TABS: DESK.DESK_TABS,
       DESK_TAB: DESK.DESK_TAB,
       DESK_ACTIONS: DESK.DESK_ACTIONS,
+      DESK_ON_TABS: DESK.DESK_ON_TABS,
     };
     for (const [name, value] of Object.entries(shared)) {
       expect(classes(value).filter((c) => !c.startsWith("md:") && c !== "max-md:contents"), name).toEqual([]);
@@ -40,5 +41,17 @@ describe("desk-list: Claude desktop's list frame (item 10)", () => {
     expect(classes(DESK.DESK_PILL)).toEqual(expect.arrayContaining(["bg-action", "text-action-foreground", "px-2.5"]));
     expect(classes(DESK.DESK_PILL_QUIET)).toEqual(expect.arrayContaining(["bg-active", "text-foreground", "px-2.5"]));
     expect(classes(DESK.DESK_QUIET)).not.toContain("bg-active");
+  });
+
+  it("the quiet button's words are the ink, as the rest of the tab line; it takes a fill only hovered or open", () => {
+    const quiet = classes(DESK.DESK_QUIET);
+    expect(quiet).toEqual(expect.arrayContaining(["text-foreground", "hover:bg-hover", "data-[state=open]:bg-hover"]));
+    expect(quiet).not.toContain("text-foreground-secondary");
+    expect(quiet.some((c) => c.startsWith("bg-"))).toBe(false);
+  });
+
+  it("the actions on a tab line rise 2 by a 4 margin under them (the tabs' underline room); the title line's do not", () => {
+    expect(classes(DESK.DESK_ON_TABS)).toEqual(["md:mb-1"]);
+    expect(classes(DESK.DESK_ACTIONS).some((c) => c.includes("mb-"))).toBe(false);
   });
 });

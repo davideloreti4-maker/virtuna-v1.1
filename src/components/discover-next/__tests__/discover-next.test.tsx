@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { DESK_QUIET, DESK_TITLE } from "@/components/shell/desk-list";
+import { DESK_ON_TABS, DESK_QUIET, DESK_TITLE } from "@/components/shell/desk-list";
 import { DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
 import { ToastProvider } from "@/components/ui/toast";
 import type { CardVideo, HubData } from "@/lib/discover-next/hub-data";
@@ -138,6 +138,16 @@ const tools = () => document.querySelector<HTMLElement>('[data-part="tools"]')!;
 const showMore = () => screen.queryByRole("button", { name: "Show more" });
 const tab = (name: string) => within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name });
 const typeInto = (text: string) => fireEvent.change(field(), { target: { value: text } });
+/** A press as a browser makes it: the mousedown, whose default (when not prevented) takes the focus off the input to
+ *  the page (a part that cannot take the focus), then the click. happy-dom has no such default: it is done here.
+ *  True when the press kept the focus where it was (its mousedown's default was prevented). */
+function press(el: Element) {
+  const kept = !fireEvent.mouseDown(el);
+  if (!kept) act(() => (document.activeElement as HTMLElement | null)?.blur());
+  fireEvent.mouseUp(el);
+  fireEvent.click(el);
+  return kept;
+}
 
 function widthIs(view: "phone" | "desk") {
   vi.spyOn(window, "matchMedia").mockImplementation(
@@ -555,9 +565,31 @@ describe("DiscoverNext — on a desk: the header as Claude desktop's (item 10)",
     renderHub();
     const row = tools().parentElement!;
     expect(row).toHaveClass("md:ml-auto", "md:flex");
+    // 2 higher than the line's centre, onto the tabs' words (their underline room under them).
+    expect(row).toHaveClass(DESK_ON_TABS);
     expect(row.contains(deskSearch())).toBe(true);
     expect(within(tools()).getByRole("button", { name: "Filter" })).toHaveClass("h-7", "w-7");
     expect(within(tools()).getByRole("button", { name: "Most viewed" })).toHaveClass(...DESK_QUIET.split(" "));
+  });
+
+  it("a press on the open field's own lens or padding keeps it open, the focus in the input (fix wave F5)", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    expect(field()).toHaveFocus();
+    const lens = searchBox().querySelector("svg")!;
+    for (const part of [searchBox(), lens]) {
+      expect(press(part)).toBe(true);
+      expect(searchBox()).not.toHaveClass("md:hidden");
+      expect(field()).toHaveFocus();
+    }
+  });
+
+  it("a press on the input or on the cross is the browser's own (not prevented)", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    expect(fireEvent.mouseDown(field())).toBe(true);
+    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Clear search" }))).toBe(true);
   });
 });
 
@@ -568,6 +600,12 @@ describe("DiscoverNext — the phone keeps its field (item 10)", () => {
     expect(searchBox()).not.toHaveClass("hidden");
     expect(within(searchBox()).getByRole("button", { name: "Filter" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Search" })).toHaveClass("max-md:hidden");
+  });
+
+  it("a press on its lens or padding is the browser's own, as before", () => {
+    renderHub();
+    expect(fireEvent.mouseDown(searchBox())).toBe(true);
+    expect(fireEvent.mouseDown(searchBox().querySelector("svg")!)).toBe(true);
   });
 });
 

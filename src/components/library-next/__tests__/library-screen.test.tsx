@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { axe } from "vitest-axe";
 
-import { DESK_PILL, DESK_TAB, DESK_TABS, DESK_TITLE } from "@/components/shell/desk-list";
+import { DESK_ON_TABS, DESK_PILL, DESK_TAB, DESK_TABS, DESK_TITLE } from "@/components/shell/desk-list";
 import { MenuButton } from "@/components/shell/menu-button";
 
 import { LibraryScreen, type ChatRowData, type LibraryScreenProps, type SavedRowData } from "../library-screen";
@@ -113,6 +113,17 @@ const phoneSearch = () => within(document.querySelector<HTMLElement>("[data-plac
 /** The tab line's end from 768: the Search icon, then New chat. */
 const deskActions = () => document.querySelector<HTMLElement>('[data-part="desk-actions"]')!;
 const deskSearch = () => within(deskActions()).getByRole("button", { name: "Search" });
+
+/** A press as a browser makes it: the mousedown, whose default (when not prevented) takes the focus off the input to
+ *  the page (a part that cannot take the focus), then the click. happy-dom has no such default: it is done here.
+ *  True when the press kept the focus where it was (its mousedown's default was prevented). */
+function press(el: Element) {
+  const kept = !fireEvent.mouseDown(el);
+  if (!kept) act(() => (document.activeElement as HTMLElement | null)?.blur());
+  fireEvent.mouseUp(el);
+  fireEvent.click(el);
+  return kept;
+}
 
 describe("LibraryScreen — the header", () => {
   it('"Library" is the page\'s only h1', () => {
@@ -568,7 +579,7 @@ describe("LibraryScreen — the desk's header, Claude desktop's Recents (item 10
     renderLibrary();
     const h1 = screen.getByRole("heading", { level: 1, name: "Library" });
     expect(h1).toHaveClass(...DESK_TITLE.split(" "));
-    expect(h1.closest("header")).toHaveClass("md:pt-14", "md:pb-1.5");
+    expect(h1.closest("header")).toHaveClass("md:pt-[57px]", "md:pb-[5px]");
   });
 
   it("the chips are text tabs from 768 and still toggles that filter: no fill or box, the pressed one underlined", () => {
@@ -640,11 +651,39 @@ describe("LibraryScreen — the desk's header, Claude desktop's Recents (item 10
   it("New chat ends the tab line: the page's one white pill, a desk's only, after the Search icon", () => {
     const { p } = renderLibrary();
     expect(deskActions()).toHaveClass("hidden", "md:flex");
+    // 2 higher than the line's centre, onto the tabs' words (their underline room under them).
+    expect(deskActions()).toHaveClass(DESK_ON_TABS);
     const pill = within(deskActions()).getByRole("button", { name: "New chat" });
     expect(pill).toHaveClass(...DESK_PILL.split(" "));
     expect(deskSearch().compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(pill);
     expect(p.onNewChat).toHaveBeenCalledTimes(1);
+  });
+
+  it("a press on the open field's own lens or padding keeps it open, the focus in the input (fix wave F5)", () => {
+    renderLibrary();
+    fireEvent.click(deskSearch());
+    expect(field()).toHaveFocus();
+    const lens = wrap().querySelector("svg")!;
+    for (const part of [wrap(), lens]) {
+      expect(press(part)).toBe(true);
+      expect(wrap()).not.toHaveClass("hidden");
+      expect(field()).toHaveFocus();
+    }
+  });
+
+  it("a press on the input or on the cross is the browser's own (not prevented)", () => {
+    renderLibrary({ query: "gym" });
+    expect(fireEvent.mouseDown(field())).toBe(true);
+    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Clear search" }))).toBe(true);
+  });
+
+  it("a phone's field: a press on its lens or padding is the browser's own, as before", () => {
+    widthIs("phone");
+    renderLibrary();
+    fireEvent.click(phoneSearch());
+    expect(fireEvent.mouseDown(wrap())).toBe(true);
+    expect(fireEvent.mouseDown(wrap().querySelector("svg")!)).toBe(true);
   });
 
   it("the cross shows on a desk only while there is a query", () => {

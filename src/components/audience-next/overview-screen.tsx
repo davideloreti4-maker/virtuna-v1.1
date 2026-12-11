@@ -141,13 +141,15 @@ export function OverviewScreen({ state }: { state: OverviewState }) {
         {/* Phone: the top bar names the place, so the heading stays for the outline, unseen, and the row's
             actions are a desk's (Compare is in the bar; New audience closes the grid). From 768 Claude desktop's
             Projects (item 10): the title's line holds the actions, Compare the grey pill and New audience the page's
-            one white one; the first card 52 under the line (y 140). */}
-        <header className={cn("flex items-center gap-3 max-md:sr-only", DESK_HEAD, "md:pb-[52px]")}>
+            one white one; the first card 51 under the line (y 140). */}
+        <header className={cn("flex items-center gap-3 max-md:sr-only", DESK_HEAD, "md:pb-[51px]")}>
           <h1 className={cn("shrink-0 text-3xl font-bold leading-[35px] text-foreground", DESK_TITLE)} style={HEADING_STYLE}>
             {S.title}
           </h1>
           {(canCompare || newInHeader) && (
-            <div className={cn(DESK_ACTIONS, "max-md:hidden")}>
+            // 1 higher than the title's line's centre (a 2 margin under the centred box): the pills stay at y 58 to 86,
+            // Claude's, while the title's line starts 1 lower (`DESK_HEAD`, y 57).
+            <div className={cn(DESK_ACTIONS, "max-md:hidden md:mb-0.5")}>
               {canCompare && (
                 <Link href={COMPARE_HREF} className={DESK_PILL_QUIET}>
                   {S.compare}

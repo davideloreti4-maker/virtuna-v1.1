@@ -4,7 +4,7 @@ import * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { DESK_HEAD, DESK_LINE, DESK_PILL, DESK_TAB, DESK_TABS, DESK_TITLE } from "@/components/shell/desk-list";
+import { DESK_HEAD, DESK_LINE, DESK_ON_TABS, DESK_PILL, DESK_TAB, DESK_TABS, DESK_TITLE } from "@/components/shell/desk-list";
 import { PlusIcon } from "@/components/shell/icons";
 import { GlassButton } from "@/components/shell/glass";
 import { PlaceBar } from "@/components/shell/place-bar";
@@ -37,10 +37,11 @@ export type { SavedRowData } from "./saved-row";
  *   one card of rows                     the rows on the ground: a table, Chat · Tested (· After posting)
  *   Show more                            Show more
  *
- * - The phone's search is a round button; a tap turns the header into the field with a cross.
+ * - The phone's search is a round button in the top bar; a tap opens the field, with a cross, under the bar.
  *   Escape or the cross clears the query and hands the focus back to the button. From 768 the tab line's
  *   Search icon opens the field in its place (320): Escape, the cross, or leaving it empty closes it, and
- *   the focus goes back to the icon. A query in the address opens it.
+ *   the focus goes back to the icon; a press on the field's own lens or padding keeps it. A query in the
+ *   address opens it.
  * - States: loading (header, chips and six quiet rows, busy), failed, nothing at all, a filter
  *   with nothing, a search with nothing.
  * - Departures from the reference (spec §7): no record ("9 of 12 right"); a fifth chip, Saved; no
@@ -50,9 +51,9 @@ export type { SavedRowData } from "./saved-row";
  *   posting", drawn while a chat listed has a posted piece (else an empty column). Five chips do not
  *   fit on a phone of 320 to 393: the row scrolls sideways, no scrollbar,
  *   and the selected chip is scrolled into view before the first paint (only the row moves).
- * - On a phone, once the header and chips have scrolled away, a run of scrolling up brings the
+ * - On a phone, once the chips have scrolled away, a run of scrolling up brings the
  *   place's bar (`PlaceBar`: the opener, "Library" back to the top, Search, the five chips; ruling
- *   2026-12-05). Its Search opens this header's field.
+ *   2026-12-05). Its Search opens the page's field (the one the tab line holds from 768).
  */
 
 export type { LibraryFilter };
@@ -102,7 +103,7 @@ const NOTHING: Record<LibraryFilter, string> = {
   saved: "Nothing saved yet. Save a hook or an idea from its details.",
 };
 
-/** The chips' row on a phone, the header's and the place bar's: edge to edge, scrolling sideways when
+/** The chips' row on a phone, the page's and the place bar's: edge to edge, scrolling sideways when
  *  the five do not fit, 6 above and below for their 44 tap areas, and 16 of room kept at its end (the
  *  8 gap and an 8 spacer: a flex scroller's end padding is not kept by every browser). */
 const CHIPS_ROW =
@@ -539,8 +540,8 @@ export function LibraryScreen({
         <div className={DESK_LINE}>
           {/* One field: the lens, the field, the cross. A 10 box, 320 wide on a desk, as Discover's search
               (owner 2026-12-04). The cross is a flex item, not placed absolutely: on touch `.tap-44` sets
-              `position: relative` from unlayered CSS. Drawn while open, at every width. On a phone it takes the room
-              the header's row gave it (44, 8 under the top bar's band). */}
+              `position: relative` from unlayered CSS. Drawn while open, at every width. On a phone it stands in the
+              page's column under the top bar (44, 8 under the top bar's band); from 768 on the tab line. */}
           <div
             role="search"
             data-part="search"
@@ -550,6 +551,15 @@ export function LibraryScreen({
             )}
             onClick={(e) => {
               if (e.target === e.currentTarget) fieldRef.current?.focus();
+            }}
+            onMouseDown={(e) => {
+              // From 768 a press on the field's own lens or padding keeps the focus in the input: else the input blurs
+              // to the page before the click lands, and an empty field closes on that blur. The input and the cross
+              // press as usual. A phone's field does as before.
+              if (!onDesk()) return;
+              const target = e.target as Element;
+              if (target === fieldRef.current || target.closest("button")) return;
+              e.preventDefault();
             }}
             onFocus={() => setSearchFocused(true)}
             onBlur={(e) => {
@@ -619,7 +629,7 @@ export function LibraryScreen({
 
           {/* The line's end from 768, Claude desktop's: the search icon, then the page's one white pill. No auto margin
               here: the open field stands between the tabs and these, and the tabs' `md:mr-auto` keeps both at the end. */}
-          <div data-part="desk-actions" className="hidden items-center gap-2 md:flex">
+          <div data-part="desk-actions" className={cn("hidden items-center gap-2 md:flex", DESK_ON_TABS)}>
             <IconButton
               ref={deskSearchRef}
               surface="quiet"
@@ -656,7 +666,7 @@ export function LibraryScreen({
           </>
         )}
       </div>
-      {/* After the list, so a query for the header's chips ("Filter") finds the header's first. */}
+      {/* After the list, so a query for the chips ("Filter") finds the page's own first (the tab line's from 768). */}
       <PlaceBar title="Library" anchor={chipsRef}>
         <div role="group" aria-label="Filter" className={CHIPS_ROW}>
           {FILTERS.map((f) => (
