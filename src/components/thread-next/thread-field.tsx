@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { VIDEO_ACCEPT, formatLength, validateVideoFile } from "@/lib/video-file";
 
 import { ChevronIcon, CloseIcon, DocIcon, SendIcon, SkillsIcon, StopIcon } from "./field-icons";
+import { FIELD_CLOSE_MS, onPhone, readFieldShape, runFieldClose, type FieldShape } from "./field-close-motion";
 
 /**
  * The message field (new look, spec 2026-11-20 §4.1-4.3; reference
@@ -91,6 +92,9 @@ export interface ThreadFieldProps {
   pickerRef?: React.RefObject<HTMLInputElement | null>;
   /** The check a picked or dropped video passes before it is staged; Simulate's (`validateVideoFile`) unless given. */
   validateVideo?(file: File): string | null;
+  /** The phone's field has begun closing into its pill, in motion for `ms` (field-close-motion.ts): the
+   *  composer moves the thread's room with it frame by frame. Stable across renders, please. */
+  onCloseMotion?(ms: number): void;
 }
 
 /** The text grows with what is typed, up to eight lines (24 each, plus its 4 + 4 padding). */
@@ -113,9 +117,11 @@ const CARD =
 
 /** The card closed (`data-collapsed`), the Claude app's (owner 2026-12-10, measured on its screenshots): on a
  *  phone one row, 52 tall, a full pill 16 from the screen's sides (8 more than open), 8 inside; + · the
- *  text (14 after the +) · send; the Skills and audience pills only while open (`data-open-only`). */
+ *  text (14 after the +) · send; the Skills and audience pills only while open (`data-open-only`).
+ *  The pill's ends are the open card's corners (`--radius-composer`, 26: half of 52), not a separate
+ *  `rounded-full`, so the corners keep their size while the card closes (field-close-motion.ts). */
 const CLOSED =
-  "max-md:data-[collapsed]:flex max-md:data-[collapsed]:items-center max-md:data-[collapsed]:mx-2 max-md:data-[collapsed]:p-2 max-md:data-[collapsed]:rounded-full! " +
+  "max-md:data-[collapsed]:flex max-md:data-[collapsed]:items-center max-md:data-[collapsed]:mx-2 max-md:data-[collapsed]:p-2 " +
   "max-md:data-[collapsed]:[&_[data-part=field-toolbar]]:contents max-md:data-[collapsed]:[&_[data-open-only]]:hidden " +
   "max-md:data-[collapsed]:[&_textarea]:order-2 max-md:data-[collapsed]:[&_textarea]:ml-2.5 max-md:data-[collapsed]:[&_textarea]:min-w-0 max-md:data-[collapsed]:[&_textarea]:flex-1 " +
   "max-md:data-[collapsed]:[&_[data-part=field-send]]:order-3";
@@ -244,6 +250,7 @@ export function ThreadField({
   bar = null,
   pickerRef: givenPicker,
   validateVideo = validateVideoFile,
+  onCloseMotion,
 }: ThreadFieldProps): React.JSX.Element {
   const uid = useId();
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -359,6 +366,44 @@ export function ThreadField({
     !moreOpen &&
     !bar?.audience.open &&
     !dragging;
+  // Closing is in motion on a phone (field-close-motion.ts, handoff 2026-12-11): the open field's shape is
+  // read after every commit while it is open, and the commit that closes it animates from that shape to the
+  // pill. Opening again stays at once (the keyboard's rise carries it), and stops a close on its way.
+  // Only a phone's field changes shape when it closes, so only there is it read. And only while it holds
+  // nothing but its text row and toolbar, empty: a commit that closes it and also takes a row away (an
+  // error line, a video, a brief, the draft, cleared while the focus is elsewhere) closes it at once, as
+  // before, rather than gliding over an empty band of glass.
+  const formRef = useRef<HTMLFormElement>(null);
+  const ghostsRef = useRef<HTMLDivElement>(null);
+  const openShape = useRef<FieldShape | null>(null);
+  const closing = useRef<Animation[]>([]);
+  const wasCollapsed = useRef(collapsed);
+  const onlyText =
+    value === "" && !(tool === "test" && brief) && !evidence && !video && !videoChoice && !addVideoPill && !hasMessages;
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    const was = wasCollapsed.current;
+    wasCollapsed.current = collapsed;
+    if (was !== collapsed) {
+      for (const a of closing.current) a.cancel();
+      closing.current = [];
+      ghostsRef.current?.replaceChildren();
+      if (collapsed && openShape.current) {
+        closing.current = runFieldClose(form, openShape.current, ghostsRef.current);
+        if (closing.current.length > 0) onCloseMotion?.(FIELD_CLOSE_MS);
+      }
+    }
+    // After a close on its way is stopped (above), so the shape read is the open field's own.
+    openShape.current = !collapsed && onlyText && onPhone() ? readFieldShape(form) : null;
+  });
+  useEffect(
+    () => () => {
+      for (const a of closing.current) a.cancel();
+    },
+    [],
+  );
+
   const onFieldFocus = () => {
     if (blurTimer.current !== null) window.clearTimeout(blurTimer.current);
     blurTimer.current = null;
@@ -554,6 +599,7 @@ export function ThreadField({
     <div ref={anchorRef} className="relative">
       {slashMenu}
       <form
+        ref={formRef}
         data-testid="thread-field"
         data-dragging={dragging || undefined}
         data-collapsed={collapsed || undefined}
@@ -716,6 +762,9 @@ export function ThreadField({
           }}
         />
       </form>
+      {/* The Skills and audience pills' copies while the card closes (field-close-motion.ts): they fade
+          where the pills were. Filled and emptied by the motion only, never by React. */}
+      <div ref={ghostsRef} data-part="field-ghosts" aria-hidden inert className="pointer-events-none absolute inset-0 md:hidden" />
     </div>
   );
 }

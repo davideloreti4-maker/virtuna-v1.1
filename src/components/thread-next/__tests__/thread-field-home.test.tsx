@@ -453,9 +453,11 @@ describe("ThreadField — closed, as the Claude app's field with nothing in it (
       "max-md:data-[collapsed]:flex",
       "max-md:data-[collapsed]:mx-2",
       "max-md:data-[collapsed]:p-2",
-      "max-md:data-[collapsed]:rounded-full!",
       "max-md:data-[collapsed]:[&_[data-open-only]]:hidden",
     );
+    // The pill's ends are the open card's corners (26, half of its 52), so they keep their size while it closes.
+    expect(card()).toHaveClass("max-md:rounded-[var(--radius-composer)]!");
+    expect(card().className).not.toContain("rounded-full");
     // Skills and the audience sit inside the parts a closed card hides; + and send do not.
     expect(screen.getByRole("button", { name: "Skills" }).closest("[data-open-only]")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Audience: @nia.tests" }).closest("[data-open-only]")).not.toBeNull();
@@ -503,5 +505,180 @@ describe("ThreadField — closed, as the Claude app's field with nothing in it (
   ])("stays open with %s", (_name, over) => {
     renderField(over);
     expect(card()).not.toHaveAttribute("data-collapsed");
+  });
+});
+
+describe("ThreadField — closing in motion on a phone (field-close-motion.ts, handoff 2026-12-11)", () => {
+  // The browser's parts happy-dom does not have: layout (the shapes measured in iOS Safari, open and
+  // closed, against the field's outer element), the media queries, and Web Animations (each call recorded;
+  // one still running on the card draws it `runningCloseAdds` taller, as the browser would).
+  type Started = { el: Element; keyframes: Keyframe[]; cancel: ReturnType<typeof vi.fn> };
+  let started: Started[] = [];
+  let runningCloseAdds = 0;
+  const restore: Array<() => void> = [];
+
+  function media({ phone = true, reduce = false } = {}) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: (query === "(max-width: 767.98px)" && phone) || (query === "(prefers-reduced-motion: reduce)" && reduce),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  }
+
+  function phoneLayout(closedIsOpen = false) {
+    const box = (left: number, bottom: number, width: number, height: number) =>
+      ({ left, right: left + width, top: bottom - height, bottom, width, height, x: left, y: bottom - height, toJSON() {} }) as DOMRect;
+    const closeRunning = () =>
+      started.some((s) => s.el.matches('[data-testid="thread-field"]') && s.cancel.mock.calls.length === 0);
+    const spy = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const form = this.closest<HTMLElement>('[data-testid="thread-field"]');
+      const shut = !closedIsOpen && !!form?.hasAttribute("data-collapsed");
+      if (this.matches('[data-testid="thread-field"]')) {
+        if (shut) return box(8, 700, 370, 52);
+        return box(0, 700, 386, 96 + (closeRunning() ? runningCloseAdds : 0));
+      }
+      if (this.querySelector(':scope > [data-testid="thread-field"]')) return box(0, 700, 386, 96);
+      if (this.matches("textarea")) return shut ? box(62, 690, 264, 32) : box(4, 646, 378, 32);
+      if (this.matches('[data-open-only] > *')) return shut ? box(0, 0, 0, 0) : box(this.matches("[data-field-skills]") ? 44 : 132, 692, 80, 36);
+      return box(0, 0, 0, 0);
+    });
+    restore.push(() => spy.mockRestore());
+  }
+
+  beforeEach(() => {
+    started = [];
+    runningCloseAdds = 0;
+    media();
+    const animate = function (this: Element, keyframes: Keyframe[]) {
+      const cancel = vi.fn();
+      started.push({ el: this, keyframes, cancel });
+      return { cancel, finished: new Promise(() => {}) } as unknown as Animation;
+    };
+    Object.defineProperty(Element.prototype, "animate", { value: animate, configurable: true, writable: true });
+    restore.push(() => {
+      delete (Element.prototype as { animate?: unknown }).animate;
+    });
+  });
+
+  afterEach(() => {
+    for (const undo of restore.splice(0)) undo();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const card = () => screen.getByTestId("thread-field");
+  const ghosts = () => document.querySelector<HTMLElement>('[data-part="field-ghosts"]')!;
+  // By selector: happy-dom hands a prototype method another wrapper of the same node.
+  const onCard = () => started.filter((s) => s.el.matches('[data-testid="thread-field"]'));
+  const closeAfterBlur = () => {
+    act(() => text().focus());
+    act(() => text().blur());
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+  };
+
+  it("closes from the open card into the pill: the card's box, the text's line, the pills fading where they were", () => {
+    vi.useFakeTimers();
+    phoneLayout();
+    const onCloseMotion = vi.fn();
+    renderField({ onCloseMotion });
+    closeAfterBlur();
+
+    expect(card()).toHaveAttribute("data-collapsed");
+    // No stylesheet here, so the closed card's own values read 0: it starts 44 taller and 8 wider each side.
+    expect(onCard()[0]!.keyframes[0]).toEqual({ paddingTop: "44px", marginLeft: "-8px", marginRight: "-8px" });
+    expect(started.find((s) => s.el.matches("textarea"))!.keyframes[0]).toEqual({ transform: "translate(-50px, -44px)" });
+    // Copies of Skills and the audience, in the inert layer, where the pills were.
+    const copies = [...ghosts().children] as HTMLElement[];
+    expect(copies.map((c) => c.textContent)).toEqual(["Skills", "Audience: @nia.tests"]);
+    expect(copies.map((c) => [c.style.left, c.style.bottom])).toEqual([["44px", "8px"], ["132px", "8px"]]);
+    expect(ghosts()).toHaveAttribute("aria-hidden", "true");
+    expect(ghosts().hasAttribute("inert")).toBe(true);
+    expect(copies.every((c) => !c.querySelector("[id]") && !c.id)).toBe(true);
+    // The composer moves the thread's room with it.
+    expect(onCloseMotion).toHaveBeenCalledWith(240);
+  });
+
+  it("a focus on the way stops the close: its moves are cancelled and the copies go", () => {
+    vi.useFakeTimers();
+    phoneLayout();
+    renderField({ onCloseMotion: vi.fn() });
+    closeAfterBlur();
+    expect(started.length).toBeGreaterThan(0);
+
+    act(() => text().focus());
+    expect(card()).not.toHaveAttribute("data-collapsed");
+    expect(started.every((s) => s.cancel.mock.calls.length === 1)).toBe(true);
+    expect(ghosts().children).toHaveLength(0);
+  });
+
+  it("…and the next close starts from the open card, not from where the stopped one had it (review 1)", () => {
+    vi.useFakeTimers();
+    phoneLayout();
+    runningCloseAdds = 20; // the card drawn 20 taller while a close still runs on it
+    renderField({ onCloseMotion: vi.fn() });
+    closeAfterBlur();
+    act(() => text().focus()); // opened on the way: nothing else renders before the next close
+    act(() => text().blur());
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(onCard()).toHaveLength(2);
+    expect(onCard()[1]!.keyframes[0]).toEqual(onCard()[0]!.keyframes[0]);
+  });
+
+  it("a close that also takes a row away (an error line cleared while the focus is elsewhere) is at once", () => {
+    vi.useFakeTimers();
+    phoneLayout();
+    const onCloseMotion = vi.fn();
+    const { rerender, p } = renderField({ onCloseMotion, errors: ["Upload failed"] });
+    expect(card()).not.toHaveAttribute("data-collapsed");
+    rerender(<ThreadField {...p} errors={[]} />);
+    expect(card()).toHaveAttribute("data-collapsed");
+    expect(started).toHaveLength(0);
+    expect(onCloseMotion).not.toHaveBeenCalled();
+  });
+
+  it("with reduced motion it closes at once, as before", () => {
+    vi.useFakeTimers();
+    media({ reduce: true });
+    phoneLayout();
+    const onCloseMotion = vi.fn();
+    renderField({ onCloseMotion });
+    closeAfterBlur();
+    expect(card()).toHaveAttribute("data-collapsed");
+    expect(started).toHaveLength(0);
+    expect(onCloseMotion).not.toHaveBeenCalled();
+  });
+
+  it("from md up nothing is read and nothing moves, whatever the closing commit takes away", () => {
+    vi.useFakeTimers();
+    media({ phone: false });
+    phoneLayout();
+    const onCloseMotion = vi.fn();
+    const spy = vi.mocked(Element.prototype.getBoundingClientRect);
+    renderField({ onCloseMotion });
+    act(() => text().focus());
+    expect(spy).not.toHaveBeenCalled();
+    act(() => text().blur());
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(card()).toHaveAttribute("data-collapsed");
+    expect(started).toHaveLength(0);
+    expect(onCloseMotion).not.toHaveBeenCalled();
+  });
+
+  it("where the closed field is the open one nothing moves", () => {
+    vi.useFakeTimers();
+    phoneLayout(true);
+    const onCloseMotion = vi.fn();
+    renderField({ onCloseMotion });
+    closeAfterBlur();
+    expect(card()).toHaveAttribute("data-collapsed");
+    expect(started).toHaveLength(0);
+    expect(onCloseMotion).not.toHaveBeenCalled();
   });
 });
