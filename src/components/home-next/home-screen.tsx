@@ -19,7 +19,7 @@ import type { AccountStats } from "@/hooks/queries/use-account-stats";
 import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { cn } from "@/lib/utils";
 
-import { HomeStats, type HomeStatsVariant } from "./home-stats";
+import { HomeStats } from "./home-stats";
 import { SectionHead } from "./section-head";
 import { SkillGuide, type HomeSkillId } from "./skill-chips";
 
@@ -117,10 +117,11 @@ export interface HomeScreenProps {
   firstRun?: { face: React.ReactNode; status: React.ReactNode; card: React.ReactNode } | null;
   /** A quiet line over the field (the "Confirm your email" line). */
   aboveField?: React.ReactNode;
-  /** The current account's figures for the stats line under the greeting (plan 2026-12-11-home-stats-line). */
+  /** The current account's figures, drawn under the greeting (plan 2026-12-11-home-stats-line). Null or absent: no
+   *  line, Home as before. */
   stats?: AccountStats | null;
-  /** Which stats line to draw (`?stats=a|b|c`, Part A); null or absent: none, Home as before. */
-  statsVariant?: HomeStatsVariant | null;
+  /** An account's figures are on their way: the line holds its place, unseen, so nothing moves when they land. */
+  statsPending?: boolean;
 }
 
 /** The creator as Home shows them: their picture (or initials), and the account's platform and handle. */
@@ -206,16 +207,21 @@ const SKILLS_UNDER_TASK_TIGHT = [
  * the card 24 + 240, the room's own 20 = 331; so with 513 of page or less the room would be under 182: not drawn, and
  * the page centres the rest. With the creator's picture above the greeting (#764: 16 + 48 + 16, and the greeting's
  * own 16 goes) it holds 395, so the room goes at 577 or less: the page's own face child (`data-part="face"`) picks
- * that threshold. A greeting on two lines (a long name on a narrow phone) needs 31 more: there the room's own query
- * still hides the carousel, with the room kept, as before.
+ * that threshold. The account's figures under the greeting (`data-part="stats"`, plan 2026-12-11-home-stats-line:
+ * their 8 + the row's 39 = 47) raise each by 47: 378 held, gone at 560 or less, without the picture; 442 held, gone
+ * at 624 or less, with it. The figures' own child picks those (while they are on their way their row holds its place,
+ * so the threshold does not change under the creator). A greeting on two lines (a long name on a narrow phone) needs
+ * 31 more: there the room's own query still hides the carousel, with the room kept, as before.
  */
 const HOME_PAGE = "max-md:[container-type:size] max-md:[container-name:home-page]";
-/** The room gone: on a page too short for it (`HOME_PAGE`; the taller threshold when the page holds the picture), or
- *  when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing, the room's inner box
- *  is empty). */
+/** The room gone: on a page too short for it (`HOME_PAGE`; a taller threshold when the page holds the picture, the
+ *  figures, or both), or when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing,
+ *  the room's inner box is empty). */
 const CAROUSEL_ROOM_GONE = [
   "max-md:[@container_home-page_(max-height:512.98px)]:hidden",
   "max-md:in-[[data-part=page]:has(>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
+  "max-md:in-[[data-part=page]:has(>[data-part=stats])]:[@container_home-page_(max-height:559.98px)]:hidden",
+  "max-md:in-[[data-part=page]:has(>[data-part=face]):has(>[data-part=stats])]:[@container_home-page_(max-height:623.98px)]:hidden",
   "max-md:has-[>:empty]:hidden",
 ].join(" ");
 const CAROUSEL_TIGHT = [
@@ -302,7 +308,7 @@ export function HomeScreen({
   firstRun = null,
   aboveField = null,
   stats = null,
-  statsVariant = null,
+  statsPending = false,
 }: HomeScreenProps): React.JSX.Element {
   const recentId = useId();
   // Every skill, by stage, as one card; the armed one in its place (phone Home and New chat).
@@ -409,9 +415,9 @@ export function HomeScreen({
             )}
           </div>
 
-          {/* The stats line under the greeting, phone and desktop (Part A: only with `?stats=a|b|c`). Not in the first
-              run: its status line is there. */}
-          {!firstRun && <HomeStats stats={stats} variant={statsVariant} className="mt-2" />}
+          {/* The account's figures under the greeting, phone and desktop (8 + 39; the phone's room thresholds count them,
+              `CAROUSEL_ROOM_GONE`). Not in the first run: its status line is there. */}
+          {!firstRun && <HomeStats stats={stats} pending={statsPending} className="mt-2" />}
 
           {/* The first run's first Test card, in the carousel's place, under the greeting (the v6 board). */}
           {firstRun && <div className="peer mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]">{firstRun.card}</div>}

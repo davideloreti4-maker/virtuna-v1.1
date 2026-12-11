@@ -3,7 +3,6 @@
 import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
 
 import { rowOf, titleOf } from "@/components/library-next/chat-row-data";
 import { GlassButton } from "@/components/shell/glass";
@@ -13,7 +12,7 @@ import { useSideNavCollapse } from "@/components/shell/use-side-nav-collapse";
 import { useThreadActions } from "@/components/shell/use-thread-actions";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import { useThreadList, type ThreadSummary } from "@/hooks/queries";
-import { useAccountStats } from "@/hooks/queries/use-account-stats";
+import { useAccountStats, useRefreshStaleStats } from "@/hooks/queries/use-account-stats";
 import { libraryKeys, useLibraryRecent } from "@/hooks/queries/use-library";
 import { useProfile } from "@/hooks/queries/use-profile";
 import { greetingNameOf } from "@/lib/funnel-v3/first-run-state";
@@ -26,7 +25,6 @@ import { FirstRunFace, FirstRunStatus } from "./first-run/first-run-head";
 import { useFirstRun } from "./first-run/first-run-provider";
 import { firstNameOf, greetingFor, initialsOf } from "./greeting";
 import { HomeScreen, type HomeFace, type HomeRecentRow, type HomeSkillId } from "./home-screen";
-import { statsVariantOf } from "./home-stats";
 import { platformIdOf } from "@/components/brand/platform-logo";
 
 /**
@@ -191,12 +189,15 @@ export function HomeNext({
   const fr = mode === "home" ? firstRun.read : null;
   const name = (fr && greetingNameOf(fr)) ?? firstNameOf(profile?.name);
   const face = faceOf(profile);
-  // The stats line (plan 2026-12-11-home-stats-line, Part A): only with `?stats=a|b|c`, on Home, and only then is
-  // anything asked for; without the param Home is as before. /home renders per request (the app layout reads the
-  // session), so reading the query here needs no Suspense boundary.
-  const statsParam = useSearchParams().get("stats");
-  const statsVariant = mode === "home" ? statsVariantOf(statsParam) : null;
-  const { data: stats } = useAccountStats({ enabled: statsVariant !== null });
+  // The account's figures under the greeting (plan 2026-12-11-home-stats-line), on Home only (not New chat, not the
+  // first run, which has its status line there). While an account's figures are on their way (first attempt only, as
+  // the heading), the line holds its place; none (no account, no snapshot, a failed read): no line, Home as before.
+  // Stale figures show while the account is read again in the background, once a session.
+  const statsShown = mode === "home" && !fr;
+  const statsQuery = useAccountStats({ enabled: statsShown });
+  const stats = statsShown ? (statsQuery.data ?? null) : null;
+  const statsPending = statsShown && !!profile?.account && statsQuery.isPending && statsQuery.failureCount === 0;
+  useRefreshStaleStats(stats);
 
   // The summary's rows when they are in and agree with the sidebar's list; else the list's own.
   const page = summary.data;
@@ -255,8 +256,8 @@ export function HomeNext({
       editOpen={editOpen}
       mode={mode}
       face={face}
-      stats={stats ?? null}
-      statsVariant={statsVariant}
+      stats={stats}
+      statsPending={statsPending}
       firstRun={fr ? { face: <FirstRunFace fallback={face} />, status: <FirstRunStatus />, card: <FirstRunCard /> } : null}
       // The confirm line reads this tab's storage on its first render: it is only ever drawn after the first read,
       // which the browser asks for once the page runs (never on the server, never while hydrating).
