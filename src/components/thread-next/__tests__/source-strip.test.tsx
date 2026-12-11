@@ -32,15 +32,46 @@ const OPENING = "“Stop meal prepping on Sundays. Do this instead.”";
 const TIKTOK_RUN_SOURCE = { ...RUN_SOURCE, videoUrl: "https://www.tiktok.com/@mealprep.daily/video/7400000000000000001" };
 
 describe("SourceStrip", () => {
-  it("the cover (40 by 56), @handle, the proof line and their opening in quotes; ONE button named 'Built on @handle'", () => {
+  it("the cover (32 by 57, the video's 9:16, radius 6), @handle, the proof line and their opening in quotes; ONE button named 'Built on @handle'", () => {
     render(<SourceStrip proof={RUN_SOURCE} />);
     const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
     expect(strip).toHaveAttribute("aria-haspopup", "dialog");
     expect(strip).toHaveAccessibleDescription(`14× their followers · 2.1M views ${OPENING}`);
-    expect(strip.querySelector('[data-part="cover"]')).toHaveClass("h-14", "w-10");
-    expect(within(strip).getByText("@mealprep.daily")).toBeInTheDocument();
+    expect(strip.querySelector('[data-part="cover"]')).toHaveClass("h-[57px]", "w-8", "rounded-sm");
+    expect(within(strip).getByText("@mealprep.daily")).toHaveClass("font-[560]", "text-foreground");
     expect(within(strip).getByText(OPENING)).toBeInTheDocument();
     expect(strip.querySelector("a, button")).toBeNull();
+  });
+
+  // Owner 2026-12-10 (PR A rule 2): one container level. The strip was a grey box inside the card, the cover a
+  // third level inside it; now it has no box of its own, and the card draws the hairline under it.
+  it("no box of its own: no fill, no padding, no ring; the chevron at its right", () => {
+    for (const compact of [false, true]) {
+      const { unmount } = render(<SourceStrip proof={RUN_SOURCE} compact={compact} />);
+      const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+      expect(strip.className).not.toMatch(/(^|\s)(bg-|p-|px-|py-|shadow-|border)/);
+      expect(strip.lastElementChild!.tagName.toLowerCase()).toBe("svg");
+      unmount();
+    }
+  });
+
+  // Owner 2026-12-10 (finding 5): their opening was cut at one line ("Stop meal prepping on Sundays. D…").
+  it("their opening whole, up to two lines, on the strip and the compact strip alike; never cut at one", () => {
+    for (const compact of [false, true]) {
+      const { unmount } = render(<SourceStrip proof={RUN_SOURCE} compact={compact} />);
+      const opening = document.querySelector('[data-part="source-opening"]')!;
+      expect(opening).toHaveTextContent(OPENING);
+      expect(opening).toHaveClass("line-clamp-2");
+      expect(opening).not.toHaveClass("truncate");
+      unmount();
+    }
+  });
+
+  it("the remix's borrowed format takes the opening's line when there is no opening to quote", () => {
+    render(<SourceStrip proof={{ ...RUN_SOURCE, spokenHook: null }} detail="Cold open, then List" />);
+    const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
+    expect(strip.querySelector('[data-part="source-detail"]')).toHaveTextContent("Cold open, then List");
+    expect(strip).toHaveAccessibleDescription("14× their followers · 2.1M views Cold open, then List");
   });
 
   it("a tap opens the in-app preview: the opening in quotes, the original in a new tab, no Remix; focus comes back to the strip", async () => {
@@ -89,7 +120,8 @@ describe("SourceStrip", () => {
 
   // Final review V2: at 390 the handle and the stats shared one truncating line, so the stats were cut
   // mid-word ("14× their follower…") and the views lost. The handle may be cut; the stats never are: when
-  // the two do not fit on one line, the stats take a line of their own, whole. The opening stays one line.
+  // the two do not fit on one line, the stats take a line of their own, whole. (Since 2026-12-10 the full
+  // strip lays its first line out the same way.)
   it("compact: the handle truncates, the stats never do (their own element, free to take a line of their own)", () => {
     render(<SourceStrip proof={RUN_SOURCE} compact />);
     const strip = screen.getByRole("button", { name: "Built on @mealprep.daily" });
@@ -107,8 +139,8 @@ describe("SourceStrip", () => {
     const row = handle.parentElement!;
     expect(row).toHaveClass("flex", "flex-wrap");
     expect(row).toContainElement(stats);
-    // The opening: one line, cut at its end.
-    expect(strip.querySelector('[data-part="source-opening"]')).toHaveClass("truncate");
+    // The opening under them, whole up to two lines (it was cut at one until 2026-12-10).
+    expect(strip.querySelector('[data-part="source-opening"]')).toHaveClass("line-clamp-2");
   });
 
   // Parked from the final review (V2): on the narrowest phones the stats, on a line of their own, still

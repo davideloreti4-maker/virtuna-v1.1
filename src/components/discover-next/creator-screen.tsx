@@ -116,7 +116,7 @@ function Page({ title, busy, trailing, children }: { title: string; busy?: boole
   return (
     <div data-testid="creator-next" aria-busy={busy || undefined} className="flex min-h-full flex-col">
       <PushedHeader title={title} trailing={trailing} />
-      <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
+      <div className="px-5 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
         {/* The body: 980 at most, centred, and the size container the columns split by. */}
         <div className="@container mx-auto w-full max-w-[980px] pt-6 md:pt-1">{children}</div>
       </div>
@@ -181,7 +181,7 @@ function Videos({
       {/* One size, as the pull page writes its own heading line: the heading at its weight, the order
           word regular and quiet. */}
       <div className={VIDEOS_HEAD}>
-        <h2 id={headingId} className="text-ui font-[640] text-foreground">
+        <h2 id={headingId} className="text-ui font-[640] text-foreground max-md:font-normal! max-md:text-foreground-secondary">
           {S.videos}
         </h2>
         {any && <span className="ml-auto shrink-0 text-ui text-foreground-secondary">{S.order}</span>}
@@ -214,7 +214,7 @@ function Outline() {
   return (
     <div className={COLUMNS}>
       <div aria-hidden className={CREATOR_COLUMN}>
-        <div data-part="outline" className="ghost-bar h-[92px] rounded-3xl bg-surface-sunken" />
+        <div data-part="outline" className="ghost-bar h-[92px] rounded-3xl bg-surface-sunken max-md:rounded-[var(--radius-phone-card)]" />
         <div className="grid grid-cols-2 gap-2 @min-[360px]:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} data-part="outline" className="ghost-bar h-[63px] rounded-2xl bg-surface-sunken" />

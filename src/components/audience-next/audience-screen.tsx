@@ -101,7 +101,7 @@ const NEW_FROM_DESCRIPTION_HREF = "/audience/new?door=describe";
 const HEADING_STYLE: CSSProperties = { letterSpacing: "-0.035em" };
 
 /** The ring's card: the text result's stage (`STAGE`), the ring centred, 24 above and below. */
-const RING_STAGE = cn("flex flex-col items-center overflow-hidden rounded-3xl py-6 shadow-[var(--shadow-rest)]", STAGE);
+const RING_STAGE = cn("flex flex-col items-center overflow-hidden rounded-3xl py-6 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]", STAGE);
 
 /** The ink buttons: full width (their corners are the button's own, radius 10). */
 const WIDE = "w-full";
@@ -272,7 +272,7 @@ function NoneBody() {
 /** The screen's own outline (spec 3.9): quiet blocks where the ring, the identity, the figures, the buttons
  *  and the groups will be, busy, with one line for screen readers. */
 function LoadingBody() {
-  const quiet = "rounded-3xl bg-surface shadow-[var(--shadow-rest)]";
+  const quiet = "rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]";
   return (
     <>
       <p role="status" className="sr-only">
@@ -325,8 +325,9 @@ export function AudienceScreen(props: AudienceScreenProps) {
     <div data-testid="audience-next" className="flex w-full flex-1 flex-col">
       {/* Phone, the place itself: the Claude app's top bar (owner 2026-12-10), the menu and the place's name. */}
       {!pushed && <PlaceTopBar leading={opener} title={S.title} titleAs="div" />}
-      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. */}
-      <div className={cn("mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12", !pushed && "max-md:pt-4")}>
+      {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. Pushed, the first
+          card 25 under the header's buttons, as every pushed page. 20 at the sides on a phone, as the Claude app's pages of cards. */}
+      <div className={cn("mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:px-5 md:pb-12", pushed ? "max-md:pt-3" : "max-md:pt-4")}>
         {/* Phone: the header row sits where the band was, 44 tall, as Library's. Pushed, the phone has no row
             at all: the shell's pushed header names the page and has Back. A desk's pushed row: the way back
             over the audience's name. */}

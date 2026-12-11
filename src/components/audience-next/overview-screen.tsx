@@ -63,7 +63,7 @@ function InviteCard({ name, line, href }: { name: string; line: string; href: st
   return (
     <Link
       href={href}
-      className="flex h-full min-h-[132px] flex-col items-center justify-center gap-1 rounded-3xl border border-dashed border-border-hover p-4 text-center transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
+      className="flex h-full min-h-[132px] flex-col items-center justify-center gap-1 rounded-3xl border border-dashed max-md:rounded-[var(--radius-phone-card)] border-border-hover p-4 text-center transition-colors duration-150 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
     >
       <PlusIcon size={18} strokeWidth={2} aria-hidden className="text-foreground-secondary" />
       <span className={cn("text-ui font-[560] text-foreground", LIST_NAME)}>{name}</span>
@@ -106,8 +106,8 @@ function Loading() {
       </p>
       <div aria-hidden className="@container">
         <div className="grid grid-cols-1 gap-3 @min-[720px]:grid-cols-2">
-          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
-          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)]" />
+          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]" />
+          <div className="h-[176px] rounded-3xl bg-surface shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)]" />
         </div>
       </div>
     </>

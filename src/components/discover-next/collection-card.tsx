@@ -58,10 +58,10 @@ export function CollectionCard({ collection }: CollectionCardProps): React.JSX.E
       prefetch={false}
       aria-label={collection.name}
       aria-describedby={`${id}-count`}
-      className="group/card flex h-full flex-col rounded-3xl bg-surface p-2 shadow-[var(--shadow-rest)] transition-[scale,box-shadow] duration-150 motion-safe:active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[var(--shadow-lift)]"
+      className="group/card flex h-full flex-col rounded-3xl bg-surface p-2 shadow-[var(--shadow-rest)] max-md:rounded-[var(--radius-phone-card)] transition-[scale,box-shadow] duration-150 motion-safe:active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[var(--shadow-lift)]"
     >
       {/* Three covers, 2 apart: the card's own surface shows between them, as drawn. */}
-      <span aria-hidden className="grid aspect-square grid-cols-[3fr_2fr] grid-rows-2 gap-0.5 overflow-hidden rounded-2xl">
+      <span aria-hidden className="grid aspect-square grid-cols-[3fr_2fr] grid-rows-2 gap-0.5 overflow-hidden rounded-2xl max-md:rounded-3xl">
         <Cover src={first} className="row-span-2" />
         <Cover src={second} />
         <Cover src={third} />

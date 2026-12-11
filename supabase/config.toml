@@ -237,13 +237,20 @@ otp_expiry = 3600
 #   known address -> `magic_link`
 # BOTH must render {{ .Token }}. Templates live in-repo so the change is reviewed
 # and repeatable instead of a dashboard click nobody can audit.
+# These mirror the LIVE dashboard templates (2026-12-11). Never `supabase config push` this file to production: it
+# pushes every [auth] setting here, and this file holds no custom SMTP, so production would lose its mail sender.
 [auth.email.template.confirmation]
-subject = "Your Attila code"
+subject = "{{ .Token }} is your Attila code"
 content_path = "./supabase/templates/otp-confirmation.html"
 
 [auth.email.template.magic_link]
-subject = "Your Attila code"
+subject = "{{ .Token }} is your Attila code"
 content_path = "./supabase/templates/otp-magic-link.html"
+
+# Funnel v3's anonymous buyer adding their email: the code, and a link that signs in on another device.
+[auth.email.template.email_change]
+subject = "{{ .Token }} is your Attila code"
+content_path = "./supabase/templates/otp-email-change.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]

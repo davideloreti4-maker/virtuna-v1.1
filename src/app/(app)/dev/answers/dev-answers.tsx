@@ -19,6 +19,7 @@ import { RunSteps, StepsLine, useRunClock } from "@/components/thread-next/run-s
 import { ScriptAnswer } from "@/components/thread-next/script-answer";
 import { QuietCopyButton, QuietSaveButton } from "@/components/thread-next/sheet-actions";
 import { HookSheetBody, IdeaSheetBody, type SheetGauge } from "@/components/thread-next/sheet-body";
+import { SidePanel, SidePanelHost } from "@/components/thread-next/side-panel";
 import { StreamedAnswer } from "@/components/thread-next/streamed-text";
 import { NextUserTurn, type UserTurnVideo } from "@/components/thread-next/user-turn";
 import { VideoAnswerView, posterOf } from "@/components/thread-next/video-answer";
@@ -254,7 +255,7 @@ function packTurn(ask: string, kind: "hook" | "idea", rows: PackRow[], queue: Pa
   return {
     ask,
     // `onOpen`: the rows as the thread draws them, each one button; `source`: the run's one video, when it has one.
-    answer: <PackAnswer kind={kind} rows={rows} queue={queue} source={source} onSimulate={noop} onSimulateAll={noop} onScript={noop} onOpen={noop} />,
+    answer: <PackAnswer kind={kind} rows={rows} queue={queue} source={source} onSimulateAll={noop} onScript={noop} onOpen={noop} />,
     sentence: <PackSentence kind={kind} rows={rows} />,
     chips,
   };
@@ -990,13 +991,21 @@ export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; sk
   }
 
   return (
-    <div className="min-h-full bg-background">
-      {/* The drawing's thread starts 110 from the top on a phone (under the 57 band <main> keeps, `PHONE_BAND`)
-          and 90 on a desk; the column is the drawing's (16 gutters on a phone, 720 on a desk). */}
-      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-4 pb-16 pt-[53px] md:px-0 md:pt-[90px]">
-        <DevAnswerTurn state={state} frames={frames} startedAt={startedAt} />
+    // A thread, so its details dock in the side panel on a desk wide enough (owner 2026-12-10, spec PR P rule 7):
+    // the page is the thread's row, the turn's column (it scrolls on its own from md) and the panel at its right.
+    <SidePanelHost enabled>
+      <div className="flex min-h-full bg-background md:h-full md:min-h-0">
+        <div className="min-w-0 flex-1 md:overflow-y-auto">
+          {/* The drawing's thread starts 110 from the top on a phone (under the 57 band <main> keeps, `PHONE_BAND`)
+              and 90 on a desk; the column is the drawing's (16 gutters on a phone, 720 on a desk, and 16 at its
+              sides once the panel narrows it). */}
+          <div className="mx-auto flex w-full max-w-[752px] flex-col gap-5 px-4 pb-16 pt-[53px] md:pt-[90px]">
+            <DevAnswerTurn state={state} frames={frames} startedAt={startedAt} />
+          </div>
+        </div>
+        <SidePanel />
+        {sheetOf(state)}
       </div>
-      {sheetOf(state)}
-    </div>
+    </SidePanelHost>
   );
 }

@@ -30,7 +30,7 @@ function Text({ heading, text }: { heading: string; text: SplitText }) {
   };
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="text-title font-[650] text-foreground">
+      <h2 id={headingId} className="text-title font-[650] text-foreground max-md:text-lead max-md:font-normal!">
         {heading}
       </h2>
       <p id={textId} className="mt-1 break-words text-ui text-foreground-secondary">
@@ -63,7 +63,7 @@ function Interests({ interests }: { interests: readonly string[] }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="text-title font-[650] text-foreground">
+      <h2 id={headingId} className="text-title font-[650] text-foreground max-md:text-lead max-md:font-normal!">
         {S.interests}
       </h2>
       <ul aria-labelledby={headingId} className="mt-2 flex flex-wrap gap-1.5">
@@ -79,7 +79,7 @@ function Interests({ interests }: { interests: readonly string[] }) {
 
 export function TextsCard({ texts, interests }: { texts: AudiencePage["texts"]; interests: readonly string[] }) {
   return (
-    <Card className="flex flex-col gap-4 px-4 py-4">
+    <Card className="flex flex-col gap-4 px-4 py-4 max-md:px-5">
       {texts.works && <Text heading={S.works} text={texts.works} />}
       {texts.flat && <Text heading={S.flat} text={texts.flat} />}
       {interests.length > 0 && <Interests interests={interests} />}

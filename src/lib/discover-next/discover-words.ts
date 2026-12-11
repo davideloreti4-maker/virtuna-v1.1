@@ -106,18 +106,15 @@ export const DISCOVER_STRINGS = {
     openOnTikTok: "Open on TikTok",
     remove: "Remove",
     cancel: "Cancel",
+    /** The Follow row's field, by name; its Follow and its refusal are the `follow` words. */
     followRow: FOLLOW_A_CREATOR,
-    followRowLine: "Paste a @handle",
+    followPlaceholder: "Paste a @handle or link",
     empty: "Nobody on your watchlist yet",
-    follow: FOLLOW_A_CREATOR,
     noMatch: "No creator matches that.",
     failed: "Couldn't load the watchlist.",
     tryAgain: TRY_AGAIN,
   },
   follow: {
-    title: FOLLOW_A_CREATOR,
-    fieldName: "TikTok @handle",
-    placeholder: "@handle or link",
     button: FOLLOW,
     badInput: "Paste a TikTok @handle or link.",
   },
@@ -250,7 +247,7 @@ export function creatorMore(handle: string): string {
   return `${DISCOVER_STRINGS.video.more}: ${at(handle)}`;
 }
 
-/** The Follow sheet while Attila reads the account. */
+/** The Follow field while Attila reads the account. */
 export function readingHandle(handle: string): string {
   return `Reading ${at(handle)}`;
 }
@@ -260,12 +257,12 @@ export function followingToast(handle: string): string {
   return `Following ${at(handle)}`;
 }
 
-/** The Follow sheet's failure. */
+/** The Follow field's failure. */
 export function followFailed(handle: string): string {
   return `Couldn't follow ${at(handle)}. Check the handle and try again.`;
 }
 
-/** The Follow sheet when the account was read but the follow itself was refused: the handle was fine. */
+/** The Follow field when the account was read but the follow itself was refused: the handle was fine. */
 export function followNotSaved(handle: string): string {
   return `Couldn't follow ${at(handle)}. Try again.`;
 }

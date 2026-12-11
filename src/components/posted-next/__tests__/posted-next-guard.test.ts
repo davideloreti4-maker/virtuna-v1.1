@@ -8,8 +8,9 @@ import { join, relative } from "node:path";
 //   1. Tokens only: no colour literal, no Tailwind palette colour, no type size outside the role scale.
 //   2. No glass: the card and the row sit on a page.
 //   3. The card and the ask row are presentational: no request, no query or mutation hook.
-//   4. The sheet and the container read and send only through `@/hooks/queries/use-posted`: no `fetch`
-//      of their own, no address under `/api/`, no other data hook.
+//   4. The form, the sheet and the container read and send only through `@/hooks/queries/use-posted`: no
+//      `fetch` of their own, no address under `/api/`, no other data hook. The ask row's field is drawn by
+//      the row and sent by the container (`posted-form.tsx` holds the request).
 //   5. Text from outside the app is never read here: no caption, no stored post link.
 //   6. The old result board (`/analyze/[id]`) is untouched: nothing under its route imports these parts
 //      or their hooks.
@@ -19,7 +20,7 @@ import { join, relative } from "node:path";
 const DIR = join(__dirname, "..");
 const SRC = join(__dirname, "..", "..", "..");
 const FILES = readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isFile() && /\.tsx?$/.test(e.name)).map((e) => e.name);
-const READERS = ["posted-sheet.tsx", "after-posting.tsx"];
+const READERS = ["posted-form.tsx", "posted-sheet.tsx", "after-posting.tsx"];
 const PARTS = FILES.filter((file) => !READERS.includes(file));
 
 /** Source with comments removed, so prose like "#559" or "rgba" in a comment cannot trip it. */
@@ -73,7 +74,7 @@ describe("the guard itself", () => {
 
 describe("posted-next: tokens only, no glass, requests only through use-posted", () => {
   it("finds the parts (guards against a walker that matches nothing)", () => {
-    for (const file of ["after-posting-card.tsx", "posted-ask.tsx", "posted-sheet.tsx", "after-posting.tsx"]) expect(FILES).toContain(file);
+    for (const file of ["after-posting-card.tsx", "posted-ask.tsx", "posted-form.tsx", "posted-sheet.tsx", "after-posting.tsx"]) expect(FILES).toContain(file);
   });
 
   it.each(FILES)("%s carries no colour literal and no palette colour", (file) => {

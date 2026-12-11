@@ -34,12 +34,13 @@ export const PHONE_LINE_FALLBACK = 333;
 /** The wide window's line before its card is measured (588 less 2 × 24). */
 export const WIDE_LINE_FALLBACK = 540;
 /**
- * The phone's column: 16 at the sides; the first card 9 into <main> (main reserves the header's band,
- * `PHONE_BAND`, the 44 header 1 above its foot, so the card lands 10 under the header).
+ * The phone's column, as the Claude app's pushed pages (its Usage page, owner 2026-12-11): 20 at the sides; the first
+ * card 24 into <main> (main reserves the header's band, `PHONE_BAND`, the 44 header 1 above its foot, so the card
+ * lands 25 under the header's buttons; Claude's 26, the places' 24).
  */
-export const PHONE_COLUMN = "px-4 pt-[9px] pb-[calc(env(safe-area-inset-bottom)+40px)]";
+export const PHONE_COLUMN = "px-5 pt-[24px] pb-[calc(env(safe-area-inset-bottom)+40px)]";
 /** The column's top, in px: where the pinned player sits under the header band. */
-export const PHONE_TOP_PX = 9;
+export const PHONE_TOP_PX = 24;
 
 /** The line under the tile: at least one line of the count (its number is 30), centred. */
 // A container: what stands in it (the count) lays itself out for this box's width, not the window's.

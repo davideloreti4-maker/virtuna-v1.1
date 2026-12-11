@@ -61,11 +61,11 @@ export function CreatorCard({ creator, reading, onReadAgain, more }: CreatorCard
     : creatorLine({ handle: name === null ? null : handle, read: reading ? S.reading : creator.read, videos: videos.length });
 
   return (
-    <Card data-part="creator-card" className="flex flex-col px-4 py-3">
+    <Card data-part="creator-card" className="flex flex-col px-4 py-3 max-md:px-5">
       <div className="flex items-center gap-3">
         <Face face={{ initial: initialOf(handle), picture: held ? null : creator.avatarUrl }} size={48} />
         <div className="min-w-0 flex-1">
-          <h2 className="line-clamp-2 break-words text-title font-[650] text-foreground">{name ?? `@${handle}`}</h2>
+          <h2 className="line-clamp-2 break-words text-title font-[650] text-foreground max-md:text-lead max-md:font-normal!">{name ?? `@${handle}`}</h2>
           {/* Polite: "Reading…" taking the date's place is said once, without taking the focus. */}
           <p aria-live="polite" className="break-words text-meta text-foreground-secondary tabular-nums">
             {line}

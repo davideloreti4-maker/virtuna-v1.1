@@ -203,7 +203,7 @@ export function PullScreen({ target, state, onPull, follow, onFollow, onOpen }: 
   return (
     <div data-testid="pull-next" className="flex min-h-full flex-col">
       <PushedHeader title={target.shown} trailing={wide ? followButton : undefined} />
-      <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
+      <div className="px-5 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
         <div className="mx-auto flex w-full max-w-[980px] flex-col pt-6 md:pt-1">
           <Body target={target} state={state} onPull={onPull} onOpen={onOpen} aside={wide ? null : followButton} lead={lead} action={action} />
         </div>
@@ -217,9 +217,9 @@ export function PullScreenLoading(): React.JSX.Element {
   return (
     <div data-testid="pull-next" aria-busy="true" className="flex min-h-full flex-col">
       <div aria-hidden className="hidden h-[68px] md:block" />
-      <div className="px-4 pt-3 md:px-8 md:pt-1">
+      <div className="px-5 pt-6 md:px-8 md:pt-1">
         <div className="mx-auto w-full max-w-[980px]">
-          <div data-part="outline" className="ghost-bar h-[76px] rounded-3xl bg-surface-sunken" />
+          <div data-part="outline" className="ghost-bar h-[76px] rounded-3xl bg-surface-sunken max-md:rounded-[var(--radius-phone-card)]" />
         </div>
       </div>
     </div>

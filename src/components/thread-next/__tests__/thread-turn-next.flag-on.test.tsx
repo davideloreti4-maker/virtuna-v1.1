@@ -151,7 +151,16 @@ function renderTurn(props: ThreadTurnProps, opts: Opts = {}) {
 }
 
 const cards = (root: ParentNode = document) => root.querySelectorAll('[data-answer="card"]');
-const gauges = () => screen.queryAllByRole("button", { name: /^Test: / });
+/** The pack's rows, each one button that opens its sheet (no row carries a Test since owner 2026-12-10). */
+const rowOpeners = () => screen.queryAllByRole("button", { name: /^Open: / });
+/** Opens a row's sheet, presses its Test, and closes it again: a row's own test since the 2026-12-10 redesign. */
+async function testFromSheet(text: string) {
+  fireEvent.click(screen.getByRole("button", { name: (name) => name.startsWith(`Open: ${text.slice(0, 30)}`) }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+}
 /** The rail's working row's words (the wait with no step working: "Thinking", the chat's own step), or null. */
 const workingWords = () => document.querySelector('[data-part="run-working"] [data-part="step-words"]')?.textContent ?? null;
 /** The words of the steps the run has not reached yet, dim on the rail. */
@@ -188,7 +197,7 @@ describe("a reloaded hooks turn", () => {
     expect(screen.getByText(ASK)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Attila" })).toBeInTheDocument();
     expect(cards(container)).toHaveLength(1);
-    expect(gauges()).toHaveLength(3);
+    expect(rowOpeners()).toHaveLength(3);
     expect(screen.queryByText(AGENT_LINE)).toBeNull();
     expectNoNarration();
     // The room is off: no scroll-spy anchors, even with a ledger offset passed.
@@ -227,7 +236,7 @@ describe("a reloaded hooks turn", () => {
       blocks: [runHeader("hooks"), hook("First run, hook one"), hook("First run, hook two"), runHeader("hooks"), hook("Second run, hook one")],
     });
     expect(cards(container)).toHaveLength(2);
-    expect(gauges()).toHaveLength(3);
+    expect(rowOpeners()).toHaveLength(3);
   });
 });
 
@@ -248,10 +257,11 @@ describe("the hook pack's numbers and actions", () => {
     expect(screen.queryByText(/leads by|is ahead by|a tie/)).toBeNull();
   });
 
-  it("a row's Test runs one `react` with the hook's legacy body; a second tap waits its turn", async () => {
+  // Owner 2026-12-10: a row's own test is its sheet's Test (the per-row pill is gone).
+  it("a row's Test (in its sheet) runs one `react` with the hook's legacy body; a second row's waits its turn", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    fireEvent.click(screen.getByRole("button", { name: `Test: ${HOOK_1.slice(0, 59).trimEnd()}…` }));
-    fireEvent.click(gauges().find((g) => g.getAttribute("aria-label")!.startsWith(`Test: ${HOOK_2.slice(0, 20)}`))!);
+    await testFromSheet(HOOK_1);
+    await testFromSheet(HOOK_2);
     await settle();
     expect(reacts()).toHaveLength(1);
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: HOOK_1, kind: "hook" }));
@@ -261,18 +271,19 @@ describe("the hook pack's numbers and actions", () => {
     expect(reacts()[1]!.body).toEqual(reactRequestBody({ text: HOOK_2, kind: "hook" }));
   });
 
-  it("Test all queues the rows and shows the progress line in place of the primary", async () => {
+  it("Test all queues the rows; the header counts them and the foot holds no primary", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3" }));
     await settle();
     expect(reacts()).toHaveLength(1);
     expect(screen.getByRole("progressbar", { name: "Testing" })).toHaveAttribute("aria-valuetext", "Testing 1 of 3");
+    expect(document.querySelector('[data-part="pack-status"]')).toHaveTextContent(/^Testing 1 of 3$/);
     expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
   });
 
-  it("a landed number is a chip, never a link, while the batch runs and after it (the result is in the row's sheet)", async () => {
+  it("a landed number is plain text, never a link, while the batch runs and after it (the result is in the row's sheet)", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN }, { threadId: "00000000-0000-4000-8000-0000000000bb" });
-    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3" }));
     await settle();
     await act(async () => reacts()[0]!.resolve(reacted(30)));
     await waitFor(() => expect(reacts()).toHaveLength(2));
@@ -293,7 +304,7 @@ describe("the hook pack's numbers and actions", () => {
     const news = () => cards(container)[0]!.querySelectorAll('[aria-live="polite"]');
     expect(news()).toHaveLength(1);
     expect(news()[0]).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3" }));
     await settle();
     expect(news()[0]).toBeEmptyDOMElement();
     await act(async () => reacts()[0]!.resolve(reacted(30)));
@@ -307,7 +318,7 @@ describe("the hook pack's numbers and actions", () => {
   it("no chips while the answer's rows simulate (drawing P4); they come back once the batch ends", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
     expect(screen.getAllByRole("button", { name: /^Follow up: / })).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3" }));
     await settle();
     expect(screen.queryAllByRole("button", { name: /^Follow up: / })).toHaveLength(0);
     for (const [i, pct] of [30, 22, 45].entries()) {
@@ -333,10 +344,10 @@ describe("the hook pack's numbers and actions", () => {
     expect(writeScript).toHaveBeenCalledWith(HOOK_2, "lurker", "hook 2");
   });
 
-  it("outside the provider and the handoff the controls render disabled", () => {
+  it("outside the provider and the handoff the controls render disabled (the rows still open)", () => {
     render(<ThreadTurn userTurn={ASK} blocks={HOOKS_TURN} />);
-    for (const g of gauges()) expect(g).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Test all 3 on your audience" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Test all 3" })).toBeDisabled();
+    for (const opener of rowOpeners()) expect(opener).toBeEnabled();
   });
 });
 
@@ -393,7 +404,8 @@ describe("a hook's row shows the video it is built on", () => {
     expect(proven()).toHaveLength(1);
     const line = within(rows[0]!).getByText("@dij.arc · 21K views");
     expect(line.closest('[data-part="row-proof"]')!.querySelector("img")).toHaveAttribute("src", "/covers/c8.jpg");
-    expect(within(rows[0]!).getByRole("button", { name: /^Open: I spent \$40/ })).toHaveAccessibleDescription("Hook 1, @dij.arc · 21K views");
+    // Hook 1 is also Attila's pick (its rank and reason), so its column says so after the line.
+    expect(within(rows[0]!).getByRole("button", { name: /^Open: I spent \$40/ })).toHaveAccessibleDescription("Hook 1, @dij.arc · 21K views Attila's pick");
     for (const row of rows.slice(1)) expect(row.querySelector('[data-part="row-proof"]')).toBeNull();
   });
 
@@ -443,12 +455,12 @@ describe("a pack built on one video (spec 2026-12-07 §2.1)", () => {
 describe("the idea pack", () => {
   const IDEAS = [runHeader("ideas"), ...IDEAS_4];
 
-  it("one card: title and its grey line per row; a tap simulates the title as an idea", async () => {
+  it("one card: title and its grey line per row; its sheet's Test simulates the title as an idea", async () => {
     const { container } = renderTurn({ userTurn: "4 ideas for next week", blocks: IDEAS });
     expect(cards(container)).toHaveLength(1);
     expect(screen.getByText("Short sessions stick better.")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /^Follow up: / }).map((b) => b.textContent)).toEqual(["More ideas", "Sharper angles"]);
-    fireEvent.click(screen.getByRole("button", { name: "Test: The ‘Productivity Porn’ Trap" }));
+    await testFromSheet("The ‘Productivity Porn’ Trap");
     await settle();
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: "The ‘Productivity Porn’ Trap", kind: "idea" }));
   });
@@ -635,41 +647,36 @@ describe("the remix", () => {
 });
 
 // Final review F1, through the thread's real queue: a press that starts a test takes its control away
-// (the pill, "Test all", "Test the opening"); focus moves to a part of the card that stays, never to the page.
+// ("Test all", the sheet's Test, "Test the opening"); focus moves to a part that stays, never to the page.
 describe("focus stays in the card when the pressed control leaves", () => {
   const THREAD = "00000000-0000-4000-8000-0000000000bb";
   const openOf = (text: string) => screen.getByRole("button", { name: (name) => name.startsWith(`Open: ${text.slice(0, 30)}`) });
-  const pillOf = (text: string) => screen.getByRole("button", { name: (name) => name.startsWith(`Test: ${text.slice(0, 20)}`) });
 
-  it("a row's Test: focus goes to that row's Open button, which says its place and its state (Testing, then Waiting behind it)", async () => {
+  it("a row's test from its sheet: the row says its place and its state behind the sheet (Testing, then Waiting behind it)", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    const first = pillOf(HOOK_1);
-    first.focus();
-    fireEvent.click(first);
-    expect(first.isConnected).toBe(false);
-    expect(document.activeElement).toBe(openOf(HOOK_1));
+    await testFromSheet(HOOK_1);
     expect(openOf(HOOK_1)).toHaveAccessibleDescription(/^Hook 1,.* Testing$/);
-    const second = pillOf(HOOK_2);
-    second.focus();
-    fireEvent.click(second);
-    expect(document.activeElement).toBe(openOf(HOOK_2));
+    await testFromSheet(HOOK_2);
     expect(openOf(HOOK_2)).toHaveAccessibleDescription(/^Hook 2, Waiting$/);
   });
 
-  it("Test all: focus goes to the footer's place; it is still there once every result lands and 'Script the best' is in it", async () => {
+  it("Test all: focus goes to the header's 'Testing 1 of 3'; it is still there once every result lands and 'Script the best' is in the foot", async () => {
     renderTurn({ userTurn: ASK, blocks: HOOKS_TURN });
-    const all = screen.getByRole("button", { name: "Test all 3 on your audience" });
+    const all = screen.getByRole("button", { name: "Test all 3" });
     all.focus();
     fireEvent.click(all);
-    const foot = document.querySelector<HTMLElement>('[data-part="pack-foot"]')!;
-    expect(document.activeElement).toBe(foot);
+    const place = document.querySelector<HTMLElement>('[data-part="pack-status"]')!;
+    expect(document.activeElement).toBe(place);
+    expect(place).toHaveTextContent(/^Testing 1 of 3$/);
     for (const [i, pct] of [30, 22, 45].entries()) {
       await waitFor(() => expect(reacts()).toHaveLength(i + 1));
       await act(async () => reacts()[i]!.resolve(reacted(pct)));
     }
+    const foot = document.querySelector<HTMLElement>('[data-part="pack-foot"]')!;
     expect(await within(foot).findByRole("button", { name: "Script the best" })).toBeInTheDocument();
     expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement).toBe(foot);
+    expect(document.activeElement).toBe(place);
+    expect(place).toHaveTextContent(/^would stop to watch$/);
   });
 
   it("the script's Test the opening: focus goes to the opening's slot and stays when its result's link lands", async () => {
@@ -707,9 +714,10 @@ describe("step 2: a pack row opens its details", () => {
     fireEvent.click(rowButton(HOOK_1));
     const dialog = screen.getByRole("dialog", { name: HOOK_1 });
     expect(within(dialog).getByRole("heading", { level: 2, name: HOOK_1 })).toBeInTheDocument();
-    expect(within(dialog).getByText("Why it works")).toBeInTheDocument();
-    expect(within(dialog).getByText("Sad grey food next to textbooks")).toBeInTheDocument();
-    expect(within(dialog).getByRole("heading", { level: 3, name: "Built on" })).toBeInTheDocument();
+    // No section labels since the 2026-12-10 redesign: the why as a paragraph, the visual as one quiet line.
+    expect(within(dialog).queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+    expect(dialog.querySelector('[data-sheet="why"]')).toHaveTextContent("Everyone has wasted money on food, so you want the cheap fix.");
+    expect(dialog.querySelector('[data-sheet="visual"]')).toHaveTextContent(/^Visual: Sad grey food next to textbooks$/);
     expect(dialog.querySelector('[data-sheet="built-on"]')).toHaveAccessibleName(/^Built on @dij\.arc, 50× their followers · 21K views\. Opens the video/);
     // Copy and Save beside the heading.
     expect(dialog.querySelector('[data-sheet="heading-aside"]')).toContainElement(within(dialog).getByRole("button", { name: "Save" }));
@@ -717,18 +725,19 @@ describe("step 2: a pack row opens its details", () => {
     expect(within(dialog).queryByText("Mixed")).toBeNull();
   });
 
-  it("Test on your audience runs the thread's one queue once (1 credit); the ring and 'Testing' while it runs; then the number, the groups and Full breakdown", async () => {
+  it("Test runs the thread's one queue once (1 credit); the ring and 'Testing' while it runs; then the number, the groups and Full breakdown", async () => {
     renderTurn(hooksTurn(), { threadId: THREAD });
     const row = rowButton(HOOK_1);
     fireEvent.click(row);
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Test on your audience" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
     expect(reacts()).toHaveLength(1);
     expect(reacts()[0]!.body).toEqual(reactRequestBody({ text: HOOK_1, kind: "hook" }));
     expect(dialog.querySelector('[data-audience="running-ring"]')).not.toBeNull();
     expect(dialog.querySelector('[data-part="audience-status"]')).toHaveTextContent(/^Testing$/);
-    // The row's own slot runs too: one queue.
-    expect(within(row.closest("li")!).getByText("Testing")).toBeInTheDocument();
+    // The row's own column runs too (its small bar): one queue. The sheet's Test is gone while it runs.
+    expect(row.closest("li")!.querySelector('[data-part="row-status"] [data-part="test-bar"]')).not.toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Test" })).toBeNull();
     await act(async () =>
       reacts()[0]!.resolve(json({ fraction: "3/10 stop", scrollQuote: "", personas: [], population: HOOK_1_POPULATION, slice: null })),
     );
@@ -742,11 +751,11 @@ describe("step 2: a pack row opens its details", () => {
 
   // The seam #681 left for the loading work (pack-sheet.tsx `statusWords`): the sheet's running line says the
   // test's live step as the react route streams it (spec 2026-12-07 §5), "Testing" until the first one.
-  it("Test on your audience, streamed: the running line says the step the test is on, then the number lands", async () => {
+  it("Test, streamed: the running line says the step the test is on, then the number lands", async () => {
     renderTurn(hooksTurn(), { threadId: THREAD });
     fireEvent.click(rowButton(HOOK_1));
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Test on your audience" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
     const status = () => dialog.querySelector('[data-part="audience-status"]');
     expect(status()).toHaveTextContent(/^Testing$/);
     const encoder = new TextEncoder();
@@ -771,18 +780,20 @@ describe("step 2: a pack row opens its details", () => {
 
   // Controller amendment E (Task 7a): the pressed button leaves with the test, so focus must not fall
   // out of the dialog's content; and the result is said inside the dialog, where a screen reader is.
-  it("Test on your audience: focus stays in Your audience while it runs and once it lands; the sheet says the number itself", async () => {
+  it("Test: focus goes to the result block that takes its place, and stays there once it lands; the sheet says the number itself", async () => {
     renderTurn(hooksTurn(), { threadId: THREAD });
     fireEvent.click(rowButton(HOOK_1));
     const dialog = screen.getByRole("dialog");
-    const audience = within(dialog).getByRole("region", { name: "Your audience" });
-    const news = audience.querySelector('[data-part="audience-news"]')!;
+    // Not tested: no block drawn, only its live region, already in the dialog.
+    expect(within(dialog).queryByRole("region", { name: "Your audience" })).toBeNull();
+    const news = dialog.querySelector('[data-part="audience-news"]')!;
     expect(news).toHaveAttribute("aria-live", "polite");
     expect(news).toHaveTextContent(/^$/);
-    const button = within(audience).getByRole("button", { name: "Test on your audience" });
+    const button = within(dialog).getByRole("button", { name: "Test" });
     button.focus();
     fireEvent.click(button);
-    expect(audience).toContainElement(document.activeElement as HTMLElement);
+    const audience = within(dialog).getByRole("region", { name: "Your audience" });
+    expect(document.activeElement).toBe(audience);
     await act(async () =>
       reacts()[0]!.resolve(json({ fraction: "3/10 stop", scrollQuote: "", personas: [], population: HOOK_1_POPULATION, slice: null })),
     );
@@ -897,9 +908,9 @@ describe("step 2: a pack row opens its details", () => {
     });
   });
 
-  it("a tested row's number is a chip, not a link, with or without the thread; the row still opens the sheet", async () => {
+  it("a tested row's number is plain text, not a link, with or without the thread; the row still opens the sheet", async () => {
     renderTurn(hooksTurn(), { threadId: THREAD });
-    fireEvent.click(screen.getByRole("button", { name: /^Test: I spent \$40/ }));
+    await testFromSheet(HOOK_1);
     expect(reacts()).toHaveLength(1);
     await act(async () => reacts()[0]!.resolve(reacted(30)));
     expect(await screen.findByRole("img", { name: "30% would stop to watch" })).toBeInTheDocument();
@@ -936,9 +947,10 @@ describe("step 2: a pack row opens its details", () => {
     renderTurn({ userTurn: "ideas", blocks: [runHeader("ideas"), IDEA_SHEET, IDEAS_4[0]!] }, { writeScript, threadId: THREAD, seals: { [title]: seal(44) } });
     fireEvent.click(rowButton(title));
     const dialog = screen.getByRole("dialog", { name: title });
-    expect(within(dialog).getByText("The take")).toBeInTheDocument();
-    expect(within(dialog).getByText("Why it fits")).toBeInTheDocument();
-    expect(within(dialog).getByText("Format")).toBeInTheDocument();
+    // No labels since the 2026-12-10 redesign: the take and why it fits as paragraphs, the format as a quiet line.
+    expect(dialog.querySelector('[data-sheet="take"]')).toHaveTextContent(IDEA_SHEET.props.take);
+    expect(dialog.querySelector('[data-sheet="fits"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-sheet="format"]')).toHaveTextContent(/^Format: /);
     expect(await within(dialog).findByRole("link", { name: "Full breakdown" })).toHaveAttribute(
       "href",
       `/simulation/hook/${THREAD}/${await sealHashOf(title)}?as=idea`,
@@ -966,7 +978,7 @@ describe("step 2: a pack row opens its details", () => {
 
   it("while the pack's batch runs, a tested row's sheet shows its number but no Full breakdown (leaving would stop the rows still waiting); it links once the batch ends", async () => {
     renderTurn(hooksTurn(), { threadId: THREAD });
-    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3" }));
     await settle();
     await act(async () => reacts()[0]!.resolve(reacted(30)));
     await waitFor(() => expect(reacts()).toHaveLength(2));
@@ -1033,7 +1045,7 @@ describe("every result link waits while any test in the thread is queued or runn
     expect(await screen.findByRole("link", { name: OPENING_LINK })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: HOOK_LINK })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3" }));
     await settle();
     // One running, two waiting: no link, the number and its words still drawn (TestStatus's unlinked chip).
     expect(screen.queryByRole("link", { name: OPENING_LINK })).toBeNull();
@@ -1113,7 +1125,7 @@ describe("every result link waits while any test in the thread is queued or runn
       </>,
       { threadId: THREAD },
     );
-    fireEvent.click(screen.getByRole("button", { name: "Test all 3 on your audience" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all 3" }));
     await settle();
     // The queue is busy (Full breakdown's rule would hide a text result's link now); the video's are untouched.
     expect(screen.getByText("Testing 1 of 3")).toBeInTheDocument();
@@ -1251,7 +1263,7 @@ describe("while a run is live", () => {
     expect(outline()).toBeNull();
     expect(cards(container)).toHaveLength(0);
     expect([...container.querySelectorAll("li")].filter((li) => !li.closest('[data-part="run-steps"]'))).toHaveLength(0);
-    expect(gauges()).toHaveLength(0);
+    expect(rowOpeners()).toHaveLength(0);
     expect(screen.queryByText(HOOK_1)).toBeNull();
     expect(screen.queryByRole("button", { name: /Test all/ })).toBeNull();
     expect(screen.queryByText("On it, generating a few angles.")).toBeNull();
@@ -1268,7 +1280,7 @@ describe("while a run is live", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
     expect(outline()).toBeNull();
     expect(cards(container)).toHaveLength(1);
-    expect(gauges()).toHaveLength(3);
+    expect(rowOpeners()).toHaveLength(3);
     expect(screen.getByText("3 hooks")).toBeInTheDocument();
     expect(screen.queryByText("On it, generating a few angles.")).toBeNull();
 
@@ -1500,7 +1512,7 @@ describe("the landing (thread feel §4.3, rulings 11)", () => {
     expect(rows).toHaveLength(3);
     for (const row of rows) expect(row).toHaveClass("land");
     expect(rows.map(iOf)).toEqual(["0", "1", "2"]);
-    expect(iOf(screen.getByRole("button", { name: "Test all 3 on your audience" }).closest(".land"))).toBe("3");
+    expect(iOf(screen.getByRole("button", { name: "Test all 3" }).closest(".land"))).toBe("3");
     const chips = screen.getByTestId("followup-row").closest(".land")!;
     expect(group.contains(chips)).toBe(true);
     expect(iOf(chips)).toBe("6");

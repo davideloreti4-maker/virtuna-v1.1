@@ -20,7 +20,9 @@ import { AMBIENT_V2_ENABLED } from "@/lib/flags/ambient-v2";
 import { CONCEPT_V8_ENABLED } from "@/lib/flags/concept-v8";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { opensIntoThread } from "@/lib/threads/opens-into-thread";
+import { useBoardStore } from "@/stores/board-store";
 import { useShellStore } from "@/stores/shell-store";
+import { SidePanel, SidePanelHost } from "@/components/thread-next/side-panel";
 import { Composer } from "./composer";
 
 /**
@@ -138,8 +140,13 @@ export function HomePageLayout() {
   // New look (thread answers step 1): the audience side panel is gone, in a thread and on the
   // arrival, so the column never mounts and the composer gets no portal host.
   const railMounted = !NEW_LOOK_ENABLED && (threadMode || arrivalRail);
+  // New look, desktop (owner 2026-12-10: "i want the side panel for desktop too"; spec PR P): a thread's
+  // details dock in a panel at the row's right (`SidePanel`, after the thread column), while a thread is
+  // on screen. A thread switch or a new chat (both bump the signal) closes it before the thread is wiped.
+  const activeThreadSignal = useBoardStore((s) => s.activeThreadSignal);
+  const panelOn = NEW_LOOK_ENABLED && threadMode;
 
-  return (
+  const row = (
     // P2 (A2a): the audience is a property of the THREAD, so ≥xl in thread mode it gets its own
     // right rail beside the work column (portaled from the composer — §7 re-host, not a rebuild).
     // The parent switches to a row there so the thread column + rail read as one centered pair;
@@ -291,6 +298,15 @@ export function HomePageLayout() {
           <div ref={setRailHost} className="flex min-h-0 w-full flex-1" />
         </aside>
       )}
+      {/* New look: the side panel, the row's last child (0 wide and out of reach while nothing is docked;
+          `hidden` off a thread). Never with the flag off, where the rail above takes this place. */}
+      {NEW_LOOK_ENABLED && <SidePanel />}
     </div>
+  );
+
+  return (
+    <SidePanelHost enabled={panelOn} closeOn={[activeThreadSignal]}>
+      {row}
+    </SidePanelHost>
   );
 }

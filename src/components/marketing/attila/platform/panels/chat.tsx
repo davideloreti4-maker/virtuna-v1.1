@@ -382,7 +382,8 @@ export function packWords(hooks: readonly Hook[]) {
   const lead = leadOf(hooks.map((h) => h.score));
   return {
     count: `${n} hook${n === 1 ? "" : "s"}`,
-    all: `Test all ${n} on your audience`,
+    /** the pack's primary before a test, as the app's (owner 2026-12-10 dropped "on your audience"; a pack of one says "Test") */
+    all: n === 1 ? "Test" : `Test all ${n}`,
     /** the primary once every row has its number: the clear best, else the highest by its place */
     script: lead.best !== null ? LABELS.scriptBest : `Script hook ${(lead.top ?? 0) + 1}`,
     /** the row "Best" marks: the leader, when it leads by 10 or more */
@@ -397,7 +398,7 @@ export function packWords(hooks: readonly Hook[]) {
 }
 /**
  * The hook pack (thread-next/pack-answer.tsx) and the line under it (answer-sentence.tsx), in its three states:
- * - not tested: "5 hooks", an empty gauge on every row, "Test all 5 on your audience", and under the card the
+ * - not tested: "5 hooks", an empty gauge on every row, "Test all 5", and under the card the
  *   writer's pick;
  * - while they are tested: "Would stop to watch", the progress line and "Testing 2 of 5";
  * - tested (what the server draws): the numbers, "out of 100", "Best" under the leader, "Script the best", and the

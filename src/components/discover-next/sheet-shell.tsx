@@ -4,6 +4,8 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { useReturnFocus } from "@/components/thread-next/use-return-focus";
+import { DesktopDialog, DesktopDialogTitle } from "@/components/shell/desktop-dialog";
+import { DesktopPanel } from "@/components/shell/desktop-panel";
 import { PhoneSheetBar } from "@/components/shell/phone-sheet";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
@@ -23,6 +25,12 @@ import { useWide } from "./use-wide";
  * - `busy`: Escape, the scrim, the handle and the ✕ do not close it (an answer must have a sheet to land in).
  * - From 768 a hidden Close for a screen reader on a touch screen (no Escape key there; the scrim is not a
  *   control), shown when the keyboard reaches it. A phone's sheet has its ✕.
+ * - `desk` (popup polish, owner 2026-12-11: Claude's look on desktop, popups only where Claude has one): what the
+ *   sheet is from 768. "dialog" (the default) is the centred dialog above, as Remix and a pulled video still are
+ *   (Remix is being reworked: left as it was). "panel" is Claude desktop's large dialog (`DesktopPanel`: the title
+ *   and a ✕ in its bar), for a picker like Upgrade's (the plans). "small" is Claude desktop's small dialog
+ *   (`DesktopDialog`: the title, the body, buttons at the right, no ✕), for a confirm (delete); the caller lays
+ *   its own buttons out from 768.
  */
 export interface SheetShellProps {
   open: boolean;
@@ -33,6 +41,8 @@ export interface SheetShellProps {
   returnFocus?: () => HTMLElement | null;
   /** What takes the focus on open; else the first control. */
   initialFocus?: () => HTMLElement | null;
+  /** What it is from 768: the centred dialog (default), Claude's large dialog, or Claude's small dialog. */
+  desk?: "dialog" | "panel" | "small";
   children: React.ReactNode;
 }
 
@@ -49,7 +59,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textar
 const CLOSE =
   "sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:right-4 focus-visible:top-4 focus-visible:z-[1] focus-visible:rounded-full focus-visible:bg-surface-sunken focus-visible:px-3 focus-visible:py-1.5 focus-visible:text-meta focus-visible:font-[560] focus-visible:text-foreground";
 
-export function SheetShell({ open, onOpenChange, title, busy = false, returnFocus, initialFocus, children }: SheetShellProps): React.JSX.Element {
+export function SheetShell({ open, onOpenChange, title, busy = false, returnFocus, initialFocus, desk = "dialog", children }: SheetShellProps): React.JSX.Element {
   const wide = useWide();
   const { sheetFocus } = useReturnFocus(returnFocus);
 
@@ -69,6 +79,32 @@ export function SheetShell({ open, onOpenChange, title, busy = false, returnFocu
     },
     onCloseAutoFocus: sheetFocus.onCloseAutoFocus,
   };
+
+  if (wide && desk === "panel") {
+    return (
+      <DesktopPanel
+        open={open}
+        onOpenChange={change}
+        title={title}
+        closeDisabled={busy}
+        data-sheet-shell="dialog"
+        scrimProps={{ "data-sheet-shell": "scrim" }}
+        aria-describedby={undefined}
+        {...focus}
+      >
+        {children}
+      </DesktopPanel>
+    );
+  }
+
+  if (wide && desk === "small") {
+    return (
+      <DesktopDialog open={open} onOpenChange={change} describedBy={false} data-sheet-shell="dialog" {...focus}>
+        <DesktopDialogTitle className="break-words">{title}</DesktopDialogTitle>
+        {children}
+      </DesktopDialog>
+    );
+  }
 
   if (wide) {
     return (

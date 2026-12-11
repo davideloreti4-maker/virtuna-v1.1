@@ -107,7 +107,7 @@ export function NoAudience({
   };
 
   return (
-    <div className="px-4 pt-[9px] md:mx-auto md:max-w-[588px] md:px-0 md:pt-8">
+    <div className="px-5 pt-6 md:mx-auto md:max-w-[588px] md:px-0 md:pt-8">
       <Card data-result="no-audience" className="flex items-center gap-3 px-3.5 pb-3 pt-3.5">
         <VideoTile src={src} />
         <p className="min-w-0 flex-1 pl-1.5 text-heading font-[640] text-foreground">No audience came back.</p>

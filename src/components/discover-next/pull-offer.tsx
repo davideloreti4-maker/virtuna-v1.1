@@ -37,14 +37,14 @@ export function PullOffer({ target, onPull, actionRef, aside, className }: PullO
 
   if (target.kind === "not-tiktok") {
     return (
-      <Card data-part="pull-offer" role="status" className={cn("px-4 py-3.5", className)}>
+      <Card data-part="pull-offer" role="status" className={cn("px-4 py-3.5 max-md:px-5", className)}>
         <p className="text-ui text-foreground-secondary">{S.notTikTok}</p>
       </Card>
     );
   }
 
   const title = (
-    <p id={`${id}-title`} className="min-w-0 break-words text-ui font-[640] text-foreground">
+    <p id={`${id}-title`} className="min-w-0 break-words text-ui font-[640] text-foreground max-md:text-lead max-md:font-normal!">
       {pullTitle(target)}
     </p>
   );
@@ -70,7 +70,7 @@ export function PullOffer({ target, onPull, actionRef, aside, className }: PullO
   if (aside) {
     // Two rows of a grid: the title with the aside at its right, then the line with Pull at its right.
     return (
-      <Card data-part="pull-offer" className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3.5 pl-4 pr-3.5", className)}>
+      <Card data-part="pull-offer" className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3.5 pl-4 pr-3.5 max-md:pl-5", className)}>
         <div data-part="first-line" className="contents">
           {title}
           <div className="justify-self-end">{aside}</div>
@@ -82,7 +82,7 @@ export function PullOffer({ target, onPull, actionRef, aside, className }: PullO
   }
 
   return (
-    <Card data-part="pull-offer" className={cn("flex items-center gap-3 py-3.5 pl-4 pr-3.5", className)}>
+    <Card data-part="pull-offer" className={cn("flex items-center gap-3 py-3.5 pl-4 pr-3.5 max-md:pl-5", className)}>
       <div className="min-w-0 flex-1">
         {title}
         <div className="mt-0.5">{line}</div>

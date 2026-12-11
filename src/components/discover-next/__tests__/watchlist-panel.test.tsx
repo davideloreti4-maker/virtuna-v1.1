@@ -1,11 +1,12 @@
 /** @vitest-environment happy-dom */
 /**
  * The Watchlist chip (spec 3.5; drawing frame 5) inside the real hub (`DiscoverNext`): the real panel,
- * rows, row menus, Follow sheet, the app's own add and remove hooks over a real QueryClient, and the
- * app's real toasts. Stand-ins only at the edges: `fetch` (the add's two routes and the remove route),
- * the competitor action module (a server action, stubbed at its boundary), the router, the address
- * (`useSearchParams` following the History API, as Next does), `matchMedia` (a phone), the page's clock
- * where a test times a press, and the build-time flag. Every handle and id is made up.
+ * rows, row menus, the Follow field in the list, the app's own add and remove hooks over a real
+ * QueryClient, and the app's real toasts. Stand-ins only at the edges: `fetch` (the add's two routes and
+ * the remove route), the competitor action module (a server action, stubbed at its boundary), the router,
+ * the address (`useSearchParams` following the History API, as Next does), `matchMedia` (a phone, or a
+ * desk where a case says so), the page's clock where a test times a press, and the build-time flag.
+ * Every handle and id is made up.
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -212,7 +213,7 @@ function renderChip({ watchlist = WATCHLIST, failures = OK, href = "/feed?tab=wa
 }
 
 const list = () => screen.getByRole("list", { name: "Watchlist" });
-/** The rows' buttons by name, in order, the Follow row last. */
+/** The rows' buttons by name, in order, the Follow row's own Follow last. */
 const rowNames = () =>
   within(list())
     .getAllByRole("button")
@@ -220,10 +221,17 @@ const rowNames = () =>
 const rowOf = (handle: string) => screen.getByRole("button", { name: `@${handle}` });
 /** A row with a profile: the link to the creator's page. */
 const linkOf = (handle: string) => within(list()).getByRole("link", { name: `@${handle}` });
-const followRow = () => within(list()).getByRole("button", { name: "Follow a creator" });
+/** Follow a creator: the field in the list's last row (or in the empty state), and its Follow. */
+const followField = () => screen.getByRole("textbox", { name: "Follow a creator" });
+const followButton = () => screen.getByRole("button", { name: "Follow" });
+/** The field's own form: its sentences, apart from the toasts (also alerts). */
+const followForm = () => followField().closest("form")!;
+const typeIn = (text: string) => fireEvent.change(followField(), { target: { value: text } });
 const field = () => screen.getByRole("textbox", { name: "Search" });
 const dialog = () => screen.getByRole("dialog");
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+const scraped = (handle: string) =>
+  json({ status: "scraped", handle, profile: { handle, displayName: handle, avatarUrl: "", followerCount: 9, videoCount: 2 }, videosUpserted: 2 });
 
 function clock() {
   vi.useFakeTimers({ toFake: ["performance"] });
@@ -272,12 +280,15 @@ afterEach(() => {
 // ─── The rows ────────────────────────────────────────────────────────────────
 
 describe("Watchlist — the rows", () => {
-  it("one card of rows in the read's order, each with its line, and the Follow row last", () => {
+  it("one card of rows in the read's order, each with its line, and the Follow row last: the field itself", () => {
     renderChip();
-    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow"]);
     expect(rowOf("jay.makes")).toHaveAccessibleDescription("162M followers · 12 outliers");
     expect(rowOf("nia.cooks")).toHaveAccessibleDescription("86M followers");
-    expect(followRow()).toHaveAccessibleDescription("Paste a @handle");
+    const items = within(list()).getAllByRole("listitem");
+    expect(within(items.at(-1)!).getByRole("textbox", { name: "Follow a creator" })).toBe(followField());
+    expect(within(items.at(-1)!).getByRole("button", { name: "Follow" })).toBe(followButton());
+    expect(followField()).toHaveAttribute("placeholder", "Paste a @handle or link");
     expect(rowOf("jay.makes").querySelectorAll('[data-part="covers"] img')).toHaveLength(3);
     // No video grid, no filter on this chip.
     expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
@@ -287,16 +298,16 @@ describe("Watchlist — the rows", () => {
   it("the search narrows the rows by handle or name as it is typed; the Follow row stays", () => {
     renderChip();
     fireEvent.change(field(), { target: { value: "kitchen" } });
-    expect(rowNames()).toEqual(["@nia.cooks", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@nia.cooks", "Follow"]);
     fireEvent.change(field(), { target: { value: "@DEV" } });
-    expect(rowNames()).toEqual(["@dev.lifts", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@dev.lifts", "Follow"]);
   });
 
   it("two rows of one key (the read can repeat one): both shown, each with its own React key", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const twin = source({ key: "kai.wanders", handle: "kai.wanders", name: "kai.wanders" });
     renderChip({ watchlist: { sources: [twin, { ...twin }, NIA], latest: [], incomplete: false } });
-    expect(rowNames()).toEqual(["@kai.wanders", "@kai.wanders", "@nia.cooks", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@kai.wanders", "@kai.wanders", "@nia.cooks", "Follow"]);
     expect(errors.mock.calls.filter((call) => /same key/.test(String(call[0])))).toEqual([]);
   });
 
@@ -306,7 +317,7 @@ describe("Watchlist — the rows", () => {
     expect(within(items[1]!).getByRole("link", { name: "@kai.wanders" })).toBe(linkOf("kai.wanders"));
     expect(linkOf("kai.wanders")).toHaveAttribute("href", "/competitors/kai.wanders");
     expect(linkOf("kai.wanders")).toHaveAccessibleDescription("2M followers");
-    expect(rowNames()).toEqual(["@dev.lifts", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@dev.lifts", "Follow"]);
     // The link opens no menu (the browser would follow it; the test stays).
     linkOf("kai.wanders").addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(linkOf("kai.wanders"));
@@ -320,25 +331,36 @@ describe("Watchlist — the rows", () => {
   it("a search no row holds: No creator matches that., and the Follow row", () => {
     renderChip();
     fireEvent.change(field(), { target: { value: "zzz" } });
-    expect(screen.getByRole("status")).toHaveTextContent("No creator matches that.");
-    expect(rowNames()).toEqual(["Follow a creator"]);
+    // The Follow row's own status (said only while Attila reads) is on the page too, empty.
+    expect(screen.getAllByRole("status").filter((s) => s.textContent !== "")).toEqual([screen.getByText("No creator matches that.").closest("[role=status]")]);
+    expect(rowNames()).toEqual(["Follow"]);
+    expect(followField()).toBeInTheDocument();
   });
 });
 
 describe("Watchlist — nobody followed", () => {
-  it("Nobody on your watchlist yet, Follow a creator (ink), and quietly the library's count", () => {
+  it("Nobody on your watchlist yet, the Follow field in place (no button to open one), and quietly the library's count", () => {
     renderChip({ watchlist: NOBODY });
     expect(screen.getByText("Nobody on your watchlist yet")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Watchlist" })).toBeNull();
-    const follow = screen.getByRole("button", { name: "Follow a creator" });
-    expect(follow.className).toContain("bg-action");
+    expect(screen.queryByRole("button", { name: "Follow a creator" })).toBeNull();
+    expect(followField()).toHaveValue("");
+    expect(followField()).toHaveAttribute("placeholder", "Paste a @handle or link");
+    expect(followButton()).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "60 outliers are in the library" })).toBeInTheDocument();
   });
 
-  it("Follow a creator opens the Follow sheet", () => {
+  it("the first follow happens in place: no dialog; done: the toast, the field cleared with the focus in it, the page read again", async () => {
     renderChip({ watchlist: NOBODY });
-    fireEvent.click(screen.getByRole("button", { name: "Follow a creator" }));
-    expect(screen.getByRole("dialog", { name: "Follow a creator" })).toBeInTheDocument();
+    followField().focus();
+    typeIn("@ari.codes");
+    fireEvent.submit(followForm());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(followForm()).getByRole("status")).toHaveTextContent("Reading @ari.codes");
+    expect(await screen.findByText("Following @ari.codes")).toBeInTheDocument();
+    await waitFor(() => expect(followField()).toHaveValue(""));
+    expect(followField()).toHaveFocus();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("the quiet button opens Outliers, the whole library (no search, no filter)", () => {
@@ -358,11 +380,11 @@ describe("Watchlist — nobody followed", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Discover" })).toHaveFocus();
   });
 
-  it("the first creator followed: the empty state goes, and the focus goes to the Follow row", () => {
+  it("the first creator followed: the empty state goes, and the focus goes to the Follow field in the list", () => {
     const { again } = renderChip({ watchlist: NOBODY });
-    screen.getByRole("button", { name: "Follow a creator" }).focus();
+    followField().focus();
     again({ ...WATCHLIST, sources: [DEV] });
-    expect(followRow()).toHaveFocus();
+    expect(within(list()).getByRole("textbox", { name: "Follow a creator" })).toHaveFocus();
   });
 
   it("the library could not be read: no quiet button", () => {
@@ -403,6 +425,15 @@ describe("Watchlist — the read failed", () => {
     fireEvent.click(button);
     again({ ...WATCHLIST, sources: [KAI, JAY, NIA] });
     expect(linkOf("kai.wanders")).toHaveFocus();
+  });
+
+  it("once a retry reads nobody followed, the focus goes to the Follow field (not to its waiting Follow)", () => {
+    const { again } = renderChip({ watchlist: NOBODY, failures: { corpus: false, watchlist: true } });
+    const button = screen.getByRole("button", { name: "Try again" });
+    button.focus();
+    fireEvent.click(button);
+    again(NOBODY);
+    expect(followField()).toHaveFocus();
   });
 });
 
@@ -446,10 +477,10 @@ describe("Watchlist — Remove clears every record the row rests on", () => {
     onUntrack = () => held.promise;
     renderChip();
     removeRow("dev.lifts");
-    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "Follow"]);
     held.resolve(json({ success: true }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalled());
-    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "Follow"]);
   });
 
   it("a refused record: the row comes back, a toast says so, and the page reads again", async () => {
@@ -458,7 +489,7 @@ describe("Watchlist — Remove clears every record the row rests on", () => {
     removeRow("jay.makes");
     expect(rowNames()).not.toContain("@jay.makes");
     expect(await screen.findByText("Couldn't remove @jay.makes.")).toBeInTheDocument();
-    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow"]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -472,7 +503,7 @@ describe("Watchlist — Remove clears every record the row rests on", () => {
     expect(rowNames()).not.toContain("@nia.cooks");
     await waitFor(() => expect(session).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(rowNames()).toContain("@nia.cooks"));
-    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow"]);
     expect(screen.queryByText("Couldn't remove @nia.cooks.")).toBeNull();
     expect(screen.queryAllByRole("alert")).toEqual([]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
@@ -521,11 +552,11 @@ describe("Watchlist — Remove clears every record the row rests on", () => {
     expect(rowOf("jay.makes")).toHaveFocus();
   });
 
-  it("the only row's focus goes to Follow a creator", async () => {
+  it("the only row's focus goes to the Follow field", async () => {
     renderChip({ watchlist: { ...WATCHLIST, sources: [DEV] } });
     removeRow("dev.lifts");
     await settle();
-    expect(screen.getByRole("button", { name: "Follow a creator" })).toHaveFocus();
+    expect(followField()).toHaveFocus();
   });
 
   it("a row whose removal is still out stays off when the page is read again meanwhile", async () => {
@@ -566,124 +597,182 @@ describe("Watchlist — Pull their best videos", () => {
 
 // ─── Follow ──────────────────────────────────────────────────────────────────
 
-describe("Watchlist — Follow a creator", () => {
-  it("the Follow row opens the sheet with its field focused", () => {
-    renderChip();
-    fireEvent.click(followRow());
-    expect(screen.getByRole("dialog", { name: "Follow a creator" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "TikTok @handle" })).toHaveFocus();
-  });
+// The field is in the list on both widths (no sheet, no dialog): the cases run on a phone and a desk.
+describe.each(["phone", "desk"] as const)("Watchlist — Follow a creator, in the list (%s)", (view) => {
+  beforeEach(() => widthIs(view));
 
-  it("a text it cannot read sends nothing", () => {
+  it("the Follow row is the field itself, 16 on a phone; Follow waits until the field holds text; nothing opens", () => {
     renderChip();
-    fireEvent.click(followRow());
-    fireEvent.change(screen.getByRole("textbox", { name: "TikTok @handle" }), { target: { value: "meal prep" } });
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
-    expect(screen.getByText("Paste a TikTok @handle or link.")).toBeInTheDocument();
+    expect(followField()).toHaveValue("");
+    // 16 on a phone (iOS zooms into a field set smaller), 15 from 768.
+    expect(followField()).toHaveClass("text-title", "md:text-ui");
+    expect(followButton()).toHaveAttribute("type", "submit");
+    expect(followButton()).toHaveAttribute("aria-disabled", "true");
+    expect(followButton()).not.toBeDisabled();
+    fireEvent.click(followButton());
+    fireEvent.submit(followForm());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(followForm()).queryByRole("alert")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+    typeIn("   ");
+    expect(followButton()).toHaveAttribute("aria-disabled", "true");
+    typeIn("@ari");
+    expect(followButton()).not.toHaveAttribute("aria-disabled");
   });
 
-  it("reads the account, then follows it; while it runs the sheet holds and a second submit sends nothing; done: closed, a toast, the page read again", async () => {
+  it("a text it cannot read: refused under the field (marked and described by it, the focus kept there); nothing sent", () => {
+    renderChip();
+    typeIn("meal prep");
+    fireEvent.click(followButton());
+    expect(within(followForm()).getByRole("alert")).toHaveTextContent("Paste a TikTok @handle or link.");
+    expect(followField()).toHaveAttribute("aria-invalid", "true");
+    expect(followField()).toHaveAccessibleDescription("Paste a TikTok @handle or link.");
+    expect(followField()).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+    // Typing again takes the sentence away.
+    typeIn("@ari");
+    expect(within(followForm()).queryByRole("alert")).toBeNull();
+    expect(followField()).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("Enter in the field follows (the form's submit); a TikTok link is read as its handle", async () => {
+    renderChip();
+    typeIn("  https://www.tiktok.com/@Ari.Codes ");
+    fireEvent.submit(followForm());
+    expect(await screen.findByText("Following @ari.codes")).toBeInTheDocument();
+    expect(calls("/api/channels/ingest", "POST").map((c) => c.body)).toEqual([{ handle: "ari.codes" }]);
+  });
+
+  it("reads the account, then follows it; while it runs: Reading @handle, the field read-only, Follow waiting, a second submit sends nothing; done: the field cleared with the focus in it, a toast, the page read again", async () => {
     const held = deferred<Response>();
     onIngest = () => held.promise;
     renderChip();
-    fireEvent.click(followRow());
-    const input = screen.getByRole("textbox", { name: "TikTok @handle" });
-    fireEvent.change(input, { target: { value: "@ari.codes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
-    expect(within(dialog()).getByRole("status")).toHaveTextContent("Reading @ari.codes");
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
-    fireEvent.submit(input.closest("form")!);
-    fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.getByRole("dialog", { name: "Follow a creator" })).toBeInTheDocument();
+    typeIn("@ari.codes");
+    // A press on Follow (a desk's browser puts the focus on it).
+    followButton().focus();
+    fireEvent.click(followButton());
+    expect(within(followForm()).getByRole("status")).toHaveTextContent("Reading @ari.codes");
+    expect(followField()).toHaveAttribute("readonly");
+    expect(followField()).toHaveValue("@ari.codes");
+    expect(followButton()).toHaveAttribute("aria-disabled", "true");
+    expect(followButton()).toHaveAttribute("aria-busy", "true");
+    expect(followButton()).not.toBeDisabled();
+    fireEvent.click(followButton());
+    fireEvent.submit(followForm());
+    expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(calls("/api/channels/ingest", "POST")).toHaveLength(1));
     await settle();
     expect(calls("/api/channels/ingest", "POST")).toHaveLength(1);
     expect(calls("/api/channels/ingest", "POST")[0]!.body).toEqual({ handle: "ari.codes" });
-    held.resolve(
-      json({ status: "scraped", handle: "ari.codes", profile: { handle: "ari.codes", displayName: "Ari", avatarUrl: "", followerCount: 9, videoCount: 2 }, videosUpserted: 2 }),
-    );
+    held.resolve(scraped("ari.codes"));
     expect(await screen.findByText("Following @ari.codes")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(followField()).toHaveValue(""));
+    expect(followField()).not.toHaveAttribute("readonly");
+    expect(followField()).toHaveFocus();
+    expect(within(followForm()).getByRole("status")).toHaveTextContent("");
+    expect(followButton()).toHaveAttribute("aria-disabled", "true");
     expect(calls("/api/tracked-accounts", "POST").map((c) => c.body)).toEqual([{ platform: "tiktok", handle: "ari.codes" }]);
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("refused: the sentence in the sheet, no toast, nothing read again", async () => {
+  it("refused: the sentence under the row (it asks to check the handle), the field marked and editable, no toast, nothing read again; sent again, it follows", async () => {
     onIngest = async () => json({ message: "not found" }, 404);
     renderChip();
-    fireEvent.click(followRow());
-    fireEvent.change(screen.getByRole("textbox", { name: "TikTok @handle" }), { target: { value: "@ari.codes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't follow @ari.codes. Check the handle and try again.");
-    expect(screen.getByRole("dialog", { name: "Follow a creator" })).toBeInTheDocument();
+    typeIn("@ari.codes");
+    fireEvent.click(followButton());
+    const sentence = "Couldn't follow @ari.codes. Check the handle and try again.";
+    expect(await within(followForm()).findByRole("alert")).toHaveTextContent(sentence);
+    expect(followField()).toHaveAttribute("aria-invalid", "true");
+    expect(followField()).toHaveAccessibleDescription(sentence);
+    expect(followField()).not.toHaveAttribute("readonly");
+    expect(followField()).toHaveValue("@ari.codes");
+    expect(followButton()).not.toHaveAttribute("aria-disabled");
     expect(screen.queryByText("Following @ari.codes")).toBeNull();
     expect(router.refresh).not.toHaveBeenCalled();
     expect(calls("/api/tracked-accounts", "POST")).toHaveLength(0);
+    onIngest = async (handle) => scraped(handle);
+    fireEvent.click(followButton());
+    expect(await screen.findByText("Following @ari.codes")).toBeInTheDocument();
+    expect(within(followForm()).queryByRole("alert")).toBeNull();
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("the account was read but the follow itself refused: the sheet asks to try again, without blaming the handle", async () => {
+  it("the account was read but the follow itself refused: the sentence asks to try again, without blaming the handle", async () => {
     onTrack = async () => json({ error: "Failed to track account" }, 500);
     renderChip();
-    fireEvent.click(followRow());
-    fireEvent.change(screen.getByRole("textbox", { name: "TikTok @handle" }), { target: { value: "@ari.codes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't follow @ari.codes. Try again.");
+    typeIn("@ari.codes");
+    fireEvent.click(followButton());
+    expect(await within(followForm()).findByRole("alert")).toHaveTextContent("Couldn't follow @ari.codes. Try again.");
+    expect(followField()).toHaveAccessibleDescription("Couldn't follow @ari.codes. Try again.");
     expect(screen.queryByText(/Check the handle/)).toBeNull();
     expect(calls("/api/channels/ingest", "POST")).toHaveLength(1);
     expect(screen.queryByText("Following @ari.codes")).toBeNull();
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
+  it("Escape in the field clears its text and its sentence", async () => {
+    onIngest = async () => json({ message: "not found" }, 404);
+    renderChip();
+    typeIn("meal prep");
+    fireEvent.click(followButton());
+    fireEvent.keyDown(followField(), { key: "Escape" });
+    expect(followField()).toHaveValue("");
+    expect(within(followForm()).queryByRole("alert")).toBeNull();
+    // A refused follow's sentence too.
+    typeIn("@ari.codes");
+    fireEvent.click(followButton());
+    expect(await within(followForm()).findByRole("alert")).toHaveTextContent("Couldn't follow @ari.codes.");
+    fireEvent.keyDown(followField(), { key: "Escape" });
+    expect(followField()).toHaveValue("");
+    expect(within(followForm()).queryByRole("alert")).toBeNull();
+    expect(followField()).not.toHaveAttribute("aria-invalid");
+  });
+
   it.each([
     ["reading the account", () => (onIngest = async () => json({ error: "Unauthorized" }, 401))],
     ["following it", () => (onTrack = async () => json({ error: "Unauthorized" }, 401))],
-  ])("a lapsed session while %s: the app's session dialog, and no sentence in the sheet", async (_when, lapse) => {
+  ])("a lapsed session while %s: the app's session dialog; no sentence, and the field keeps its text, ready to send again", async (_when, lapse) => {
     lapse();
     const raised = vi.fn();
     window.addEventListener("maven:session-expired", raised);
     onTestFinished(() => window.removeEventListener("maven:session-expired", raised));
     renderChip();
-    fireEvent.click(followRow());
-    const input = screen.getByRole("textbox", { name: "TikTok @handle" });
-    fireEvent.change(input, { target: { value: "@ari.codes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    typeIn("@ari.codes");
+    fireEvent.click(followButton());
     await waitFor(() => expect(raised).toHaveBeenCalledTimes(1));
     await settle();
-    expect(screen.queryByRole("alert")).toBeNull();
-    // The sheet stays, ready to send again once signed in.
-    expect(input).not.toHaveAttribute("readonly");
-    expect(within(dialog()).getByRole("status")).toHaveTextContent("");
+    expect(within(followForm()).queryByRole("alert")).toBeNull();
+    expect(followField()).toHaveValue("@ari.codes");
+    expect(followField()).not.toHaveAttribute("readonly");
+    expect(followButton()).not.toHaveAttribute("aria-disabled");
+    expect(within(followForm()).getByRole("status")).toHaveTextContent("");
+    expect(screen.queryByText("Following @ari.codes")).toBeNull();
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
-  it("a creator already followed: the add is the same, so the sheet closes with Following and the page is read again", async () => {
+  it("a creator already followed: the add is the same, so Following, the field cleared, and the page read again", async () => {
     onIngest = async (handle) =>
       json({ status: "cached", handle, profile: { handle, displayName: "Jay Makes", avatarUrl: "", followerCount: 9, videoCount: 2 }, videosUpserted: 0 });
     renderChip();
-    fireEvent.click(followRow());
-    fireEvent.change(screen.getByRole("textbox", { name: "TikTok @handle" }), { target: { value: "@jay.makes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    typeIn("@jay.makes");
+    fireEvent.click(followButton());
     expect(await screen.findByText("Following @jay.makes")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(followField()).toHaveValue(""));
     expect(router.refresh).toHaveBeenCalledTimes(1);
-    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow a creator"]);
+    expect(rowNames()).toEqual(["@jay.makes", "@nia.cooks", "@dev.lifts", "Follow"]);
   });
 
   it("the chip leaves before the answer (Back while Attila reads): the toast and the read again still happen", async () => {
     const held = deferred<Response>();
     onIngest = () => held.promise;
     renderChip();
-    fireEvent.click(followRow());
-    fireEvent.change(screen.getByRole("textbox", { name: "TikTok @handle" }), { target: { value: "@ari.codes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    typeIn("@ari.codes");
+    fireEvent.click(followButton());
     await waitFor(() => expect(calls("/api/channels/ingest", "POST")).toHaveLength(1));
-    // An address the screen did not write: the hub follows it, and the Watchlist chip (sheet and all) goes.
+    // An address the screen did not write: the hub follows it, and the Watchlist chip (field and all) goes.
     act(() => setAddress("/feed"));
     expect(screen.queryByRole("list", { name: "Watchlist" })).toBeNull();
-    held.resolve(
-      json({ status: "scraped", handle: "ari.codes", profile: { handle: "ari.codes", displayName: "Ari", avatarUrl: "", followerCount: 9, videoCount: 2 }, videosUpserted: 2 }),
-    );
+    held.resolve(scraped("ari.codes"));
     expect(await screen.findByText("Following @ari.codes")).toBeInTheDocument();
     expect(router.refresh).toHaveBeenCalledTimes(1);
   });

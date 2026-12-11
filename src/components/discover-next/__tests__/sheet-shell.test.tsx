@@ -170,3 +170,54 @@ describe("SheetShell", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });
+
+describe("SheetShell from 768, by `desk`", () => {
+  const Shell = ({ desk, busy = false }: { desk?: "dialog" | "panel" | "small"; busy?: boolean }) => (
+    <SheetShell open onOpenChange={() => {}} title="Choose a plan" desk={desk} busy={busy}>
+      <button type="button">First</button>
+    </SheetShell>
+  );
+
+  it("the default stays the centred dialog (Remix and a pulled video, left as they were): no bar", () => {
+    widthIs("desk");
+    render(<Shell />);
+    const dialog = screen.getByRole("dialog", { name: "Choose a plan" });
+    expect(dialog).toHaveAttribute("data-sheet-shell", "dialog");
+    expect(dialog.querySelector("[data-desktop-panel]")).toBeNull();
+    expect(dialog).not.toHaveAttribute("data-desktop-dialog");
+  });
+
+  it('"panel": Claude\'s large dialog, the title and a ✕ in its bar, the focus on the first control', async () => {
+    widthIs("desk");
+    render(<Shell desk="panel" />);
+    const dialog = screen.getByRole("dialog", { name: "Choose a plan" });
+    expect(dialog).toHaveAttribute("data-sheet-shell", "dialog");
+    const bar = dialog.querySelector('[data-desktop-panel="bar"]');
+    expect(bar?.contains(screen.getByRole("heading", { name: "Choose a plan" }))).toBe(true);
+    expect(bar?.contains(within(dialog).getByRole("button", { name: "Close" }))).toBe(true);
+    await waitFor(() => expect(screen.getByRole("button", { name: "First" })).toHaveFocus());
+  });
+
+  it('"panel" while busy: the ✕ says it cannot close', () => {
+    widthIs("desk");
+    render(<Shell desk="panel" busy />);
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it('"small": Claude\'s small dialog, no bar and no ✕', () => {
+    widthIs("desk");
+    render(<Shell desk="small" />);
+    const dialog = screen.getByRole("dialog", { name: "Choose a plan" });
+    expect(dialog).toHaveAttribute("data-desktop-dialog", "dialog");
+    expect(dialog).toHaveAttribute("data-sheet-shell", "dialog");
+    expect(within(dialog).queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("a phone keeps its sheet whatever `desk` says", () => {
+    for (const desk of ["panel", "small"] as const) {
+      const { unmount } = render(<Shell desk={desk} />);
+      expect(screen.getByRole("dialog")).toHaveAttribute("data-sheet-shell", "sheet");
+      unmount();
+    }
+  });
+});

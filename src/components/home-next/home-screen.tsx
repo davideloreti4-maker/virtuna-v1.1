@@ -125,13 +125,14 @@ export interface HomeFace {
   handle: string | null;
 }
 
-function FaceBlock({ face }: { face: HomeFace }) {
-  // Desktop: the picture above the greeting, centred, with the platform's mark at its corner; the
-  // handle under the greeting. The phone shows the picture in its top row (the opener) already.
+function FaceBlock({ face, className }: { face: HomeFace; className?: string }) {
+  // The picture above the heading, centred, with the platform's mark at its corner, on Home and on New chat, at
+  // every width (owner 2026-12-11: "add the profile pic in the center above the headline", "home and new chat";
+  // it had stood beside the greeting on a phone, where it read as a second top bar). 48 on a phone, 56 from md.
   return (
-    <div data-part="face" aria-hidden className="mb-4 hidden justify-center md:flex">
+    <div data-part="face" aria-hidden className={cn("mb-4 flex justify-center", className)}>
       <span className="relative inline-flex">
-        <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="lg" className="size-14" />
+        <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="lg" className="size-12 md:size-14" />
         {face.platform && <PlatformBadge platform={face.platform} size={20} className="absolute -bottom-0.5 -right-0.5" />}
       </span>
     </div>
@@ -181,13 +182,35 @@ const SKILLS_UNDER_TASK_TIGHT = [
  *  (owner 2026-12-11, "why is the carousel on home not visible anymore?", chose smaller cards). With less room than
  *  an 88 card needs (132 tall + 50: a small phone) it is not drawn rather than cut under the field. All three are
  *  queries on the room the carousel sits in (`home-room`), so they are on its own box, inside that room. */
+/**
+ * The phone's Home page, a size container (`home-page`; the first run's is `first-run-page`), so the carousel's room can
+ * be given up when the page is too short for any carousel (owner's pick 2026-12-10, the small phone: the carousel
+ * hidden, the empty room closed, the greeting and the card centred). The room's own query (above) hides what it holds
+ * at 182 or less, but a room cannot size itself from its own query, so it kept its 140 empty on a 375x600 (the
+ * greeting and the card at the top, 172 empty under them). What the page holds above the room: the greeting 16 + 31,
+ * the card 24 + 240, the room's own 20 = 331; so with 513 of page or less the room would be under 182: not drawn, and
+ * the page centres the rest. With the creator's picture above the greeting (#764: 16 + 48 + 16, and the greeting's
+ * own 16 goes) it holds 395, so the room goes at 577 or less: the page's own face child (`data-part="face"`) picks
+ * that threshold. A greeting on two lines (a long name on a narrow phone) needs 31 more: there the room's own query
+ * still hides the carousel, with the room kept, as before.
+ */
+const HOME_PAGE = "max-md:[container-type:size] max-md:[container-name:home-page]";
+/** The room gone: on a page too short for it (`HOME_PAGE`; the taller threshold when the page holds the picture), or
+ *  when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing, the room's inner box
+ *  is empty). */
+const CAROUSEL_ROOM_GONE = [
+  "max-md:[@container_home-page_(max-height:512.98px)]:hidden",
+  "max-md:in-[[data-part=page]:has(>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
+  "max-md:has-[>:empty]:hidden",
+].join(" ");
 const CAROUSEL_TIGHT = [
   "[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,calc((100cqh_-_50px)*2/3),120px)]",
   "[@container_home-room_(max-height:271.98px)]:[&_[data-part=remix-go]]:hidden",
   "[@container_home-room_(max-height:181.98px)]:hidden",
 ].join(" ");
 const CAROUSEL_FIT =
-  "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:max-h-[320px] max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)]";
+  "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:max-h-[320px] max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)] " +
+  CAROUSEL_ROOM_GONE;
 
 /** The tile of a row whose summary is not in yet: the plain chat mark. */
 const PLAIN_TILE: ChatTileData = { lead: "chat", frame: null, still: null };
@@ -288,6 +311,7 @@ export function HomeScreen({
         {opener && <PlaceTopBar leading={opener} trailing={trailing} />}
         <div className="mx-auto flex w-full max-w-[752px] flex-1 flex-col px-4">
           <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+            {face && <FaceBlock face={face} />}
             <h1 className="px-1 text-3xl font-bold leading-[35px] text-foreground md:text-4xl md:leading-10" style={{ letterSpacing: "-0.035em" }}>
               What are we making?
             </h1>
@@ -309,13 +333,15 @@ export function HomeScreen({
   // The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
   // follows the screen (22 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines
   // on a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold.
-  // The size is the width a 26-character greeting needs beside the picture (36 + 12), so a
-  // usual name stays on one line; a longer one wraps, balanced. The first run's face (52) takes the same size
-  // (the v6 board's 24 on a 390 phone).
+  // The size is the width a 26-character greeting needs across the page, so a usual name stays on one line; a
+  // longer one wraps, balanced. The first run's face (52) beside it takes the smaller size (the v6 board's 24 on a
+  // 390 phone).
   const heading = (
     <h1
-      className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-center md:text-4xl md:leading-10 ${
-        face || firstRun ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)]" : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)]"
+      className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-4xl md:leading-10 ${
+        firstRun
+          ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)] md:text-center"
+          : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)] text-center"
       }`}
       style={{ letterSpacing: "-0.035em" }}
       aria-busy={greeting === null || undefined}
@@ -333,7 +359,7 @@ export function HomeScreen({
             the bottom of the screen when the page is shorter than it. On a phone it starts in the band
             the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
             not in a row of its own above it (owner 2026-12-09). */}
-        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun && FIRST_RUN_PAGE)}>
+        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun ? FIRST_RUN_PAGE : HOME_PAGE)}>
           {/* The first run: its face (the build ring round the picture, a button that opens the build sheet) above
               the greeting from md up, as the face is. */}
           {firstRun ? (
@@ -341,23 +367,20 @@ export function HomeScreen({
               {firstRun.face}
             </div>
           ) : (
-            face && <FaceBlock face={face} />
+            face && <FaceBlock face={face} className="max-md:mt-4" />
           )}
-          {/* On a phone 16 under the top bar. No line under the greeting (owner 2026-12-10: "remove the earned
-              line"); in the first run, its status line. */}
-          <div data-part="head" className="mt-4 flex items-center gap-3 px-1 md:mt-0">
-            {/* Phone only: the creator's picture beside the greeting (owner 2026-12-09), a picture now: the menu
-                opens from the top bar's button. In the first run, the face with its build ring. */}
-            {firstRun ? (
+          {/* On a phone 16 under the top bar (the picture's 16 when it is there). No line under the greeting
+              (owner 2026-12-10: "remove the earned line"); in the first run, its status line. */}
+          <div data-part="head" className={cn("flex items-center gap-3 px-1 md:mt-0", (firstRun || !face) && "mt-4")}>
+            {/* Phone: the greeting alone, centred (owner 2026-12-11: "center the headline"). The creator's picture
+                stood beside it (owner 2026-12-09) until, under the top bar's two round buttons, it read as a second
+                top bar (owner 2026-12-11: "a doubled top navigation ... make this better and clean"); Profile is in
+                the menu. In the first run, the face with its build ring stays beside it: it is a button (the build
+                sheet). */}
+            {firstRun && (
               <span data-part="face-phone" className="flex shrink-0 md:hidden">
                 {firstRun.face}
               </span>
-            ) : (
-              face && (
-                <span data-part="face-phone" aria-hidden className="flex shrink-0 md:hidden">
-                  <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="sm" className="h-9 w-9" />
-                </span>
-              )
             )}
             {firstRun ? (
               <div className="min-w-0 flex-1">
