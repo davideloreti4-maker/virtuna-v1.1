@@ -61,7 +61,7 @@ button repeats it (`mail-words.ts:10`). The owner asks what the right CTA is.
   trial, then $49/mo…" and never says $1 before the sheet.
 - Checkout step 1's button: "Start my trial".
 - Spec D1 still holds: Whop draws its own pay button, so "Start my trial" can only be ours on the email step.
-- Show the wording in the screens round (below) and let him pick.
+- Decide it yourself (see "How to run Job 1") and say why in the results message.
 
 **F4. "Maybe" a plan selector as checkout page 1.**
 - The server already takes `planId: starter | pro | studio` with `trial` (`src/app/api/whop/checkout/route.ts:55`).
@@ -76,7 +76,7 @@ button repeats it (`mail-words.ts:10`). The owner asks what the right CTA is.
   - the trial reminder mail;
   - the "already paying" guard;
   - the webhook's tier.
-- **This one is the owner's decision. Ask with the screens.**
+- Decide it yourself after the review (see "How to run Job 1"), and say why in the results message.
 
 **F5. The toasts** (`feedback-2026-12-11/2-toasts.png`): "doesn't seem nice, make the screen match the rest of the
 platform better".
@@ -124,16 +124,31 @@ transitions between steps. Things already seen:
 - Memory to honour: `feedback_clean_clear_visuals` (plain statements, fewer sections, nothing over the picture, no
   AI-sounding words) and the owner's earlier "make it clean and clear … platform accurate".
 
-### How to run Job 1
+### How to run Job 1 (owner 2026-12-11: review it yourself and decide)
 
-- **Quick ones, directly:** F1, F2 and F3's copy (with the recommendation), plus the obvious F8 duplicates.
-- **F4–F7 and the rest of F8, one screens round first:**
-  - Before/after pictures of real renders on the dev or prod build, plus proposals.
-  - Send them all in one message, then build what he picks.
-  - He judges from pictures (memory: `feedback_home_stays_as_before`: real captures before a layout change).
-  - The v6 prototype artifact, for reference: https://claude.ai/artifact/Pn1ZwmEujxsTc8QbEqe8oj.
+The owner does not want to be asked during Job 1. For every fix, F1–F8:
+
+1. **Review it through three lenses before deciding:**
+   - **UI design:** does it match the rest of the new-look platform and `docs/DESIGN-SYSTEM.md`? Is it monochrome and
+     quiet, with consistent spacing?
+   - **UX:** fewest taps and fewest words, no friction, every state handled (loading, error, phone keyboard, a short
+     phone screen).
+   - **Perception:** what a cold TikTok/IG visitor feels at each step. Does it look premium and trustworthy, is the price
+     clear and not scary, does it sound human and not AI-written, does anything feel like a trap?
+2. **Look at real renders before and after:** production build, phone 390×844 and desktop 1440×900.
+3. **Decide and build.** Where there are options (the CTA, the plan selector (a)/(b) or none, the toasts, the build sheet,
+   the checkout proof), pick the one the review supports. Write each decision and its one-line reason in the ledger.
+4. **At the end, send the owner the finished screens** (before/after overview sheets), plus the list of decisions with
+   their reasons. He reviews the result, not options.
+
+House preferences that apply (memory): `feedback_clean_clear_visuals` (plain statements, fewer sections, nothing laid
+over the picture), `feedback_decide_and_proceed`, and the earlier "make it clean and clear … platform accurate". A big
+layout change still needs real captures before and after (`feedback_home_stays_as_before`). The v6 prototype artifact, for
+reference: https://claude.ai/artifact/Pn1ZwmEujxsTc8QbEqe8oj.
+
 - **Process:**
-  - `superpowers:brainstorming` for the design pass, then a short plan.
+  - `superpowers:brainstorming` for the design pass (answer its questions yourself, from this file and the memory), then a
+    short plan.
   - Subagents per memory `feedback_opus_subagents` (read it before the first spawn): opus implementers, sonnet reviewers,
     at most two workers.
 - **Verify every change:**
