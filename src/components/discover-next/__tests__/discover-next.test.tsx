@@ -149,6 +149,14 @@ function press(el: Element) {
   return kept;
 }
 
+/** Whether `el` was drawn (no `hidden` class) each time it took the focus. The icon is handed the focus only once it is
+ *  drawn again (`flushSync`): in a browser a hidden element cannot take it, and happy-dom would let it. */
+function drawnAtFocus(el: HTMLElement): boolean[] {
+  const seen: boolean[] = [];
+  el.addEventListener("focus", () => seen.push(!el.classList.contains("hidden")));
+  return seen;
+}
+
 function widthIs(view: "phone" | "desk") {
   vi.spyOn(window, "matchMedia").mockImplementation(
     (query: string) =>
@@ -524,10 +532,33 @@ describe("DiscoverNext — on a desk: the header as Claude desktop's (item 10)",
     renderHub();
     fireEvent.click(deskSearch());
     typeInto("meal");
+    const drawn = drawnAtFocus(deskSearch());
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(field()).toHaveValue("");
     expect(searchBox()).toHaveClass("md:hidden");
     expect(deskSearch()).toHaveFocus();
+    // Drawn again before it took the focus (not hidden at that moment).
+    expect(drawn).toEqual([true]);
+  });
+
+  it("the cross does as Escape (as Library's): empties the field and closes it into its icon, which takes the focus", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    const drawn = drawnAtFocus(deskSearch());
+    fireEvent.click(within(searchBox()).getByRole("button", { name: "Clear search" }));
+    expect(field()).toHaveValue("");
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveFocus();
+    expect(drawn).toEqual([true]);
+  });
+
+  it("a press on the lens of an open field holding a query, the focus elsewhere, puts the focus in the input", () => {
+    renderHub({ href: "/feed?q=meal" });
+    expect(field()).not.toHaveFocus();
+    expect(press(searchBox().querySelector("svg")!)).toBe(true);
+    expect(field()).toHaveFocus();
+    expect(searchBox()).not.toHaveClass("md:hidden");
   });
 
   it("left empty, the field closes when the focus leaves; with words in it, it stays", () => {
@@ -606,6 +637,24 @@ describe("DiscoverNext — the phone keeps its field (item 10)", () => {
     renderHub();
     expect(fireEvent.mouseDown(searchBox())).toBe(true);
     expect(fireEvent.mouseDown(searchBox().querySelector("svg")!)).toBe(true);
+  });
+
+  it("a click on its lens focuses nothing, as before (only its padding does)", () => {
+    renderHub({ href: "/feed?q=meal" });
+    fireEvent.click(searchBox().querySelector("svg")!);
+    expect(field()).not.toHaveFocus();
+    fireEvent.click(searchBox());
+    expect(field()).toHaveFocus();
+  });
+
+  it("the cross clears and keeps the field, the focus in it (a desk's closes it)", () => {
+    renderHub();
+    typeInto("meal");
+    act(() => field().focus());
+    fireEvent.click(within(searchBox()).getByRole("button", { name: "Clear search" }));
+    expect(field()).toHaveValue("");
+    expect(field()).toHaveFocus();
+    expect(searchBox()).not.toHaveClass("hidden");
   });
 });
 

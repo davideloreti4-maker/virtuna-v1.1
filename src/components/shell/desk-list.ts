@@ -51,15 +51,16 @@ export const DESK_ACTIONS = "md:ml-auto md:flex md:items-center md:gap-2";
 export const DESK_ON_TABS = "md:mb-1";
 
 /** The page's one white action (Claude's "New session"): 28 tall, 10 at the sides (Claude's "Select" is 59 wide for
- *  its 39 of word), radius 8, 14 at 480. A desk's only. */
+ *  its 39 of word), radius 8, 14 at 480. A desk's only. Each of these three takes a 44 touch area on a tablet
+ *  (`tap-44`, its `::after`, coarse pointers only; none of them draws an `::after` of its own). */
 export const DESK_PILL =
-  "inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg bg-action px-2.5 text-reading font-[480] text-action-foreground transition-[background-color,scale] duration-150 hover:bg-action/90 motion-safe:active:scale-[0.98]";
+  "tap-44 inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg bg-action px-2.5 text-reading font-[480] text-action-foreground transition-[background-color,scale] duration-150 hover:bg-action/90 motion-safe:active:scale-[0.98]";
 
 /** A grey one (Claude's "Select"): the same frame on white 15% (`bg-active`, #3b3b3b over the page). A desk's only. */
 export const DESK_PILL_QUIET =
-  "inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg bg-active px-2.5 text-reading font-[480] text-foreground transition-[background-color,scale] duration-150 hover:bg-foreground/20 motion-safe:active:scale-[0.98]";
+  "tap-44 inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg bg-active px-2.5 text-reading font-[480] text-foreground transition-[background-color,scale] duration-150 hover:bg-foreground/20 motion-safe:active:scale-[0.98]";
 
 /** A quiet text button on the line (Discover's order, "Most viewed ⌄"): the same 28 frame, no fill until hovered or
  *  open, its words in the ink as the icons beside it (Claude desktop's tab line is all ink). A desk's only. */
 export const DESK_QUIET =
-  "inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-reading font-[480] text-foreground transition-colors duration-150 hover:bg-hover data-[state=open]:bg-hover";
+  "tap-44 inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-reading font-[480] text-foreground transition-colors duration-150 hover:bg-hover data-[state=open]:bg-hover";

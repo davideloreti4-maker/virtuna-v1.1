@@ -550,7 +550,11 @@ export function LibraryScreen({
               open ? "flex max-md:mt-2" : "hidden",
             )}
             onClick={(e) => {
-              if (e.target === e.currentTarget) fieldRef.current?.focus();
+              // A press on the box's padding: the input. From 768 a press on the lens too (an open field holding a
+              // query, the focus elsewhere), anything but the input and the cross. A phone's field does as before.
+              const target = e.target as Element;
+              const box = target === e.currentTarget || (onDesk() && target !== fieldRef.current && !target.closest("button"));
+              if (box) fieldRef.current?.focus();
             }}
             onMouseDown={(e) => {
               // From 768 a press on the field's own lens or padding keeps the focus in the input: else the input blurs

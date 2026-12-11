@@ -114,6 +114,15 @@ const phoneSearch = () => within(document.querySelector<HTMLElement>("[data-plac
 const deskActions = () => document.querySelector<HTMLElement>('[data-part="desk-actions"]')!;
 const deskSearch = () => within(deskActions()).getByRole("button", { name: "Search" });
 
+/** Whether `el` was drawn (none of `hidden` / `invisible`) each time it took the focus. A closing field hands the focus
+ *  to its button or icon only once that is drawn again (`flushSync`): in a browser a hidden element cannot take it, and
+ *  happy-dom would let it. */
+function drawnAtFocus(el: HTMLElement): boolean[] {
+  const seen: boolean[] = [];
+  el.addEventListener("focus", () => seen.push(!el.classList.contains("hidden") && !el.classList.contains("invisible")));
+  return seen;
+}
+
 /** A press as a browser makes it: the mousedown, whose default (when not prevented) takes the focus off the input to
  *  the page (a part that cannot take the focus), then the click. happy-dom has no such default: it is done here.
  *  True when the press kept the focus where it was (its mousedown's default was prevented). */
@@ -343,18 +352,23 @@ describe("LibraryScreen — search on a phone", () => {
 
   it("Escape clears the query, closes the field and hands the focus back to the button", () => {
     const { p } = renderLibrary({ query: "morning" });
+    const drawn = drawnAtFocus(searchButton());
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(p.onQuery).toHaveBeenCalledWith("");
     expect(searchButton()).toHaveFocus();
     expect(field().closest("[data-part='search']")).toHaveClass("hidden");
+    // Seen again before it took the focus (not invisible at that moment).
+    expect(drawn).toEqual([true]);
   });
 
   it("the cross does the same", () => {
     const { p } = renderLibrary();
     fireEvent.click(searchButton());
+    const drawn = drawnAtFocus(searchButton());
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(p.onQuery).toHaveBeenCalledWith("");
     expect(searchButton()).toHaveFocus();
+    expect(drawn).toEqual([true]);
   });
 
   it("opens already open when a query is kept", () => {
@@ -616,17 +630,39 @@ describe("LibraryScreen — the desk's header, Claude desktop's Recents (item 10
   it("Escape clears the query, closes the field and hands the focus to the tab line's Search", () => {
     const { p } = renderLibrary({ query: "morning" });
     act(() => field().focus());
+    const drawn = drawnAtFocus(deskSearch());
     fireEvent.keyDown(field(), { key: "Escape" });
     expect(p.onQuery).toHaveBeenCalledWith("");
     expect(wrap()).toHaveClass("hidden");
     expect(deskSearch()).toHaveFocus();
+    // Drawn again before it took the focus (not hidden at that moment).
+    expect(drawn).toEqual([true]);
   });
 
   it("the cross does the same", () => {
     const { p } = renderLibrary({ query: "morning" });
+    const drawn = drawnAtFocus(deskSearch());
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(p.onQuery).toHaveBeenCalledWith("");
     expect(deskSearch()).toHaveFocus();
+    expect(drawn).toEqual([true]);
+  });
+
+  it("a press on the lens of an open field holding a query, the focus elsewhere, puts the focus in the input", () => {
+    renderLibrary({ query: "gym" });
+    expect(field()).not.toHaveFocus();
+    expect(press(wrap().querySelector("svg")!)).toBe(true);
+    expect(field()).toHaveFocus();
+    expect(wrap()).not.toHaveClass("hidden");
+  });
+
+  it("a phone's field: a click on its lens focuses nothing, as before (only its padding does)", () => {
+    widthIs("phone");
+    renderLibrary({ query: "gym" });
+    fireEvent.click(wrap().querySelector("svg")!);
+    expect(field()).not.toHaveFocus();
+    fireEvent.click(wrap());
+    expect(field()).toHaveFocus();
   });
 
   it("left empty, the field closes back into its icon when the focus leaves; with words in it, it stays", () => {

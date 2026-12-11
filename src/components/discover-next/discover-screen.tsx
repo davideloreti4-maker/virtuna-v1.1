@@ -40,7 +40,7 @@ import { VideosOutline } from "./videos-panel";
  *   - On a phone it is always drawn; Escape clears it and keeps the focus in it.
  *   - From 768 (Claude desktop's) it is open while it holds a query or has the focus, and otherwise closed
  *     into the tab line's Search icon. The icon, a query, or a container's focus (`DiscoverFieldHandle`)
- *     opens it in its place. Escape empties and closes it, the focus back on the icon. The focus leaving
+ *     opens it in its place. Escape or the cross empties and closes it, the focus back on the icon. The focus leaving
  *     an empty field closes it, and so does a query emptied from outside once the focus has gone; a press on
  *     the field's own lens or padding keeps it. There Filter is a 28 icon beside the order (one place for the
  *     menu to stand).
@@ -119,7 +119,8 @@ export function DiscoverScreen({
     onQuery("");
     input.current?.focus();
   };
-  /** From 768 Escape empties the field and closes it back into its icon, which takes the focus. */
+  /** From 768 Escape or the cross empties the field and closes it back into its icon, which takes the focus (drawn
+   *  first, `flushSync`: a hidden icon cannot take it). */
   const closeField = () => {
     if (query !== "") onQuery("");
     flushSync(() => setSearching(false));
@@ -172,7 +173,11 @@ export function DiscoverScreen({
                 !open && "md:hidden",
               )}
               onClick={(e) => {
-                if (e.target === e.currentTarget) input.current?.focus();
+                // A press on the box's padding: the input. From 768 a press on the lens too (an open field holding a
+                // query, the focus elsewhere), anything but the input and the buttons. A phone's field does as before.
+                const target = e.target as Element;
+                const box = target === e.currentTarget || (wide && target !== input.current && !target.closest("button"));
+                if (box) input.current?.focus();
               }}
               onMouseDown={(e) => {
                 // From 768 a press on the field's own lens or padding keeps the focus in the input: else the input
@@ -222,7 +227,9 @@ export function DiscoverScreen({
                 <button
                   type="button"
                   aria-label={DISCOVER_STRINGS.hub.clearSearch}
-                  onClick={clear}
+                  // From 768 the cross clears and closes the field into its icon, as Library's (and as Escape); a
+                  // phone's field is always drawn, so there it clears and keeps the focus in the field.
+                  onClick={wide ? closeField : clear}
                   className="tap-44 flex size-9 shrink-0 items-center justify-center rounded-lg text-foreground-secondary transition-colors duration-150 hover:text-foreground"
                 >
                   <CloseIcon size={16} strokeWidth={2} aria-hidden />

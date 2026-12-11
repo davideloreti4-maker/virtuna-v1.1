@@ -43,6 +43,13 @@ describe("desk-list: Claude desktop's list frame (item 10)", () => {
     expect(classes(DESK.DESK_QUIET)).not.toContain("bg-active");
   });
 
+  it("the pills and the quiet button take a 44 touch area on a tablet (`tap-44` owns their ::after, so none draws one)", () => {
+    for (const value of [DESK.DESK_PILL, DESK.DESK_PILL_QUIET, DESK.DESK_QUIET]) {
+      expect(classes(value)).toContain("tap-44");
+      expect(classes(value).some((c) => c.includes("after:"))).toBe(false);
+    }
+  });
+
   it("the quiet button's words are the ink, as the rest of the tab line; it takes a fill only hovered or open", () => {
     const quiet = classes(DESK.DESK_QUIET);
     expect(quiet).toEqual(expect.arrayContaining(["text-foreground", "hover:bg-hover", "data-[state=open]:bg-hover"]));
