@@ -4005,18 +4005,68 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   const nextThreadRegionRef = useRef<HTMLElement | null>(null);
   const nextFollowOnResizeRef = useRef(false);
   const [nextFieldHeight, setNextFieldHeight] = useState(NEXT_FIELD_REST_HEIGHT);
+  // While the phone's field closes into its pill (ThreadField's `onCloseMotion`, field-close-motion.ts),
+  // the reserve is written on each frame from the block as drawn in that frame, on the region and the
+  // dock directly: through the state it landed a frame behind the field, and on every frame of the
+  // motion the composer would render again. Measured before (iOS 26.2 Safari, a chat at its end): the
+  // field closed in one frame, and in the next the chat dropped 44 to follow it. The observer stands
+  // aside meanwhile; the motion's last frame hands the height back to the state (and its follow).
+  const nextFieldBlockRef = useRef<HTMLDivElement | null>(null);
+  const nextDockRef = useRef<HTMLDivElement | null>(null);
+  const fieldMotionEndRef = useRef(0);
+  const fieldMotionFrameRef = useRef<number | null>(null);
+  const followFieldMotion = useCallback((ms: number) => {
+    fieldMotionEndRef.current = performance.now() + ms;
+    if (fieldMotionFrameRef.current !== null) return;
+    const frame = () => {
+      const block = nextFieldBlockRef.current;
+      if (!block) {
+        fieldMotionFrameRef.current = null;
+        return;
+      }
+      const height = Math.ceil(block.getBoundingClientRect().height);
+      const reserve = `${height}px`;
+      for (const target of [nextThreadRegionRef.current, nextDockRef.current]) {
+        if (target && target.style.getPropertyValue("--field-reserve") !== reserve) target.style.setProperty("--field-reserve", reserve);
+      }
+      // A thread that follows its end keeps it on this frame, through the hook: the smaller room would
+      // otherwise have the browser clamp the view, and that scroll, not the hook's own write, read as the
+      // creator's and could let go of the pin. Asked on each frame, as the state's follow asks again.
+      if (nextThreadRegionRef.current && isPinned()) scrollThreadToBottom();
+      // One frame past the motion's end, so its last value is drawn before the state takes over.
+      if (performance.now() <= fieldMotionEndRef.current + 20) {
+        fieldMotionFrameRef.current = requestAnimationFrame(frame);
+        return;
+      }
+      fieldMotionFrameRef.current = null;
+      if (height > 0) setNextFieldHeight(height); // followed above already, so no follow is asked of it
+    };
+    fieldMotionFrameRef.current = requestAnimationFrame(frame);
+  }, [isPinned, scrollThreadToBottom]);
+  useEffect(
+    () => () => {
+      if (fieldMotionFrameRef.current !== null) cancelAnimationFrame(fieldMotionFrameRef.current);
+      fieldMotionFrameRef.current = null;
+    },
+    [],
+  );
   const observeNextFieldBlock = useCallback((el: HTMLDivElement | null) => {
     if (!el || typeof ResizeObserver === "undefined") return;
+    nextFieldBlockRef.current = el;
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
+      if (fieldMotionFrameRef.current !== null) return; // the field's close writes the reserve itself (above)
       const height = Math.ceil(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
       if (height <= 0) return;
       nextFollowOnResizeRef.current = !!nextThreadRegionRef.current && isPinned();
       setNextFieldHeight(height);
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (nextFieldBlockRef.current === el) nextFieldBlockRef.current = null;
+    };
   }, [isPinned]);
   useLayoutEffect(() => {
     if (!NEW_LOOK_ENABLED || !nextFollowOnResizeRef.current) return;
@@ -5600,6 +5650,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             // skill takes (a take past Simulate's 200 MB), and a thread's row has the Edit pill.
             pickerRef={videoPickerRef}
             validateVideo={editOpen ? stageableVideo : undefined}
+            onCloseMotion={followFieldMotion}
             editOpen={editOpen}
             evidence={evidenceFile}
             onRemoveEvidence={() => {
@@ -6191,6 +6242,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // New look: a tap on the field brings the phone's keyboard up without Safari panning the page
           // (use-keyboard-viewport, owner 2026-12-10).
           data-keyboard-dock={NEW_LOOK_ENABLED ? "" : undefined}
+          ref={nextDockRef}
           // New look: the dock reads the measured block too (the scroll region is a sibling).
           style={NEW_LOOK_ENABLED ? ({ "--field-reserve": `${nextFieldHeight}px` } as React.CSSProperties) : undefined}
         >

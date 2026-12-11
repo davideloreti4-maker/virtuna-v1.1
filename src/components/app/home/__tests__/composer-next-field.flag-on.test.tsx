@@ -909,6 +909,109 @@ describe("fix round 1: the measured block", () => {
   });
 });
 
+describe("the phone field closing in motion: the thread's room follows it frame by frame (handoff 2026-12-11)", () => {
+  // Measured before, in iOS 26.2 Safari: the field closed in one frame, and in the next the pinned chat
+  // dropped 44 to follow it. The browser's parts happy-dom lacks stand in here: layout (the field's
+  // shapes open and closed, the block's height on each frame), Web Animations, and the frames.
+  let blockHeight = 96;
+  let frames: FrameRequestCallback[] = [];
+  const runFrame = () =>
+    act(() => {
+      const due = frames.splice(0);
+      for (const cb of due) cb(performance.now());
+    });
+  const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+
+  beforeEach(() => {
+    blockHeight = 96;
+    frames = [];
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 767.98px)", // a phone, motion allowed
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    const box = (left: number, bottom: number, width: number, height: number) =>
+      ({ left, right: left + width, top: bottom - height, bottom, width, height, x: left, y: bottom - height, toJSON() {} }) as DOMRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const form = this.closest<HTMLElement>('[data-testid="thread-field"]');
+      const shut = !!form?.hasAttribute("data-collapsed");
+      if (this.matches('[data-testid="thread-field"]')) return shut ? box(8, 700, 370, 52) : box(0, 700, 386, 96);
+      if (this.querySelector(':scope > [data-testid="thread-field"]')) return box(0, 700, 386, 96);
+      if (this.matches(".flow-root") && this.querySelector('[data-testid="thread-field"]')) return box(0, 700, 386, blockHeight);
+      if (this.matches("textarea") && form) return shut ? box(62, 690, 264, 32) : box(4, 646, 378, 32);
+      return box(0, 0, 0, 0);
+    });
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      writable: true,
+      value: () => ({ cancel() {}, finished: new Promise(() => {}) }) as unknown as Animation,
+    });
+  });
+
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+  });
+
+  it("the reserve is the block as drawn on each frame, the observer stands aside, and the last frame hands back with the follow", async () => {
+    const ro = stubResizeObserver();
+    threadFixture = seededThread();
+    await renderComposer();
+    await remixSlot();
+    const el = region();
+    const dock = screen.getByTestId("next-field-dock");
+    let scrollHeight = 2000;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => scrollHeight });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 800 });
+    el.scrollTop = 1200; // at its end
+    act(() => ro.report(96));
+    await waitFor(() => expect(el.style.getPropertyValue("--field-reserve")).toBe("96px"));
+
+    act(() => text().focus());
+    act(() => text().blur());
+    await wait(360); // CLOSE_AFTER_MS, then the field closes in motion
+    expect(field()).toHaveAttribute("data-collapsed");
+    expect(frames.length).toBeGreaterThan(0);
+
+    // Each frame: the block as drawn then, on the region and the dock alike, and the pinned thread kept at
+    // its end through the hook (not left to the browser's clamp, which would read as the creator's scroll).
+    blockHeight = 80;
+    scrollHeight = 1984;
+    runFrame();
+    expect(el.style.getPropertyValue("--field-reserve")).toBe("80px");
+    expect(dock.style.getPropertyValue("--field-reserve")).toBe("80px");
+    expect(el.scrollTop).toBe(1984);
+
+    // The observer's report on the way is the motion's own: it does not put a height of its own back.
+    act(() => ro.report(75));
+    await wait(0);
+    expect(el.style.getPropertyValue("--field-reserve")).toBe("80px");
+
+    blockHeight = 61.4; // drawn heights are rounded up, as the observer's are
+    runFrame();
+    expect(el.style.getPropertyValue("--field-reserve")).toBe("62px");
+
+    // Past the motion's end: the last frame writes the closed block and hands it to the state, and the
+    // thread that followed its end is taken to its (shorter) end.
+    blockHeight = 52;
+    scrollHeight = 1956;
+    await wait(300);
+    runFrame();
+    await waitFor(() => expect(el.style.getPropertyValue("--field-reserve")).toBe("52px"));
+    await waitFor(() => expect(el.scrollTop).toBe(1956));
+
+    // The observer is back in charge.
+    act(() => ro.report(60));
+    await waitFor(() => expect(el.style.getPropertyValue("--field-reserve")).toBe("60px"));
+  });
+});
+
 describe("fix round 1: the audience (now the field's own control)", () => {
   const AUDIENCE_ID = "3f2a7c1e-5b6d-4e8f-9a0b-1c2d3e4f5a6b";
   it("opens the audience sheet, and a pick runs its path (persist + the thread pin)", async () => {
