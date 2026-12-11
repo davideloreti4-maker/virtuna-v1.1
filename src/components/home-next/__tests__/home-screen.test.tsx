@@ -634,12 +634,12 @@ describe("HomeScreen — from md, Claude desktop's new chat (item 10)", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveClass("md:text-4xl", "md:font-normal", "md:tracking-[-0.02em]!");
   });
 
-  it("the page's top from md: the greeting about 310 down an 860 window, with the face above it or without", () => {
+  it("the page's top from md: the greeting about 312 down an 860 window, with the face above it or without", () => {
     const bare = render(<HomeScreen {...props({ face: null })} />);
-    expect(column(bare.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-120px),300px)]");
+    expect(column(bare.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-120px),306px)]");
     cleanup();
     const withFace = render(<HomeScreen {...props({ face: FACE })} />);
-    expect(column(withFace.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-192px),228px)]");
+    expect(column(withFace.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-192px),234px)]");
     expect(withFace.container.querySelector('[data-part="page"]')).not.toHaveClass("md:pt-[clamp(40px,12vh,140px)]");
   });
 

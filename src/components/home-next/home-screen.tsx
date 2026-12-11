@@ -159,12 +159,13 @@ const HOME_DOCK_PHONE = "max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md
  *  greeting and the card by `order` (the page's own box is `md:contents`, so its parts and the dock share one column).
  *  The DOM stays the phone's: a keyboard meets the card before the field there (accepted, spec §3.5). */
 const HOME_DOCK_DESK = "md:static md:-order-1";
-/** The page's top from md: the greeting's capitals about 310 down an 860 window (Claude #03's "Welcome" at 313.5), less
- *  on a shorter one. The greeting's 40 line starts at the column's top (its capitals 7 into it): 120 over half the
- *  window, at most 300. With the face above it (56 and its 16) 72 less, so the greeting stands where it stands without
- *  one. Tuned in the browser (plan Task 7). */
-const HOME_TOP = "md:pt-[clamp(40px,calc(50vh-120px),300px)]";
-const HOME_TOP_FACE = "md:pt-[clamp(40px,calc(50vh-192px),228px)]";
+/** The page's top from md: the greeting's capitals about 312 down an 860 window (Claude #03's "Welcome" at ~313), the
+ *  field's box from y 370 (Claude's 369.5), less on a shorter window. The greeting's 40 line starts at the column's
+ *  top (its capitals 7 into it): 120 over half the window, at most 306 (at 860 the max governs: 50vh-120 is 310). With
+ *  the face above it (56 and its 16) 72 less, so the greeting stands where it stands without one. Tuned in the browser
+ *  (plan Task 7; 6 lower in the fix wave, measured at 1470 × 860). */
+const HOME_TOP = "md:pt-[clamp(40px,calc(50vh-120px),306px)]";
+const HOME_TOP_FACE = "md:pt-[clamp(40px,calc(50vh-192px),234px)]";
 /** The room the phone's Home keeps under its page for the field at rest (the closed field's one 52 row, the dock's
  *  8 under it and 12 of air above it), so the carousel's last row is never under the field. */
 const HOME_DOCK_ROOM = "max-md:pb-[72px]";
