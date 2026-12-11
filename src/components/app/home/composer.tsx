@@ -4771,7 +4771,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     // Only a focus the remount dropped on the page is put back: one the creator has since moved
     // (to a card, the sidebar, a sheet) stays where they put it.
     const lost = document.activeElement === null || document.activeElement === document.body;
-    if (lost && (settled ? nextHomeShown : !nextHomeShown)) slashAnchorRef.current?.querySelector("textarea")?.focus();
+    if (lost && (settled ? nextHomeShown : !nextHomeShown)) slashAnchorRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
   }, [nextHomeShown, nextSendLatch.phase]);
   // New look: two other exits from Home drop a keyboard user's focus on the page: a
   // send activated on the send button (the field block remounts in the dock, and only the text's
@@ -4809,7 +4809,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     wasHomeShownRef.current = nextHomeShown;
     if (!leftHome || !lastInputKeyboardRef.current) return;
     const lost = document.activeElement === null || document.activeElement === document.body;
-    if (lost) slashAnchorRef.current?.querySelector("textarea")?.focus();
+    if (lost) slashAnchorRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
   }, [nextHomeShown]);
   // "New chat" on a Home that is already blank (`useThreadActions` → `focusField`): this screen is
   // the new chat, so it starts over without the reload, as the thread switch did here: the staged
@@ -4837,7 +4837,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         hasUserSelectedToolRef.current = false;
         setActiveTool(DEFAULT_TOOL);
       }
-      slashAnchorRef.current?.querySelector("textarea")?.focus();
+      slashAnchorRef.current?.querySelector("textarea")?.focus({ preventScroll: true });
     });
   }, []);
   // CAUSE BEATS SKILL (lib/net/run-failure.ts rule 1). This is a bespoke error surface — it writes
@@ -5922,7 +5922,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             // Focus inside the tap (iOS opens the keyboard only then), the caret after the text once
             // it is in.
             const textarea = slashAnchorRef.current?.querySelector("textarea");
-            textarea?.focus();
+            textarea?.focus({ preventScroll: true });
             setUrl(text);
             requestAnimationFrame(() => textarea?.setSelectionRange(text.length, text.length));
           }}
@@ -6130,8 +6130,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             {/* New look, phone: room at the thread's end for the keyboard (owner 2026-12-10): the page goes
                 on under the raised field and the keyboard, so the last line can still scroll up above the
                 field. Its height is what the keyboard covers (`--kb-inset`, use-keyboard-viewport), none
-                without it; it grows with the field's rise, and a thread at its end follows it there. */}
-            {NEW_LOOK_ENABLED ? (
+                without it; it grows with the field's rise, and a thread at its end follows it there.
+                Never on Home (`nextHomeShown`, Home and New chat): Home is one screen that does not scroll,
+                and this room made it scroll by the keyboard's height, so a swipe with the keyboard up carried
+                Home and its field away under the top bar (owner 2026-12-11, "the composer or the page bugs
+                out / moves around"; measured in the iOS 26.2 simulator: 337 of scroll, the field at the top). */}
+            {NEW_LOOK_ENABLED && !nextHomeShown ? (
               <div aria-hidden data-part="keyboard-room" className="md:hidden" style={{ height: "var(--kb-inset, 0px)" }} />
             ) : null}
           </div>
