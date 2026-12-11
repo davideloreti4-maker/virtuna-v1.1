@@ -104,7 +104,7 @@ export const EditorField = forwardRef<FieldHandle, Props>(function EditorField({
           event.preventDefault();
           send();
         }}
-        className="block min-w-0 flex-1 resize-none bg-transparent text-ui text-foreground placeholder:text-foreground-muted focus:outline-none"
+        className="block min-w-0 flex-1 resize-none bg-transparent text-ui max-md:text-lead! text-foreground placeholder:text-foreground-muted focus:outline-none"
         style={{ lineHeight: `${LINE}px` }}
       />
       <Button

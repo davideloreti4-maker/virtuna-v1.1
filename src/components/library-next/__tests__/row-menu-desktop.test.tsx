@@ -155,6 +155,20 @@ describe("RowMenu on a desk: Claude desktop's menu", () => {
     expect(classes(field)).toEqual(expect.arrayContaining(["h-11", "text-title", "md:h-7", "md:text-sm"]));
     expect(classes(item("Save"))).toEqual(expect.arrayContaining(["h-11", "md:h-7", "md:text-sm"]));
   });
+
+  // The sidebar's chat row draws Claude desktop's small "…" (`renderTrigger`, passed on to `RowMenuLayer`).
+  it("a caller's own trigger opens the same menu, in place of the three dots", async () => {
+    renderMenu({
+      renderTrigger: (ref) => (
+        <button ref={ref} type="button" aria-label={`More: ${TITLE} (own)`}>
+          …
+        </button>
+      ),
+    });
+    expect(screen.queryByRole("button", { name: `More: ${TITLE}` })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: `More: ${TITLE} (own)` }));
+    expect(await screen.findByRole("button", { name: /Rename/ })).toBeInTheDocument();
+  });
 });
 
 // The phone's rows keep their places (Cancel where Delete was); the desk's do not (rows of 28, the question and its

@@ -74,7 +74,7 @@ function DevYouScreen({ state }: { state: Exclude<DevYouState, "signup"> }) {
   const accountAction = (action: AccountAction) => {
     setNotice(null);
     const before = accounts;
-    setAccounts((list) => withAccountAction({ accounts: list, followers: null, read: null }, action).accounts);
+    setAccounts((list) => withAccountAction({ accounts: list, currentAccountId: null, followers: null, read: null }, action).accounts);
     if (!refuse) return;
     void wait(null).then(() => {
       setAccounts(before);

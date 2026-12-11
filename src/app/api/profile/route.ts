@@ -2,11 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createScrapingProvider } from "@/lib/scraping";
 import { createLogger } from "@/lib/logger";
-import {
-  listConnectedAccounts,
-  type ConnectedAccount,
-  type Platform,
-} from "@/lib/connected-accounts/connected-accounts-repo";
+import type { Platform } from "@/lib/connected-accounts/connected-accounts-repo";
+import { resolveCurrentAccount, type CurrentAccount } from "@/lib/current-audience/current-account";
 import { rehostCreatorAvatar } from "@/lib/connected-accounts/account-media";
 import { z } from "zod";
 
@@ -28,19 +25,18 @@ interface ProfileAccount {
   avatar: string | null;
 }
 
-const toProfileAccount = (a: ConnectedAccount): ProfileAccount => ({
-  platform: a.platform,
-  handle: a.handle,
-  displayName: a.display_name,
-  avatar: a.avatar_url,
-});
+const toProfileAccount = (a: CurrentAccount | null): ProfileAccount | null =>
+  a ? { platform: a.platform, handle: a.handle, displayName: a.displayName, avatar: a.avatar } : null;
 
 /**
  * GET /api/profile
- * Returns the current user's profile settings + email, and their own social account (`account`:
- * the primary connected account, else the oldest; null when none).
+ * Returns the current user's profile settings + email, and their current social account (`account`:
+ * the one the last-picked audience was built from, else the primary, else the oldest; null when none;
+ * see resolveCurrentAccount).
  *
- * avatar: the user's uploaded photo → the account's picture → creator_profiles → auth metadata.
+ * avatar: the current account's picture → the user's uploaded photo → creator_profiles → auth metadata.
+ * The account's picture comes first so every face of the app follows the audience the creator picks.
+ * photo: the user's uploaded photo alone, so Settings keeps showing what they uploaded.
  * name: settings → creator_profiles → the account's display name → auth metadata.
  */
 export async function GET() {
@@ -66,9 +62,10 @@ export async function GET() {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    // Primary first, then oldest (listConnectedAccounts' order). [] on a read error.
-    const [first] = await listConnectedAccounts(supabase, user.id);
-    const account = first ? toProfileAccount(first) : null;
+    // The account the last-picked audience was built from, else the primary, else the oldest.
+    // Never throws: a failed read keeps the old rule, no accounts is null.
+    const current = await resolveCurrentAccount(supabase, user.id);
+    const account = toProfileAccount(current);
 
     const profile = {
       name: settings?.display_name
@@ -80,11 +77,12 @@ export async function GET() {
       company: settings?.company || "",
       role: settings?.role || "",
       tiktok_handle: creatorProfile?.tiktok_handle || "",
-      avatar: settings?.avatar_url
-        || account?.avatar
+      avatar: current?.avatar
+        || settings?.avatar_url
         || creatorProfile?.avatar_url
         || user.user_metadata?.avatar_url
         || null,
+      photo: settings?.avatar_url || null,
       account,
       notifications: {
         emailUpdates: settings?.notification_email_updates ?? true,

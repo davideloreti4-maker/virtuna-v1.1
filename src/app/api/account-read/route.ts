@@ -29,6 +29,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
 import { listAudiences } from "@/lib/audience/audience-repo";
+import { resolveCurrentAccount } from "@/lib/current-audience/current-account";
 import { listReconciliations } from "@/lib/flywheel/reconciliation-repo";
 import { generateAccountRead } from "@/lib/account-read/account-read";
 import { createOpenThreadLazy, setThreadTitleIfEmpty } from "@/lib/threads/threads";
@@ -117,14 +118,21 @@ async function handlePost(request: Request): Promise<Response> {
   // Ownership (T-10-12): the handle comes from the authed user's own calibrated
   // personal audience (P7), NEVER from arbitrary request input. No personal audience
   // / no handle → there is nothing to read yet → honest thin fallback (SELF-02).
+  // Which one: the personal audience built from the creator's CURRENT account (the account the
+  // last-picked audience came from, else the primary: resolveCurrentAccount), else the first
+  // personal audience with a handle, as before. Still only the user's own audiences (RLS).
   let ownHandle: string | null = null;
   let ownPlatform: VideoPlatform = "tiktok";
   let personalAudienceId: string | null = null;
   try {
-    const audiences = await listAudiences(supabase);
-    const personal = audiences.find(
-      (a) => a.type === "personal" && a.calibration?.handle,
-    );
+    // resolveCurrentAccount never throws (a failed read is null → the old rule).
+    const [audiences, current] = await Promise.all([
+      listAudiences(supabase),
+      resolveCurrentAccount(supabase, user.id),
+    ]);
+    const withHandle = audiences.filter((a) => a.type === "personal" && a.calibration?.handle);
+    const personal =
+      (current && withHandle.find((a) => a.source_account_id === current.id)) || withHandle[0];
     if (personal) {
       ownHandle = personal.calibration?.handle ?? null;
       // Read on the platform the audience was built from: an Instagram build reads Instagram (spec 2026-12-07 §2-A).

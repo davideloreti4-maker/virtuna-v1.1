@@ -11,7 +11,7 @@ interface ShellState {
   threadOpen: boolean;
   setThreadOpen: (open: boolean) => void;
   /**
-   * True when the desktop sidebar shows as the rail only because the window is narrow and the
+   * True when the desktop sidebar is hidden only because the window is narrow and the
    * creator has never chosen. The app's default, not a choice, so it is not persisted: the
    * sidebar store's saved `isCollapsed` holds the creator's own choice only.
    */
@@ -106,9 +106,10 @@ export const useShellStore = create<ShellState>()((set, get) => ({
   threadOpen: false,
   setThreadOpen: (open) => set({ threadOpen: open }),
   // Known before the first render, not set by an effect after it: the sidebar's first frame must
-  // already be the rail, or it is drawn at 248 and slides to 56. An effect runs too late: on some
+  // already be hidden, or it is drawn open at 278 and slides shut. An effect runs too late: on some
   // pages other code reads layout in the same commit (Radix Presence on /settings, the thread
-  // autoscroll on /home), which fixes 248 as the transition's start before any re-render.
+  // autoscroll on /home), which fixes 278 as the transition's start before any re-render.
+  // (`autoRail` keeps its old name: the narrow-window default once showed a rail, now nothing.)
   // Safe: false on the server, and the new shell renders only on the client, inside AuthGuard
   // after the session check, so no server-rendered markup depends on this value.
   autoRail: initialAutoRail(),

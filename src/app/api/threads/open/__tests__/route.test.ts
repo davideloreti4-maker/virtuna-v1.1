@@ -135,6 +135,29 @@ describe("GET /api/threads/open — with open thread", () => {
     expect(mockLoadMessages).toHaveBeenCalledWith(threadId);
   });
 
+  it("sends the chat's own pinned audience as activeAudienceId (current audience, 2026-12-11)", async () => {
+    const pin = "3f2a7c1e-5b6d-4e8f-9a0b-1c2d3e4f5a6b";
+    mockCreateClient.mockResolvedValue(makeSupabase("user-1"));
+    mockGetOpenThread.mockResolvedValue({ id: "t1", type: "open", user_id: "user-1", reading_id: null, active_audience_id: pin });
+    mockLoadMessages.mockResolvedValue([]);
+
+    const body = await (await callGET()).json();
+    expect(body.threadId).toBe("t1");
+    expect(body.activeAudienceId).toBe(pin);
+  });
+
+  it("sends activeAudienceId null for a chat with no pin (null, or a row read without the column)", async () => {
+    mockCreateClient.mockResolvedValue(makeSupabase("user-1"));
+    mockLoadMessages.mockResolvedValue([]);
+
+    mockGetOpenThread.mockResolvedValue({ id: "t1", type: "open", user_id: "user-1", reading_id: null, active_audience_id: null });
+    expect((await (await callGET()).json()).activeAudienceId).toBeNull();
+
+    mockGetOpenThread.mockResolvedValue({ id: "t1", type: "open", user_id: "user-1", reading_id: null });
+    const body = await (await callGET()).json();
+    expect(body).toHaveProperty("activeAudienceId", null);
+  });
+
   it("does NOT call loadMessages when no open thread (no unnecessary DB read)", async () => {
     mockCreateClient.mockResolvedValue(makeSupabase("user-1"));
     mockGetOpenThread.mockResolvedValue(null);

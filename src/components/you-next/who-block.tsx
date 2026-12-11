@@ -22,7 +22,10 @@ export const NAME_MAX = 100;
 export interface WhoBlockProps {
   name: string;
   initials: string;
+  /** The button's face: the current account's picture first (it follows the picked audience). */
   avatar: string | null;
+  /** The photo editor's face: the creator's own upload first, as Settings shows it. Absent: `avatar`. */
+  photo?: string | null;
   line: string;
   open: boolean;
   draft: string;
@@ -80,7 +83,7 @@ function WhoButton({ name, initials, avatar, line, onOpen, buttonRef }: WhoBlock
   );
 }
 
-function WhoEditor({ initials, avatar, draft, placeholder, busy, failed, photoBusy, photoError, onDraft, onSave, onCancel, onPhoto }: WhoBlockProps) {
+function WhoEditor({ initials, avatar, photo, draft, placeholder, busy, failed, photoBusy, photoError, onDraft, onSave, onCancel, onPhoto }: WhoBlockProps) {
   const id = useId();
   const fieldRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -95,7 +98,8 @@ function WhoEditor({ initials, avatar, draft, placeholder, busy, failed, photoBu
   return (
     <Card className="mb-2 p-[18px] max-md:mb-0 max-md:p-5" onKeyDown={cancelOnEscape(busy, onCancel)}>
       <div className="flex items-center gap-3.5">
-        <Face initials={initials} avatar={avatar} />
+        {/* The photo Change photo replaces: the creator's own upload, not the account's picture. */}
+        <Face initials={initials} avatar={photo ?? avatar} />
         <Button
           type="button"
           variant="secondary"

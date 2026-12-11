@@ -1105,6 +1105,11 @@ html,
 body {
   @apply bg-background text-foreground font-sans;
   overflow-x: hidden;
+  /* The page itself never rubber-bands (owner 2026-12-11, "the composer or the page bugs out / moves around" in
+     Safari): the app scrolls inside its own scrollers, so a swipe past a chat's end chained to the page and iOS
+     Safari bounced the whole frame, header and field with it, up to 145pt (measured in the iOS 26.2 simulator).
+     The scrollers still bounce their own content. */
+  overscroll-behavior: none;
   line-height: 1.5;
   /* TRACKING (2026-07-28) — was a global `letter-spacing: 0.2px`.
    *

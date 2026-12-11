@@ -16,7 +16,9 @@
  * protected baseline — `label` is presentation-only and the engine never reads it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, act, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement, ReactNode } from "react";
 
 import type {
   Audience,
@@ -31,6 +33,12 @@ import { AudienceDetail } from "../audience-detail";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
 }));
+
+/** Rendered inside a QueryClient, as in the app: a default pick refreshes the app's cached faces. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(ui, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
 
 /** The detail page's props, minus the audience under test. */
 function detailProps() {

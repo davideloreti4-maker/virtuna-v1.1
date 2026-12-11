@@ -45,7 +45,7 @@ import { recentQuestionRunWriter } from "@/lib/run-steps/question-run";
 import { runRemixPipeline } from "@/lib/tools/runners/remix-runner";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { createLogger } from "@/lib/logger";
-import { getAudience, GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
+import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { requireSocialsAudience } from "@/lib/audience/require-socials-audience";
 import { goalIntentToLens } from "@/lib/audience/intent-lens";
 import { csrfGuard } from "@/lib/http/csrf-guard";
@@ -168,21 +168,11 @@ async function handlePost(request: Request): Promise<Response> {
   // ── (7) Get/create open thread ────────────────────────────────────────────────
   const openThread = await createOpenThreadLazy(user.id);
 
-  // ── (7a) Load active audience (08-04 / D-04 per-thread pin — mirrors ideas route) ──
-  // thread.active_audience_id: NULL = General default (no DB query). Non-null = load row
-  // (virtual constants short-circuit). Falls back to GENERAL_AUDIENCE on load failure (non-fatal).
-  // Audience id is NEVER read from the request body — session/thread only (CR-01).
-  let activeAudience: Audience = GENERAL_AUDIENCE;
-  const rawThread = openThread as typeof openThread & { active_audience_id?: string | null };
-  const activeAudienceId = rawThread.active_audience_id ?? null;
-  if (activeAudienceId) {
-    try {
-      const loaded = await getAudience(supabase, activeAudienceId);
-      if (loaded) activeAudience = loaded;
-    } catch {
-      // Non-fatal: fall back to General if audience load fails (no regression, D-04)
-    }
-  }
+  // ── (7a) Load active audience (the skills' rule, AUD-SYNC-01 — resolveThreadAudience) ──
+  // The chat's own pin; an unpinned chat runs for the creator's last-used audience (what the
+  // composer pill shows), not a hard General. General on any miss/failure (D-04, never blocks).
+  // Audience id is NEVER read from the request body — session/thread + session user only (CR-01).
+  const activeAudience: Audience = await resolveThreadAudience(supabase, openThread, user.id);
 
   // ── MODE-01 — the socials-skill guard (server half of the mode seam) ─────────
   // Remix decodes a TikTok winner into the creator's version — socials-shaped by construction.

@@ -14,7 +14,7 @@
  * read, and leaving a page inside the app does not stop it.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useMutation, type UseMutationResult } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
 
 import { SessionExpiredRefusal, reportSession401 } from "@/lib/auth/session-expired";
 import { reportCredit402 } from "@/lib/billing/credit-wall";
@@ -22,6 +22,8 @@ import { NAME_MAX, SETTLE_MAX_MS, SLOW_AFTER_MS } from "@/lib/audience-next/audi
 import type { BuildRequest } from "@/lib/audience-next/build-request";
 import { applyEvent, endOfStream, startBuild, type BuildState } from "@/lib/audience-next/build-state";
 import { readBuildStream, type BuildEvent } from "@/lib/audience-next/build-stream";
+import { queryKeys } from "@/lib/queries/query-keys";
+import { youKeys } from "@/hooks/queries/use-you";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -37,8 +39,13 @@ function refused(res: Response, what: string): never {
   throw new Error(`${what} refused (${res.status})`);
 }
 
-/** PUT /api/settings/last-audience `{ audienceId }`: the audience new chats use. */
+/**
+ * PUT /api/settings/last-audience `{ audienceId }`: the audience new chats use. It also moves the
+ * creator's current account (the one the picked audience was built from), so once it is taken the
+ * faces (the profile entry) and the You page are read again. Not awaited: the caller goes on at once.
+ */
 export function useSetDefaultAudience(): UseMutationResult<void, Error, string> {
+  const queryClient = useQueryClient();
   return useMutation<void, Error, string>({
     mutationFn: async (audienceId) => {
       const res = await fetch("/api/settings/last-audience", {
@@ -47,6 +54,10 @@ export function useSetDefaultAudience(): UseMutationResult<void, Error, string> 
         body: JSON.stringify({ audienceId }),
       });
       if (!res.ok) refused(res, "Setting the audience for new chats");
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.current() });
+      void queryClient.invalidateQueries({ queryKey: youKeys.all });
     },
   });
 }

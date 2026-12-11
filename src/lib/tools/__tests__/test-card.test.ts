@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApolloDimension, CounterfactualSuggestionItem, HeatmapPayload } from "@/lib/engine/types";
+import { fakeMessagesDb } from "@/lib/threads/__tests__/fake-messages-db";
 
 // ─── The fake `messages` table: a primary key, like Postgres ─────────────────
 const table = new Map<string, { id: string; thread_id: string; role: string; body: unknown }>();
@@ -279,5 +280,68 @@ describe("addTestCardToThread", () => {
     ]);
     expect(table.size).toBe(1);
     expect(simSeal).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ─── The card's audience: the skills' rule (AUD-SYNC-01) ─────────────────────
+// The chat's pin, else the creator's last-used audience (`user_settings.last_audience_id`), else General.
+// resolveThreadAudience, resolveUserAudience and getAudience are real; the user's client is the in-memory
+// store (the database is the I/O edge).
+describe("addTestCardToThread: the card names the audience the skills use", () => {
+  const audienceRow = (id: string, name: string) => ({
+    id,
+    user_id: "user-1",
+    name,
+    type: "target",
+    platform: "tiktok",
+    goal_label: null,
+    goal_intent: null,
+    mode: "socials",
+    success_criterion: null,
+    custom_context: [],
+    is_general: false,
+    is_preset: false,
+    source_account_id: null,
+    fyp: 0.5,
+    niche: 0.3,
+    loyalist: 0.15,
+    cross_niche: 0.05,
+    personas: [],
+    profile: null,
+    calibration: null,
+    creator_persona: null,
+    signature: null,
+    created_at: "2026-06-01T00:00:00Z",
+    updated_at: "2026-06-01T00:00:00Z",
+  });
+
+  /** The user's client over real tables: the analysis row, the settings row, the audiences. */
+  function userDb(lastAudienceId?: string) {
+    const db = fakeMessagesDb();
+    db.tables.analysis_results = [ROW];
+    db.tables.audiences = [audienceRow("aud-last", "Skincare Buyers"), audienceRow("aud-pin", "Gym Beginners")];
+    if (lastAudienceId !== undefined) db.tables.user_settings = [{ user_id: "user-1", last_audience_id: lastAudienceId }];
+    return db.client as never;
+  }
+  const chatPinned = (id: string, pin: string | null) => ({ id, user_id: "user-1", active_audience_id: pin }) as never;
+  const headerLabel = () => {
+    const blocks = ([...table.values()][0]!.body as { blocks: Array<{ type: string; props: { audienceLabel?: string } }> }).blocks;
+    return blocks.find((b) => b.type === "run-header")!.props.audienceLabel;
+  };
+
+  it("an unpinned chat: the creator's last-used audience, not General", async () => {
+    const res = await addTestCardToThread({ supabase: userDb("aud-last"), userId: "user-1", analysisId: "an-1", thread: chatPinned("chat-A", null) });
+    expect(res.kind).toBe("added");
+    expect(headerLabel()).toBe("Skincare Buyers");
+  });
+
+  it("a pinned chat: its own pin, whatever was picked last", async () => {
+    await addTestCardToThread({ supabase: userDb("aud-last"), userId: "user-1", analysisId: "an-1", thread: chatPinned("chat-A", "aud-pin") });
+    expect(headerLabel()).toBe("Gym Beginners");
+  });
+
+  it("an unpinned chat with no pick on file: General", async () => {
+    await addTestCardToThread({ supabase: userDb(), userId: "user-1", analysisId: "an-1", thread: chatPinned("chat-A", null) });
+    expect(headerLabel()).toBe("General");
   });
 });

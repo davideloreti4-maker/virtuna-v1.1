@@ -1,16 +1,18 @@
 /**
  * /api/tools/read — the concept Read route (Plan 08-06, W4 / D-08/D-09; re-scoped by P3).
  *
- * POST — authenticate, resolve the SELECTED audience (thread pin, General when nothing
- *        is pinned), run runTwoAudienceRead against ONE concept, and persist the
- *        resulting `multi-audience-read` block to the user's open thread.
+ * POST — authenticate, resolve the SELECTED audience (thread pin; nothing pinned = the
+ *        creator's last-used audience, else General), run runTwoAudienceRead against ONE
+ *        concept, and persist the resulting `multi-audience-read` block to the user's open
+ *        thread.
  *
  * P3 (owner-confirmed): the default Read scores ONLY the selected audience. The old
  * default dragged GENERAL_AUDIENCE in as a forced second side — a full extra Flash
  * pass, billed, on every Read of a pinned audience. A compare is now EXPLICIT only.
  *
  * Two resolution paths share the SAME runner + persistence:
- *   - DEFAULT (P3): the single audience from thread.active_audience_id; NULL = General.
+ *   - DEFAULT (P3): the single audience from thread.active_audience_id; NULL = the last-used
+ *     audience, else General (resolveThreadAudience, AUD-SYNC-01).
  *     An ORPHANED pin (the row was deleted / the account disconnected) falls back to
  *     General and SAYS SO — the block carries `fallback: "audience-removed"`, which the
  *     renderer shows as one quiet line. Never a silent swap (the shadow-audience lesson).
@@ -43,6 +45,7 @@ import { insertMessage } from "@/lib/threads/messages";
 import { runTwoAudienceRead } from "@/lib/engine/flash/two-audience-read";
 import { kcStamp } from "@/lib/kc/kc-stamp";
 import { getAudience, GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
+import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { billUsage, creditGate } from "@/lib/billing/credit-gate";
 import { rateLimitGuard } from "@/lib/http/rate-limit";
@@ -164,8 +167,10 @@ async function handlePost(request: Request): Promise<Response> {
     pick = [firstAudience, secondPick];
   } else {
     // ── Default path (P3) — the selected audience, ALONE ─────────────────────────
-    // thread.active_audience_id: NULL = General default. Non-null = load the row
-    // (virtual ids short-circuit). getAudience distinguishes the two failure shapes:
+    // thread.active_audience_id: NULL = the skills' rule (resolveThreadAudience, AUD-SYNC-01):
+    // the creator's last-used audience (what the composer pill shows), else General.
+    // Non-null = load the row (virtual ids short-circuit). The pinned load stays inline, not
+    // in resolveThreadAudience, because only here are the two failure shapes told apart:
     //   • null  = the row is GONE (deleted audience / disconnected account) — the
     //     orphaned pin. Fall back to General AND mark it, so the block says
     //     "Audience removed · scoring against General." out loud.
@@ -183,6 +188,9 @@ async function handlePost(request: Request): Promise<Response> {
         // Non-fatal: fall back to General (no regression, D-04). NOT marked as
         // removed — a transient error is not a deletion.
       }
+    } else {
+      // No pin: the last-used audience, else General. Never throws (D-04).
+      activeAudience = await resolveThreadAudience(supabase, rawThread, user.id);
     }
 
     pick = [activeAudience];

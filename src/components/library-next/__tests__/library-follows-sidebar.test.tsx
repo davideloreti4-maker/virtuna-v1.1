@@ -11,10 +11,11 @@
  * client, `matchMedia`, and the build-time flag (on).
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { CONFIRM_WAIT_MS } from "@/components/posted-next/after-posting-card";
 import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { LibraryChat } from "@/lib/library/library-page";
@@ -127,6 +128,11 @@ const libraryTitles = () =>
     .filter((button) => button.parentElement?.tagName === "LI")
     .map((button) => document.getElementById(button.getAttribute("aria-labelledby")!.split(" ")[0]!)!.textContent);
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 80)));
+/** A sidebar chat's menu, from its "…": Library's own `RowMenu` (portalled), named for the chat. */
+async function sidebarMenu(title: string) {
+  fireEvent.click(within(sidebar()).getByRole("button", { name: `More: ${title}` }));
+  return within(await screen.findByRole("dialog", { name: title }));
+}
 
 beforeEach(() => {
   // The app's QueryClient: a minute fresh, no refetch on focus; no retries, so a refusal is at once.
@@ -178,8 +184,9 @@ async function ready() {
 describe("Library beside the sidebar follows the sidebar's actions", () => {
   it("a rename in the sidebar: Library's list is read again and its row shows the new title", async () => {
     const before = await ready();
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Rename Morning routine" }));
-    const field = within(sidebar()).getByRole("textbox", { name: "Rename Morning routine" });
+    const menu = await sidebarMenu("Morning routine");
+    fireEvent.click(menu.getByRole("button", { name: "Rename" }));
+    const field = menu.getByRole("textbox", { name: "Rename Morning routine" });
     fireEvent.change(field, { target: { value: "Morning routine, no cuts" } });
     fireEvent.keyDown(field, { key: "Enter" });
 
@@ -189,15 +196,22 @@ describe("Library beside the sidebar follows the sidebar's actions", () => {
 
   it("a pin in the sidebar: Library's list is read again and its row is drawn pinned", async () => {
     const before = await ready();
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Pin Meal ideas" }));
+    fireEvent.click((await sidebarMenu("Meal ideas")).getByRole("button", { name: "Pin" }));
     await waitFor(() => expect(within(library()).getByRole("button", { name: "Meal ideas" })).toHaveAccessibleDescription(/^Pinned,/));
     expect(libraryCalls()).toHaveLength(before + 1);
   });
 
   it("a delete in the sidebar: Library's list is read again and the row leaves", async () => {
     const before = await ready();
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Delete thread: Gym hooks" }));
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Delete Gym hooks" }));
+    // On a desk the confirming Delete waits a moment after the question (RowMenu): the page's clock, moved by hand.
+    vi.useFakeTimers({ toFake: ["performance"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const menu = await sidebarMenu("Gym hooks");
+    fireEvent.click(menu.getByRole("button", { name: "Delete" }));
+    vi.advanceTimersByTime(CONFIRM_WAIT_MS);
+    fireEvent.click(menu.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(libraryTitles()).toEqual(["Morning routine", "Meal ideas"]));
     expect(libraryCalls()).toHaveLength(before + 1);
   });
@@ -205,8 +219,9 @@ describe("Library beside the sidebar follows the sidebar's actions", () => {
   it("a refused rename changes nothing on the server: Library is not read again", async () => {
     const before = await ready();
     answer = 500;
-    fireEvent.click(within(sidebar()).getByRole("button", { name: "Rename Morning routine" }));
-    const field = within(sidebar()).getByRole("textbox", { name: "Rename Morning routine" });
+    const menu = await sidebarMenu("Morning routine");
+    fireEvent.click(menu.getByRole("button", { name: "Rename" }));
+    const field = menu.getByRole("textbox", { name: "Rename Morning routine" });
     fireEvent.change(field, { target: { value: "Something else" } });
     fireEvent.keyDown(field, { key: "Enter" });
     await settle();

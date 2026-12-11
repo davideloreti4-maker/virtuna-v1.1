@@ -14,7 +14,8 @@
  *
  * Response shapes:
  *   200 { messages: [] }                    — auth OK but no open thread yet
- *   200 { threadId: string, messages: [...] } — open thread found; blocks re-validated
+ *   200 { threadId: string, messages: [...], simSeals, activeAudienceId: string | null }
+ *                                           — open thread found; blocks re-validated
  *   401 { error: "Unauthorized" }           — no session
  */
 
@@ -67,5 +68,12 @@ export async function GET(_request: Request): Promise<Response> {
 
   // Chat regenerate and edit (§6.1): the current path, each turn with more than one version carrying them all on
   // its current question, so every reader of `messages` sees one version per turn.
-  return Response.json({ threadId: openThread.id, messages: withInlineVersions(messages), simSeals: wireSeals });
+  // The current audience (2026-12-11): the chat's own pinned audience, so the composer's pill shows
+  // it while this chat is open (null: no pin, the pill shows the creator's last-used audience).
+  return Response.json({
+    threadId: openThread.id,
+    messages: withInlineVersions(messages),
+    simSeals: wireSeals,
+    activeAudienceId: openThread.active_audience_id ?? null,
+  });
 }

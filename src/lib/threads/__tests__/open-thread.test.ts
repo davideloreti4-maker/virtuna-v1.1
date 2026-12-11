@@ -108,6 +108,7 @@ describe("createOpenThreadLazy", () => {
     const chain = buildChain();
     chain.maybeSingle
       .mockResolvedValueOnce({ data: null, error: null }) // first getOpenThread → none
+      .mockResolvedValueOnce({ data: null, error: null }) // user_settings (the pin at birth) → none
       .mockResolvedValueOnce({ data: existing, error: null }); // re-select after race
     chain.single.mockResolvedValueOnce({ data: null, error: { code: "23505", message: "dup" } });
     (createServiceClient as ReturnType<typeof vi.fn>).mockReturnValue(chain);
@@ -120,8 +121,9 @@ describe("createOpenThreadLazy", () => {
   it("throws when insert fails and no thread can be re-selected", async () => {
     const chain = buildChain();
     chain.maybeSingle
-      .mockResolvedValueOnce({ data: null, error: null })
-      .mockResolvedValueOnce({ data: null, error: null });
+      .mockResolvedValueOnce({ data: null, error: null }) // getOpenThread → none
+      .mockResolvedValueOnce({ data: null, error: null }) // user_settings (the pin at birth) → none
+      .mockResolvedValueOnce({ data: null, error: null }); // re-select → none
     chain.single.mockResolvedValueOnce({ data: null, error: { code: "23503", message: "fk" } });
     (createServiceClient as ReturnType<typeof vi.fn>).mockReturnValue(chain);
 

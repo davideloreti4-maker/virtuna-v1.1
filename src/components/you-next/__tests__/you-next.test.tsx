@@ -72,7 +72,10 @@ function defaultAnswer(call: Call): Response {
       server.profile.name = (call.body as { display_name: string }).display_name;
       return json({ success: true });
     case "POST /api/profile/avatar":
-      server.profile.avatar = AVATAR;
+      // As GET /api/profile reads it after an upload: `photo` is the upload alone; `avatar` is the
+      // current account's picture first, then the upload.
+      server.profile.photo = AVATAR;
+      server.profile.avatar = (server.profile.account as { avatar?: string | null } | undefined)?.avatar || AVATAR;
       return json({ url: AVATAR });
     default:
       return json({ error: "Not found" }, 404);
@@ -173,6 +176,31 @@ describe("YouNext", () => {
     // An account row's second line is the platform's name alone (rulings 4 and 10).
     expect(screen.getByText("TikTok")).toBeInTheDocument();
     expect(screen.queryByText(/synced/)).toBeNull();
+  });
+
+  it("the line names the current account (the last-picked audience's), not the primary; the Primary mark stays", async () => {
+    server.you = {
+      accounts: [
+        { id: "00000000-0000-4000-8000-000000000001", platform: "tiktok", handle: "nia.tests", primary: true },
+        { id: "00000000-0000-4000-8000-000000000002", platform: "instagram", handle: "nia.cooks", primary: false },
+      ],
+      currentAccountId: "00000000-0000-4000-8000-000000000002",
+      followers: 3100,
+      read: { contentDescription: "Budget meal prep for students.", context: null, handle: "nia.cooks", readAt: null },
+    };
+    renderYou();
+    await ready();
+    expect(screen.getByRole("button", { name: /^Edit name and photo: Nia Test @nia\.cooks · 3\.1K followers/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /@nia\.tests · / })).toBeNull();
+    const primaryRow = screen.getByText("@nia.tests").closest("li")!;
+    expect(within(primaryRow).getByText("Primary")).toBeInTheDocument();
+    expect(screen.getAllByText("Primary")).toHaveLength(1);
+  });
+
+  it("a page that names no current account: the line names the primary", async () => {
+    renderYou();
+    await ready();
+    expect(screen.getByRole("button", { name: /^Edit name and photo: Nia Test @nia\.tests · 12\.4K followers/ })).toBeInTheDocument();
   });
 
   it("a fact saves alone, the row shows it, and it survives the refetch", async () => {
@@ -319,6 +347,69 @@ describe("YouNext", () => {
     expect(sent("GET", "/api/profile")).toHaveLength(3);
     await release("GET /api/profile");
     expect(screen.getByRole("button", { name: /^Edit name and photo: Nia T\b/ })).toBeInTheDocument();
+  });
+
+  describe("the faces: the button follows the account, the photo editor shows the creator's own upload", () => {
+    const ACCOUNT_PICTURE = "https://cdn.example.test/accounts/nia-tiktok.png";
+    const UPLOADED = "https://cdn.example.test/avatars/nia-earlier.png";
+    let restoreImages: () => void;
+    beforeEach(() => {
+      // Pictures load as a browser's do (Radix shows an <img> only once it has loaded).
+      const c = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "complete");
+      const w = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
+      Object.defineProperty(HTMLImageElement.prototype, "complete", { configurable: true, get: () => true });
+      Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", { configurable: true, get: () => 120 });
+      restoreImages = () => {
+        if (c) Object.defineProperty(HTMLImageElement.prototype, "complete", c);
+        else delete (HTMLImageElement.prototype as { complete?: boolean }).complete;
+        if (w) Object.defineProperty(HTMLImageElement.prototype, "naturalWidth", w);
+        else delete (HTMLImageElement.prototype as { naturalWidth?: number }).naturalWidth;
+      };
+      server.profile.account = { platform: "tiktok", handle: "nia.tests", displayName: "Nia Test", avatar: ACCOUNT_PICTURE };
+    });
+    afterEach(() => restoreImages());
+
+    const whoButton = () => screen.getByRole("button", { name: /^Edit name and photo/ });
+    const buttonFace = () => whoButton().querySelector("img")?.getAttribute("src") ?? null;
+    const editorFace = () => screen.getByRole("button", { name: "Change photo" }).parentElement!.querySelector("img")?.getAttribute("src") ?? null;
+
+    it("an account picture and an uploaded photo: the editor shows the upload; the button the account's picture", async () => {
+      Object.assign(server.profile, { avatar: ACCOUNT_PICTURE, photo: UPLOADED });
+      renderYou();
+      await ready();
+      await waitFor(() => expect(buttonFace()).toBe(ACCOUNT_PICTURE));
+
+      fireEvent.click(whoButton());
+
+      await waitFor(() => expect(editorFace()).toBe(UPLOADED));
+    });
+
+    it("a new photo shows in the editor at once; closed, the button still shows the account's picture", async () => {
+      Object.assign(server.profile, { avatar: ACCOUNT_PICTURE, photo: null });
+      const { container } = renderYou();
+      await ready();
+      fireEvent.click(whoButton());
+      // No upload yet: the editor shows the face the creator sees everywhere.
+      await waitFor(() => expect(editorFace()).toBe(ACCOUNT_PICTURE));
+
+      await act(async () =>
+        fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "me.png", { type: "image/png" })] } }),
+      );
+
+      await waitFor(() => expect(editorFace()).toBe(AVATAR));
+      expect(sent("POST", "/api/profile/avatar")).toHaveLength(1);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(buttonFace()).toBe(ACCOUNT_PICTURE));
+    });
+
+    it("no account picture: both show the upload", async () => {
+      Object.assign(server.profile, { account: null, avatar: UPLOADED, photo: UPLOADED });
+      renderYou();
+      await ready();
+      await waitFor(() => expect(buttonFace()).toBe(UPLOADED));
+      fireEvent.click(whoButton());
+      await waitFor(() => expect(editorFace()).toBe(UPLOADED));
+    });
   });
 
   it("a refused photo shows the route's reason", async () => {

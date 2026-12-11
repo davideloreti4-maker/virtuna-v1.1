@@ -742,6 +742,63 @@ describe("Phase 4 — Wave 0 + pre_creator_context", () => {
     expect(creatorProfileCalls).toHaveLength(0);
   });
 
+  // The owner's own profile row (by user_id), never another user's by handle; the current
+  // account's follower count (opts.followerCount) replaces the profile's.
+  describe("the creator context belongs to the run's owner", () => {
+    const OWN = { user_id: "me", tiktok_handle: "me.first", tiktok_followers: 1200, niches: ["cooking"], niche_primary: "cooking" };
+    const OTHER = { user_id: "someone-else", tiktok_handle: "b.makes", tiktok_followers: 999_999, niches: ["finance"], niche_primary: "finance" };
+    let asked: Array<[string, unknown]>;
+
+    /** A `creator_profiles` table that honours `.eq` filters, as Postgres does. */
+    const profiles = (rows: Array<Record<string, unknown>>) => () => {
+      const own: Array<[string, unknown]> = [];
+      const chain: Record<string, unknown> = {};
+      chain.select = vi.fn(() => chain);
+      chain.maybeSingle = vi.fn(() => chain);
+      chain.eq = vi.fn((col: string, v: unknown) => {
+        own.push([col, v]);
+        asked.push([col, v]);
+        return chain;
+      });
+      chain.then = (resolve: (v: unknown) => void) =>
+        resolve({ data: rows.find((r) => own.every(([c, v]) => r[c] === v)) ?? null, error: null });
+      return chain;
+    };
+
+    beforeEach(() => {
+      asked = [];
+      supabaseTableOverrides.creator_profiles = profiles([OTHER, OWN]);
+    });
+
+    it("another user's row holds the run's handle: never used; the owner's own row (by user_id) is", async () => {
+      const result = await runPredictionPipeline({ ...input, creator_handle: "b.makes" }, { userId: "me" });
+
+      expect(asked).toEqual([["user_id", "me"]]);
+      expect(result.creatorContext.niche_primary).toBe("cooking");
+      expect(result.creatorContext.follower_count).toBe(1200);
+    });
+
+    it("a second account's handle: the owner keeps their own profile context", async () => {
+      const result = await runPredictionPipeline({ ...input, creator_handle: "me.second" }, { userId: "me" });
+
+      expect(result.creatorContext.found).toBe(true);
+      expect(result.creatorContext.niche_primary).toBe("cooking");
+    });
+
+    it("opts.followerCount (the current account's) is the follower baseline; the rest stays the owner's", async () => {
+      const result = await runPredictionPipeline(input, { userId: "me", followerCount: 48_000 });
+
+      expect(result.creatorContext.follower_count).toBe(48_000);
+      expect(result.creatorContext.niche_primary).toBe("cooking");
+    });
+
+    it("no opts.followerCount: the profile's follower count, as before", async () => {
+      const result = await runPredictionPipeline(input, { userId: "me" });
+
+      expect(result.creatorContext.follower_count).toBe(1200);
+    });
+  });
+
   it("opts absent triggers internal fetch (pre_creator_context stage fires)", async () => {
     const events: StageEvent[] = [];
     await runPredictionPipeline(input, { onStageEvent: (e) => events.push(e) });

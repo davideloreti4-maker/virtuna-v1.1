@@ -26,7 +26,7 @@ import { hasBrainData } from "@/lib/surfaces/ambient-v2-brain";
 import { buildVideoPopulation } from "@/lib/surfaces/ambient-v2-video-population";
 import { AMBIENT_V2_ENABLED } from "@/lib/flags/ambient-v2";
 import { kcStamp } from "@/lib/kc/kc-stamp";
-import { getAudience, GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
+import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { resolveTier } from "@/lib/audience/resolve-tier";
 import { signAnalysisFrames } from "@/lib/engine/filmstrip/storage";
 import { executeCorpusSearch } from "@/lib/grounding/corpus-tool";
@@ -125,17 +125,9 @@ export async function addTestCardToThread(args: {
   const overall = typeof overallRaw === "string" ? Number.parseFloat(overallRaw) : overallRaw;
   if (overall == null || Number.isNaN(overall)) return { kind: "not_ready" };
 
-  // The chat's audience pin → name + tier. General on any miss/failure.
-  let audience: Audience = GENERAL_AUDIENCE;
-  const activeAudienceId = (thread as ThreadRow & { active_audience_id?: string | null }).active_audience_id ?? null;
-  if (activeAudienceId) {
-    try {
-      const loaded = await getAudience(supabase, activeAudienceId);
-      if (loaded) audience = loaded;
-    } catch {
-      // Non-fatal — General.
-    }
-  }
+  // The chat's audience → name + tier, by the skills' rule (AUD-SYNC-01): its pin, else the creator's
+  // last-used audience, else General. General on any miss/failure.
+  const audience: Audience = await resolveThreadAudience(supabase, thread, userId);
 
   // The narrow CRAFT source from the row.
   const variants =

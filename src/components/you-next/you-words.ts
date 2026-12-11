@@ -115,10 +115,11 @@ export function followersLabel(count: number | null, platform: Platform): string
   return `${compact.format(count)} ${platform === "youtube" ? "subscribers" : "followers"}`;
 }
 
-export function whoLine(primary: { handle: string; platform: Platform } | null, followers: number | null): string {
-  if (!primary) return "No account connected";
-  const count = followersLabel(followers, primary.platform);
-  return count ? `@${primary.handle} · ${count}` : `@${primary.handle}`;
+/** The line under the name: the account the followers belong to (the current one) and its count. */
+export function whoLine(account: { handle: string; platform: Platform } | null, followers: number | null): string {
+  if (!account) return "No account connected";
+  const count = followersLabel(followers, account.platform);
+  return count ? `@${account.handle} · ${count}` : `@${account.handle}`;
 }
 
 /**

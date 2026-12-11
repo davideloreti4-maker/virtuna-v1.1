@@ -152,9 +152,15 @@ export function backInHistory(pathname: string): boolean {
   );
 }
 
-/** Desktop sidebar geometry (spec §6.2). */
-export const SIDE_NAV_WIDTH = 248;
-export const SIDE_NAV_RAIL = 56;
+/**
+ * Desktop sidebar geometry, Claude desktop's (measured 2026-12-11 on the owner's shots): 278 wide with its 1px line.
+ * Collapsed it is not drawn at all (no rail): the page runs from the window's left edge.
+ */
+export const SIDE_NAV_WIDTH = 278;
+/** The strip across the top of a desktop window (Claude's title bar): 44 tall. Holds the toggle while the sidebar is hidden. */
+export const DESK_STRIP = 44;
+/** How far a page's top-left words move right while the sidebar is hidden, to clear the toggle in the strip. */
+export const DESK_LEAD = 40;
 /** Threads listed under "Recent". */
 export const RECENT_LIMIT = 6;
 

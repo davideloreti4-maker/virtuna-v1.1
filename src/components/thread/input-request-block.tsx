@@ -61,7 +61,7 @@ const SHELL_CLASS =
   'flex flex-col gap-3 rounded-xl border border-white/[0.06] bg-surface-sunken px-4 py-4 next:rounded-2xl next:border-0 next:bg-foreground/[0.03]';
 /** The field: under the new look Claude's text field, foreground 5%, no line, radius 8, 36 tall. */
 const INPUT_CLASS =
-  'min-w-0 flex-1 rounded-md border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-body text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 next:rounded-lg next:border-0 next:bg-foreground/[0.05] next:text-sm next:placeholder:text-foreground-muted';
+  'min-w-0 flex-1 rounded-md border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-body text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 next:rounded-lg next:border-0 next:bg-foreground/[0.05] next:text-sm next:placeholder:text-foreground-muted max-md:text-lead!';
 /** The field's label: under the new look Claude's card text, 14 in the full ink. */
 const LABEL_CLASS = 'text-body font-medium text-foreground-secondary next:text-sm next:font-normal next:text-foreground';
 /**
