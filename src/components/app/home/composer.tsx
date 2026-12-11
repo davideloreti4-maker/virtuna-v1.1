@@ -70,6 +70,7 @@ import { MOBILE_NAV_BAND } from "@/components/sidebar/Sidebar";
 import { PHONE_BAND } from "@/components/shell/band";
 import { isSealedSimSeal, type WireSimSealMap } from "@/lib/onboarding/verdict-seal";
 import { queryKeys } from "@/lib/queries/query-keys";
+import { youKeys } from "@/hooks/queries/use-you";
 import {
   setActiveThreadCookie,
   getActiveThreadCookie,
@@ -727,6 +728,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
   // SIM verdict (sell → buying lens) for a calibrated audience. General → no-op.
   const [audiences, setAudiences] = useState<Audience[]>([]);
   const [selectedAudienceId, setSelectedAudienceId] = useState<string | null>(null); // null = General
+  // The current audience (2026-12-11): an open chat shows its OWN pinned audience; Home, a new chat and
+  // a chat with no pin show the creator's last-used one. `lastUsedAudienceIdRef`: that last-used id (the
+  // audiences fetch seeds it, a pick sets it). `threadPinRef`: the pin the open-thread read applied
+  // (undefined until a read applies one, null for no pin / no chat). `audiencePicksRef` counts picks, so
+  // a read that started before a pick never overrides it (and every later chat switch still applies).
+  const lastUsedAudienceIdRef = useRef<string | null>(null);
+  const threadPinRef = useRef<string | null | undefined>(undefined);
+  const audiencePicksRef = useRef(0);
   // ── Build-an-audience chooser (UX-04 / D-03 / D-08) ─────────────────────────
   // The picker's `+ Build an audience` row (07-02 onBuildAudience) opens this S3 chooser.
   const [buildOpen, setBuildOpen] = useState(false);
@@ -1740,6 +1749,13 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       // How often the live turn's ask has been written as this load begins (`setLastUserTurn` counts).
       // A send made while the load is out owns the live turn: then the restores below leave it alone.
       const userTurnWrites = userTurnWritesRef.current;
+      // The pill follows the chat this read opens: its own pin, else the last-used audience (Home, a
+      // new chat, a chat with no pin). A pick made while the read was out wins.
+      const audiencePicks = audiencePicksRef.current;
+      const showAudienceOf = (pin: string | null) => {
+        threadPinRef.current = pin;
+        if (audiencePicksRef.current === audiencePicks) setSelectedAudienceId(pin ?? lastUsedAudienceIdRef.current);
+      };
       try {
         const res = await fetch('/api/threads/open');
         if (!res.ok) {
@@ -1753,6 +1769,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           // incl. the population/personas depth). `readSimSeals` already dropped malformed entries.
           // An anonymous session receives the SEALED wire form instead (verdict-seal.ts §0b②).
           simSeals?: WireSimSealMap;
+          // The chat's own pinned audience (null: no pin).
+          activeAudienceId?: string | null;
         };
         if (cancelled) return;
         // New look: the chat asked for is gone (the answer names another chat, or none). Nothing of
@@ -1765,6 +1783,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           setActiveThreadId(null);
           useShellStore.getState().setThreadBack(null);
           toast({ variant: "default", title: "That chat was deleted." });
+          showAudienceOf(null);
           return;
         }
         // Ambient v2: re-seal the v2 Overview rows AND repopulate the depth drill from the persisted
@@ -1787,6 +1806,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         } else {
           setActiveThreadId(null);
         }
+        showAudienceOf(data.threadId && typeof data.activeAudienceId === 'string' ? data.activeAudienceId : null);
         applied = true;
         const messages = data.messages ?? [];
         // ── Restore the user's turn (issue 3 — "the user's message is missing") ──
@@ -1977,12 +1997,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
         // so a page reload restores the calibrated audience instead of resetting to General.
         // Guarded so a deliberate pick made while this fetch was in flight always wins; and
         // only seed an id that is actually in the loaded list (a stale/deleted id → General).
+        // An open chat's own pin, applied by the open-thread read, wins over last-used (2026-12-11).
         if (
           !hasUserSelectedAudienceRef.current &&
           data.lastAudienceId &&
           list.some((a) => a.id === data.lastAudienceId)
         ) {
-          setSelectedAudienceId(data.lastAudienceId);
+          lastUsedAudienceIdRef.current = data.lastAudienceId;
+          if (typeof threadPinRef.current !== "string") setSelectedAudienceId(data.lastAudienceId);
         }
       } catch {
         // silent — popover renders the empty state
@@ -1999,12 +2021,14 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     const newId = audience.is_general ? null : audience.id;
     // Mark a deliberate pick so the mount-time last-used seed never clobbers it (race guard).
     hasUserSelectedAudienceRef.current = true;
+    audiencePicksRef.current += 1;
     setSelectedAudienceId(newId);
     // Persist the USER-level last-used audience (resolveUserAudience) so the choice survives a
     // page reload + seeds new threads/surfaces. Only a real audience UUID (or null=General) is a
     // valid last-used pin — virtual preset ids stay session-local (like the thread pin, below).
     // Fire-and-forget: non-fatal if it fails (the in-memory selection still reflects the pick).
     if (newId === null || UUID_PATTERN.test(newId)) {
+      lastUsedAudienceIdRef.current = newId;
       const put = fetch("/api/settings/last-audience", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -2014,6 +2038,12 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       // the drops route server-resolves the audience, so a key that leads the PUT
       // would cache the OLD audience's cards under the NEW key (use-lazy-warm doc).
       if (CONCEPT_V8_ENABLED) void put.then(() => setWarmAudienceKey(newId ?? "general"));
+      // The current account follows the last-picked audience (GET /api/profile): once the PUT has
+      // settled, every face and the You page read it again.
+      void put.then(() => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.profile.current() });
+        void queryClient.invalidateQueries({ queryKey: youKeys.all });
+      });
     }
     // WR-02: reconcile the active skill with the new audience's mode. If the current
     // tool isn't valid in the new mode (e.g. "simulate" lingering after a General →
@@ -2043,7 +2073,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
     } catch {
       // non-fatal — chip reflects optimistic state
     }
-  }, [openThreadId]);
+  }, [openThreadId, queryClient]);
 
   // ── Built/cloned SIM → active audience (UX-04 / D-03) ───────────────────────
   // The chooser's template path returns a saved General SIM. Append it to the local
@@ -2054,18 +2084,25 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
       prev.some((a) => a.id === saved.id) ? prev : [...prev, saved],
     );
     hasUserSelectedAudienceRef.current = true;
+    audiencePicksRef.current += 1;
     setSelectedAudienceId(saved.id);
     // Persist the built SIM as the user-level last-used so it survives reload (mirrors
     // handleSelectAudience). Real UUID by construction (a saved row). Fire-and-forget.
     if (UUID_PATTERN.test(saved.id)) {
+      lastUsedAudienceIdRef.current = saved.id;
       void fetch("/api/settings/last-audience", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ audienceId: saved.id }),
-      }).catch(() => {});
+      })
+        .catch(() => {})
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.profile.current() });
+          void queryClient.invalidateQueries({ queryKey: youKeys.all });
+        });
     }
     setBuildOpen(false);
-  }, []);
+  }, [queryClient]);
 
   // ── "Test full →" handoff (Task 2 — D-05/D-06, HOOKS-03) ──────────────────
   // Invoked by HookCardRenderer via HookTestContext when the creator clicks
