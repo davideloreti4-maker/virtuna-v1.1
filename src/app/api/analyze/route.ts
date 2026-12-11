@@ -23,7 +23,8 @@ import { addTestCardToThread, withinWait } from "@/lib/tools/test-card";
 // The video's question names its run (spec 2026-12-07 §4), so a creator who comes back sees its card.
 import { stampRecentVideoRun } from "@/lib/run-steps/question-run";
 import { keepAlive } from "@/lib/server/keep-alive";
-import { getAudience, GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
+import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
+import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { requireSocialsAudience } from "@/lib/audience/require-socials-audience";
 import type { Audience } from "@/lib/audience/audience-types";
 // stage11-counterfactuals import removed (Plan 02, R9): deferred re-run block deleted below.
@@ -615,19 +616,16 @@ async function handlePost(request: Request) {
     // a customer a paid Reading.
     // -------------------------------------------------------
     let audienceRefusal: Response | null = null;
-    // The audience the run is tested on, as pinned now. Its platform decides an upload's run platform,
-    // which the cache key carries and the engine is handed (spec 2026-12-07 §2-D; see the content hash
-    // below). The R1′b load further down reads the same pin again, for the fold only.
+    // The audience the run is tested on, as it stands now, by the skills' rule (AUD-SYNC-01,
+    // resolveThreadAudience): the chat's pin, else the creator's last-used audience, else General.
+    // Its platform decides an upload's run platform, which the cache key carries and the engine is
+    // handed (spec 2026-12-07 §2-D; see the content hash below). The R1′b load further down resolves
+    // it again, the same way, for the fold only.
     let pinnedAudience: Audience | null = null;
     try {
       const pinnedThread = await createOpenThreadLazy(user.id);
-      const pinnedId =
-        (pinnedThread as typeof pinnedThread & { active_audience_id?: string | null })
-          .active_audience_id ?? null;
-      if (pinnedId) {
-        pinnedAudience = await getAudience(supabase, pinnedId);
-        audienceRefusal = requireSocialsAudience(pinnedAudience, "test");
-      }
+      pinnedAudience = await resolveThreadAudience(supabase, pinnedThread, user.id);
+      audienceRefusal = requireSocialsAudience(pinnedAudience, "test");
     } catch {
       // Non-fatal — fall through and run against General (D-04).
     }
@@ -920,22 +918,17 @@ async function handlePost(request: Request) {
     });
 
     // -------------------------------------------------------
-    // R1′b — Load the active calibrated audience (same per-thread pin as the generative
-    // skills: ideas/hooks/script read thread.active_audience_id → getAudience). The Read
-    // fires from the same composer, so it picks up the SAME active audience → the fold
-    // simulates the user's REAL audience (the moat: one audience substrate everywhere).
-    // Resolves to GENERAL_AUDIENCE (is_general → no repaint → byte-identical fold) on any
-    // miss/failure — never blocks the Read.
+    // R1′b — Load the active calibrated audience by the generative skills' rule
+    // (resolveThreadAudience, AUD-SYNC-01: the chat's pin, else the creator's last-used
+    // audience). The Read fires from the same composer, so it picks up the SAME active
+    // audience → the fold simulates the user's REAL audience (the moat: one audience
+    // substrate everywhere). Resolves to GENERAL_AUDIENCE (is_general → no repaint →
+    // byte-identical fold) on any miss/failure — never blocks the Read.
     // -------------------------------------------------------
     let activeAudience: Audience = GENERAL_AUDIENCE;
     try {
       const openThread = await createOpenThreadLazy(user.id);
-      const rawThread = openThread as typeof openThread & { active_audience_id?: string | null };
-      const activeAudienceId = rawThread.active_audience_id ?? null;
-      if (activeAudienceId) {
-        const loaded = await getAudience(supabase, activeAudienceId);
-        if (loaded) activeAudience = loaded;
-      }
+      activeAudience = await resolveThreadAudience(supabase, openThread, user.id);
     } catch {
       // Non-fatal: fall back to General (no regression — the fold runs generic archetypes).
     }
