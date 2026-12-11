@@ -6,12 +6,14 @@ import { useId } from "react";
 
 import { getSkill, type ToolId } from "@/components/app/home/composer-controls";
 import { DiscoverIcon, type ShellIcon } from "@/components/shell/icons";
+import { PhoneSheetBar, SHEET_LINE, SHEET_NAME, SHEET_ROW, SHEET_ROW_TWO, SheetGlyph, SheetGroup } from "@/components/shell/phone-sheet";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 
+import { CheckIcon } from "./answer-icons";
 import { BulbIcon, CloseIcon, DocIcon, LoopIcon, PenIcon, PersonIcon, PulseIcon, ScissorsIcon } from "./field-icons";
 import { useReturnFocus } from "./use-return-focus";
 
@@ -21,7 +23,9 @@ import { useReturnFocus } from "./use-return-focus";
  * 2026-12-09: "remove credits everywhere"). The audience and the platform lens live in the audience
  * sheet, opened from the field's own audience control.
  *
- * On the phone it is a bottom sheet (the `Sheet` part). From 768 up it is a popover standing on
+ * On the phone it is the Claude app's sheet (owner 2026-12-10, measured on its sheets: `PhoneSheetBar`, the
+ * skills as one card of its model picker's two-line rows, a check on the one in use, reading a file in its own
+ * card; `MorePhoneBody`). From 768 up it is a popover standing on
  * the field's top edge, left-aligned with it, at the sheet's own phone width, so the drawn
  * content keeps its geometry: Radix Popover anchored to the field's outer element through
  * `anchorRef` (the one prop added to the planned interface; without it the sheet is used on
@@ -213,6 +217,68 @@ function MoreBody({
   );
 }
 
+/** A skill on the phone's sheet: the Claude app's model picker row (owner 2026-12-10, its sheets measured): two
+ *  lines, the skill's glyph leading, a check on the one the next send uses. */
+function PhoneRow({ icon: Icon, label, line, selected = false, onClick }: { icon: ShellIcon; label: string; line: string; selected?: boolean; onClick: () => void }) {
+  const id = useId();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={`${id}-line`}
+      aria-current={selected || undefined}
+      className={cn(SHEET_ROW, SHEET_ROW_TWO)}
+    >
+      <SheetGlyph>
+        <Icon aria-hidden />
+      </SheetGlyph>
+      <span className="min-w-0 flex-1">
+        <span id={`${id}-name`} className={SHEET_NAME}>{label}</span>
+        <span id={`${id}-line`} className={SHEET_LINE}>{line}</span>
+      </span>
+      {selected && <CheckIcon size={18} aria-hidden className="-mr-0.5 shrink-0 text-foreground" />}
+    </button>
+  );
+}
+
+/** The phone's sheet body: the skills in one card, reading a file (an action, not a skill) in its own. */
+function MorePhoneBody({ skills, onSelectSkill, onReadFile, selected, onOpenChange }: MoreSheetProps) {
+  const close = () => onOpenChange(false);
+  return (
+    <>
+      <SheetGroup glyphs>
+        {skills.map((skill) => (
+          <PhoneRow
+            key={skill.id}
+            icon={ICON_BY_SKILL[skill.id] ?? BulbIcon}
+            label={skill.label}
+            line={skill.line}
+            selected={skill.id === selected}
+            onClick={() => {
+              onSelectSkill(skill.id);
+              close();
+            }}
+          />
+        ))}
+      </SheetGroup>
+      <SheetGroup glyphs>
+        <PhoneRow
+          icon={DocIcon}
+          label="Read a file"
+          line="Reads a person from a screenshot"
+          onClick={() => {
+            // First, inside the tap: the composer clicks its file input here, and iOS Safari
+            // drops a picker opened after the gesture.
+            onReadFile();
+            close();
+          }}
+        />
+      </SheetGroup>
+    </>
+  );
+}
+
 export function MoreSheet(props: MoreSheetProps): React.JSX.Element {
   const { open, onOpenChange, anchorRef } = props;
   const wide = useMediaQuery("(min-width: 768px)");
@@ -255,9 +321,9 @@ export function MoreSheet(props: MoreSheetProps): React.JSX.Element {
         showCloseButton={false}
         aria-describedby={undefined}
         {...sheetFocus}
-        className="gap-0 px-4 pb-[max(34px,env(safe-area-inset-bottom))]"
+        bar={<PhoneSheetBar title="Skills" />}
       >
-        <MoreBody {...props} title={<SheetTitle className="text-title font-[640]">Skills</SheetTitle>} />
+        <MorePhoneBody {...props} />
       </SheetContent>
     </Sheet>
   );
