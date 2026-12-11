@@ -88,7 +88,7 @@ export function ProfileSection() {
           style={{ backgroundColor: "var(--color-charcoal-chip)" }}
         >
           <Avatar.Image
-            src={profile?.avatar || undefined}
+            src={profile?.photo || profile?.avatar || undefined}
             alt={name}
             className="h-full w-full object-cover"
           />

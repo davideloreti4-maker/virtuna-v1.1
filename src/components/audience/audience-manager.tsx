@@ -7,7 +7,10 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Audience } from "@/lib/audience/audience-types";
+import { youKeys } from "@/hooks/queries/use-you";
+import { queryKeys } from "@/lib/queries/query-keys";
 import { AudienceIndex } from "./audience-index";
 import { ConstellationMark } from "@/components/brand/constellation-mark";
 import { Button } from "@/components/ui/button";
@@ -54,6 +57,7 @@ function AudienceListSkeleton() {
 
 export function AudienceManager({ className, accounts = [] }: AudienceManagerProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [audiences, setAudiences] = useState<Audience[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +110,11 @@ export function AudienceManager({ className, accounts = [] }: AudienceManagerPro
     } catch {
       setDefaultAudienceId(previous);
       setError("Couldn't set the default audience.");
+    } finally {
+      // The pick moves the creator's current account (an account's audience makes it current):
+      // once the write settles, the faces (the profile entry) and the You page read it again.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile.current() });
+      void queryClient.invalidateQueries({ queryKey: youKeys.all });
     }
   }
 

@@ -1,8 +1,9 @@
 /**
- * GET /api/profile — the picture and name fallbacks, and the creator's own account.
+ * GET /api/profile — the picture and name fallbacks, and the creator's current account.
  *
  * Supabase is I/O this suite cannot run: the session client is stood in at `createClient`, answering
- * each table from fixed rows. The route and `listConnectedAccounts` run for real against it.
+ * each table from fixed rows. The route, `resolveCurrentAccount` and `listConnectedAccounts` run for
+ * real against it.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,20 +92,74 @@ describe("GET /api/profile", () => {
     expect(((await get()).account as { handle: string }).handle).toBe("older");
   });
 
-  it("the uploaded photo wins over the account's picture; the account's over creator_profiles'", async () => {
+  it("the account's picture wins over the uploaded photo; the upload over creator_profiles'", async () => {
     tables.connected_accounts = [account()];
     tables.creator_profiles = [{ user_id: "u-1", display_name: null, tiktok_handle: "nia.tests", avatar_url: "https://creator.test/p.jpg" }];
+    tables.user_settings = [{ user_id: "u-1", avatar_url: "https://uploaded.test/me.jpg", last_audience_id: null }];
     expect((await get()).avatar).toBe(AVATAR);
-    tables.user_settings = [{ user_id: "u-1", avatar_url: "https://uploaded.test/me.jpg" }];
+    tables.connected_accounts = [account({ avatar_url: null })];
     expect((await get()).avatar).toBe("https://uploaded.test/me.jpg");
   });
 
-  it("no account picture: creator_profiles' avatar, then the auth metadata's", async () => {
+  it("no account picture and no upload: creator_profiles' avatar, then the auth metadata's", async () => {
     tables.connected_accounts = [account({ avatar_url: null })];
     user.user_metadata = { avatar_url: "https://meta.test/a.jpg" };
     expect((await get()).avatar).toBe("https://meta.test/a.jpg");
     tables.creator_profiles = [{ user_id: "u-1", display_name: null, tiktok_handle: null, avatar_url: "https://creator.test/p.jpg" }];
     expect((await get()).avatar).toBe("https://creator.test/p.jpg");
+  });
+
+  it("photo is the uploaded photo alone, even when avatar is the account's; null without an upload", async () => {
+    tables.connected_accounts = [account()];
+    tables.creator_profiles = [{ user_id: "u-1", display_name: null, tiktok_handle: null, avatar_url: "https://creator.test/p.jpg" }];
+    user.user_metadata = { avatar_url: "https://meta.test/a.jpg" };
+    expect((await get()).photo).toBeNull();
+    tables.user_settings = [{ user_id: "u-1", avatar_url: "https://uploaded.test/me.jpg", last_audience_id: null }];
+    const body = await get();
+    expect(body.photo).toBe("https://uploaded.test/me.jpg");
+    expect(body.avatar).toBe(AVATAR);
+  });
+
+  it("an empty upload column is no photo (null), as the neighbouring fallbacks read it", async () => {
+    tables.user_settings = [{ user_id: "u-1", avatar_url: "", last_audience_id: null }];
+    expect((await get()).photo).toBeNull();
+  });
+
+  describe("the account follows the last-picked audience", () => {
+    const IG_AVATAR = "https://proj.supabase.co/storage/v1/object/public/avatars/account/instagram/nia.cooks.jpg";
+    const second = () =>
+      account({ id: "a-2", is_primary: false, platform: "instagram", handle: "nia.cooks", display_name: "Nia Cooks", avatar_url: IG_AVATAR, created_at: "2026-09-01T00:00:00Z" });
+    beforeEach(() => {
+      tables.connected_accounts = [second(), account()];
+      tables.audiences = [
+        { id: "aud-personal", user_id: "u-1", type: "personal", source_account_id: "a-2" },
+        { id: "aud-target", user_id: "u-1", type: "target", source_account_id: null },
+      ];
+    });
+
+    it("a personal audience on the second account: that account, its picture and its name", async () => {
+      tables.user_settings = [{ user_id: "u-1", avatar_url: "https://uploaded.test/me.jpg", last_audience_id: "aud-personal" }];
+      const body = await get();
+      expect(body.account).toEqual({ platform: "instagram", handle: "nia.cooks", displayName: "Nia Cooks", avatar: IG_AVATAR });
+      expect(body.avatar).toBe(IG_AVATAR);
+      expect(body.name).toBe("Nia Cooks");
+      expect(body.photo).toBe("https://uploaded.test/me.jpg");
+    });
+
+    it("a target audience, or General: the primary", async () => {
+      tables.user_settings = [{ user_id: "u-1", avatar_url: null, last_audience_id: "aud-target" }];
+      expect(((await get()).account as { handle: string }).handle).toBe("nia.tests");
+      tables.user_settings = [{ user_id: "u-1", avatar_url: null, last_audience_id: null }];
+      const body = await get();
+      expect((body.account as { handle: string }).handle).toBe("nia.tests");
+      expect(body.avatar).toBe(AVATAR);
+    });
+
+    it("the source account was disconnected: the primary", async () => {
+      tables.connected_accounts = [account()];
+      tables.user_settings = [{ user_id: "u-1", avatar_url: null, last_audience_id: "aud-personal" }];
+      expect(((await get()).account as { handle: string }).handle).toBe("nia.tests");
+    });
   });
 
   it("a name set in settings or creator_profiles still comes before the account's", async () => {

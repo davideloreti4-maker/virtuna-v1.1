@@ -1,5 +1,6 @@
 /**
- * GET /api/you (plan 2026-11-24-you, Task 2). Real: the route and `readYouPage`. Stood in for: the
+ * GET /api/you (plan 2026-11-24-you, Task 2). Real: the route, `readYouPage` and the current-account
+ * rule it follows (`resolveCurrentAccount`). Stood in for: the
  * build-time flag, and the Supabase session client: a small in-memory PostgREST that filters,
  * orders, limits, projects `alias:column->>key` the way the real one does, refuses a column the
  * table does not have (the live tables' columns, rulings 8), and records every call. Ids, handles
@@ -22,12 +23,18 @@ const fake = vi.hoisted(() => {
       "creator_persona", "signature", "profile", "personas", "custom_context", "goal_label", "goal_intent", "success_criterion",
       "fyp", "niche", "loyalist", "cross_niche", "created_at", "updated_at",
     ],
+    user_settings: [
+      "avatar_url", "company", "display_name", "last_audience_id", "notification_email_updates", "notification_marketing",
+      "notification_test_results", "notification_weekly_digest", "role", "updated_at", "user_id",
+    ],
   };
   const state = {
     user: null as null | { id: string; is_anonymous?: boolean },
     authCalls: 0,
     tables: {} as Record<string, Row[]>,
     failOn: null as string | null,
+    /** A finer failOn: any query this answers true for fails. */
+    failIf: null as null | ((q: Query) => boolean),
     queries: [] as Query[],
   };
   const columnOf = (path: string) => path.split("->>")[0]!;
@@ -38,7 +45,7 @@ const fake = vi.hoisted(() => {
     return value && typeof value === "object" ? ((value as Row)[key] ?? null) : null;
   };
   const run = (q: Query) => {
-    if (state.failOn === q.table) return { data: null, error: { message: "connection reset by peer" } };
+    if (state.failOn === q.table || state.failIf?.(q)) return { data: null, error: { message: "connection reset by peer" } };
     const items = q.columns.split(",").map((s) => s.trim()).filter(Boolean).map((item) => {
       const m = /^(?:(\w+):)?(\w+)(?:->>(\w+))?$/.exec(item);
       if (!m) throw new Error(`stand-in: cannot read select item "${item}"`);
@@ -76,6 +83,15 @@ const fake = vi.hoisted(() => {
       not(column: string, op: string, value: unknown) { q.filters.push([`not.${op}`, column, value]); return builder; },
       order(column: string, opts?: { ascending?: boolean }) { q.order.push([column, opts?.ascending ?? true]); return builder; },
       limit(n: number) { q.limit = n; return builder; },
+      /** One row or none; more than one is PostgREST's error. */
+      maybeSingle() {
+        return new Promise((resolve) => {
+          const r = run(q);
+          if (r.error || !r.data) return resolve({ data: null, error: r.error });
+          if (r.data.length > 1) return resolve({ data: null, error: { message: "JSON object requested, multiple rows returned" } });
+          resolve({ data: r.data[0] ?? null, error: null });
+        });
+      },
       then<A, B>(onFulfilled?: (v: ReturnType<typeof run>) => A, onRejected?: (e: unknown) => B) {
         return new Promise<ReturnType<typeof run>>((resolve) => resolve(run(q))).then(onFulfilled, onRejected);
       },
@@ -127,8 +143,9 @@ const snapshot = (n: number, accountId: string, followers: number, date: string,
 beforeEach(() => {
   fake.state.user = { id: ME };
   fake.state.authCalls = 0;
-  fake.state.tables = { connected_accounts: [], account_snapshots: [], audiences: [] };
+  fake.state.tables = { connected_accounts: [], account_snapshots: [], audiences: [], user_settings: [] };
   fake.state.failOn = null;
+  fake.state.failIf = null;
   fake.state.queries = [];
 });
 afterEach(() => {
@@ -179,9 +196,14 @@ describe("GET /api/you", () => {
 
   it("every query is scoped to the caller", async () => {
     fake.state.tables.connected_accounts = [account(1, { is_primary: true })];
+    fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: id(101) }];
+    fake.state.tables.audiences = [audience(1, { source_account_id: id(1), creator_persona: null })];
     await (await load(true))();
-    // The accounts, the snapshot, the linked read and the fallback read.
-    expect(fake.state.queries.map((q) => q.table)).toEqual(["connected_accounts", "account_snapshots", "audiences", "audiences"]);
+    // The accounts; the current-account rule's list, last pick and its audience; the snapshot, the
+    // linked read and the fallback read.
+    expect(fake.state.queries.map((q) => q.table)).toEqual([
+      "connected_accounts", "connected_accounts", "user_settings", "audiences", "account_snapshots", "audiences", "audiences",
+    ]);
     for (const q of fake.state.queries) expect(q.filters).toContainEqual(["eq", "user_id", ME]);
   });
 
@@ -211,7 +233,7 @@ describe("GET /api/you", () => {
 
   it("with no account: no followers, no snapshot read", async () => {
     const body = await (await (await load(true))()).json();
-    expect(body).toMatchObject({ accounts: [], followers: null });
+    expect(body).toMatchObject({ accounts: [], currentAccountId: null, followers: null });
     expect(fake.state.queries.some((q) => q.table === "account_snapshots")).toBe(false);
   });
 
@@ -226,13 +248,14 @@ describe("GET /api/you", () => {
     const connected = await (await (await load(true))()).json();
     expect(connected).toEqual({
       accounts: [{ id: id(1), platform: "tiktok", handle: "nia.tests1", primary: true, picture: null }],
+      currentAccountId: id(1),
       followers: 12400,
       read: null,
     });
 
     fake.state.tables.connected_accounts = [];
     fake.state.tables.account_snapshots = [];
-    expect(await (await (await load(true))()).json()).toEqual({ accounts: [], followers: null, read: null });
+    expect(await (await (await load(true))()).json()).toEqual({ accounts: [], currentAccountId: null, followers: null, read: null });
   });
 
   it("what Attila read: the newest audience linked to the primary account that has a persona", async () => {
@@ -293,7 +316,73 @@ describe("GET /api/you", () => {
     fake.state.user = { id: ME, is_anonymous: true };
     const res = await (await load(true))();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ accounts: [], followers: null, read: null });
+    expect(await res.json()).toEqual({ accounts: [], currentAccountId: null, followers: null, read: null });
+  });
+
+  describe("the follower line and the read follow the current account (the last-picked audience's)", () => {
+    beforeEach(() => {
+      fake.state.tables.connected_accounts = [account(1, { is_primary: true }), account(2, { platform: "instagram" })];
+      fake.state.tables.account_snapshots = [snapshot(0, id(1), 12400, "2026-11-21"), snapshot(1, id(2), 3100, "2026-11-21")];
+      fake.state.tables.audiences = [
+        audience(1, { source_account_id: id(1) }),
+        audience(2, { source_account_id: id(2), calibration: null }),
+        audience(3, { type: "target" }),
+      ];
+    });
+
+    it("a personal audience on the second account: its followers and its read; the list and primary flags unchanged", async () => {
+      fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: id(102) }];
+      const body = await (await (await load(true))()).json();
+      expect(body.accounts).toEqual([
+        { id: id(1), platform: "tiktok", handle: "nia.tests1", primary: true, picture: null },
+        { id: id(2), platform: "instagram", handle: "nia.tests2", primary: false, picture: null },
+      ]);
+      expect(body.currentAccountId).toBe(id(2));
+      expect(body.followers).toBe(3100);
+      expect(body.read).toMatchObject({ contentDescription: "Makes thing 2.", handle: "nia.tests2" });
+    });
+
+    it("a target audience, or General: the primary's", async () => {
+      fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: id(103) }];
+      const target = await (await (await load(true))()).json();
+      expect(target.currentAccountId).toBe(id(1));
+      expect(target.followers).toBe(12400);
+      expect(target.read.contentDescription).toBe("Makes thing 1.");
+
+      fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: null }];
+      expect((await (await (await load(true))()).json()).followers).toBe(12400);
+    });
+
+    it("a failed settings read is no error: the primary's", async () => {
+      fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: id(102) }];
+      fake.state.failOn = "user_settings";
+      const res = await (await load(true))();
+      expect(res.status).toBe(200);
+      expect((await res.json()).followers).toBe(12400);
+    });
+
+    it("another creator's settings row never picks the caller's account", async () => {
+      fake.state.tables.user_settings = [{ user_id: OTHER, last_audience_id: id(102) }];
+      expect((await (await (await load(true))()).json()).followers).toBe(12400);
+    });
+
+    it("no primary flagged: the oldest account's", async () => {
+      fake.state.tables.connected_accounts = [account(1), account(2, { platform: "instagram" })];
+      expect((await (await (await load(true))()).json()).followers).toBe(12400);
+    });
+
+    it("the rule's own account read fails while the page's does not: the page's first account, no error", async () => {
+      fake.state.tables.user_settings = [{ user_id: ME, last_audience_id: id(102) }];
+      // Only the current-account rule selects connection_method; the page's own list does not.
+      fake.state.failIf = (q) => q.table === "connected_accounts" && q.columns.includes("connection_method");
+      const res = await (await load(true))();
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.accounts).toHaveLength(2);
+      expect(body.currentAccountId).toBe(id(1));
+      expect(body.followers).toBe(12400);
+      expect(body.read.contentDescription).toBe("Makes thing 1.");
+    });
   });
 
   it.each(["connected_accounts", "account_snapshots", "audiences"])("a database error on %s is a 500, logged with a prefix", async (table) => {

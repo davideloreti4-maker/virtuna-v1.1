@@ -1236,16 +1236,16 @@ describe("POST /api/analyze — the cache key carries an upload's Instagram plat
     );
   });
 
-  it("the engine resolves the key's platform even when the pin moves before the audience is loaded for it", async () => {
-    // The guard's read finds the Instagram audience; the read that hands the engine its audience
-    // finds a TikTok one. The key and the engine's prompts must still agree.
+  it("a pin that moves after the guard's read changes nothing: the audience is read once, and the key and the engine agree", async () => {
+    // The guard's read finds the Instagram audience; a later read would find a TikTok one. The run
+    // reads the audience once (the guard's), so the engine is handed that same audience.
     await pinAudience("instagram", "tiktok");
 
     await POST(makeRequest(upload, { Accept: "application/json" }));
 
     expect(computeContentHash).toHaveBeenCalledWith(expect.objectContaining({ input_mode: "video_upload" }), undefined, "instagram");
     const [input, opts] = (runPredictionPipeline as unknown as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    expect(opts.audience.platform).toBe("tiktok");
+    expect(opts.audience.platform).toBe("instagram");
     // What the pipeline resolves from what it was handed (pipeline.ts, the run platform block).
     expect(
       resolveRunPlatform({

@@ -23,8 +23,8 @@ vi.mock("@/lib/cache", () => ({
   }),
 }));
 
-// Supabase mock with configurable table responses
-let tableResponses: Record<string, { data: unknown; error: unknown }> = {};
+// Supabase mock with configurable table responses (a function builds the table's own chain)
+let tableResponses: Record<string, { data: unknown; error: unknown } | (() => unknown)> = {};
 
 const mockSupabaseChain = (tableResult: { data: unknown; error: unknown }) => {
   const chain: Record<string, unknown> = {};
@@ -51,7 +51,7 @@ vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: vi.fn(() => ({
     from: vi.fn((table: string) => {
       const response = tableResponses[table] ?? { data: [], error: null };
-      return mockSupabaseChain(response);
+      return typeof response === "function" ? response() : mockSupabaseChain(response);
     }),
   })),
 }));
@@ -166,6 +166,118 @@ describe("fetchCreatorContext", () => {
     const result = await fetchCreatorContext(supabase, "test_user", null);
 
     expect(result.found).toBe(false);
+  });
+});
+
+/**
+ * A `creator_profiles` table that honours its filters, as Postgres does: `.eq(col, v)` narrows the
+ * rows; the query answers with the first match (or none). `filters` records what was asked.
+ */
+function profilesTable(rows: Array<Record<string, unknown>>, filters: Array<[string, unknown]> = []) {
+  return () => {
+    const own: Array<[string, unknown]> = [];
+    const chain: Record<string, unknown> = {};
+    chain.select = vi.fn(() => chain);
+    chain.maybeSingle = vi.fn(() => chain);
+    chain.eq = vi.fn((col: string, v: unknown) => {
+      own.push([col, v]);
+      filters.push([col, v]);
+      return chain;
+    });
+    chain.then = (resolve: (v: unknown) => void) =>
+      resolve({ data: rows.find((r) => own.every(([c, v]) => r[c] === v)) ?? null, error: null });
+    return chain;
+  };
+}
+
+describe("fetchCreatorContext with an owner (userId): the owner's own profile row, never by handle", () => {
+  const OWN = { user_id: "me", tiktok_handle: "me.first", tiktok_followers: 1200, niches: ["cooking"], niche_primary: "cooking", primary_goal: "grow" };
+  const OTHER = { user_id: "someone-else", tiktok_handle: "b.makes", tiktok_followers: 999_999, niches: ["finance"], niche_primary: "finance", primary_goal: "sell" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tableResponses = { scraped_videos: { data: [], error: null } };
+  });
+
+  it("another user's row holds the run's handle: it is never used, the owner's own row is", async () => {
+    const filters: Array<[string, unknown]> = [];
+    tableResponses.creator_profiles = profilesTable([OTHER, OWN], filters);
+
+    const result = await fetchCreatorContext(createServiceClient(), "b.makes", null, "me");
+
+    expect(result.found).toBe(true);
+    expect(result.niche_primary).toBe("cooking");
+    expect(result.follower_count).toBe(1200);
+    expect(filters).toEqual([["user_id", "me"]]);
+  });
+
+  it("a second account (a handle not on the profile): the owner keeps their own profile context", async () => {
+    tableResponses.creator_profiles = profilesTable([OWN]);
+
+    const result = await fetchCreatorContext(createServiceClient(), "me.second", null, "me");
+
+    expect(result.found).toBe(true);
+    expect(result.primary_goal).toBe("grow");
+  });
+
+  it("a handle in another case than the profile's: still the owner's own row", async () => {
+    tableResponses.creator_profiles = profilesTable([{ ...OWN, tiktok_handle: "Me.First" }]);
+
+    const result = await fetchCreatorContext(createServiceClient(), "me.first", null, "me");
+
+    expect(result.found).toBe(true);
+  });
+
+  it("no handle at all: the owner's own row (no cold start for a profile on file)", async () => {
+    tableResponses.creator_profiles = profilesTable([OWN]);
+
+    const result = await fetchCreatorContext(createServiceClient(), null, null, "me");
+
+    expect(result.found).toBe(true);
+    expect(result.niche).toBe("cooking");
+  });
+
+  it("the owner has no profile row: cold start, even though another user's row holds the handle", async () => {
+    tableResponses.creator_profiles = profilesTable([OTHER]);
+
+    const result = await fetchCreatorContext(createServiceClient(), "b.makes", null, "me");
+
+    expect(result.found).toBe(false);
+    expect(result.follower_count).toBeNull();
+  });
+
+  it.each([
+    ["0", 0],
+    ["below 0", -5],
+  ])("a profile follower count of %s is no baseline: null, and the prompt has no follower line (as without a count)", async (_name, count) => {
+    tableResponses.creator_profiles = profilesTable([{ ...OWN, tiktok_followers: count }]);
+
+    const result = await fetchCreatorContext(createServiceClient(), null, null, "me");
+
+    expect(result.found).toBe(true);
+    expect(result.follower_count).toBeNull();
+    const prompt = formatCreatorContext(result);
+    expect(prompt).not.toContain("Follower count");
+    tableResponses.creator_profiles = profilesTable([{ ...OWN, tiktok_followers: null }]);
+    expect(prompt).toBe(formatCreatorContext(await fetchCreatorContext(createServiceClient(), null, null, "me")));
+  });
+
+  it("a real follower count is kept, and the prompt names it", async () => {
+    tableResponses.creator_profiles = profilesTable([OWN]);
+
+    const result = await fetchCreatorContext(createServiceClient(), null, null, "me");
+
+    expect(formatCreatorContext(result)).toContain("Follower count: 1,200");
+  });
+
+  it("no owner (offline eval): the handle lookup, as before", async () => {
+    const filters: Array<[string, unknown]> = [];
+    tableResponses.creator_profiles = profilesTable([OTHER, OWN], filters);
+
+    const result = await fetchCreatorContext(createServiceClient(), "b.makes", null);
+
+    expect(filters).toEqual([["tiktok_handle", "b.makes"]]);
+    expect(result.niche_primary).toBe("finance");
   });
 });
 

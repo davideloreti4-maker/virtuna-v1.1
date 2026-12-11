@@ -179,6 +179,13 @@ export interface PipelineOptions {
    */
   userId?: string;
   /**
+   * The creator's follower count from their CURRENT account (the analyze route reads that account's
+   * newest `account_snapshots` row). When set, it is the run's follower baseline
+   * (`creatorContext.follower_count`, the engagement range's anchor) in place of the profile's
+   * `tiktok_followers`. Absent: the profile's count, as before.
+   */
+  followerCount?: number;
+  /**
    * R1′b — the active calibrated audience for this Read (loaded from the user's open
    * thread `active_audience_id` by the analyze route, mirroring the generative skills).
    * The fold repaints its 10 archetypes with this audience's stored reaction frames so the
@@ -459,15 +466,17 @@ export async function runPredictionPipeline(
   // DB read ~50ms). The Wave 1 creator_context stage below becomes a passthrough
   // (reuses this pre-fetched value, preserves the event name for backwards-compat).
   // When opts.creatorContext is provided, this DB read is skipped entirely.
+  // With an owner (opts.userId) the profile read is the owner's own row (creator.ts).
+  // opts.followerCount (the current account's) replaces the profile's follower count.
   // -------------------------------------------------------
-  const creatorContext: CreatorContext =
+  const prefetchedCreatorContext: CreatorContext =
     opts?.creatorContext ??
     (await (async () => {
       try {
         return await timed(
           "pre_creator_context",
           timings,
-          () => fetchCreatorContext(supabase, payload.creator_handle, payload.niche),
+          () => fetchCreatorContext(supabase, payload.creator_handle, payload.niche, opts?.userId),
           { wave: 1, onEvent: onStageEvent },
         );
       } catch (error) {
@@ -480,6 +489,10 @@ export async function runPredictionPipeline(
         return DEFAULT_CREATOR_CONTEXT;
       }
     })());
+  const creatorContext: CreatorContext =
+    opts?.followerCount != null
+      ? { ...prefetchedCreatorContext, follower_count: opts.followerCount }
+      : prefetchedCreatorContext;
 
   // Video signed URL for Omni-Plus — no upload, no polling, no cleanup.
   // Supabase Storage already holds the video; we generate a 1-hour signed URL.

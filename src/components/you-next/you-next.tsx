@@ -104,7 +104,9 @@ export function YouNext(): React.JSX.Element {
         : "ready";
 
   const accounts = you.data?.accounts ?? [];
-  const primary = accounts.find((a) => a.primary) ?? null;
+  // The account the followers and the read belong to: the current one (the last-picked audience's),
+  // which need not be the primary. The primary only when the page names none.
+  const current = accounts.find((a) => a.id === you.data?.currentAccountId) ?? accounts.find((a) => a.primary) ?? null;
   const rows: YouAccountRow[] = accounts.map((a) => ({
     id: a.id,
     platform: a.platform,
@@ -135,9 +137,12 @@ export function YouNext(): React.JSX.Element {
         name: savedName || profile.data?.email?.trim() || "",
         unnamed: savedName === "",
         initials: initialsOf(profile.data?.name, profile.data?.email),
+        // The button's face follows the picked account; the photo editor shows the creator's own
+        // upload first (as Settings does), so a new photo shows where it was changed.
         avatar: profile.data?.avatar ?? null,
+        photo: profile.data?.photo || profile.data?.avatar || null,
         // Not known while the accounts failed: no line rather than "No account connected".
-        line: accountsFailed ? "" : whoLine(primary, you.data?.followers ?? null),
+        line: accountsFailed ? "" : whoLine(current, you.data?.followers ?? null),
       }}
       read={read ? { what: read.contentDescription, how: readHow(read.context), foot: readFoot(read.handle, read.readAt) } : null}
       facts={facts}

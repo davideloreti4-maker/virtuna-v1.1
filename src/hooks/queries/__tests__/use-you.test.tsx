@@ -23,6 +23,7 @@ import {
   useSaveCreatorProfile,
   useSaveName,
   useYou,
+  withAccountAction,
   youKeys,
 } from "../use-you";
 
@@ -450,8 +451,8 @@ describe("useConnectAccount", () => {
 
 const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const account = (n: number, primary: boolean) => ({ id: ID(n), platform: "tiktok" as const, handle: `nia.tests.${n}`, primary, picture: null });
-/** Three accounts as the server lists them: the primary first, then the others oldest first (1, 2, 3). */
-const PAGE3: YouPage = { accounts: [account(1, true), account(2, false), account(3, false)], followers: 12400, read: null };
+/** Three accounts as the server lists them: the primary first, then the others oldest first (1, 2, 3); the primary is current. */
+const PAGE3: YouPage = { accounts: [account(1, true), account(2, false), account(3, false)], currentAccountId: ID(1), followers: 12400, read: null };
 /** The page's accounts as "n" or "n*" (the primary), in its order. */
 const marks = (page = client.getQueryData<YouPage>(youKeys.page)) => page!.accounts.map((a) => `${a.id.slice(-1)}${a.primary ? "*" : ""}`);
 const page = () => client.getQueryData<YouPage>(youKeys.page)!;
@@ -502,6 +503,36 @@ function accountServer(start: YouPage = PAGE3) {
 /** The page, read by `useYou` (as You does), with both actions. */
 const withPage = () =>
   renderHook(() => ({ you: useYou(), makePrimary: useMakePrimary(), disconnect: useDisconnectAccount() }), { wrapper });
+
+describe("withAccountAction: the current account's line", () => {
+  // The second account is current (a picked audience built from it), with its own followers.
+  const PICKED: YouPage = { ...PAGE3, currentAccountId: ID(2), followers: 3100 };
+
+  it("Disconnect of the current account: the first account left is current, its followers unknown", () => {
+    const next = withAccountAction(PICKED, { kind: "disconnect", id: ID(2) });
+    expect(marks(next)).toEqual(["1*", "3"]);
+    expect(next.currentAccountId).toBe(ID(1));
+    expect(next.followers).toBeNull();
+  });
+
+  it("Disconnect of the primary while another account is current: the line stays", () => {
+    const next = withAccountAction(PICKED, { kind: "disconnect", id: ID(1) });
+    expect(marks(next)).toEqual(["2*", "3"]);
+    expect(next.currentAccountId).toBe(ID(2));
+    expect(next.followers).toBe(3100);
+  });
+
+  it("Make primary on the current account keeps its followers; on another, they are unknown", () => {
+    expect(withAccountAction(PICKED, { kind: "primary", id: ID(2) })).toMatchObject({ currentAccountId: ID(2), followers: 3100 });
+    expect(withAccountAction(PICKED, { kind: "primary", id: ID(3) })).toMatchObject({ currentAccountId: ID(2), followers: null });
+  });
+
+  it("a page cached without currentAccountId: the primary counts as current", () => {
+    const old = { accounts: PAGE3.accounts, followers: 12400, read: null } as unknown as YouPage;
+    expect(withAccountAction(old, { kind: "disconnect", id: ID(1) })).toMatchObject({ currentAccountId: ID(2), followers: null });
+    expect(withAccountAction(old, { kind: "disconnect", id: ID(3) }).followers).toBe(12400);
+  });
+});
 
 describe("useMakePrimary", () => {
   it("PATCHes is_primary on that account; the mark moves and the account goes first at once, its followers unknown until read again", async () => {
@@ -661,5 +692,65 @@ describe("Make primary and Disconnect out at once", () => {
     await server.answer(0, false);
     expect(marks()).toEqual(["1*", "2", "3"]);
     expect(page().followers).toBe(13000);
+  });
+});
+
+describe("Make primary and Disconnect: the faces read the current account again", () => {
+  /**
+   * The accounts routes and the two reads, answered at once by the server's rules: the primary listed
+   * first; with no picked audience the current account is the primary (GET /api/profile's `account`),
+   * and a primary that leaves hands the mark to the oldest remaining one.
+   */
+  function facesServer() {
+    let accounts = PAGE3.accounts.map((a) => ({ ...a }));
+    const listed = () => [...accounts.filter((a) => a.primary), ...accounts.filter((a) => !a.primary)];
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const current = listed()[0];
+      if (url === "/api/profile") {
+        return json({ ...NAMED, photo: null, account: current ? { platform: "tiktok", handle: current.handle, displayName: null, avatar: null } : null });
+      }
+      if (url === "/api/you") return json({ ...PAGE3, accounts: listed(), currentAccountId: current?.id ?? null });
+      const id = url.split("/").pop()!;
+      if (method === "PATCH") accounts = accounts.map((a) => ({ ...a, primary: a.id === id }));
+      if (method === "DELETE") {
+        const gone = accounts.find((a) => a.id === id);
+        accounts = accounts.filter((a) => a.id !== id);
+        if (gone?.primary && accounts[0]) accounts = accounts.map((a, i) => ({ ...a, primary: i === 0 }));
+      }
+      return method === "DELETE" ? new Response(null, { status: 204 }) : json({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return { profileReads: () => fetchMock.mock.calls.filter(([url]) => url === "/api/profile").length };
+  }
+  function withFaces() {
+    return renderHook(() => ({ profile: useProfile(), you: useYou(), makePrimary: useMakePrimary(), disconnect: useDisconnectAccount() }), { wrapper });
+  }
+  const sidebarHandle = (r: { current: { profile: { data?: { account: { handle: string } | null } } } }) => r.current.profile.data?.account?.handle;
+
+  it("Disconnect of the current account: the sidebar's account moves to the one that took over", async () => {
+    const server = facesServer();
+    const { result } = withFaces();
+    await waitFor(() => expect(sidebarHandle(result)).toBe("nia.tests.1"));
+
+    await act(async () => {
+      await result.current.disconnect.mutateAsync(ID(1));
+    });
+
+    await waitFor(() => expect(sidebarHandle(result)).toBe("nia.tests.2"));
+    expect(server.profileReads()).toBe(2);
+  });
+
+  it("Make primary with no picked audience: the sidebar's account follows the mark", async () => {
+    const server = facesServer();
+    const { result } = withFaces();
+    await waitFor(() => expect(sidebarHandle(result)).toBe("nia.tests.1"));
+
+    await act(async () => {
+      await result.current.makePrimary.mutateAsync(ID(3));
+    });
+
+    await waitFor(() => expect(sidebarHandle(result)).toBe("nia.tests.3"));
+    expect(server.profileReads()).toBe(2);
   });
 });

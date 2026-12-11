@@ -49,6 +49,9 @@ vi.mock("@/lib/supabase/service", () => {
     chain[m] = () => chain;
   }
   chain.then = (resolve: (v: unknown) => void) => resolve({ data: [], error: null });
+  // An empty table answers a one-row read with no row, as Postgres does (never a list): the
+  // engine's creator-profile read (by the owner's user_id) takes this path.
+  chain.maybeSingle = () => ({ then: (resolve: (v: unknown) => void) => resolve({ data: null, error: null }) });
   return {
     createServiceClient: () => ({
       from: () => chain,

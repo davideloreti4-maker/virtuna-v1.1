@@ -72,8 +72,10 @@ export interface YouScreenProps {
   /**
    * `unnamed`: no saved name, so `name` is a stand-in (the email). The name field then opens empty,
    * with the stand-in as its placeholder, and an empty name is not sent.
+   * `avatar`: the face on the button (the current account's picture first). `photo`: the face in the
+   * photo editor, the creator's own upload first; absent, the editor shows `avatar`.
    */
-  who: { name: string; unnamed?: boolean; initials: string; avatar: string | null; line: string };
+  who: { name: string; unnamed?: boolean; initials: string; avatar: string | null; photo?: string | null; line: string };
   /** null: nothing read. Then, with the accounts loaded: no account → the connect card; an account → the not-read card. */
   read: { what: string | null; how: string | null; foot: string | null } | null;
   facts: Record<YouFactKey, string | null>;
@@ -467,6 +469,7 @@ function Ready(props: YouScreenProps & { retried: boolean }) {
         name={who.name}
         initials={who.initials}
         avatar={who.avatar}
+        photo={who.photo}
         line={who.line}
         open={open === "who"}
         draft={draftOf("who")}
