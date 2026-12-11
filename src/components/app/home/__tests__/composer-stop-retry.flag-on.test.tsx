@@ -24,7 +24,6 @@ vi.mock("@/lib/flags/concept-v8", () => ({ CONCEPT_V8_ENABLED: true }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({}),
   usePathname: () => "/home",
-  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("@/lib/supabase/client", () => ({

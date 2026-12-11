@@ -2,14 +2,16 @@
 /**
  * useAccountStats: the stats line's query sits under the profile's key, so every audience pick (each invalidates
  * `queryKeys.profile.current()`) reads the new account's figures with no call of its own; off, it asks nothing.
- * Stand-in: `fetch`; the QueryClient is real. Made-up handles only.
+ * useRefreshStaleStats: stale figures ask the server to read the account again, once per account per browser session
+ * (sessionStorage), then the profile key (and the figures under it) is read again.
+ * Stand-in: `fetch`; the QueryClient and the browser's sessionStorage (happy-dom) are real. Made-up handles only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as React from "react";
 
-import { accountStatsKey, useAccountStats, type AccountStats } from "@/hooks/queries/use-account-stats";
+import { accountStatsKey, refreshAskedKey, useAccountStats, useRefreshStaleStats, type AccountStats } from "@/hooks/queries/use-account-stats";
 import { queryKeys } from "@/lib/queries/query-keys";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -83,5 +85,71 @@ describe("useAccountStats", () => {
     await act(() => client.invalidateQueries({ queryKey: queryKeys.profile.current() }));
     expect(result.current.fetchStatus).toBe("idle");
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("useRefreshStaleStats", () => {
+  let refresh: () => Response;
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    refresh = () => json({ refreshed: true, stats: stats("nia.tests", 13_100) });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => (String(input) === "/api/account-stats/refresh" ? refresh() : json({ stats: null }))),
+    );
+  });
+
+  const refreshCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === "/api/account-stats/refresh");
+
+  function mount(initial: AccountStats | null, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+    const invalidated = vi.spyOn(client, "invalidateQueries");
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const view = renderHook(({ s }: { s: AccountStats | null }) => useRefreshStaleStats(s), { wrapper, initialProps: { s: initial } });
+    return { ...view, client, invalidated };
+  }
+
+  const stale = (handle: string, accountId = `acct-${handle}`): AccountStats => ({ ...stats(handle, 12_400), accountId, stale: true });
+
+  it("fresh figures, or none: nothing asked", async () => {
+    mount(stats("nia.tests", 12_400));
+    mount(null);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("stale: one POST (JSON, as the CSRF guard wants), then the profile key is read again", async () => {
+    const { invalidated } = mount(stale("nia.tests"));
+    await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: queryKeys.profile.current() }));
+    expect(refreshCalls()).toHaveLength(1);
+    expect(refreshCalls()[0]![1]).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    expect(sessionStorage.getItem(refreshAskedKey("acct-nia.tests"))).not.toBeNull();
+  });
+
+  it("once per account per session: re-renders, a remount and a second Home do not ask again; another account does", async () => {
+    const first = mount(stale("nia.tests"));
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1));
+    first.rerender({ s: { ...stale("nia.tests"), followers: 12_401 } });
+    first.unmount();
+    mount(stale("nia.tests"));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(refreshCalls()).toHaveLength(1);
+
+    mount(stale("nia.cooks"));
+    await waitFor(() => expect(refreshCalls()).toHaveLength(2));
+  });
+
+  it("no account any more (204) or a refused call: nothing read again", async () => {
+    refresh = () => new Response(null, { status: 204 });
+    const gone = mount(stale("nia.tests"));
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(gone.invalidated).not.toHaveBeenCalled();
+
+    refresh = () => json({ error: "unauthorized" }, 401);
+    const refused = mount(stale("nia.cooks"));
+    await waitFor(() => expect(refreshCalls()).toHaveLength(2));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(refused.invalidated).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,7 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 vi.mock("@/lib/flags/ambient-v2", () => ({ AMBIENT_V2_ENABLED: true }));
 vi.mock("@/lib/flags/concept-v8", () => ({ CONCEPT_V8_ENABLED: true }));
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useParams: () => ({}), usePathname: () => "/home", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useParams: () => ({}), usePathname: () => "/home", useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }) }));
 const storageUpload = vi.fn();
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({

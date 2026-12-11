@@ -32,6 +32,8 @@ export interface CurrentAccount {
   /** Our rehosted storage URL (`connected_accounts.avatar_url`), or null. */
   avatar: string | null;
   isPrimary: boolean;
+  /** When the account was last read again (`connected_accounts.last_synced_at`), or null. */
+  lastSyncedAt: string | null;
 }
 
 const toCurrent = (a: ConnectedAccount): CurrentAccount => ({
@@ -41,6 +43,7 @@ const toCurrent = (a: ConnectedAccount): CurrentAccount => ({
   displayName: a.display_name,
   avatar: a.avatar_url,
   isPrimary: a.is_primary,
+  lastSyncedAt: a.last_synced_at,
 });
 
 /** The connected account the last-picked audience was built from, or null (no pick, no source, any error). */
