@@ -117,7 +117,7 @@ function focusComposer() {
   const field =
     document.querySelector<HTMLTextAreaElement>('[data-testid="thread-field"] textarea') ??
     document.querySelector<HTMLTextAreaElement>("form textarea");
-  field?.focus();
+  field?.focus({ preventScroll: true });
 }
 
 /** May the panel take the cursor as it opens? Only when nothing has it: never from the thread's field or any other

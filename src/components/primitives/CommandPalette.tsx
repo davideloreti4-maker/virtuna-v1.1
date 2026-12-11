@@ -349,7 +349,7 @@ export function CommandPalette({
             placeholder={placeholder}
             className={cn(
               "flex-1 bg-transparent py-4",
-              "text-reading text-foreground",
+              "text-reading text-foreground max-md:text-lead!",
               "placeholder:text-foreground-muted",
               "outline-none border-none"
             )}

@@ -56,6 +56,26 @@ function isIOS(): boolean {
   return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+/** Whether `el` scrolls on this axis (its overflow lets it and it has more than it shows). */
+function scrollsOn(el: HTMLElement, axis: "x" | "y"): boolean {
+  const style = getComputedStyle(el);
+  const overflow = axis === "y" ? style.overflowY : style.overflowX;
+  if (overflow !== "auto" && overflow !== "scroll") return false;
+  return axis === "y" ? el.scrollHeight > el.clientHeight + 1 : el.scrollWidth > el.clientWidth + 1;
+}
+
+/** Whether a scroller from `target` up takes a finger moved by `delta` on `axis` (it has room that way). */
+function scrollerTakes(target: EventTarget | null, axis: "x" | "y", delta: number): boolean {
+  for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
+    if (!(el instanceof HTMLElement) || !scrollsOn(el, axis)) continue;
+    const at = axis === "y" ? el.scrollTop : el.scrollLeft;
+    const room = axis === "y" ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+    // A finger moving up (delta < 0) shows what is further down: room below; moving down, room above.
+    if (delta < 0 ? at < room - 1 : at > 0) return true;
+  }
+  return false;
+}
+
 /** The docked text field a touch began on, if it is one that is not in focus yet and takes typing. */
 function dockedField(target: EventTarget | null): HTMLTextAreaElement | HTMLInputElement | null {
   if (!(target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement)) return null;
@@ -235,10 +255,38 @@ export function useKeyboardViewport(): void {
         // An input type without a selection (email, number): the browser's place stays.
       }
     };
+    // Round 6 (owner 2026-12-11, "the composer or the page bugs out / moves around"; measured in the iOS 26.2
+    // simulator): with the keyboard up the layout viewport is taller than what shows, and Safari lets a swipe scroll
+    // the document itself by the keyboard's height (334 on Home). The band and the raised field were held in place
+    // (`--vv-top`, `--kb-inset`) while the page between them slid up under the top bar. In the Claude app nothing
+    // moves there. So while the keyboard is up, a swipe that no scroller under the finger takes (the thread with
+    // room that way, a carousel sideways, the field's own text) is cancelled at its first move: the whole gesture
+    // then stays with the page as it is. Decided once per gesture, so a scroller that reaches its end mid-swipe
+    // just stops there.
+    // Where the gesture's finger came down; null once the gesture is decided (or with more than one finger).
+    let swipeFrom: { x: number; y: number } | null = null;
+    const onSwipeStart = (e: TouchEvent) => {
+      const point = e.touches[0];
+      swipeFrom = e.touches.length === 1 && point ? { x: point.clientX, y: point.clientY } : null;
+    };
+    const onSwipeMove = (e: TouchEvent) => {
+      if (!root.classList.contains("kb-open") || !swipeFrom) return;
+      const point = e.touches[0];
+      if (e.touches.length !== 1 || !point) return;
+      const dx = point.clientX - swipeFrom.x;
+      const dy = point.clientY - swipeFrom.y;
+      if (dx === 0 && dy === 0) return;
+      swipeFrom = null;
+      const axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (!scrollerTakes(e.target, axis, axis === "x" ? dx : dy)) e.preventDefault();
+    };
     if (ios) {
       document.addEventListener("touchstart", onTouchStart, { passive: true, capture: true });
       // Not passive: the browser's focus is cancelled here.
       document.addEventListener("touchend", onTouchEnd, { passive: false, capture: true });
+      document.addEventListener("touchstart", onSwipeStart, { passive: true, capture: true });
+      // Not passive: the page's own scroll is cancelled here.
+      document.addEventListener("touchmove", onSwipeMove, { passive: false, capture: true });
     }
 
     return () => {
@@ -251,6 +299,8 @@ export function useKeyboardViewport(): void {
       if (ios) {
         document.removeEventListener("touchstart", onTouchStart, { capture: true });
         document.removeEventListener("touchend", onTouchEnd, { capture: true });
+        document.removeEventListener("touchstart", onSwipeStart, { capture: true });
+        document.removeEventListener("touchmove", onSwipeMove, { capture: true });
       }
       if (pending) cancelAnimationFrame(pending);
       clear();
