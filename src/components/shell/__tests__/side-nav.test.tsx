@@ -411,6 +411,22 @@ describe('SideNav — recent threads', () => {
     fireEvent.click(open.getByRole('button', { name: 'Delete' }));
     expect(archive).toHaveBeenCalledWith('t5');
   });
+
+  // Classes only: happy-dom computes neither `:has(:focus-visible)` nor the tint.
+  it('the "…" shows while its row holds the keyboard\'s focus (the title makes room then), and its box is tinted while the menu is open', async () => {
+    deskWidth();
+    renderNav();
+    const title = screen.getByRole('button', { name: 'Why did Tuesday flop' });
+    const more = screen.getByRole('button', { name: 'More: Why did Tuesday flop' });
+    expect(title).toHaveClass('group-has-[:focus-visible]/row:pr-8');
+    expect(title).not.toHaveClass('group-focus-within/row:pr-8');
+    expect(more).toHaveClass('group-has-[:focus-visible]/row:opacity-100', 'group-has-[:focus-visible]/row:pointer-events-auto');
+    expect(more).toHaveClass('data-[state=open]:bg-hover');
+    expect(more).not.toHaveClass('hover:bg-hover');
+    fireEvent.click(more);
+    await screen.findByRole('dialog', { name: 'Why did Tuesday flop' });
+    expect(more).toHaveAttribute('data-state', 'open');
+  });
 });
 
 describe('SideNav — new chat', () => {

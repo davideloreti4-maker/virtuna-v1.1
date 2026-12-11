@@ -8,10 +8,11 @@ import { SHELL_FOCUS } from "./nav-config";
 
 /**
  * One chat in the desktop sidebar, Claude desktop's (measured 2026-12-11): 32 tall, the title alone at 18 from the
- * sidebar's edge, 14 in the ink, cut with an ellipsis; the open chat lit by the active tint. On hover or focus a
- * small "…" at the row's end (Claude's, 12 from the box's end) opens the chat's menu: Library's `RowMenu` on Claude
- * desktop's menu (Rename, Pin or Unpin, Delete asked once more). The pinned mark is gone: pinned chats have their
- * own section. On touch (tablets from 768) the open chat's "…" stays shown.
+ * sidebar's edge, 14 in the ink, cut with an ellipsis; the open chat lit by the active tint. On hover, or while the
+ * row holds the keyboard's focus, a small "…" at the row's end (Claude's, 12 from the box's end) opens the chat's
+ * menu: Library's `RowMenu` on Claude desktop's menu (Rename, Pin or Unpin, Delete asked once more); while that menu
+ * is open the "…" box is tinted. The pinned mark is gone: pinned chats have their own section. On touch (tablets
+ * from 768) the open chat's "…" stays shown.
  */
 export function ThreadRow({
   thread,
@@ -42,7 +43,7 @@ export function ThreadRow({
         aria-current={isActive ? "page" : undefined}
         className={cn(
           "flex h-full min-w-0 flex-1 items-center rounded-lg pl-[11px] pr-2 text-left text-reading font-[480] text-foreground",
-          "group-hover/row:pr-8 group-focus-within/row:pr-8",
+          "group-hover/row:pr-8 group-has-[:focus-visible]/row:pr-8",
           SHELL_FOCUS,
         )}
       >
@@ -64,7 +65,11 @@ export function ThreadRow({
               "absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-foreground-secondary transition-opacity duration-150 hover:text-foreground",
               SHELL_FOCUS,
               "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
-              "focus-visible:pointer-events-auto focus-visible:opacity-100 data-[state=open]:pointer-events-auto data-[state=open]:opacity-100",
+              // Shown whenever the row holds the keyboard's focus (its title or the "…" itself), not a click's.
+              "group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100",
+              // Open, it stays shown and its box takes the hover tint (Claude's: white 7.5% over the lit row); plain
+              // hover gives it no fill.
+              "data-[state=open]:pointer-events-auto data-[state=open]:opacity-100 data-[state=open]:bg-hover",
               isActive && "pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
             )}
           >
