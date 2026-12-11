@@ -142,18 +142,13 @@ describe("CHAT_LIBRARY_PREFETCH=on", () => {
     expect(toolNames()).not.toContain("search_corpus");
     expect(lastRequest()).toBe(requestAt(0));
 
-    // After the last word: the library step (no detail) around the Sources block, which is marked to sit under it.
+    // No library step, live or stored (ruling, fix round 2); the Sources block after the last word, marked to sit under it.
     const fs = frames(sse);
     const lastToken = fs.map((f) => f.event).lastIndexOf("token");
-    const steps = fs.filter((f) => f.event === "step");
-    expect(steps.length).toBeGreaterThan(0);
-    expect(steps.every((f) => fs.indexOf(f) > lastToken && f.data.kind === "library" && f.data.detail === undefined)).toBe(true);
+    expect(fs.filter((f) => f.event === "step" || f.event === "run-step")).toEqual([]);
     const sources = fs.findIndex((f) => f.event === "block");
     expect(sources).toBeGreaterThan(lastToken);
     expect((fs[sources]!.data.block as { props: { under?: boolean } }).props.under).toBe(true);
-    expect(fs.filter((f) => f.event === "run-step").map((f) => f.data)).toEqual([
-      { id: "tool:0:0", words: "Looked through proven videos", status: "done" },
-    ]);
 
     // Stored: the words, then the Sources row (only the named creator), written after them.
     expect(blocksOfRow("text")?.[0]?.props.text).toBe(ANSWER);
@@ -163,10 +158,8 @@ describe("CHAT_LIBRARY_PREFETCH=on", () => {
     expect(stored![0]!.props.under).toBe(true);
     // What the Sources say they matched: the creator's own ask, never the niche the search also used.
     expect(stored![0]!.props.query).toBe(ASK);
-    // The turn's steps ride its text row: the library step, with no query.
-    expect((storedRow("text")!.body as { steps?: unknown }).steps).toEqual([
-      { id: "tool:0:0", words: "Looked through proven videos", status: "done" },
-    ]);
+    // No step is stored either: the text row carries none, and the question's run holds none.
+    expect((storedRow("text")!.body as { steps?: unknown }).steps).toBeUndefined();
     expect(String(storedRow("sources")!.created_at) > String(storedRow("text")!.created_at)).toBe(true);
     expect(storedRow("blocks")).toBeUndefined();
 
@@ -188,6 +181,13 @@ describe("CHAT_LIBRARY_PREFETCH=on", () => {
     });
     // The Sources' query is this turn's ask alone, never the previous ask the search borrowed.
     expect(blocksOfRow("sources")?.[0]?.props.query).toBe("and for instagram?");
+  });
+
+  it("a short non-question searches without the previous ask", async () => {
+    seedTurn("6a1f2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", { ask: "how long should a pottery reel be?", answer: "Around thirty seconds." });
+    script([textRound("Anytime.")]);
+    await readAll(await post({ ask: "thanks", turnId: TURN }));
+    expect((executeCorpusSearch as Mock).mock.calls[0]![0]).toEqual({ query: `thanks ${NICHE}` });
   });
 
   it("an answer that names no row: no library step, no Sources, no sources row", async () => {

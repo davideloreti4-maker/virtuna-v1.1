@@ -9,10 +9,12 @@
  *
  * The router's `topic` cannot be the query: it is "" for chat, and it is known only after the router, which would
  * put the search in series. So the query is the creator's own words and their niche; a short follow-up ("and for
- * instagram?") names no subject, so it also takes the previous ask.
+ * instagram?") names no subject, so it also takes the previous ask. A short ask that is no question ("thanks", "ok
+ * cool") does not: it would bring rows that fit the last answer, and the model would use them in its reply.
  */
 import { executeCorpusSearch } from "@/lib/grounding/corpus-tool";
 import { retrieveCachedExamples } from "@/lib/grounding/retrieve";
+import { QUESTION_OPENER } from "@/lib/tools/pre-router";
 
 /** The query's ceiling, in characters. */
 export const PREFETCH_QUERY_CAP = 300;
@@ -20,17 +22,26 @@ export const PREFETCH_QUERY_CAP = 300;
 export const PREFETCH_WAIT_MS = 1000;
 /** An ask under this many words is a follow-up that may not name its subject (amendment C). */
 const SHORT_ASK_WORDS = 8;
+/** A question mark, in the scripts creators type. */
+const QUESTION_MARK = /[?？؟¿]/u;
+/** How a follow-up opens when it carries the last subject on: "and for instagram", "what about reels", "for tutorials". */
+const FOLLOW_UP_OPENER = /^\s*(and|what about|how about|same for|for)\b/i;
+
+/** Reads as a question (ruling, fix round 2): a question mark, a question word first, or a follow-up's opener. */
+function readsAsQuestion(ask: string): boolean {
+  return QUESTION_MARK.test(ask) || QUESTION_OPENER.test(ask) || FOLLOW_UP_OPENER.test(ask);
+}
 
 const oneLine = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
 
 /**
- * The search's query: the ask, then (for an ask under eight words) the previous ask in the thread, then the niche,
- * on one line, capped at 300 characters.
+ * The search's query: the ask, then (for an ask under eight words that reads as a question) the previous ask in the
+ * thread, then the niche, on one line, capped at 300 characters.
  */
 export function prefetchQuery(parts: { ask: string; previousAsk?: string | null; niche?: string | null }): string {
   const ask = oneLine(parts.ask);
   const words = ask ? ask.split(" ").length : 0;
-  const previous = words < SHORT_ASK_WORDS ? oneLine(parts.previousAsk) : "";
+  const previous = words < SHORT_ASK_WORDS && readsAsQuestion(ask) ? oneLine(parts.previousAsk) : "";
   return [ask, previous, oneLine(parts.niche)].filter(Boolean).join(" ").slice(0, PREFETCH_QUERY_CAP).trimEnd();
 }
 

@@ -42,6 +42,29 @@ describe("prefetchQuery", () => {
     );
   });
 
+  // Ruling (fix round 2): a short ask borrows the previous ask only when it reads as a question.
+  it("a short ask that reads as a question borrows the previous ask", () => {
+    const borrow = (ask: string) => prefetchQuery({ ask, previousAsk: "how long should a reel be?", niche: null });
+    for (const ask of [
+      "reels too?",
+      "does that change for tutorials",
+      "why though",
+      "and for instagram",
+      "what about the first three seconds",
+      "how about carousels",
+      "same for reels",
+      "for tutorials",
+    ]) {
+      expect(borrow(ask)).toBe(`${ask} how long should a reel be?`);
+    }
+  });
+
+  it("a short ask that is not a question never borrows it", () => {
+    for (const ask of ["thanks", "ok cool", "nice", "Thanks!", "great, got it", "forgot to say thanks"]) {
+      expect(prefetchQuery({ ask, previousAsk: "how long should a reel be?", niche: "pottery" })).toBe(`${ask} pottery`);
+    }
+  });
+
   it("a short follow-up with no earlier ask is the ask and the niche", () => {
     expect(prefetchQuery({ ask: "and for instagram?", previousAsk: null, niche: "pottery" })).toBe("and for instagram? pottery");
     expect(prefetchQuery({ ask: "and for instagram?", previousAsk: "  ", niche: null })).toBe("and for instagram?");

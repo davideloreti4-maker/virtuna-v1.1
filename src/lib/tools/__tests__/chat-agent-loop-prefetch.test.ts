@@ -177,6 +177,9 @@ describe("runChatAgentStream [library prefetch]", () => {
     expect(app_note).toMatch(/HONESTY ABOUT PROOF/);
     // Its Sources show only the creators the answer names (walk 2026-12-11: rows used as proof, unnamed, showed none).
     expect(app_note).toMatch(/name its creator by the handle/);
+    // Creator-facing words (ruling, fix round 2): the library of proven videos, never "corpus".
+    expect(app_note).toMatch(/library of proven videos/);
+    expect(app_note).toMatch(/never .*corpus/);
 
     const offered = toolNames(stream.seen[0]!);
     expect(offered).not.toContain("search_corpus");
@@ -185,14 +188,14 @@ describe("runChatAgentStream [library prefetch]", () => {
     expect(res.toolCalls).toEqual([{ name: "search_corpus", ran: true, note: "prefetch" }]);
   });
 
-  it("the library step shows only with the Sources: after the last word, around the Sources block, with no detail", async () => {
+  // Ruling (fix round 2): no library step on a prefetched turn, live or stored; the Sources card carries the proof.
+  it("a prefetched turn shows no library step, even with its Sources", async () => {
     const events: string[] = [];
     const stream = scripted([[text(ANSWER)]], events);
     const h = harness(events);
     await runChatAgentStream(h.input({ prefetched: await prefetch() }), deps(stream));
-    expect(events[0]).toBe("round 1");
-    expect(events.slice(events.lastIndexOf("token") + 1)).toEqual(["step 0:0 active", "block corpus-references", "step 0:0 done"]);
-    expect(h.frames.every((f) => f.detail === undefined)).toBe(true);
+    expect(h.frames).toEqual([]);
+    expect(events.filter((e) => !e.startsWith("token"))).toEqual(["round 1", "block corpus-references"]);
   });
 
   it("the seed counts as the turn's first search: the same query later is refused as a repeat, and later rounds offer both tools again", async () => {

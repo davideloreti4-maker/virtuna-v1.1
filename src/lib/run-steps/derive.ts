@@ -62,11 +62,6 @@ export type StepEvent =
    */
   | { type: "card-shown" }
   /**
-   * A `corpus-references` block (Sources) reached the creator. It vouches for a library step with no query that ends
-   * next: a prefetched answer's step (CHAT_LIBRARY_PREFETCH), which the loop starts, sends its Sources, then ends.
-   */
-  | { type: "sources-shown" }
-  /**
    * A dispatched skill's run ended: with its result (ok), or without (not ok: it threw, or a generator made
    * no card). Not fired for a run cancelled by Stop.
    */
@@ -87,15 +82,13 @@ export interface StepsState {
   lastLookup: { id: string; kind: "web" | "page" } | null;
   /** A composed card went out since the last card step started or ended: the next card step to end made it. */
   cardShown: boolean;
-  /** Sources went out since the last library step started: a library step with no query that ends next is theirs. */
-  sourcesShown: boolean;
   /** The current dispatched run reported its end (`skill-end`): its list is settled, a later failure is the turn's. */
   runEnded: boolean;
   steps: RunStep[];
 }
 
 export function initialSteps(skill: string): StepsState {
-  return { skill, prefix: "", dispatches: 0, sourced: false, carried: false, lastLookup: null, cardShown: false, sourcesShown: false, runEnded: false, steps: [] };
+  return { skill, prefix: "", dispatches: 0, sourced: false, carried: false, lastLookup: null, cardShown: false, runEnded: false, steps: [] };
 }
 
 /**
@@ -507,7 +500,6 @@ function fromChatStep(state: StepsState, frame: StepFrame): Derived {
   const id = `tool:${frame.id.slice(0, MAX_FRAME_ID)}`;
   if (frame.kind === "card") return fromCardStep(state, id, frame.status);
   const detail = frame.detail?.trim();
-  if (frame.kind === "library" && !detail && !state.steps.some((s) => s.id === id)) return fromSourcesStep(state, id, frame.status);
   // Not a step until it runs (its first frame with a detail): a refused or unrun call ends `done` with none.
   if (!detail && !state.steps.some((s) => s.id === id)) return nothing(state);
   // The model's own argument: a library query or web question is the step's query; a page's site its chip.
@@ -528,18 +520,6 @@ function fromCardStep(state: StepsState, id: string, status: "active" | "done"):
   const next: StepsState = { ...state, cardShown: false };
   if (status === "active" || !state.cardShown) return nothing(next);
   return put(next, { id, words: TOOL_WORDS.card[1], status: "done" });
-}
-
-/**
- * A library step with no query, not yet a step: its start clears the Sources mark (Sources sent earlier were another
- * search's); its end is a step only when Sources went out since ("Looked through proven videos", done, no evidence).
- * That is the prefetched answer's step (chat-agent-loop.ts: start, the Sources block, end). A search the governor
- * refused, or one that never ran, ends with no Sources after its start, so it stays no step, as before.
- */
-function fromSourcesStep(state: StepsState, id: string, status: "active" | "done"): Derived {
-  const next: StepsState = { ...state, sourcesShown: false };
-  if (status === "active" || !state.sourcesShown) return nothing(next);
-  return put(next, { id, words: TOOL_WORDS.library[1], status: "done" });
 }
 
 function fromWebSources(state: StepsState, urls: readonly string[]): Derived {
@@ -634,8 +614,6 @@ export function deriveSteps(state: StepsState, event: StepEvent): Derived {
       return fromWebSources(state, event.urls);
     case "card-shown":
       return nothing({ ...state, cardShown: true });
-    case "sources-shown":
-      return nothing({ ...state, sourcesShown: true });
     case "skill-end":
       return fromSkillEnd(state, event.skill, event.ok);
     case "fail":

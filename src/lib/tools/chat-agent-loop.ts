@@ -428,8 +428,9 @@ export interface ChatAgentStreamInput {
    * CHAT_LIBRARY_PREFETCH (Task 15): the library search the route ran beside the router, for a turn the router sent
    * to chat. Round 1 reads it as a `search_corpus` call already made, with its result and one app note, and is offered
    * neither `search_corpus` nor `emit_card`, so it answers in words. The Sources (only the rows the answer names) come
-   * after the words, in `afterText`, with the library step around them; no named row, neither. Ignored unless router
-   * mode with no `routed` decision and grounding on: anywhere else the requests are the ones sent without it.
+   * after the words, in `afterText`. No library step, live or stored: the Sources card carries the proof, and the words
+   * never move (ruling, fix round 2). Ignored unless router mode with no `routed` decision and grounding on: anywhere
+   * else the requests are the ones sent without it.
    */
   prefetched?: PrefetchedSearch;
 }
@@ -451,17 +452,17 @@ export interface PrefetchedSearch {
 
 /** The seeded search's call id (`prefetched`): the assistant message that carries it and its result share it. */
 export const PREFETCH_CALL_ID = "prefetch_1";
-/** The seeded search's step id, in the "<round>:<index>" form (round 0: before the model's rounds). */
-const PREFETCH_STEP_ID = "0:0";
 /**
  * What the seeded result adds for the model (`app_note`). In the tool result, not the system prompt, so the system
  * prompt stays byte-stable with the flag off and the prefix cache holds. It asks for the handle because the Sources
- * show only the creators the answer names: a walk saw rows used as proof with no name, and no Sources under them.
+ * show only the creators the answer names: a walk saw rows used as proof with no name, and no Sources under them. And
+ * it names the library as the creator knows it: answers said "from the corpus" (ruling, fix round 2).
  */
 export const PREFETCH_NOTE =
   "The app ran this search before you spoke. Answer now in words, grounded on these rows and following HONESTY " +
-  "ABOUT PROOF. When you use a row as an example, name its creator by the handle it gives. If none of them fit " +
-  "the question, answer from what you know and do not mention them.";
+  "ABOUT PROOF. When you use a row as an example, name its creator by the handle it gives. To the creator, call " +
+  "this the library of proven videos (or just proven videos), never the corpus. If none of them fit the question, " +
+  "answer from what you know and do not mention them.";
 
 /** The seeded result with its app note, or the result as it was if it is not a JSON object. */
 function withPrefetchNote(content: string): string {
@@ -1914,8 +1915,7 @@ export async function runChatAgentStream(
    * THE PREFETCHED SEARCH (CHAT_LIBRARY_PREFETCH, Task 15), before round 1: router mode, no routed decision (a chat
    * turn), grounding on. The search the route ran beside the router goes in as the `search_corpus` call it is, with
    * its result and the app note: a shape the model already reads, and the one HONESTY ABOUT PROOF speaks of. It is
-   * the turn's first search for the governor (the same query again is a repeat). Its step is not shown here: only
-   * with its Sources, at the end (controller ruling, fix round 1).
+   * the turn's first search for the governor (the same query again is a repeat). It shows no step (ruling, fix round 2).
    */
   const prefetch = routerMode && !input.routed && input.grounding && !deps.signal?.aborted ? (input.prefetched ?? null) : null;
   if (prefetch) {
@@ -2598,9 +2598,7 @@ export async function runChatAgentStream(
    * A prefetched answer's Sources (owner 2026-12-11): only the rows its words name, and only with today's warrant
    * rule (topical or structural, at least one row). The warrant alone cannot keep Sources off "thanks" (a raw ask
    * clears the floor), the naming does. Sent after the last word and marked `under`, so they are drawn under the
-   * words, live and stored (the route writes them after the text row). Never for a turn that ended early. The library
-   * step shows only here, around them, with no detail (no ask, no niche, no query): started, the Sources, ended, the
-   * way a composed card vouches for its card step (derive.ts `sources-shown`). No named row: no step at all.
+   * words, live and stored (the route writes them after the text row). Never for a turn that ended early.
    */
   const afterText: unknown[] = [];
   if (prefetch && !deps.signal?.aborted) {
@@ -2614,9 +2612,7 @@ export async function runChatAgentStream(
         prefetch.record.facets as Record<string, string> | undefined,
         { under: true },
       );
-      steps.start(PREFETCH_STEP_ID, "library");
       input.onBlock(block);
-      steps.done(PREFETCH_STEP_ID);
       afterText.push(block);
     }
   }
