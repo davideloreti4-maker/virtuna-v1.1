@@ -125,7 +125,10 @@ async function getPlatformAverages(
 /**
  * Fetch creator context for pipeline reasoning.
  *
- * - Queries `creator_profiles` by `tiktok_handle` if `creator_handle` is provided
+ * - With an owner (`userId`, a run a signed-in user started): the caller's OWN `creator_profiles`
+ *   row, by `user_id`. Never by handle: a handle is not an identity (accounts connect by any public
+ *   handle), and this is the service client, so a handle lookup could load ANOTHER user's profile.
+ * - Without an owner (offline eval / learning scripts): by `tiktok_handle` if `creator_handle` is provided
  * - Always computes platform-wide averages from `scraped_videos` (cached)
  * - Returns `found: true` with profile data if creator exists, `found: false` with just platform averages
  *
@@ -135,13 +138,14 @@ async function getPlatformAverages(
 export async function fetchCreatorContext(
   supabase: ReturnType<typeof createServiceClient>,
   creator_handle: string | null,
-  niche: string | null
+  niche: string | null,
+  userId?: string | null
 ): Promise<CreatorContext> {
   // Always fetch platform averages (cached after first call)
   const platform_averages = await getPlatformAverages(supabase);
 
-  // If no creator handle, return cold-start context
-  if (!creator_handle) {
+  // No owner and no creator handle: return cold-start context
+  if (!userId && !creator_handle) {
     log.debug("No creator handle provided, using cold-start context");
     return {
       found: false,
@@ -167,8 +171,8 @@ export async function fetchCreatorContext(
     };
   }
 
-  // Look up creator profile by tiktok_handle
-  const { data: profile, error } = await supabase
+  // Look up the owner's own creator profile by user_id; without an owner, by tiktok_handle
+  const query = supabase
     .from("creator_profiles")
     .select(
       `tiktok_followers, engagement_rate, niches, display_name,
@@ -176,9 +180,10 @@ export async function fetchCreatorContext(
        primary_goal, creator_stage, content_style, cuts_per_second,
        reference_creators, past_wins, past_flops,
        posting_frequency, time_of_day_aware, pain_points`
-    )
-    .eq("tiktok_handle", creator_handle)
-    .maybeSingle();
+    );
+  const { data: profile, error } = await (
+    userId ? query.eq("user_id", userId) : query.eq("tiktok_handle", creator_handle!)
+  ).maybeSingle();
 
   if (error || !profile) {
     return {

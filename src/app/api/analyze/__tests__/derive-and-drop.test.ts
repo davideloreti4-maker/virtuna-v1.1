@@ -161,6 +161,9 @@ const mockSupabaseChain = () => {
   ];
   for (const m of methods) chain[m] = vi.fn(() => chain);
   chain.then = (resolve: (v: unknown) => void) => resolve({ data: [], error: null });
+  // An empty table answers a one-row read with no row, as Postgres does (never a list): the
+  // engine's creator-profile read (by the owner's user_id) takes this path.
+  chain.maybeSingle = vi.fn(() => ({ then: (resolve: (v: unknown) => void) => resolve({ data: null, error: null }) }));
   return chain;
 };
 

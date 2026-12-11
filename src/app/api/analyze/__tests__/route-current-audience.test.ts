@@ -5,12 +5,13 @@
  *  - The audience (the MODE-01 guard + an upload's platform, and the R1′b fold) is resolved by the
  *    skills' rule (resolveThreadAudience, AUD-SYNC-01): the chat's pin, else the creator's last-used
  *    audience, else General. Before, an unpinned chat ran as General.
- *  - The creator handle the engine grounds its baseline on (when the client sends none) is the
- *    creator's CURRENT account when it is a TikTok account (resolveCurrentAccount), else the profile's
- *    tiktok_handle as before. Before, it was always the profile's.
+ *  - The creator baseline belongs to the run's owner: the engine is handed `userId` (it reads the
+ *    owner's own profile row by user_id; creator.test.ts / pipeline.test.ts) and `followerCount`, the
+ *    newest `account_snapshots` follower count of the creator's CURRENT account
+ *    (resolveCurrentAccount). The default creator_handle stays the profile's tiktok_handle.
  *
- * The route, resolveThreadAudience, resolveUserAudience, getAudience, resolveCurrentAccount and
- * listConnectedAccounts are real. The stand-ins are the I/O edges: the database (the in-memory store as
+ * The route, resolveThreadAudience, resolveUserAudience, getAudience, resolveCurrentAccount,
+ * listConnectedAccounts and getAccountSnapshots are real. The stand-ins are the I/O edges: the database (the in-memory store as
  * the session client; a plain stub as the service client), the open-thread lookup, the engine pack
  * (which records the input and audience it is handed), the prediction cache, billing and `after()`.
  */
@@ -139,15 +140,25 @@ async function run(body: Record<string, unknown> = {}): Promise<Response> {
     }),
   );
 }
+type EngineOpts = { audience: { id: string; is_general: boolean }; userId?: string; followerCount?: number };
 /** Run to the end; the input and the options the engine pack was handed. */
-async function engineCall(): Promise<{ input: { creator_handle?: string }; audience: { id: string; is_general: boolean } }> {
+async function engineCall(): Promise<{ input: { creator_handle?: string }; audience: EngineOpts["audience"]; opts: EngineOpts }> {
   const res = await run();
   expect(res.status).toBe(200);
   await res.text();
   expect(packRun).toHaveBeenCalledTimes(1);
-  const [input, opts] = packRun.mock.calls[0]! as [{ creator_handle?: string }, { audience: { id: string; is_general: boolean } }];
-  return { input, audience: opts.audience };
+  const [input, opts] = packRun.mock.calls[0]! as [{ creator_handle?: string }, EngineOpts];
+  return { input, audience: opts.audience, opts };
 }
+const snapshot = (accountId: string, date: string, followerCount: number) => ({
+  account_id: accountId,
+  user_id: USER,
+  snapshot_date: date,
+  follower_count: followerCount,
+  heart_count: 0,
+  video_count: 0,
+  recent_views: null,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -202,31 +213,62 @@ describe("POST /api/analyze — the run's audience (AUD-SYNC-01)", () => {
   });
 });
 
-describe("POST /api/analyze — the creator handle follows the current account", () => {
-  it("the current account is a TikTok account (the last pick was built from B): its handle", async () => {
+describe("POST /api/analyze — the creator baseline belongs to the owner and follows the current account", () => {
+  beforeEach(() => {
+    session.tables.account_snapshots = [
+      snapshot(ACCOUNT_A, "2026-12-09", 1_000),
+      snapshot(ACCOUNT_A, "2026-12-10", 1_100),
+      snapshot(ACCOUNT_B, "2026-12-08", 40_000),
+      snapshot(ACCOUNT_B, "2026-12-10", 42_000),
+    ];
+  });
+
+  it("the engine is handed the owner (it reads the owner's own profile row by user_id)", async () => {
+    const { opts } = await engineCall();
+
+    expect(opts.userId).toBe(USER);
+  });
+
+  it("the current account is B (the last pick was built from it): B's newest follower count", async () => {
     pickLast(FROM_B.id);
 
-    const { input } = await engineCall();
+    const { opts } = await engineCall();
 
-    expect(input.creator_handle).toBe("b.makes");
+    expect(opts.followerCount).toBe(42_000);
   });
 
-  it("no pick: the primary TikTok account's handle", async () => {
-    const { input } = await engineCall();
+  it("no pick: the primary account's newest follower count", async () => {
+    const { opts } = await engineCall();
 
-    expect(input.creator_handle).toBe("a.makes");
+    expect(opts.followerCount).toBe(1_100);
   });
 
-  it("the current account is an Instagram account: the profile's tiktok_handle, as before", async () => {
+  it("the current account has no snapshot: none handed, the profile's count stands", async () => {
     pickLast(FROM_IG.id);
 
-    const { input } = await engineCall();
+    const { opts } = await engineCall();
 
-    expect(input.creator_handle).toBe("profile.handle");
+    expect(opts.followerCount).toBeUndefined();
   });
 
-  it("no account connected: the profile's tiktok_handle, as before", async () => {
+  it("no account connected: none handed", async () => {
     session.tables.connected_accounts = [];
+
+    const { opts } = await engineCall();
+
+    expect(opts.followerCount).toBeUndefined();
+  });
+
+  it("a newest count of 0: none handed (0 is no baseline), the profile's count stands", async () => {
+    session.tables.account_snapshots!.push(snapshot(ACCOUNT_A, "2026-12-11", 0));
+
+    const { opts } = await engineCall();
+
+    expect(opts.followerCount).toBeUndefined();
+  });
+
+  it("the default creator_handle stays the profile's, whatever the current account", async () => {
+    pickLast(FROM_B.id);
 
     const { input } = await engineCall();
 

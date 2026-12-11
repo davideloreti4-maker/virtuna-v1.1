@@ -26,6 +26,7 @@ import { keepAlive } from "@/lib/server/keep-alive";
 import { GENERAL_AUDIENCE } from "@/lib/audience/audience-repo";
 import { resolveThreadAudience } from "@/lib/audience/resolve-thread-audience";
 import { resolveCurrentAccount } from "@/lib/current-audience/current-account";
+import { getAccountSnapshots } from "@/lib/account-metrics/account-metrics-repo";
 import { requireSocialsAudience } from "@/lib/audience/require-socials-audience";
 import type { Audience } from "@/lib/audience/audience-types";
 // stage11-counterfactuals import removed (Plan 02, R9): deferred re-run block deleted below.
@@ -673,14 +674,10 @@ async function handlePost(request: Request) {
     // grounded engagement range. The client input never carries creator_handle, so
     // without this the pipeline always cold-starts (follower_count null) and R11's
     // EngagementRange stays dormant in the product even though the compute is correct.
-    // The handle is the creator's CURRENT account when it is a TikTok account (the account the
-    // last-picked audience was built from, else the primary: resolveCurrentAccount, which never
-    // throws); otherwise (an Instagram/YouTube account, or none connected) the profile's
-    // tiktok_handle, as before.
-    if (!validated.creator_handle) {
-      const current = await resolveCurrentAccount(supabase, user.id);
-      const handle = current?.platform === "tiktok" ? current.handle : creatorProfile?.tiktok_handle;
-      if (handle) validated.creator_handle = handle;
+    // (With the owner's id passed below, the engine reads the creator's own profile row by user_id,
+    // not by this handle; the current account's follower count is passed as `followerCount`.)
+    if (!validated.creator_handle && creatorProfile?.tiktok_handle) {
+      validated.creator_handle = creatorProfile.tiktok_handle;
     }
 
     // R11 layer 2 (backfill on first analyze): the onboarding handle step writes
@@ -940,6 +937,21 @@ async function handlePost(request: Request) {
       // Non-fatal: fall back to General (no regression — the fold runs generic archetypes).
     }
 
+    // The follower baseline follows the creator's CURRENT account (resolveCurrentAccount: the
+    // account the last-picked audience was built from, else the primary): its newest
+    // account_snapshots follower count. No account, no snapshot, a count of 0 or a failed read →
+    // undefined, and the engine keeps the profile's tiktok_followers, as before. Never blocks the run.
+    let currentFollowerCount: number | undefined;
+    try {
+      const current = await resolveCurrentAccount(supabase, user.id);
+      const newest = current ? (await getAccountSnapshots(supabase, current.id, 1))[0] : undefined;
+      if (newest && Number.isFinite(newest.follower_count) && newest.follower_count > 0) {
+        currentFollowerCount = newest.follower_count;
+      }
+    } catch {
+      // Non-fatal: the profile's follower count.
+    }
+
     // -------------------------------------------------------
     // JSON branch (CONTEXT D-03) — runs pipeline + aggregator inline.
     // No onStageEvent — JSON callers don't get stage events.
@@ -954,6 +966,7 @@ async function handlePost(request: Request) {
           // reading-ux S1 (2026-06-15): owner id so a tiktok_url re-host lands at a
           // signable, owner-prefixed path and is kept on success for the scrubber.
           userId: user.id,
+          followerCount: currentFollowerCount,
           // R1′b — the active calibrated audience repaints the fold's 10 archetypes.
           audience: activeAudience,
         });
@@ -1218,6 +1231,7 @@ async function handlePost(request: Request) {
             // reading-ux S1 (2026-06-15): owner id so a tiktok_url re-host lands at a
             // signable, owner-prefixed path and is kept on success for the scrubber.
             userId: user.id,
+            followerCount: currentFollowerCount,
             // R1′b — the active calibrated audience repaints the fold's 10 archetypes.
             audience: activeAudience,
             onStageEvent: (event: StageEvent) => {
