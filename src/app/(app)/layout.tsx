@@ -9,7 +9,7 @@ import { DevMockPanel } from "@/components/dev/dev-mock-panel";
 
 export const metadata: Metadata = {
   title: "Dashboard | Attila",
-  description: "AI-powered content intelligence for TikTok creators.",
+  description: "The audience simulator for creators.",
 };
 
 export default async function AppLayout({

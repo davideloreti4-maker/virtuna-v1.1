@@ -11,7 +11,7 @@ together. Nothing else may hardcode a price.
 |---|---|---|---|---|---|
 | **Creator** | $49/mo | `starter` | 500 | 1 | ≈ 50 full Readings |
 | **Pro** | $99/mo | `pro` | 1,500 | 1 | **Best value** — the one highlighted CTA. Adds 1,000-viewer population depth + priority support |
-| **Studio** | $499/mo | `studio` | Unlimited* | 5 | *Fair-use ceiling: 300 credits/UTC-day. API access + dedicated support |
+| **Studio** | $399/mo | `studio` | Unlimited* | 5 | *Fair-use ceiling: 300 credits/UTC-day. API access + dedicated support |
 
 **Every plan starts at $1 for 3 days**, then renews at the plan price. **One $1 trial per
 account, ever** — enforced server-side (`trial_used_at`, write-once history; a repeat "trial"
@@ -93,10 +93,10 @@ full price:
 |---|---|
 | `WHOP_PRODUCT_ID_STARTER` | Creator — $49/mo |
 | `WHOP_PRODUCT_ID_PRO` | Pro — $99/mo |
-| `WHOP_PRODUCT_ID_STUDIO` | Studio — $499/mo |
+| `WHOP_PRODUCT_ID_STUDIO` | Studio — $399/mo |
 | `WHOP_TRIAL_PLAN_ID_STARTER` | Creator — $1 for 3 days, then $49/mo |
 | `WHOP_TRIAL_PLAN_ID_PRO` | Pro — $1 for 3 days, then $99/mo |
-| `WHOP_TRIAL_PLAN_ID_STUDIO` | Studio — $1 for 3 days, then $499/mo |
+| `WHOP_TRIAL_PLAN_ID_STUDIO` | Studio — $1 for 3 days, then $399/mo |
 | `WHOP_API_KEY` | Dashboard → Developer → API key (server-side checkout sessions) |
 | `WHOP_WEBHOOK_SECRET` | Webhook endpoint secret for `https://<domain>/api/webhooks/whop` |
 

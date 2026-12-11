@@ -57,7 +57,7 @@ describe("priceWords", () => {
 const PLANS = [
   { id: "starter", name: "Creator", price: "$49", monthlyPriceUsd: 49 },
   { id: "pro", name: "Pro", price: "$99", monthlyPriceUsd: 99, badge: "Best value", highlighted: true },
-  { id: "studio", name: "Studio", price: "$499", monthlyPriceUsd: 499 },
+  { id: "studio", name: "Studio", price: "$399", monthlyPriceUsd: 399 },
 ];
 /** main today: three plans, all sold. The numbers are pricing.ts's of 2026-12-06. */
 const MAIN: PricingSource = { TRIAL: { price: "$1", days: 3 }, PLANS };
@@ -86,14 +86,14 @@ describe("plan cards", () => {
     expect(w.offerTitleEnd).toBe("Start for $1.");
     expect(w.costLast).toBe("$1 for 3 days");
     expect(w.afterTrialQuestion).toBe("What happens after 3 days?");
-    expect(w.afterTrialAnswer).toBe("The plan you picked starts: $49 a month for Creator, $99 for Pro, $499 for Studio. Cancel before then and you’ve paid $1, nothing more.");
+    expect(w.afterTrialAnswer).toBe("The plan you picked starts: $49 a month for Creator, $99 for Pro, $399 for Studio. Cancel before then and you’ve paid $1, nothing more.");
   });
 
   it("orders the cards by price, whatever order pricing lists them in", () => {
     const w = buildPriceWords({ ...MAIN, PLANS: [PLANS[2]!, PLANS[0]!, PLANS[1]!] });
     expect(w.card.plans.map((p) => p.name)).toEqual(["Creator", "Pro", "Studio"]);
     // the answer after the trial lists them in the same order
-    expect(w.afterTrialAnswer).toContain("$49 a month for Creator, $99 for Pro, $499 for Studio.");
+    expect(w.afterTrialAnswer).toContain("$49 a month for Creator, $99 for Pro, $399 for Studio.");
   });
 
   it("the offer's plan cards: who each is for, its price, its own short $1 button and terms, its list led by its usage", () => {
@@ -103,7 +103,7 @@ describe("plan cards", () => {
     expect(w.card.plans.map((p) => [p.name, p.badge, p.who, p.price, p.per, p.action, p.sub, p.terms, p.lead])).toEqual([
       ["Creator", null, "For creators posting a few times a week", "$49", "/month", "Try Creator for $1", "Cancel anytime", "$1 for 3 days, then $49/month", false],
       ["Pro", "Best value", "For creators who post every day", "$99", "/month", "Try Pro for $1", "Cancel anytime", "$1 for 3 days, then $99/month", true],
-      ["Studio", null, "For agencies running several accounts", "$499", "/month", "Try Studio for $1", "Cancel anytime", "$1 for 3 days, then $499/month", false],
+      ["Studio", null, "For agencies running several accounts", "$399", "/month", "Try Studio for $1", "Cancel anytime", "$1 for 3 days, then $399/month", false],
     ]);
     // usage as a multiple of Creator's, as Claude's plans say theirs (owner 2026-12-08: 1x 5x 20x), the list's first line
     expect(USAGE_MULTIPLE).toEqual({ starter: 1, pro: 5, studio: 20 });
@@ -154,7 +154,7 @@ describe("plan cards", () => {
     expect(w.offerTitleEnd).toBe("Start for $1.");
     expect(w.costLast).toBe("$1 for 7 days");
     expect(w.afterTrialAnswer).toBe("The plan you picked starts: $49 a month for Creator, $99 for Pro. Cancel before then and you’ve paid $1, nothing more.");
-    expect(JSON.stringify(w)).not.toMatch(/Studio|\$499|Unlimited|Dedicated/);
+    expect(JSON.stringify(w)).not.toMatch(/Studio|\$399|Unlimited|Dedicated/);
   });
 
   it("shows only the offered plans once pricing lists them", () => {

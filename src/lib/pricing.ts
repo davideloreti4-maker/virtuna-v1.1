@@ -2,7 +2,7 @@
  * PRICING — the single source of truth for what Attila costs and what each plan buys.
  *
  * THE PLANS AND WHAT THEY SELL — client-safe (it ships in the bundle). Three plans, every one starting with the
- * $1 / 3-day trial: Creator $49, Pro $99, Studio $499 a month. They are sold in USAGE: Creator's weekly usage, Pro
+ * $1 / 3-day trial: Creator $49, Pro $99, Studio $399 a month. They are sold in USAGE: Creator's weekly usage, Pro
  * 5× and Studio 20× it (USAGE_MULTIPLE). The budgets behind those multiples are dollars and live server-side only
  * (lib/billing/budgets.ts); a user sees a percentage, never dollars or credits (spec
  * docs/superpowers/specs/2026-12-08-usage-meter-design.md). Credits were the meter until phase 4 of that spec.
@@ -200,9 +200,9 @@ export const PLANS: readonly Plan[] = [
   {
     id: "studio",
     name: "Studio",
-    price: "$499",
+    price: "$399",
     priceSuffix: "/mo",
-    monthlyPriceUsd: 499,
+    monthlyPriceUsd: 399,
     seats: 5,
     tagline: "For agencies and teams running many accounts.",
     bullets: [

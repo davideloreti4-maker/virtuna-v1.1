@@ -678,7 +678,7 @@ describe("NextShell — the phone's drawer", () => {
     const pill = header.querySelector<HTMLElement>('[data-part="title-pill"]')!;
     expect(pill.className).not.toContain('bg-glass');
     expect(pill.style.backdropFilter).toBe('');
-    expect(within(header).getByRole('heading', { level: 1, name: 'Settings' }).className).toContain('text-[17px]');
+    expect(within(header).getByRole('heading', { level: 1, name: 'Settings' }).className).toContain('text-lead');
   });
 
   it.each(['/library', '/feed', '/audience', '/home'])(

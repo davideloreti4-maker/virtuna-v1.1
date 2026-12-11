@@ -306,7 +306,7 @@ describe("the wall under the weekly usage meter", () => {
 
   it("a spent Pro: Studio at 20× Creator's usage", () => {
     render(<ReadingLimitDialog open quota={usdWall({ tier: "pro" })} onClose={vi.fn()} />);
-    expect(screen.getByText("Studio has 20× Creator's usage, $499 a month.")).toBeTruthy();
+    expect(screen.getByText("Studio has 20× Creator's usage, $399 a month.")).toBeTruthy();
   });
 
   it("a spent Studio: the reset, no plan above it", () => {

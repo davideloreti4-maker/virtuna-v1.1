@@ -1469,7 +1469,7 @@ describe("while a run is live", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent(headline);
     expect(alert.textContent).toMatch(body);
-    expect(alert.textContent).not.toMatch(/maven:|dropped out|reach that source/i);
+    expect(alert.textContent).not.toMatch(/maven:|stopped before it finished|reach that source/i);
   });
 
   it("a reset live run with nothing in it renders nothing", () => {

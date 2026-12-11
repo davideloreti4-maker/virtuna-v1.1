@@ -446,12 +446,12 @@ describe("the composer renders the new field under the flag", () => {
     await renderComposer();
     const pdf = new File(["%PDF"], "deck.pdf", { type: "application/pdf" });
     fireEvent.drop(field(), { dataTransfer: { files: [pdf], types: ["Files"] } });
-    expect(field().textContent).toContain("That file type isn't supported yet");
+    expect(field().textContent).toContain("That file type isn't supported");
 
     const shot = new File(["png"], "shot.png", { type: "image/png" });
     fireEvent.drop(field(), { dataTransfer: { files: [shot], types: ["Files"] } });
     expect(screen.getByTestId("field-evidence").textContent).toContain("shot.png");
-    expect(field().textContent).not.toContain("That file type isn't supported yet");
+    expect(field().textContent).not.toContain("That file type isn't supported");
   });
 
   it("Enter with text and no evidence sends chat", async () => {
@@ -1389,17 +1389,17 @@ describe("final review: errors do not stick (4)", () => {
     await renderComposer();
     const pdf = () => new File(["%PDF"], "deck.pdf", { type: "application/pdf" });
     fireEvent.drop(field(), { dataTransfer: { files: [pdf()], types: ["Files"] } });
-    const line = within(field()).getByText(/That file type isn't supported yet/);
+    const line = within(field()).getByText(/That file type isn't supported/);
     expect(line.className).not.toMatch(/\btext-error\b/);
     expect(line.className).toMatch(/\btext-foreground-secondary\b/);
     expect(line).toHaveAttribute("role", "alert");
     fireEvent.change(text(), { target: { value: "x" } });
-    expect(field().textContent).not.toContain("That file type isn't supported yet");
+    expect(field().textContent).not.toContain("That file type isn't supported");
 
     fireEvent.drop(field(), { dataTransfer: { files: [pdf()], types: ["Files"] } });
-    expect(field().textContent).toContain("That file type isn't supported yet");
+    expect(field().textContent).toContain("That file type isn't supported");
     await pickSkill("Script");
-    expect(field().textContent).not.toContain("That file type isn't supported yet");
+    expect(field().textContent).not.toContain("That file type isn't supported");
   });
 
   it("the field's own refusal stays in the error colour", async () => {

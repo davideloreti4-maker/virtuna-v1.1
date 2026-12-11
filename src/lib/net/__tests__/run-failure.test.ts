@@ -161,7 +161,7 @@ describe("runErrorCopy — cause beats skill", () => {
 
   it("falls back to the generic copy for a skill with no override", () => {
     const copy = runErrorCopy("some engine error", "hooks");
-    expect(copy.body).toMatch(/dropped out/i);
+    expect(copy.body).toMatch(/stopped before it finished/i);
   });
 
   it("the session sentinel outranks every skill's copy too", () => {
@@ -180,7 +180,7 @@ describe("runErrorCopy — cause beats skill", () => {
 
   it("handles a null/undefined error without inventing a cause", () => {
     expect(runErrorCopy(null, "explore").body).toMatch(/handle or niche/i);
-    expect(runErrorCopy(undefined, "hooks").body).toMatch(/dropped out/i);
+    expect(runErrorCopy(undefined, "hooks").body).toMatch(/stopped before it finished/i);
   });
 });
 
@@ -320,12 +320,12 @@ describe("a link Remix cannot read is its own cause", () => {
     const copy = runErrorCopy(RUN_FAILURE_SENTINEL.unsupportedLink, "remix");
     // One sentence in two places: the route's constant and this copy must not drift apart.
     expect(`${copy.headline} ${copy.body}`).toBe(`${REMIX_UNSUPPORTED_LINK.message} Nothing was charged.`);
-    expect(`${copy.headline} ${copy.body}`).not.toMatch(/dropped out|on our side|scrape|track/i);
+    expect(`${copy.headline} ${copy.body}`).not.toMatch(/stopped before it finished|on our side|scrape|track/i);
   });
 
   it("an ordinary remix failure is not that refusal", () => {
     expect(classifyRunFailure(new Error("resolve_failed"))).toBeNull();
-    expect(runErrorCopy("resolve_failed", "remix").body).toMatch(/dropped out/i);
+    expect(runErrorCopy("resolve_failed", "remix").body).toMatch(/stopped before it finished/i);
   });
 });
 

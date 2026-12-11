@@ -61,6 +61,7 @@ vi.mock('@/lib/supabase/client', () => ({
 import { FirstRunContext, INERT_FIRST_RUN } from '@/components/home-next/first-run/first-run-provider';
 import type { FirstRunData } from '@/lib/funnel-v3/first-run-types';
 import { NEW_THREAD_SENTINEL, getActiveThreadCookie, setActiveThreadCookie } from '@/lib/threads/active-thread-cookie';
+import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from '../desktop-menu';
 import { SIDE_NAV_CHOICE_KEY } from '../nav-config';
 import { SideNav } from '../side-nav';
 import { useShellShortcuts } from '../use-shell-shortcuts';
@@ -503,6 +504,22 @@ describe('SideNav — the account', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  // Popup polish part 2 (2a): the account menu is Claude desktop's menu (`desktop-menu.ts`).
+  it('draws the account menu as the desktop menu: its surface and its 28-tall rows', () => {
+    renderNav();
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Account/ }), { key: 'Enter' });
+    expect(screen.getByRole('menu')).toHaveClass(DESKTOP_MENU);
+    // Never narrower than Claude's small "…" menus.
+    expect(screen.getByRole('menu')).toHaveClass('min-w-[160px]');
+    for (const name of ['Settings', 'Log out']) {
+      const item = screen.getByRole('menuitem', { name });
+      expect(item).toHaveClass(DESKTOP_MENU_ITEM);
+      // The primitive's own padding is dropped: the row's height is the shared one.
+      expect(item).toHaveClass('py-0');
+      expect(item).not.toHaveClass('py-1.5');
+    }
   });
 });
 

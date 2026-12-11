@@ -46,7 +46,7 @@ export function PhoneSheetBar({
       {title !== undefined && (
         <SheetTitle
           style={TITLE_TRACKING}
-          className="pointer-events-none absolute inset-x-14 top-1/2 line-clamp-2 -translate-y-1/2 break-words text-center text-[17px] font-[600] leading-[22px] text-foreground"
+          className="pointer-events-none absolute inset-x-14 top-1/2 line-clamp-2 -translate-y-1/2 break-words text-center text-lead font-[600] leading-[22px] text-foreground"
         >
           {title}
         </SheetTitle>
@@ -62,7 +62,7 @@ export const SheetTextAction = React.forwardRef<HTMLButtonElement, React.ButtonH
     <button
       ref={ref}
       type={type}
-      className={cn("tap-44 relative text-[17px] leading-[22px] text-foreground/80 disabled:opacity-40", className)}
+      className={cn("tap-44 relative text-lead leading-[22px] tracking-normal text-foreground/80 disabled:opacity-40", className)}
       {...props}
     />
   ),

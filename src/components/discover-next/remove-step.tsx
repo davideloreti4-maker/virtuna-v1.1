@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useId } from "react";
 
-import { MENU_ITEM, MENU_PILL, MenuRow } from "@/components/library-next/row-menu-layer";
+import { MENU_CANCEL, MENU_PILL, MenuRow } from "@/components/library-next/row-menu-layer";
 import { DISCOVER_STRINGS, removeQuestion } from "@/lib/discover-next/discover-words";
 import { cn } from "@/lib/utils";
 
@@ -46,13 +46,13 @@ export function RemoveStep({ handle, askedAt, cancelRef, onCancel, onConfirm }: 
       <MenuRow>
         {/* Not selectable: the second click of a double click on the menu's Remove lands here. */}
         <div className="flex min-w-0 select-none flex-col justify-center px-2 py-2">
-          <p id={questionId} className="break-words text-ui font-[560] text-foreground">
+          <p id={questionId} className="break-words text-ui font-[560] text-foreground md:text-sm">
             {removeQuestion(handle)}
           </p>
         </div>
       </MenuRow>
       <MenuRow>
-        <button ref={cancelRef} type="button" onClick={onCancel} className={cn(MENU_ITEM, "justify-center text-foreground-secondary")}>
+        <button ref={cancelRef} type="button" onClick={onCancel} className={MENU_CANCEL}>
           {S.cancel}
         </button>
       </MenuRow>

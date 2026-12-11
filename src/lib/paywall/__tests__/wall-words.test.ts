@@ -44,7 +44,7 @@ describe("wallView", () => {
   });
 
   it("a spent Pro: Studio at its usage and price", () => {
-    expect(wallView(facts({ tier: "pro" })).body).toBe("Studio has 20× Creator's usage, $499 a month.");
+    expect(wallView(facts({ tier: "pro" })).body).toBe("Studio has 20× Creator's usage, $399 a month.");
   });
 
   it("a spent Studio: the usage row and Close, nothing to buy", () => {

@@ -13,6 +13,8 @@ import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
+import { CONFIRM_WAIT_MS } from "@/components/posted-next/after-posting-card";
+
 import { ChatRow, type ChatRowData } from "../chat-row";
 import { RowMenu, type RowMenuProps } from "../row-menu";
 
@@ -72,6 +74,14 @@ const visibleText = (el: Element) => {
 };
 /** Radix hands the focus back on a timer once the layer is gone. */
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+/** The page's clock a confirming item reads (`performance.now`), moved by hand. */
+function clock() {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+const later = (ms: number) => vi.advanceTimersByTime(ms);
 const open = () => {
   more().focus();
   fireEvent.click(more());
@@ -234,18 +244,8 @@ describe("RowMenu on a desk", () => {
     expect(item("Rename")).toHaveFocus();
   });
 
-  it("the delete step keeps its height: its header gives the question's row the 8 px its quiet line needs, so Delete and Cancel stand where Pin and Delete stood", () => {
-    renderMenu({ inside: "5 hooks" });
-    open();
-    const header = () => within(dialog()).getByRole("heading").parentElement!.className.split(/\s+/);
-    expect(header()).toContain("h-11");
-    expect(header()).not.toContain("md:h-9");
-    fireEvent.click(item("Delete"));
-    // 4 + 36 + 52 (the question and its line) = 4 + 44 + 44 (the header and Rename's row).
-    expect(header()).toEqual(expect.arrayContaining(["h-11", "md:h-9"]));
-    const question = within(dialog()).getByText("Delete this chat?").parentElement!.className.split(/\s+/);
-    expect(question).toContain("md:h-[52px]");
-  });
+  // The desk's menu, its header and rows at 28 in every step, and its confirming Delete's wait:
+  // row-menu-desktop.test.tsx.
 
   it("Escape closes it and the focus is back on More", async () => {
     renderMenu();
@@ -404,7 +404,14 @@ describe.each(["phone", "desk"] as const)("RowMenu — Rename (%s)", (view) => {
 });
 
 describe.each(["phone", "desk"] as const)("RowMenu — Delete is asked once more (%s)", (view) => {
-  beforeEach(() => widthIs(view));
+  beforeEach(() => {
+    widthIs(view);
+    // On a desk the confirming Delete waits `CONFIRM_WAIT_MS` after the question (row-menu-desktop.test.tsx).
+    if (view === "desk") clock();
+  });
+  const waitOnDesk = () => {
+    if (view === "desk") later(CONFIRM_WAIT_MS);
+  };
 
   it('Delete asks "Delete this chat?" with Delete and Cancel, the focus on Cancel; nothing sent yet', () => {
     const { p } = renderMenu();
@@ -481,6 +488,7 @@ describe.each(["phone", "desk"] as const)("RowMenu — Delete is asked once more
     const { p } = renderMenu();
     open();
     fireEvent.click(item("Delete"));
+    waitOnDesk();
     fireEvent.click(item("Delete"));
     await settle();
     expect(p.onDelete).toHaveBeenCalledTimes(1);
@@ -492,6 +500,7 @@ describe.each(["phone", "desk"] as const)("RowMenu — Delete is asked once more
     renderMenu({ onDelete: () => (focused = document.activeElement) });
     open();
     fireEvent.click(item("Delete"));
+    waitOnDesk();
     fireEvent.click(item("Delete"));
     expect(focused).toBe(more());
   });
@@ -524,7 +533,10 @@ const CHAT: ChatRowData = {
 };
 
 describe.each(["phone", "desk"] as const)("RowMenu in its row: nothing done in it opens the chat (%s)", (view) => {
-  beforeEach(() => widthIs(view));
+  beforeEach(() => {
+    widthIs(view);
+    if (view === "desk") clock();
+  });
 
   function renderRow() {
     const onOpen = vi.fn();
@@ -589,7 +601,9 @@ describe.each(["phone", "desk"] as const)("RowMenu in its row: nothing done in i
     await settle();
 
     open();
-    fireEvent.click(item("Close"));
+    // The phone's sheet bar has its cross; the desk's menu has none (Escape closes it).
+    if (view === "phone") fireEvent.click(item("Close"));
+    else fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await settle();
 
     open();
@@ -599,6 +613,7 @@ describe.each(["phone", "desk"] as const)("RowMenu in its row: nothing done in i
 
     open();
     fireEvent.click(item("Delete"));
+    if (view === "desk") later(CONFIRM_WAIT_MS);
     fireEvent.click(item("Delete"));
     await settle();
 
@@ -613,15 +628,6 @@ describe.each(["phone", "desk"] as const)("RowMenu in its row: nothing done in i
 
 describe.each(["phone", "desk"] as const)("RowMenu — the posted link (%s)", (view) => {
   beforeEach(() => widthIs(view));
-
-  /** The page's clock the confirming Remove reads (`performance.now`), moved by hand. */
-  function clock() {
-    vi.useFakeTimers({ toFake: ["performance"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-  }
-  const later = (ms: number) => vi.advanceTimersByTime(ms);
 
   it("a chat with a simulated piece and no posted link: Rename, Pin, Add posted link, Delete", () => {
     renderMenu({ posted: "add", onAddPosted: vi.fn() });

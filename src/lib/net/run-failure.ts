@@ -232,12 +232,12 @@ type Copy = { headline: string; body: string; retryLabel: string };
 const CAUSE_COPY: Record<RunFailureCause, Copy> = {
   offline: {
     headline: "You’re offline.",
-    body: "That run never left the device — nothing was charged. It’ll work once you’re back on.",
+    body: "The run didn’t start, so nothing was charged. Try again when you’re back online.",
     retryLabel: "Retry once you’re back online",
   },
   session: {
     headline: "You’ve been signed out.",
-    body: "Your session ended before that run started — nothing was charged. Sign in again to pick up where you left off.",
+    body: "Your session ended before the run started. Nothing was charged. Sign in again to continue.",
     retryLabel: "Retry after signing in",
   },
   // Named by the account read's route. Its skill copy below (then "Check the handle") blamed a
@@ -330,19 +330,19 @@ const CAUSE_COPY: Record<RunFailureCause, Copy> = {
 const SKILL_COPY: Record<string, Copy> = {
   explore: {
     headline: "Couldn’t reach that source.",
-    body: "We couldn’t load videos for that handle or niche just now. That’s on our side — nothing was charged. Try again in a few minutes.",
+    body: "We couldn’t load videos for that handle or niche. That’s on our side. Nothing was charged. Try again in a few minutes.",
     retryLabel: "Retry the Explore pull",
   },
   account: {
     headline: "Couldn’t read that account.",
-    body: "We couldn’t load its videos just now. That’s on our side — nothing was charged. Try again in a few minutes.",
+    body: "We couldn’t load its videos. That’s on our side. Nothing was charged. Try again in a few minutes.",
     retryLabel: "Retry the account read",
   },
 };
 
 const DEFAULT_COPY: Copy = {
   headline: "Couldn’t finish that run.",
-  body: "The generation or SIM-1 pass dropped out. Tap to retry — nothing was charged.",
+  body: "The run stopped before it finished. Nothing was charged.",
   retryLabel: "Retry the run",
 };
 

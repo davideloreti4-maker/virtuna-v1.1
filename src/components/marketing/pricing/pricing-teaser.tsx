@@ -7,7 +7,7 @@ import { PricingCard } from "./pricing-card";
 /**
  * Pricing teaser — the three paid plans, read straight off the pricing SSOT
  * (`src/lib/pricing.ts`). Owner-locked 2026-07-13: Creator $49 · Pro $99 (best value) ·
- * Studio $499, each startable for $1 for 3 days.
+ * Studio $399, each startable for $1 for 3 days.
  *
  * There is no free plan on the page any more: the $1 trial IS the way in. So the section
  * promises a cheap try, not a free tier — and every CTA says what it costs.

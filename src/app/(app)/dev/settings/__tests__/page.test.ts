@@ -74,7 +74,7 @@ describe("/dev/settings", () => {
     ["trial", "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
     ["cancelled", "Ends 14 Dec. Nothing more is billed."],
     ["pastdue", "Whop couldn't take the payment. Update your card there to keep your plan."],
-    ["studio", "$499 a month · renews 2 Dec"],
+    ["studio", "$399 a month · renews 2 Dec"],
     ["usage", "74% used"],
     ["error", "Couldn't load your plan."],
   ])("%s: the plan card says it, and never a credit", async (state, words) => {

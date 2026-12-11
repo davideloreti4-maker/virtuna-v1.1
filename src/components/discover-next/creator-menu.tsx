@@ -6,10 +6,11 @@ import { flushSync } from "react-dom";
 import { ArrowSquareOut, UserMinus } from "@phosphor-icons/react";
 
 import { DotsIcon } from "@/components/library-next/library-icons";
-import { MENU_ITEM, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
+import { MENU_ITEM, MENU_ITEM_DESTRUCTIVE, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
 import { IconButton } from "@/components/ui/icon-button";
 import { DISCOVER_STRINGS, creatorMore } from "@/lib/discover-next/discover-words";
 import { profileHref } from "@/lib/discover-next/watchlist";
+import { cn } from "@/lib/utils";
 
 import { RemoveStep } from "./remove-step";
 
@@ -112,7 +113,7 @@ export function CreatorMenu({ handle, removable, onRemove, surface }: CreatorMen
         )}
         {removable && (
           <MenuRow>
-            <button ref={removeRef} type="button" onClick={askRemove} className={MENU_ITEM}>
+            <button ref={removeRef} type="button" onClick={askRemove} className={cn(MENU_ITEM, MENU_ITEM_DESTRUCTIVE)}>
               <UserMinus size={18} aria-hidden className="shrink-0 text-foreground-secondary" />
               {W.remove}
             </button>

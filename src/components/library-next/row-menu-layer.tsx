@@ -3,9 +3,8 @@
 import * as React from "react";
 import { useId } from "react";
 
+import { DESKTOP_MENU, MD_DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
 import { PhoneSheetBar } from "@/components/shell/phone-sheet";
-import { CloseIcon } from "@/components/thread-next/field-icons";
-import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -28,9 +27,15 @@ import { DotsIcon } from "./library-icons";
  * - The layers are portalled. The desk's menu is modal, as a menu is: a tap outside only closes it,
  *   it does not go through to another row.
  * - The phone's sheet stands on its bottom edge, the desk's menu on its top edge (on its bottom edge
- *   when it opens above More). Library's steps are all three rows of one shape, so a second tap lands
- *   where the step before had its own row, from either edge. A user whose steps differ in length
- *   cannot promise that by position: You's confirming Disconnect waits instead (`account-menu.tsx`).
+ *   when it opens above More). On the phone Library's steps are all three rows of one shape, so a second
+ *   tap lands where the step before had its own row. A user whose steps differ in length cannot promise
+ *   that by position, nor can the desk's menu (its rows are 28, its delete question two lines or three):
+ *   there the confirming item waits instead (You's Disconnect, `account-menu.tsx`; Library's desk Delete).
+ * - From 768 the layer is Claude desktop's menu (`shell/desktop-menu.ts`, spec 2026-12-11-popup-polish-part2):
+ *   its surface, rows of 28 with the word 14 regular and a 16 mark in the light grey, the header a 28 label with
+ *   the name in 13 grey and no cross (Escape or a press outside closes it; a step's way back is its Cancel).
+ *   A step's field and pills keep their controls, drawn 28 tall in 14. The phone's sheet is as it was: every
+ *   desk class on the shared rows is an `md:` one.
  */
 
 /** The width from which the layer is a menu standing on More (Tailwind's `md`). */
@@ -53,8 +58,8 @@ const TRIGGER_WAITS = cn(
   "md:pointer-fine:aria-expanded:pointer-events-auto md:pointer-fine:aria-expanded:opacity-100",
 );
 
-/** One row of every step, one shape: a step's rows sit where the step before had its own. */
-const ROW = "flex min-h-[52px] items-center md:min-h-11";
+/** One row of every step, one shape: a step's rows sit where the step before had its own. 28 on a desk. */
+const ROW = "flex min-h-[52px] items-center md:min-h-7";
 /** A phone's menu (a step with `divided`): one card of the rows, the Claude app's (owner 2026-12-10), its
  *  hairlines from the words (53) to 20 short of the card's end, drawn as each later row's background so no row
  *  gains a pixel (every step keeps its height). */
@@ -67,14 +72,28 @@ const PHONE_MENU = cn(
 );
 /** A menu item: the whole row, its mark and its word. A phone's: the Claude app's sheet row (owner 2026-12-10,
  *  measured): the full width of its card, 20 in, the word 17 regular (`!`: the dark weights' unlayered rule),
- *  the mark 20 at 22 in in the light grey, the word 53 in; tinted while pressed, its focus ring inside. */
+ *  the mark 20 at 22 in in the light grey, the word 53 in; tinted while pressed, its focus ring inside. A
+ *  desk's: Claude desktop's menu row (`MD_DESKTOP_MENU_ITEM`), its word regular in dark too (`md:font-normal!`,
+ *  as the phone's). */
 export const MENU_ITEM = cn(
-  "flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 text-left text-ui font-[560] text-foreground transition-colors duration-150 hover:bg-hover md:min-h-11",
+  "flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2 text-left text-ui font-[560] text-foreground transition-colors duration-150 hover:bg-hover",
   "max-md:gap-[11px] max-md:rounded-none max-md:px-5 max-md:text-lead max-md:font-normal! max-md:leading-[22px] max-md:focus-visible:-outline-offset-2! max-md:active:bg-hover",
   "max-md:[&>svg]:ml-0.5 max-md:[&>svg]:size-5 max-md:[&>svg]:text-foreground/80",
+  MD_DESKTOP_MENU_ITEM,
+  "md:font-normal!",
 );
-/** A step's pill (the field, Save, the confirming Delete), inside its row. */
-export const MENU_PILL = "flex h-11 w-full items-center justify-center rounded-xl text-ui font-[600] md:h-10";
+/** A row that ends something for good (Delete, Disconnect, Remove): on a desk its word and mark in the app's red,
+ *  as Claude desktop's Delete (`DESKTOP_MENU_DESTRUCTIVE`, in its `md:` form). The phone's row is as it was. */
+export const MENU_ITEM_DESTRUCTIVE = "md:text-error md:[&>svg]:text-error";
+/** A step's Cancel: the row centred, its word in the grey (`md:` too: the desk row names the ink). */
+export const MENU_CANCEL = cn(MENU_ITEM, "justify-center text-foreground-secondary md:text-foreground-secondary");
+/** A step's pill (the field, Save, the confirming Delete), inside its row. On a desk 28 tall in 14, as Claude
+ *  desktop's dialog buttons (`shell/desktop-dialog.tsx`). */
+export const MENU_PILL = "flex h-11 w-full items-center justify-center rounded-xl text-ui font-[600] md:h-7 md:rounded-lg md:text-sm";
+/** A step's text field, inside its row: 16 on the phone (iOS zooms the page into a field set smaller); on a desk
+ *  28 tall in 14, its words where the rows' words are. */
+export const MENU_FIELD =
+  "h-11 w-full min-w-0 rounded-lg bg-surface-sunken px-4 text-title text-foreground placeholder:text-foreground-muted md:h-7 md:px-2 md:text-sm";
 
 export function MenuRow({ children }: { children: React.ReactNode }) {
   return (
@@ -91,7 +110,8 @@ export interface RowMenuLayerProps {
   heading: React.ReactNode;
   open: boolean;
   onOpenChange(next: boolean): void;
-  /** The header's cross. */
+  /** The phone sheet bar's cross. The desk's menu has none (Claude desktop's menus): Escape or a press outside
+   *  closes it, and a step's way back is its Cancel. */
   onClose(): void;
   /** Takes the focus when the layer opens. */
   firstRef: React.RefObject<HTMLElement | null>;
@@ -99,8 +119,6 @@ export interface RowMenuLayerProps {
   triggerRef: React.RefObject<HTMLButtonElement | null>;
   /** A menu (rows of one kind): on a phone one card with hairlines between its rows; a step's field and pills stand on the sheet. */
   divided: boolean;
-  /** A step whose first row is two lines: the desk header is 36, not 44, so the rows below keep their places. */
-  shortHeader?: boolean;
   /** From 768 with a mouse, More waits for its row's hover or focus (`group/row`). Default true. */
   waitsForRow?: boolean;
   /**
@@ -120,7 +138,6 @@ export function RowMenuLayer({
   firstRef,
   triggerRef,
   divided,
-  shortHeader = false,
   waitsForRow = true,
   renderTrigger,
   children,
@@ -145,15 +162,9 @@ export function RowMenuLayer({
 
   const body = (headingAs: (children: React.ReactNode) => React.ReactNode) => (
     <>
-      {/* On a desk a step whose first row is two lines (Library's delete step) has a header of 36,
-          not 44: that row is 52 (the line under the question), and the rows below stand where they
-          stood. */}
-      <div className={cn("mt-1 flex h-11 items-center justify-between gap-3 px-2", shortHeader && "md:h-9")}>
-        {headingAs(heading)}
-        <IconButton surface="card" aria-label="Close" onClick={onClose} className="h-8 w-8 [&_svg]:size-[15px]">
-          <CloseIcon strokeWidth={2.6} aria-hidden />
-        </IconButton>
-      </div>
+      {/* A 28 line, as the menu's rows: what the menu acts on, in 13 grey, a plain label (no cross: Claude
+          desktop's menus close on Escape or a press outside). */}
+      <div className="flex h-7 items-center px-2">{headingAs(heading)}</div>
       {/* A desk's menu has no hairlines (a phone's are the card's, `PHONE_MENU`). */}
       <div>{children}</div>
     </>
@@ -186,9 +197,9 @@ export function RowMenuLayer({
         <PopoverTrigger asChild {...focusOnTap}>
           {trigger}
         </PopoverTrigger>
-        {/* The shared primitive's panel names `bg-popover` and `shadow-md`; given the new look's
-            surface and shadow here (`!`: cn() keeps `shadow-md` beside an arbitrary shadow, as the
-            sidebar's account menu found). */}
+        {/* Claude desktop's menu surface (`DESKTOP_MENU`) over the shared primitive's panel. One width for
+            every step (the name in the header, the delete step's line, the rename field need one), so a step
+            does not jump sideways. */}
         <PopoverContent
           side="bottom"
           align="end"
@@ -197,10 +208,10 @@ export function RowMenuLayer({
           aria-labelledby={titleId}
           data-row-menu=""
           {...focus}
-          className="z-[var(--z-modal)] w-[264px] max-w-[calc(100vw-24px)] rounded-3xl border-0 bg-float p-0 px-2 pb-2 text-foreground shadow-[var(--shadow-float)]!"
+          className={cn("z-[var(--z-modal)] w-[240px] max-w-[calc(100vw-24px)] p-0", DESKTOP_MENU)}
         >
           {body((children) => (
-            <h2 id={titleId} className="min-w-0 truncate text-ui font-[640] text-foreground">
+            <h2 id={titleId} className="min-w-0 truncate text-meta text-foreground-secondary">
               {children}
             </h2>
           ))}

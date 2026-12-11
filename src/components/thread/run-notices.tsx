@@ -28,7 +28,7 @@ export function SkillRunError({
   onRetry,
   retryLabel = 'Retry the run',
   headline = 'Couldn’t finish that run.',
-  body = 'The generation or SIM-1 pass dropped out. Tap to retry — nothing was charged.',
+  body = 'The run stopped before it finished. Nothing was charged.',
 }: SkillRunErrorProps) {
   // Retry follows the connection. Live-while-offline is the futile-retry loop CreditWallRefusal
   // exists to prevent; removing the button instead would strand a user whose connection returns
@@ -56,7 +56,7 @@ export function SkillRunError({
           style={{ color: 'var(--color-cream-secondary)' }}
           aria-label={retryLabel}
         >
-          Retry →
+          Retry
         </button>
       )}
     </div>

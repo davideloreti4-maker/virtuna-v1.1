@@ -16,7 +16,7 @@ export const WEEKLY_BUDGET_USD: Readonly<Record<NumenTier, number>> = Object.fre
   free: 0,
   starter: 1.75, // Creator, $49/mo: "1× usage"
   pro: 8.75, // $99/mo: "5× more usage than Creator"
-  studio: 35, // $499/mo: "20× more usage than Creator"; no longer "unlimited"
+  studio: 35, // $399/mo: "20× more usage than Creator"; no longer "unlimited"
 });
 
 /** The $1 trial: ONE pool for the whole 3 days, on every plan. No weekly reset inside it. */

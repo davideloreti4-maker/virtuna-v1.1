@@ -505,7 +505,7 @@ const EVIDENCE_ACCEPT = ".txt,.md,text/plain,text/markdown,image/*,video/*";
 const EVIDENCE_ATTACH_LABEL = "Attach a chat or screenshot";
 const EVIDENCE_DROP_HINT = "Drop a chat export, screenshot, or short clip";
 const EVIDENCE_UNSUPPORTED =
-  "That file type isn't supported yet — use a .txt/.md export, an image, or a short video.";
+  "That file type isn't supported. Use a .txt or .md file, an image, or a short video.";
 const EVIDENCE_RUN_FAILED =
   "That read didn't come through. Try again, or share a bit more of the conversation.";
 
@@ -3349,7 +3349,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           if (!foundCard?.props) {
             armSentTurn("live");
             await chat.start(
-              `I couldn't find Hook #${cardRef}. Try "make hook 1 punchier" — use the number shown on the card.`,
+              `I couldn't find hook ${cardRef}. Use the number shown on the card, for example "make hook 1 punchier".`,
               platform,
             );
             return;
@@ -3377,7 +3377,7 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
           if (!foundCard?.props) {
             armSentTurn("live");
             await chat.start(
-              `I couldn't find Idea #${cardRef}. Try "tighten idea 1" — use the number shown on the card.`,
+              `I couldn't find idea ${cardRef}. Use the number shown on the card, for example "tighten idea 1".`,
               platform,
             );
             return;
@@ -4867,8 +4867,8 @@ export function Composer({ className, onThreadChange, onEngagedChange, onConvers
             testRunCause
               ? testRunCauseCopy.body
               : testRunStillAlive
-                ? "Your video is still being read — it just outran the live connection. Reload in a minute and the card will be waiting in this thread."
-                : "The run dropped before the read was finished. A private, deleted or region-locked post will do that. Tap to retry — nothing was charged."
+                ? "Your video is still being read. Reload in a minute to see the result in this thread."
+                : "The read stopped before it finished. A private, deleted or region-locked post can cause this. Nothing was charged."
           }
           // Billing happens only in /api/analyze's success branch ("BILL THE READING — inside the
           // success branch, on purpose"), so a dead run really did cost them nothing, and a retry

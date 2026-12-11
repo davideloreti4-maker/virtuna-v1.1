@@ -57,11 +57,11 @@ const CARD =
 const CHIP =
   "tap-44 inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-meta font-[560] leading-none transition-colors duration-150";
 
-/** A row (more-sheet.tsx `Row`): the whole row is the button, 44 at least. */
+/** A row: the whole row is the button, 44 at least. */
 const ROW = "flex min-h-11 w-full items-start gap-3 rounded-lg px-1.5 py-2.5 text-left transition-colors duration-150";
 
 /* Dark: on the lit row (white 15%) over the card's lighter fill, secondary text falls under 4.5:1; the quiet words
-   go to full strength there, as the menu's lit row does (more-sheet.tsx `LIT_QUIET`). */
+   go to full strength there (next-look-contrast.test.ts, "a lit row in a menu"). */
 const LIT_QUIET = "dark:text-foreground";
 
 /** The quiet line a panel leaves in the turn once it is not open. */

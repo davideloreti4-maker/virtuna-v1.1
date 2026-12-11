@@ -9,7 +9,7 @@ import { PLANS, TRIAL, usageLabel } from "@/lib/pricing";
  * CONVERT-01 Nyquist gate on <PricingTeaser>.
  *
  * Re-cut 2026-07-13 for the owner-locked pricing: THREE paid plans (Creator $49 · Pro $99
- * "Best value" · Studio $499), each startable for $1 for 3 days, and NO free plan on the
+ * "Best value" · Studio $399), each startable for $1 for 3 days, and NO free plan on the
  * page. The old gate asserted a free Starter tier and a $19 Pro — both gone.
  *
  * The teaser is driven by the pricing SSOT, so these assertions read the SSOT too: the gate

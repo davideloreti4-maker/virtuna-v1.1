@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import Link from "next/link";
 import { ArrowSquareOut, DownloadSimple, UserMinus } from "@phosphor-icons/react";
 
-import { MENU_ITEM, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
+import { MENU_ITEM, MENU_ITEM_DESTRUCTIVE, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
 import { LIST_FACE, LIST_LINE, LIST_NAME, LIST_ROW, LIST_TRAIL } from "@/components/shell/phone-list";
 import { useCoverSource } from "@/lib/covers/use-cover-source";
 import type { WatchlistSource } from "@/lib/discover/watchlist-reads";
@@ -250,7 +250,7 @@ export function WatchlistRow({ source, onPull, onRemove }: WatchlistRowProps): R
         )}
         {removable && (
           <MenuRow>
-            <button ref={pull ? undefined : firstRef} type="button" onClick={askRemove} className={MENU_ITEM}>
+            <button ref={pull ? undefined : firstRef} type="button" onClick={askRemove} className={cn(MENU_ITEM, MENU_ITEM_DESTRUCTIVE)}>
               <UserMinus size={18} aria-hidden className="shrink-0 text-foreground-secondary" />
               {S.remove}
             </button>

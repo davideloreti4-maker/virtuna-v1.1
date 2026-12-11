@@ -13,6 +13,7 @@ import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
+import { MENU_CANCEL, MENU_ITEM } from "@/components/library-next/row-menu-layer";
 import type { Posted } from "@/lib/posted/posted";
 import { POSTED_STRINGS } from "@/lib/posted/posted-words";
 import { AfterPostingCard, type AfterPostingCardProps } from "../after-posting-card";
@@ -266,6 +267,19 @@ describe.each(["phone", "desk"] as const)("AfterPostingCard — the menu (%s)", 
     fireEvent.click(within(dialog()).getByRole("button", { name: "Remove posted link" }));
     const rows = Array.from(dialog().querySelectorAll('[data-part="menu-row"]')).map((row) => row.textContent);
     expect(rows).toEqual([POSTED_STRINGS.removeConfirm, "Remove", "Cancel"]);
+  });
+
+  // On a desk Claude desktop's menu row (`MENU_ITEM` holds `MD_DESKTOP_MENU_ITEM`); the question's controls 28 in 14.
+  it("its item is the menu's row; at the question Cancel is the menu's Cancel and Remove a 28 pill", () => {
+    renderCard(posted());
+    more().focus();
+    fireEvent.click(more());
+    expect(within(dialog()).getByRole("button", { name: "Remove posted link" }).className).toBe(MENU_ITEM);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Remove posted link" }));
+    expect(within(dialog()).getByRole("button", { name: "Cancel" }).className).toBe(MENU_CANCEL);
+    const remove = within(dialog()).getByRole("button", { name: "Remove" }).className.split(/\s+/);
+    expect(remove).toEqual(expect.arrayContaining(["h-11", "text-ui", "md:h-7", "md:text-sm", "text-error"]));
+    expect(within(dialog()).getByText(POSTED_STRINGS.removeConfirm)).toHaveClass("text-ui", "md:text-sm");
   });
 });
 

@@ -113,7 +113,7 @@ describe("a 401 from /api/analyze", () => {
     const copy = runErrorCopy(result.current.error, "test");
     expect(copy.headline).toMatch(/signed out/i);
     expect(copy.body).toMatch(/nothing was charged/i);
-    expect(copy.body).not.toMatch(/dropped out/i);
+    expect(copy.body).not.toMatch(/stopped before it finished/i);
   });
 
   it("lands in the error phase rather than streaming forever", async () => {

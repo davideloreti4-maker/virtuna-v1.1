@@ -68,7 +68,7 @@ const TEXT: Pair[] = [
   ['secondary text on a floating layer', '--color-foreground-secondary', ['--color-float']],
   ['secondary text on a tinted control on a floating layer', '--color-foreground-secondary', ['--color-surface-sunken', '--color-float']],
   ['secondary text on a hovered row in a menu', '--color-foreground-secondary', ['--color-hover', '--color-float']],
-  // A lit row in a menu: in dark its quiet words go to full strength (more-sheet.tsx, LIT_QUIET);
+  // A lit row in a menu: in dark its quiet words go to full strength (ask-panel.tsx, LIT_QUIET);
   // secondary on white 15% over the float fill is 3.9:1.
   ['text on a lit row in a menu', '--color-foreground', ['--color-active', '--color-float']],
   ['"above" as text on a card', '--color-above', ['--color-surface']],
