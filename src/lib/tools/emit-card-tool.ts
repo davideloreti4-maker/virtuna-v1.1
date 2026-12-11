@@ -65,34 +65,20 @@ const RECIPE_IDS = Object.keys(RECIPES) as RecipeId[];
 
 /**
  * The composed-card recipes that ARE the app's artefacts. Under the router (CHAT_ROUTER) only the app makes ideas,
- * hooks and scripts, so a free `emit_card` of one of these would be the same pack by another door: the router's
- * `emit_card` (`ROUTER_EMIT_CARD_TOOL`) does not offer them, and the loop refuses one that is called anyway.
+ * hooks and scripts, so a free `emit_card` of one of these would be the same pack by another door: the loop refuses
+ * one, judged on the raw card's `recipe` (`cardRecipes`), and ends emit_card for the turn. The tool itself still
+ * offers every recipe in router mode: a variant without these ran away more often in measurement (2026-12-11) and no
+ * app recipe was called in 71 calls with either tool.
  */
 export const ROUTER_APP_RECIPES: ReadonlySet<RecipeId> = new Set<RecipeId>(["hook-set", "idea-set", "script"]);
-
-/**
- * Each recipe as the description's example list names it ("Prefer a card whenever the answer has structure (…)").
- * A `Record<RecipeId, …>` for the same reason as SLOT_DOC: a new recipe fails to compile until it is named here, and a
- * tool that leaves a recipe out leaves its example out with it.
- */
-const RECIPE_EXAMPLE: Record<RecipeId, string> = {
-  "hook-set": "hooks",
-  "format-set": "formats",
-  "angle-set": "angles",
-  "idea-set": "ideas",
-  script: "a script",
-  comparison: "a comparison",
-  teardown: "a teardown",
-  brief: "a brief",
-};
 
 /**
  * The recipe menu, generated from `RECIPES`. Written by hand it would be a second list to
  * remember — the exact failure B3 rejected for `ActionId` — and it would drift the first time a
  * recipe's legal slots changed.
  */
-function recipeMenu(ids: readonly RecipeId[]): string {
-  return ids.map((id) => {
+function recipeMenu(): string {
+  return RECIPE_IDS.map((id) => {
     const r = RECIPES[id];
     const requires = r.requiredSlots.length > 0 ? `must include ${r.requiredSlots.join(" + ")}` : "no required slot";
     const count = r.cardCount.max > 1 ? `up to ${r.cardCount.max} cards` : "exactly 1 card";
@@ -100,169 +86,155 @@ function recipeMenu(ids: readonly RecipeId[]): string {
   }).join(" ");
 }
 
-/**
- * The tool schema for the recipes `ids` offers: its recipe enum, its RECIPES menu, its example list and its
- * `cards.maxItems` all come from `ids`, so a variant that leaves a recipe out cannot still name it anywhere.
- */
-function emitCardTool(ids: RecipeId[]) {
-  return {
-    type: "function" as const,
-    function: {
-      name: "emit_card",
-      description:
-        "Render your answer as CARDS in the creator's thread instead of writing it as prose. Prefer a " +
-        `card whenever the answer has structure (${ids.map((id) => RECIPE_EXAMPLE[id]).join(", ")}). ` +
-        "Pick ONE recipe and compose the card from the slots that recipe allows — " +
-        "the recipe decides what the payoff must be and which slots are legal, and a card that breaks it " +
-        "is rejected rather than shown. `deliverable` is the one thing the creator takes away: a `line` " +
-        "is a usable sentence they can post, a `claim` is an assertion, a `name` is a label. " +
-        "All cards in one call must use the SAME recipe. " +
-        "RECIPES: " +
-        recipeMenu(ids) +
-        " SLOTS: " +
-        SLOT_KINDS.map((k) => `${k}: ${SLOT_DOC[k]}`).join(" ") +
-        " Put a second labelled section in `disclosure` (the drawer) — it obeys the same recipe " +
-        "vocabulary. Never write a number, a view count or a multiplier yourself: name the row and the " +
-        "server fills in the real figures. " +
-        "`cards` must be a real JSON ARRAY, never a string containing JSON — a quoted, escaped array " +
-        "is the single commonest way this call is lost. " +
-        "Use `proof_strip` ONLY with teardown row ids that search_corpus actually returned — never " +
-        "invent one, and never write a creator handle yourself.",
-      parameters: {
-        type: "object",
-        properties: {
-          cards: {
-            type: "array",
-            minItems: 1,
-            maxItems: Math.max(...ids.map((id) => RECIPES[id].cardCount.max)),
-            description: "One or more cards, all using the same recipe.",
-            items: {
-              type: "object",
-              properties: {
-                recipe: {
-                  type: "string",
-                  enum: ids,
-                  description: "Which recipe this card follows. Decides the legal slots and the deliverable kind.",
+/** OpenAI/DashScope tool schema. Handed to `chat.completions.create({ tools: [EMIT_CARD_TOOL] })`. */
+export const EMIT_CARD_TOOL = {
+  type: "function" as const,
+  function: {
+    name: "emit_card",
+    description:
+      "Render your answer as CARDS in the creator's thread instead of writing it as prose. Prefer a " +
+      "card whenever the answer has structure (hooks, formats, angles, ideas, a script, a comparison, " +
+      "a teardown, a brief). Pick ONE recipe and compose the card from the slots that recipe allows — " +
+      "the recipe decides what the payoff must be and which slots are legal, and a card that breaks it " +
+      "is rejected rather than shown. `deliverable` is the one thing the creator takes away: a `line` " +
+      "is a usable sentence they can post, a `claim` is an assertion, a `name` is a label. " +
+      "All cards in one call must use the SAME recipe. " +
+      "RECIPES: " +
+      recipeMenu() +
+      " SLOTS: " +
+      SLOT_KINDS.map((k) => `${k}: ${SLOT_DOC[k]}`).join(" ") +
+      " Put a second labelled section in `disclosure` (the drawer) — it obeys the same recipe " +
+      "vocabulary. Never write a number, a view count or a multiplier yourself: name the row and the " +
+      "server fills in the real figures. " +
+      "`cards` must be a real JSON ARRAY, never a string containing JSON — a quoted, escaped array " +
+      "is the single commonest way this call is lost. " +
+      "Use `proof_strip` ONLY with teardown row ids that search_corpus actually returned — never " +
+      "invent one, and never write a creator handle yourself.",
+    parameters: {
+      type: "object",
+      properties: {
+        cards: {
+          type: "array",
+          minItems: 1,
+          maxItems: Math.max(...RECIPE_IDS.map((id) => RECIPES[id].cardCount.max)),
+          description: "One or more cards, all using the same recipe.",
+          items: {
+            type: "object",
+            properties: {
+              recipe: {
+                type: "string",
+                enum: RECIPE_IDS,
+                description: "Which recipe this card follows. Decides the legal slots and the deliverable kind.",
+              },
+              eyebrow: { type: "string", description: "Quiet uppercase kicker, e.g. 'FORMAT · 1 of 3'." },
+              deliverable: {
+                type: "object",
+                description: "The ONE thing the creator takes away. Required.",
+                properties: {
+                  kind: { type: "string", enum: ["line", "claim", "name"] },
+                  text: { type: "string" },
                 },
-                eyebrow: { type: "string", description: "Quiet uppercase kicker, e.g. 'FORMAT · 1 of 3'." },
-                deliverable: {
+                required: ["kind", "text"],
+              },
+              receiptRef: {
+                type: "string",
+                description:
+                  "A teardown ROW ID from search_corpus that this whole card rests on. The server " +
+                  "materializes the handle and the numbers — never write them yourself.",
+              },
+              why: { type: "string", description: "One line on why this works. Optional." },
+              body: {
+                type: "array",
+                minItems: 1,
+                maxItems: 8,
+                description: "The card body. Compose it from the slots this recipe allows.",
+                items: {
                   type: "object",
-                  description: "The ONE thing the creator takes away. Required.",
                   properties: {
-                    kind: { type: "string", enum: ["line", "claim", "name"] },
-                    text: { type: "string" },
-                  },
-                  required: ["kind", "text"],
-                },
-                receiptRef: {
-                  type: "string",
-                  description:
-                    "A teardown ROW ID from search_corpus that this whole card rests on. The server " +
-                    "materializes the handle and the numbers — never write them yourself.",
-                },
-                why: { type: "string", description: "One line on why this works. Optional." },
-                body: {
-                  type: "array",
-                  minItems: 1,
-                  maxItems: 8,
-                  description: "The card body. Compose it from the slots this recipe allows.",
-                  items: {
-                    type: "object",
-                    properties: {
-                      // A pointer, not the slot documentation again: the full text is in the tool
-                      // description (SLOTS) and was sent a second time here, word for word.
-                      kind: {
-                        type: "string",
-                        enum: SLOT_KINDS,
-                        description: "Which slot this is. Each kind and the fields it needs are listed under SLOTS in the tool description.",
-                      },
-                      receiptRefs: { type: "array", items: { type: "string" }, description: "proof_strip: teardown row ids, 1-4." },
-                      // Untyped on purpose: `items` is a string list for bullets/chips and an
-                      // object list for beats. A JSON-schema union here is worse understood by the
-                      // model than no constraint — the zod parse is the real gate either way.
-                      items: { type: "array", items: {} },
-                      // The validator's shape (composed-card-schema.ts `stat_row`), not the retired
-                      // {value,label}: the model names a row and which of its numbers to show, and
-                      // has no field to write the number in. This said {value,label} while SLOT_DOC
-                      // and the validator said otherwise, and a card written to it was thrown away.
-                      stats: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: {
-                            metric: { type: "string", enum: ["multiplier", "views"] },
-                            label: { type: "string" },
-                            receiptRef: { type: "string" },
-                          },
-                          required: ["metric", "label", "receiptRef"],
-                        },
-                      },
-                      rows: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: { label: { type: "string" }, value: { type: "string" } },
-                          required: ["label", "value"],
-                        },
-                      },
-                      lines: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: { t: { type: "string" }, text: { type: "string" } },
-                          required: ["t", "text"],
-                        },
-                      },
-                      columns: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: {
-                            title: { type: "string" },
-                            points: { type: "array", items: { type: "string" } },
-                          },
-                          required: ["title", "points"],
-                        },
-                      },
-                      text: { type: "string", description: "quote / note: the line itself." },
-                      attribution: { type: "string", description: "quote: who said it. Optional." },
+                    // A pointer, not the slot documentation again: the full text is in the tool
+                    // description (SLOTS) and was sent a second time here, word for word.
+                    kind: {
+                      type: "string",
+                      enum: SLOT_KINDS,
+                      description: "Which slot this is. Each kind and the fields it needs are listed under SLOTS in the tool description.",
                     },
-                    required: ["kind"],
+                    receiptRefs: { type: "array", items: { type: "string" }, description: "proof_strip: teardown row ids, 1-4." },
+                    // Untyped on purpose: `items` is a string list for bullets/chips and an
+                    // object list for beats. A JSON-schema union here is worse understood by the
+                    // model than no constraint — the zod parse is the real gate either way.
+                    items: { type: "array", items: {} },
+                    // The validator's shape (composed-card-schema.ts `stat_row`), not the retired
+                    // {value,label}: the model names a row and which of its numbers to show, and
+                    // has no field to write the number in. This said {value,label} while SLOT_DOC
+                    // and the validator said otherwise, and a card written to it was thrown away.
+                    stats: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          metric: { type: "string", enum: ["multiplier", "views"] },
+                          label: { type: "string" },
+                          receiptRef: { type: "string" },
+                        },
+                        required: ["metric", "label", "receiptRef"],
+                      },
+                    },
+                    rows: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: { label: { type: "string" }, value: { type: "string" } },
+                        required: ["label", "value"],
+                      },
+                    },
+                    lines: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: { t: { type: "string" }, text: { type: "string" } },
+                        required: ["t", "text"],
+                      },
+                    },
+                    columns: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          title: { type: "string" },
+                          points: { type: "array", items: { type: "string" } },
+                        },
+                        required: ["title", "points"],
+                      },
+                    },
+                    text: { type: "string", description: "quote / note: the line itself." },
+                    attribution: { type: "string", description: "quote: who said it. Optional." },
                   },
-                },
-                disclosure: {
-                  type: "array",
-                  maxItems: 4,
-                  description: "A second labelled section, shown in a drawer. Same slot vocabulary as the body.",
-                  items: { type: "object", properties: { kind: { type: "string", enum: SLOT_KINDS } }, required: ["kind"] },
-                },
-                actions: {
-                  type: "array",
-                  maxItems: 3,
-                  description:
-                    "Next steps to offer at the foot of the card. You choose WHICH — the button's label " +
-                    "and copy come from the product, never from you.",
-                  items: { type: "string", enum: [...ACTION_IDS] },
+                  required: ["kind"],
                 },
               },
-              required: ["recipe", "deliverable", "body"],
+              disclosure: {
+                type: "array",
+                maxItems: 4,
+                description: "A second labelled section, shown in a drawer. Same slot vocabulary as the body.",
+                items: { type: "object", properties: { kind: { type: "string", enum: SLOT_KINDS } }, required: ["kind"] },
+              },
+              actions: {
+                type: "array",
+                maxItems: 3,
+                description:
+                  "Next steps to offer at the foot of the card. You choose WHICH — the button's label " +
+                  "and copy come from the product, never from you.",
+                items: { type: "string", enum: [...ACTION_IDS] },
+              },
             },
+            required: ["recipe", "deliverable", "body"],
           },
         },
-        required: ["cards"],
       },
+      required: ["cards"],
     },
-  };
-}
-
-/** OpenAI/DashScope tool schema. Handed to `chat.completions.create({ tools: [EMIT_CARD_TOOL] })`. Every recipe. */
-export const EMIT_CARD_TOOL = emitCardTool(RECIPE_IDS);
-
-/**
- * The router's `emit_card` (CHAT_ROUTER): the same tool without the app's recipes (`ROUTER_APP_RECIPES`). The loop
- * refuses a card of one of them under the router, so offering them only invites a round that renders nothing.
- */
-export const ROUTER_EMIT_CARD_TOOL = emitCardTool(RECIPE_IDS.filter((id) => !ROUTER_APP_RECIPES.has(id)));
+  },
+};
 
 /**
  * Why an `emit_card` call rendered nothing, as a short code for the route's `chat card` log (no error text, no model

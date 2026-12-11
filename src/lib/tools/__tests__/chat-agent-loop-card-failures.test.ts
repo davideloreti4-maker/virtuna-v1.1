@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runChatAgentStream, type ChatAgentStreamInput, type StreamChunk, type StreamingChatComplete } from "@/lib/tools/chat-agent-loop";
 import type { SkillTool } from "@/lib/tools/skill-dispatch";
+import { EMIT_CARD_TOOL } from "@/lib/tools/emit-card-tool";
 
 const makeHooks = (): SkillTool => ({
   name: "generate_hooks",
@@ -73,18 +74,19 @@ const HOOK_SET = { recipe: "hook-set", deliverable: { kind: "line", text: "I qui
 const BAD_HOOK_SET = { recipe: "hook-set", deliverable: { kind: "claim", text: "x" }, body: [{ kind: "beats", items: [] }] };
 
 describe("emit_card under the router (Task 17)", () => {
-  it("router mode binds an emit_card with no app recipe in its enum, its menu, its examples or its ceiling", async () => {
-    const stream = scripted([[text("Faces hold.")]]);
-    await runChatAgentStream(input(), deps(stream));
-    const tool = toolsAt(stream, 0).find((t) => t.function.name === "emit_card")!;
-    const cards = tool.function.parameters.properties.cards;
-    expect(cards.items.properties.recipe.enum).toEqual(["format-set", "angle-set", "comparison", "teardown", "brief"]);
-    expect(cards.maxItems).toBe(6);
-    const d = tool.function.description;
-    for (const id of ["hook-set", "idea-set", "script"]) expect(d).not.toContain(`• ${id} —`);
-    for (const id of ["format-set", "angle-set", "comparison", "teardown", "brief"]) expect(d).toContain(`• ${id} —`);
-    expect(d).toContain("(formats, angles, a comparison, a teardown, a brief)");
-    expect(d).not.toMatch(/hook|idea|a script/);
+  it("router mode binds main's emit_card, every recipe offered, the same bytes as router off", async () => {
+    // A router variant without the app's recipes ran away more often (measured 2026-12-11); the loop refuses those
+    // recipes when called instead (below).
+    const on = scripted([[text("Faces hold.")]]);
+    await runChatAgentStream(input(), deps(on));
+    const off = scripted([[text("Faces hold.")]]);
+    await runChatAgentStream(input({ routerMode: false }), deps(off));
+    const tool = toolsAt(on, 0).find((t) => t.function.name === "emit_card")!;
+    expect(tool).toEqual(JSON.parse(JSON.stringify(EMIT_CARD_TOOL)));
+    expect(JSON.stringify(tool)).toBe(JSON.stringify(toolsAt(off, 0).find((t) => t.function.name === "emit_card")));
+    expect(tool.function.parameters.properties.cards.items.properties.recipe.enum).toEqual([
+      "hook-set", "format-set", "angle-set", "idea-set", "script", "comparison", "teardown", "brief",
+    ]);
   });
 
   it("router off: the turn's tools are byte-identical to main's (pinned)", async () => {
@@ -192,9 +194,9 @@ describe("emit_card failure classes on the toolCall (Task 17, Part D)", () => {
 });
 
 /**
- * The composing cap (ruling 2026-12-11): a card call that runs away ends at `max_tokens`, measured at ~34 s with 4000
- * and no card. In router mode with reasoning off a composing turn is capped at 2000, the cap every other chat turn
- * already has. Reasoning on (it draws on the same budget) or the router off: 4000, as before.
+ * The composing cap (rulings 2026-12-11): a card call that runs away ends at `max_tokens`, measured at ~34 s with 4000
+ * and no card. In router mode with reasoning off a composing turn is capped at 2500 (room for a 6-card set, measured
+ * at about 320 tokens a card). Reasoning on (it draws on the same budget) or the router off: 4000, as before.
  */
 describe("the composing cap (Task 17 fix)", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -204,9 +206,9 @@ describe("the composing cap (Task 17 fix)", () => {
     return stream.seen.map((p) => p.max_tokens);
   };
 
-  it("router mode, thinking off, composing: 2000 on every round", async () => {
+  it("router mode, thinking off, composing: 2500 on every round", async () => {
     vi.stubEnv("CHAT_THINKING", "");
-    expect(await caps({})).toEqual([2000, 2000]);
+    expect(await caps({})).toEqual([2500, 2500]);
   });
 
   it("router off: 4000, as before", async () => {

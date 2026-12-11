@@ -39,7 +39,6 @@ import { SEARCH_CORPUS_TOOL, executeCorpusSearch, type ToolCallRecord } from "@/
 import {
   EMIT_CARD_TOOL,
   ROUTER_APP_RECIPES,
-  ROUTER_EMIT_CARD_TOOL,
   cardRecipes,
   handleEmitCard,
   type EmitCardFailureKind,
@@ -704,17 +703,16 @@ const COMPOSING_MAX_ROUNDS = 6;
 /** Room for a card beside the prose (and for reasoning, which draws on the same budget when on). */
 const COMPOSING_MAX_TOKENS = 4000;
 /**
- * The composing cap under the router with reasoning off (ruling 2026-12-11). Measured 2026-12-11, local, qwen4-max,
- * router mode, three comparison asks: 21 cards rendered, the largest 569 completion tokens (of the 14 with usage
- * recorded), the longest arguments 2,171 characters, text rounds under 200. Twice a card call ran away: its arguments
- * opened `cards` as an object, the round ended on `max_tokens` (4000) after ~34 s with nothing streamed, and no card;
- * the one retry rendered both times. A card call's arguments arrive only at the end of its round, so nothing can stop
- * a runaway earlier than the cap. 2000 is the cap every other chat turn has. Re-measured with 2000: two runaways ended
- * at 18.5 and 18.7 s (one of the shape above, one a `cards` string repeating one slot until the cap), both retries
- * rendered. The largest card it must still fit: a 4-card format-set at 1,292 completion tokens, so a 6-card set (the
- * recipe's ceiling) would come close. Reasoning on (`CHAT_THINKING`) or the router off keeps COMPOSING_MAX_TOKENS.
+ * The composing cap under the router with reasoning off (rulings 2026-12-11). A card call that runs away ends on
+ * `max_tokens` with no card, and a card call's arguments arrive only at the end of its round, so the cap is the only
+ * thing that bounds it. Measured 2026-12-11, local, qwen4-max, router mode: at 4000 a runaway round took ~34 s; at
+ * 2000, 18.5 to 21.6 s (up to 28.5 s in a slow batch); the one retry rendered 7 of 8 times. Two shapes: arguments
+ * that open `cards` as an object and stop, and a `cards` string that repeats one slot until the cap. Cards that
+ * rendered: comparisons up to 647 completion tokens; a 4-card format-set 1,292, about 320 a card, so a 6-card set
+ * (format-set's ceiling) would land near 1,940. 2500 leaves that set room and still ends a runaway well under 34 s.
+ * Reasoning on (`CHAT_THINKING`) or the router off keeps COMPOSING_MAX_TOKENS.
  */
-const ROUTER_COMPOSING_MAX_TOKENS = 2000;
+const ROUTER_COMPOSING_MAX_TOKENS = 2500;
 /**
  * CHAT_THINKING - reasoning on the chat's own turns. OFF unless the env says exactly "true".
  *
@@ -1439,8 +1437,7 @@ export async function runChatAgentStream(
     // only from the remix_sheets data block.
     REVISE_REMIX_TOOL,
     ...(input.grounding ? [SEARCH_CORPUS_TOOL] : []),
-    // Under the router, the variant without the app's recipes (ROUTER_APP_RECIPES): the app makes those.
-    ...(cardsBound ? [routerMode ? ROUTER_EMIT_CARD_TOOL : EMIT_CARD_TOOL] : []),
+    ...(cardsBound ? [EMIT_CARD_TOOL] : []),
     ...(web ? [WEB_SEARCH_TOOL, READ_PAGE_TOOL] : []),
     ...(live ? [READ_VIDEO_TOOL, FIND_VIDEOS_TOOL, READ_CREATOR_TOOL] : []),
     // CHAT_ROUTER: the chat model's question panel (free, renders a block). Under the router only.
