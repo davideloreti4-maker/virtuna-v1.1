@@ -22,7 +22,7 @@ import { DRAWER_WIDTH, Drawer } from "./drawer";
 import { EDGE_REACH, GlassButton, ScrollEdge } from "./glass";
 import { ComposeIcon } from "./icons";
 import { MenuButton } from "./menu-button";
-import { EARN, PROFILE, SIDE_NAV_RAIL, SIDE_NAV_WIDTH, backInHistory, backTarget, onPlaceScreen } from "./nav-config";
+import { DESK_LEAD, EARN, PROFILE, SIDE_NAV_WIDTH, backInHistory, backTarget, onPlaceScreen } from "./nav-config";
 import { PushedHeader } from "./pushed-header";
 import { SideNav } from "./side-nav";
 import { useShellShortcuts } from "./use-shell-shortcuts";
@@ -57,8 +57,8 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   const pushedTitle = useShellStore((s) => s.pushedTitle);
   // The audience the open thread is for, published by the composer (thread answers step 1).
   const threadAudience = useShellStore((s) => s.threadAudience);
-  // The sidebar's width as it is drawn: the creator's choice, or the rail the app starts with
-  // on a narrow window. The same hook drives SideNav, so the two cannot disagree.
+  // The sidebar's width as it is drawn: the creator's choice, or the hidden sidebar the app starts
+  // with on a narrow window. The same hook drives SideNav, so the two cannot disagree.
   const { collapsed: isCollapsed } = useSideNavCollapse();
   const commandOpen = useSidebarStore((s) => s.commandOpen);
   const setCommandOpen = useSidebarStore((s) => s.setCommandOpen);
@@ -122,7 +122,10 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   // Until the viewport is measured assume desktop, as the legacy shell does, so the first paint
   // does not start at 0 and jump by the sidebar's width.
   const treatAsMobile = hydrated && isMobile;
-  const offset = treatAsMobile ? 0 : isCollapsed ? SIDE_NAV_RAIL : SIDE_NAV_WIDTH;
+  // The page starts beside the open sidebar, else at the window's left edge. While the desktop sidebar is
+  // hidden its toggle sits in the top strip, so a page's top-left words take `--desk-lead` to clear it.
+  const deskHidden = !treatAsMobile && isCollapsed;
+  const offset = treatAsMobile || isCollapsed ? 0 : SIDE_NAV_WIDTH;
   // The menu is open on a phone: the page is pushed aside, a card at the right (the drawer opens only
   // below 768, by the same measure).
   const drawerOpen = useShellStore((s) => s.drawerOpen);
@@ -252,6 +255,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
                 style={
                   {
                     marginLeft: `${offset}px`,
+                    "--desk-lead": `${deskHidden ? DESK_LEAD : 0}px`,
                     "--mobile-nav-band": `${PHONE_BAND}px`,
                     // The room above the band's row, for a screen that draws its own row in the band (the editor).
                     "--bar-room": `${BAR_ROOM}px`,

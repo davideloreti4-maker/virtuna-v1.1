@@ -514,6 +514,10 @@ describe("result", () => {
   it("desktop: the header row carries Back and the title", () => {
     renderPage(stateOf(early));
     expect(screen.getByRole("heading", { level: 1, name: "Video · 0:29" })).toBeInTheDocument();
+    // 12 from the content's left edge, and `--desk-lead` more while the sidebar is hidden: clear of its toggle in the top strip.
+    const row = screen.getByRole("button", { name: "Back" }).parentElement!;
+    expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(["hidden", "md:flex", "pl-[calc(12px+var(--desk-lead,0px))]"]));
+    expect(row.className.split(/\s+/)).not.toContain("pl-3");
     window.history.pushState({}, "", "/somewhere");
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(router.back).toHaveBeenCalled();

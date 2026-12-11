@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -59,6 +59,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 
 import { FirstRunContext, INERT_FIRST_RUN } from '@/components/home-next/first-run/first-run-provider';
+import { CONFIRM_WAIT_MS } from '@/components/posted-next/after-posting-card';
 import type { FirstRunData } from '@/lib/funnel-v3/first-run-types';
 import { NEW_THREAD_SENTINEL, getActiveThreadCookie, setActiveThreadCookie } from '@/lib/threads/active-thread-cookie';
 import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from '../desktop-menu';
@@ -97,7 +98,31 @@ const setWidth = (value: number) =>
 const sidebarKey = () => useSidebarStore.persist.getOptions().name!;
 
 const nav = () => screen.getByRole('navigation', { name: 'App navigation' });
+/** The 44 strip that holds the toggle while the sidebar is hidden. */
+const strip = () => document.querySelector<HTMLElement>('[data-part="desk-strip"]');
 const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? '';
+
+/** A chat's menu reads the window's width (`matchMedia`): from 768 it is the desk's menu, as Library's row-menu tests stub it. */
+function deskWidth() {
+  const spy = vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: /min-width:\s*768px/.test(query),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList,
+  );
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+}
+/** Radix hands the focus back, and lets go of the page, on a timer once a menu is gone. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
 beforeEach(() => {
   setWidth(1440);
@@ -126,7 +151,7 @@ beforeEach(() => {
   pin.mockResolvedValue(undefined);
   archive.mockReset();
   signOut.mockReset();
-  useSidebarStore.setState({ isCollapsed: false });
+  useSidebarStore.setState({ isCollapsed: false, pinnedFolded: false, recentFolded: false });
   useShellStore.setState({ autoRail: false, threadOpen: false });
   useBoardStore.setState({ activeThreadId: null });
   // Last: resetting sidebar-store above writes its persist key.
@@ -138,11 +163,15 @@ afterEach(() => {
 });
 
 describe('SideNav — places', () => {
-  it('lists the four places in the desktop order, after the brand: Library sits next to the threads, then Profile, then Earn', () => {
+  it('lists the rows in the desktop order: New chat and Search first, the four places (Library next to the chats), then Profile, then Earn', () => {
     renderNav();
-    expect(within(nav()).getAllByRole('link').map(nameOf)).toEqual([
-      'Attila home', 'Home', 'Discover', 'Audience', 'Library', 'Profile', 'Earn',
+    // The rows are the column's own links and buttons: the top strip and the chats sit in boxes of their own.
+    const column = nav().firstElementChild as HTMLElement;
+    expect([...column.children].filter((el) => el.matches('a, button')).map(nameOf)).toEqual([
+      'New chat', 'Search', 'Home', 'Discover', 'Audience', 'Library', 'Profile', 'Earn',
     ]);
+    // The mark in the top strip, first: the way to the landing.
+    expect(within(column.firstElementChild as HTMLElement).getByRole('link', { name: 'Attila home' })).toHaveAttribute('href', '/');
   });
 
   // Plan 2026-11-24-earn (ruling 10): its own row under Profile, "Earn" with nothing at the right.
@@ -210,12 +239,13 @@ describe('SideNav — places', () => {
     expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
   });
 
-  it('inside a thread whose row is not on screen (the rail, or a thread that is not recent), Home keeps the mark', () => {
+  it('one mark, open or hidden: the hidden sidebar marks the thread as the open one does; a thread that is not recent leaves it on Home', () => {
     useBoardStore.setState({ activeThreadId: 't3' });
     useShellStore.setState({ threadOpen: true });
     useSidebarStore.setState({ isCollapsed: true });
     const { unmount } = renderNav();
-    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Home']);
+    // Hidden, the sidebar still holds its rows (inert, 0 wide): the same single mark, so nothing changes as it slides.
+    expect([...nav().querySelectorAll('[aria-current="page"]')].map(nameOf)).toEqual(['Why did Tuesday flop']);
     unmount();
 
     useSidebarStore.setState({ isCollapsed: false });
@@ -282,19 +312,52 @@ describe('SideNav — places', () => {
 });
 
 describe('SideNav — recent threads', () => {
-  const recent = () => within(screen.getByRole('list', { name: 'Recent' })).getAllByRole('listitem');
-
-  it('shows six at most: the newest plus titled ones; older untitled ones are noise', () => {
+  it('pinned chats under "Pinned", the rest under "Recent": six at most there, the newest plus titled ones, then "View all"', () => {
     renderNav();
-    expect(recent()).toHaveLength(6);
-    expect(recent().map((li) => within(li).getAllByRole('button')[0]?.textContent)).toEqual([
-      'New chat',
-      'Three hooks for the gym video',
-      'Why did Tuesday flop',
-      'Script: morning routine',
-      'Remix the 19x one',
-      'Ask the audience about pricing',
+    const pinnedList = screen.getByRole('list', { name: 'Pinned' });
+    expect(within(pinnedList).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Script: morning routine']);
+    const recentList = screen.getByRole('list', { name: 'Recent' });
+    // A chat's open button is named by its title; the row's own action buttons carry labels.
+    const titles = within(recentList).getAllByRole('button').filter((b) => !b.hasAttribute('aria-label'));
+    expect(titles.map((b) => b.textContent)).toEqual([
+      'New chat', 'Three hooks for the gym video', 'Why did Tuesday flop', 'Remix the 19x one',
+      'Ask the audience about pricing', 'Hooks for the protein video',
     ]);
+    expect(within(recentList).getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/library');
+  });
+
+  it('a section folds from its heading, and stays folded on the next visit', () => {
+    const { unmount } = renderNav();
+    const heading = screen.getByRole('button', { name: 'Recent' });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(heading.getAttribute('aria-controls')!)).toBe(screen.getByRole('list', { name: 'Recent' }));
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
+    // The list is gone, so the heading points at nothing.
+    expect(heading).not.toHaveAttribute('aria-controls');
+    unmount();
+    renderNav();
+    expect(screen.getByRole('button', { name: 'Recent' })).toHaveAttribute('aria-expanded', 'false');
+    expect(JSON.parse(localStorage.getItem(sidebarKey())!).state.recentFolded).toBe(true);
+  });
+
+  it('one mark through a fold: the open chat\'s row folded away leaves the mark on Home; unfolded, on the row again', () => {
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true });
+    renderNav();
+    const marked = () => [...nav().querySelectorAll('[aria-current="page"]')].map(nameOf);
+    expect(marked()).toEqual(['Why did Tuesday flop']);
+    fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
+    expect(marked()).toEqual(['Home']);
+    fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
+    expect(marked()).toEqual(['Why did Tuesday flop']);
+  });
+
+  it('no "Pinned" heading while nothing is pinned', () => {
+    threads = threads.map((t) => ({ ...t, pinned_at: null }));
+    renderNav();
+    expect(screen.queryByRole('button', { name: 'Pinned' })).toBeNull();
   });
 
   it('opens a thread: points the app at it and goes Home', () => {
@@ -316,66 +379,84 @@ describe('SideNav — recent threads', () => {
     expect(screen.getByRole('button', { name: 'Why did Tuesday flop' })).not.toHaveAttribute('aria-current');
   });
 
-  it('pins, renames and deletes from the row, and delete asks twice', () => {
-    archive.mockResolvedValue(undefined);
+  // The row's actions are Library's `RowMenu` (its own tests hold the rename and delete flows); this proves the
+  // sidebar's wiring: each action reaches this chat.
+  it('a chat\'s "…" opens its menu: Pin, Rename, Delete (asked once more)', async () => {
+    deskWidth();
+    vi.useFakeTimers({ toFake: ['performance'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     renderNav();
+    const menu = async (title: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `More: ${title}` }));
+      return within(await screen.findByRole('dialog', { name: title }));
+    };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pin Why did Tuesday flop' }));
+    let open = await menu('Why did Tuesday flop');
+    expect(open.getAllByRole('button').map((b) => b.textContent)).toEqual(['Rename', 'Pin', 'Delete']);
+    fireEvent.click(open.getByRole('button', { name: 'Pin' }));
     expect(pin).toHaveBeenCalledWith({ id: 't3', pinned: true });
+    await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' }), { key: 'Enter' });
-    expect(rename).not.toHaveBeenCalled(); // nothing changed, nothing sent
+    open = await menu('Three hooks for the gym video');
+    fireEvent.click(open.getByRole('button', { name: 'Rename' }));
+    fireEvent.change(open.getByRole('textbox', { name: 'Rename Three hooks for the gym video' }), { target: { value: 'Gym hooks' } });
+    fireEvent.click(open.getByRole('button', { name: 'Save' }));
+    expect(rename).toHaveBeenCalledWith({ id: 't2', title: 'Gym hooks' });
+    await settle();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
-    fireEvent.change(field, { target: { value: 'Tuesday post-mortem' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(rename).toHaveBeenCalledWith({ id: 't3', title: 'Tuesday post-mortem' });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
-    expect(archive).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Remix the 19x one' }));
+    open = await menu('Remix the 19x one');
+    fireEvent.click(open.getByRole('button', { name: 'Delete' }));
+    expect(open.getByText('Delete this chat?')).toBeInTheDocument();
+    vi.advanceTimersByTime(CONFIRM_WAIT_MS);
+    fireEvent.click(open.getByRole('button', { name: 'Delete' }));
     expect(archive).toHaveBeenCalledWith('t5');
   });
-});
 
-describe('SideNav — keyboard focus survives the row changing', () => {
-  it('arming delete lands on Cancel; cancelling returns to the delete button', () => {
+  // Classes only: happy-dom computes neither `:has(:focus-visible)` nor the tint.
+  it('the "…" shows while its row holds the keyboard\'s focus (the title makes room then), and its box is tinted while the menu is open', async () => {
+    deskWidth();
     renderNav();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel delete' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel delete' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete thread: Remix the 19x one' }));
-    expect(archive).not.toHaveBeenCalled();
+    const title = screen.getByRole('button', { name: 'Why did Tuesday flop' });
+    const more = screen.getByRole('button', { name: 'More: Why did Tuesday flop' });
+    expect(title).toHaveClass('group-has-[:focus-visible]/row:pr-8');
+    expect(title).not.toHaveClass('group-focus-within/row:pr-8');
+    expect(more).toHaveClass('group-has-[:focus-visible]/row:opacity-100', 'group-has-[:focus-visible]/row:pointer-events-auto');
+    expect(more).toHaveClass('data-[state=open]:bg-hover');
+    expect(more).not.toHaveClass('hover:bg-hover');
+    fireEvent.click(more);
+    await screen.findByRole('dialog', { name: 'Why did Tuesday flop' });
+    expect(more).toHaveAttribute('data-state', 'open');
   });
 
-  it('leaving rename with Escape returns to the row and sends nothing', () => {
+  // Classes only, as above. The open menu is modal (the row loses :hover) and its focus is in the portal (no
+  // :focus-visible in the row); on touch the open chat's "…" stays shown: in each case a long title keeps clear of it.
+  it('the title makes room for the "…" while its menu is open, and on touch for the open chat', () => {
+    deskWidth();
+    useBoardStore.setState({ activeThreadId: 't3' });
     renderNav();
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
-    fireEvent.change(field, { target: { value: 'Something else' } });
-    // Default-prevented (false), so Escape never reaches a surrounding dialog or menu.
-    expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(false);
-
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Why did Tuesday flop' }));
-    expect(rename).not.toHaveBeenCalled();
+    const open = screen.getByRole('button', { name: 'Why did Tuesday flop' });
+    const other = screen.getByRole('button', { name: 'Remix the 19x one' });
+    expect(open).toHaveAttribute('aria-current', 'page');
+    expect(open).toHaveClass('group-has-[[data-state=open]]/row:pr-8', 'pointer-coarse:pr-8');
+    expect(other).toHaveClass('group-has-[[data-state=open]]/row:pr-8');
+    expect(other).not.toHaveClass('pointer-coarse:pr-8');
   });
 
-  it('leaving rename with Enter returns to the row and sends the new name once', () => {
+  // The row draws its own "…" (`renderTrigger`); the menu finds it through the ref it hands over. Without that ref the
+  // focus would fall to <body> on close.
+  it('Escape in a chat\'s menu closes it with the focus back on its "…"', async () => {
+    deskWidth();
     renderNav();
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Why did Tuesday flop' }));
-    const field = screen.getByRole('textbox', { name: 'Rename Why did Tuesday flop' });
-    fireEvent.change(field, { target: { value: 'Tuesday post-mortem' } });
-    // Default-prevented (false): focus moves to the open button during keydown, and a browser
-    // would turn the rest of this Enter into a click on it (opening the thread).
-    expect(fireEvent.keyDown(field, { key: 'Enter' })).toBe(false);
-
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Why did Tuesday flop' }));
-    expect(router.push).not.toHaveBeenCalled();
-    expect(rename).toHaveBeenCalledTimes(1);
-    expect(rename).toHaveBeenCalledWith({ id: 't3', title: 'Tuesday post-mortem' });
+    const more = screen.getByRole('button', { name: 'More: Why did Tuesday flop' });
+    more.focus();
+    fireEvent.click(more);
+    const dialog = await screen.findByRole('dialog', { name: 'Why did Tuesday flop' });
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+    await settle();
+    expect(screen.queryByRole('dialog', { name: 'Why did Tuesday flop' })).toBeNull();
+    expect(document.activeElement).toBe(more);
   });
 });
 
@@ -389,67 +470,144 @@ describe('SideNav — new chat', () => {
     expect(useBoardStore.getState().activeThreadId).toBeNull();
     expect(router.push).toHaveBeenCalledWith('/home');
   });
-});
 
-describe('SideNav — the rail', () => {
-  it('collapses to icons, keeps every place reachable by name, and drops the thread list', () => {
+  it('New chat is a plain row: no ⌘N written on it, the shortcut still announced and working', () => {
+    renderNav(<WithShortcuts />);
+    // The action is the first of the two buttons named "New chat" (the untitled newest chat's row is the other).
+    const button = within(nav()).getAllByRole('button', { name: 'New chat' })[0]!;
+    expect(button.textContent).toBe('New chat');
+    expect(button).toHaveAttribute('aria-keyshortcuts', 'Meta+N');
+    useBoardStore.setState({ activeThreadId: 't3' });
+    fireEvent.keyDown(window, { key: 'n', metaKey: true });
+    expect(useBoardStore.getState().activeThreadId).toBeNull();
+  });
+
+  it('Search opens the ⌘K palette', () => {
+    useSidebarStore.setState({ commandOpen: false });
     renderNav();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
-
-    expect(useSidebarStore.getState().isCollapsed).toBe(true);
-    for (const name of ['Home', 'Discover', 'Library', 'Audience', 'Profile', 'Earn']) {
-      expect(within(nav()).getByRole('link', { name })).toBeInTheDocument();
-    }
-    expect(screen.getByRole('button', { name: 'New chat' })).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
-    expect(useSidebarStore.getState().isCollapsed).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(useSidebarStore.getState().commandOpen).toBe(true);
   });
 });
 
-describe('SideNav — a narrow window starts as the rail, and that is not a choice', () => {
-  it('below 1100px with no choice made: the rail, and nothing is saved', () => {
+describe('SideNav — collapsed: hidden, as Claude desktop\'s', () => {
+  it('draws no rows and takes no focus; the toggle stays, alone in the top strip, and opens it again', () => {
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(nav()).toHaveAttribute('inert');
+    // React writes a numeric 0 as "0" (no unit): compare the number.
+    expect(parseFloat(nav().style.width)).toBe(0);
+    const strip = document.querySelector('[data-part="desk-strip"]') as HTMLElement;
+    expect(strip).not.toBeNull();
+    const open = within(strip).getByRole('button', { name: 'Expand sidebar' });
+    fireEvent.click(open);
+    expect(nav()).not.toHaveAttribute('inert');
+    expect(nav().style.width).toBe('278px');
+    expect(document.querySelector('[data-part="desk-strip"]')).toBeNull();
+  });
+
+  it('the rows keep their column, inside the 1px line (277 of 278), open or hidden: nothing reflows as it slides', () => {
+    renderNav();
+    const column = () => nav().firstElementChild as HTMLElement;
+    expect(column().style.width).toBe('277px');
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(column().style.width).toBe('277px');
+  });
+
+  it('the focus follows the pressed toggle: shut from the sidebar\'s, it lands on the strip\'s; opened from the strip\'s, on the sidebar\'s', () => {
+    renderNav();
+    const shut = screen.getByRole('button', { name: 'Collapse sidebar' });
+    shut.focus();
+    fireEvent.click(shut);
+    const open = within(strip()!).getByRole('button', { name: 'Expand sidebar' });
+    expect(document.activeElement).toBe(open);
+
+    fireEvent.click(open);
+    expect(strip()).toBeNull();
+    expect(document.activeElement).toBe(within(nav()).getByRole('button', { name: 'Collapse sidebar' }));
+  });
+
+  // Shutting makes the sidebar inert and opening drops the strip: either would leave the focus on <body>.
+  it('⌘\\ with the focus in the sidebar hands it to the strip\'s toggle', () => {
+    renderNav(<WithShortcuts />);
+    const row = within(nav()).getByRole('link', { name: 'Discover' });
+    row.focus();
+    fireEvent.keyDown(row, { key: '\\', metaKey: true });
+    expect(nav()).toHaveAttribute('inert');
+    expect(document.activeElement).toBe(within(strip()!).getByRole('button', { name: 'Expand sidebar' }));
+  });
+
+  it('⌘\\ with the focus on the strip\'s toggle hands it to the sidebar\'s', () => {
+    setWidth(1000); // hidden by default
+    renderNav(<WithShortcuts />);
+    const open = within(strip()!).getByRole('button', { name: 'Expand sidebar' });
+    open.focus();
+    fireEvent.keyDown(open, { key: '\\', metaKey: true });
+    expect(nav()).not.toHaveAttribute('inert');
+    expect(strip()).toBeNull();
+    expect(document.activeElement).toBe(within(nav()).getByRole('button', { name: 'Collapse sidebar' }));
+  });
+
+  it('⌘\\ with the focus elsewhere leaves it there, both ways', () => {
+    renderNav(
+      <>
+        <WithShortcuts />
+        <input aria-label="Caption" />
+      </>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Caption' });
+    field.focus();
+    fireEvent.keyDown(window, { key: '\\', metaKey: true });
+    expect(nav()).toHaveAttribute('inert');
+    expect(document.activeElement).toBe(field);
+
+    fireEvent.keyDown(window, { key: '\\', metaKey: true });
+    expect(nav()).not.toHaveAttribute('inert');
+    expect(document.activeElement).toBe(field);
+  });
+});
+
+describe('SideNav — a narrow window starts with the sidebar hidden, and that is not a choice', () => {
+  it('below 1100px with no choice made: hidden, its opener in the top strip, and nothing is saved', () => {
     setWidth(1000);
     renderNav();
 
-    expect(nav()).toHaveStyle({ width: '56px' });
-    expect(within(nav()).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
+    expect(nav()).toHaveAttribute('inert');
+    expect(within(strip()!).getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument();
     expect(useSidebarStore.getState().isCollapsed).toBe(false);
     expect(localStorage.getItem(sidebarKey())).toBeNull();
     expect(localStorage.getItem(SIDE_NAV_CHOICE_KEY)).toBeNull();
   });
 
-  it('below 1100px after the creator chose: left as it is (expanded)', () => {
+  it('below 1100px after the creator chose: left as it is (open)', () => {
     localStorage.setItem(SIDE_NAV_CHOICE_KEY, '1');
     setWidth(1000);
     renderNav();
 
-    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(nav()).not.toHaveAttribute('inert');
     expect(screen.getByRole('list', { name: 'Recent' })).toBeInTheDocument();
   });
 
-  it('expanding the rail is a choice: it is recorded and a later visit keeps it', () => {
+  it('opening the hidden sidebar is a choice: it is recorded and a later visit keeps it', () => {
     setWidth(1000);
     const { unmount } = renderNav();
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Expand sidebar' }));
+    fireEvent.click(within(strip()!).getByRole('button', { name: 'Expand sidebar' }));
 
-    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(nav()).not.toHaveAttribute('inert');
     expect(localStorage.getItem(SIDE_NAV_CHOICE_KEY)).toBe('1');
     unmount();
 
     renderNav();
-    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(nav()).not.toHaveAttribute('inert');
     expect(within(nav()).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
   });
 
-  it('at 1100px and wider with no choice made: expanded, and a rail default left from a narrow window is cleared', () => {
+  it('at 1100px and wider with no choice made: open, and a hidden default left from a narrow window is cleared', () => {
     useShellStore.setState({ autoRail: true }); // as if an earlier mount was on a narrow window
     setWidth(1440);
     renderNav();
 
-    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(nav()).not.toHaveAttribute('inert');
     expect(useShellStore.getState().autoRail).toBe(false);
     expect(screen.getByRole('list', { name: 'Recent' })).toBeInTheDocument();
   });
@@ -457,14 +615,14 @@ describe('SideNav — a narrow window starts as the rail, and that is not a choi
   it('⌘\\ is a choice too: it toggles the sidebar and records it', () => {
     setWidth(1000);
     renderNav(<WithShortcuts />);
-    expect(nav()).toHaveStyle({ width: '56px' });
+    expect(nav()).toHaveAttribute('inert');
 
     fireEvent.keyDown(window, { key: '\\', metaKey: true });
-    expect(nav()).toHaveStyle({ width: '248px' });
+    expect(nav()).not.toHaveAttribute('inert');
     expect(localStorage.getItem(SIDE_NAV_CHOICE_KEY)).toBe('1');
 
     fireEvent.keyDown(window, { key: '\\', metaKey: true });
-    expect(nav()).toHaveStyle({ width: '56px' });
+    expect(nav()).toHaveAttribute('inert');
     expect(useSidebarStore.getState().isCollapsed).toBe(true);
   });
 });
@@ -496,6 +654,33 @@ describe('SideNav — the account', () => {
     expect(screen.getByRole('button', { name: /^Account/ })).toHaveAccessibleName('Account: nia@example.com');
     expect(screen.getByText('nia@example.com')).toBeInTheDocument();
     expect(screen.getByText('?')).toBeInTheDocument(); // no initials from a blank name
+  });
+
+  it('one line, as Claude desktop\'s foot: a 20 picture, the name, a chevron; no handle under it', () => {
+    profile = { ...profile, account: { platform: 'tiktok', handle: 'niafit' } } as typeof profile;
+    renderNav();
+    const button = screen.getByRole('button', { name: 'Account: Nia Test' });
+    expect(button.querySelector('[data-part="handle"]')).toBeNull();
+    expect(button.querySelector('[data-part="chevron"]')).not.toBeNull();
+  });
+
+  // Spec §3: "avatar 20, filled neutral (no accent)", Claude's filled circle with no ring. The shared Avatar is
+  // outlined (`border border-border-glass bg-surface-elevated`, its fallback `bg-surface text-foreground-secondary`):
+  // the sidebar's instance alone drops the ring and is filled by the active tint (the open row's), the initials in the
+  // ink over it. Classes only: happy-dom composes no colours (measured in the browser).
+  it('the picture is filled neutral with no ring: the active tint, the initials in the ink, never the accent', () => {
+    renderNav();
+    const initials = screen.getByText('NT');
+    const picture = initials.parentElement!;
+    const classes = picture.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['h-5', 'w-5', 'rounded-full', 'border-0', 'bg-active', '*:bg-transparent', '*:text-foreground']));
+    // tailwind-merge kept the overrides and dropped what they replace.
+    expect(classes).not.toContain('border');
+    expect(classes).not.toContain('bg-surface-elevated');
+    expect(classes).not.toContain('h-6');
+    // The fallback is the picture's child, so `*:` reaches it.
+    expect(initials.parentElement).toBe(picture);
+    expect(picture.outerHTML).not.toMatch(/accent/);
   });
 
   it('keeps Settings and Log out one menu away', () => {

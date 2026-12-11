@@ -17,7 +17,8 @@ describe("DesktopThreadHeader", () => {
     const { container } = render(<DesktopThreadHeader title="Meal prep for busy students" audience="@nia.tests" />);
     const row = container.firstElementChild as HTMLElement;
     expect(row.className.split(/\s+/)).toEqual(
-      expect.arrayContaining(["hidden", "md:flex", "h-[68px]", "shrink-0", "items-center", "gap-2.5", "pl-3", "pr-8"]),
+      // 12 from the content's left edge, and `--desk-lead` more while the sidebar is hidden (clear of its toggle).
+      expect.arrayContaining(["hidden", "md:flex", "h-[68px]", "shrink-0", "items-center", "gap-2.5", "pl-[calc(12px+var(--desk-lead,0px))]", "pr-8"]),
     );
     const title = screen.getByRole("heading", { level: 1, name: "Meal prep for busy students" });
     expect(title.className.split(/\s+/)).toEqual(expect.arrayContaining(["text-title", "font-[640]", "truncate", "min-w-0"]));

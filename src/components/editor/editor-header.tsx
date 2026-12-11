@@ -12,7 +12,8 @@ import { RedoIcon, UndoIcon } from "./editor-icons";
  * phone it sits in the shell's band (the shell draws none on `/edit/`): Back, Undo, Redo, and Export at the right, no title (the
  * title is the page's `<h1>`, read by assistive tech only). From md up it is a row of the page: Back, the title, then Undo,
  * Redo, Export. One tree, placed by `order`, so the focus order is Back, Undo, Redo, Export at every width. Back returns to where
- * the editor was opened from (Home, a chat), or Home when it was opened directly.
+ * the editor was opened from (Home, a chat), or Home when it was opened directly. From md, while the sidebar is hidden, the
+ * row moves right by `--desk-lead` (the shell's), so Back clears the sidebar's toggle in the top strip.
  *
  * Export is the screen's one primary; off, it is the tint the drawing gives it, not the ink at less. An edit that cannot be
  * shown (`bare`: not there, closed to the account, not read) has only the way back. Until the edit's title is read the page is
@@ -45,7 +46,7 @@ export function EditorHeader({ title, bare = false, canUndo, canRedo, onUndo, on
   return (
     <header
       data-part="editor-header" inert={inert}
-      className="fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex h-[calc(env(safe-area-inset-top)+var(--mobile-nav-band,46px))] shrink-0 items-center gap-2 bg-background px-4 pt-[calc(env(safe-area-inset-top)+var(--bar-room,0px))] md:static md:z-auto md:h-[68px] md:bg-transparent md:pl-3 md:pr-7 md:pt-0"
+      className="fixed inset-x-0 top-0 z-[var(--z-sidebar)] flex h-[calc(env(safe-area-inset-top)+var(--mobile-nav-band,46px))] shrink-0 items-center gap-2 bg-background px-4 pt-[calc(env(safe-area-inset-top)+var(--bar-room,0px))] md:static md:z-auto md:h-[68px] md:bg-transparent md:pl-[calc(12px+var(--desk-lead,0px))] md:pr-7 md:pt-0"
     >
       <IconButton aria-label="Back" onClick={back}>
         <BackIcon aria-hidden />

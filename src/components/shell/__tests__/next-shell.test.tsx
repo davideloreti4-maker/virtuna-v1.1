@@ -69,8 +69,8 @@ const menu = () => screen.queryByRole('button', { name: 'Open menu', hidden: tru
  *  (the sidebar's Recent rows sit outside it). */
 const pushedHeader = () => (back() ?? menu())!.closest('header')!;
 
-// The window width the sidebar's narrow-window rail reads. happy-dom's default (1024) is below
-// 1100, where the sidebar starts as the rail; the tests run on a desktop window unless they say.
+// The window width the sidebar's narrow-window default reads. happy-dom's default (1024) is below
+// 1100, where the sidebar starts hidden; the tests run on a desktop window unless they say.
 const realWidth = window.innerWidth;
 const setWidth = (value: number) =>
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
@@ -200,18 +200,20 @@ describe('NextShell — what frames a screen', () => {
 describe('NextShell — the content column', () => {
   const offset = () => screen.getByRole('main').style.marginLeft;
 
-  it('starts where the sidebar ends: 248 expanded, 56 once ⌘\\ makes it the rail', () => {
+  it('starts where the sidebar ends: 278 open, 0 once ⌘\\ hides it, and the thread title gets its lead', () => {
     renderShell();
-    expect(offset()).toBe('248px');
+    expect(offset()).toBe('278px');
+    expect(screen.getByRole('main').style.getPropertyValue('--desk-lead')).toBe('0px');
     fireEvent.keyDown(window, { key: '\\', metaKey: true });
-    expect(offset()).toBe('56px');
+    expect(offset()).toBe('0px');
+    expect(screen.getByRole('main').style.getPropertyValue('--desk-lead')).toBe('40px');
   });
 
-  it('on a narrow window with no choice made, starts beside the rail the sidebar starts as', () => {
+  it('on a narrow window with no choice made, starts with the sidebar hidden: the page from the left edge', () => {
     setWidth(1000);
     renderShell();
     expect(useSidebarStore.getState().isCollapsed).toBe(false);
-    expect(offset()).toBe('56px');
+    expect(offset()).toBe('0px');
   });
 });
 
@@ -788,8 +790,10 @@ describe("NextShell — the phone's drawer", () => {
     expect(Array.from(lit, (element) => element.textContent)).toEqual([HEADSET.title]);
   });
 
-  it("the drawer's Recent lists the sidebar's Recent, in its order", async () => {
-    // A choice made and the sidebar expanded: on this narrow window it is not the rail, so it draws
+  // Only with nothing pinned: the sidebar gives pinned chats their own section, while the drawer still lists them
+  // among its Recent.
+  it("with nothing pinned, the drawer's Recent lists the sidebar's Recent, in its order", async () => {
+    // A choice made and the sidebar expanded: on this narrow window it is not hidden, so it draws
     // its Recent.
     localStorage.setItem(SIDE_NAV_CHOICE_KEY, '1');
     useSidebarStore.setState({ isCollapsed: false });
@@ -808,10 +812,14 @@ describe("NextShell — the phone's drawer", () => {
     pathname = '/library';
     renderShell();
     await settle();
+    // The chats' names: the sidebar's list ends with a "View all" link, a row that is not a chat.
     const names = (list: HTMLElement) =>
       within(list)
         .getAllByRole('listitem')
-        .map((item) => item.querySelector('button')!.textContent!.trim());
+        .flatMap((item) => {
+          const open = item.querySelector('button');
+          return open ? [open.textContent!.trim()] : [];
+        });
 
     const sidebar = screen.getByRole('navigation', { name: 'App navigation' });
     const sidebarRecent = names(within(sidebar).getByRole('list', { name: 'Recent' }));

@@ -24,6 +24,10 @@ interface SidebarState {
    */
   commandOpen: boolean;
   setCommandOpen: (v: boolean) => void;
+  /** Whether the desktop sidebar's Pinned / Recent sections are folded, Claude desktop's headings; persisted. */
+  pinnedFolded: boolean;
+  recentFolded: boolean;
+  setFolded: (section: 'pinned' | 'recent', folded: boolean) => void;
 }
 
 export const useSidebarStore = create<SidebarState>()(
@@ -38,15 +42,19 @@ export const useSidebarStore = create<SidebarState>()(
       setCollapsed: (v: boolean) => set({ isCollapsed: v }),
       commandOpen: false,
       setCommandOpen: (v: boolean) => set({ commandOpen: v }),
+      pinnedFolded: false,
+      recentFolded: false,
+      setFolded: (section: 'pinned' | 'recent', folded: boolean) =>
+        set(section === 'pinned' ? { pinnedFolded: folded } : { recentFolded: folded }),
     }),
     {
       name: 'virtuna-sidebar',
-      // WR-02: persist ONLY the desktop collapse preference. `isOpen` is
+      // WR-02: persist ONLY the desktop preferences (collapse, the folded sections). `isOpen` is
       // session/viewport UI state (mobile drawer open/closed) — persisting it
       // made the mobile drawer + backdrop render OPEN on every fresh load,
       // covering the composer. It must rehydrate from the in-memory default
       // (closed) each session, never from localStorage.
-      partialize: (s) => ({ isCollapsed: s.isCollapsed }),
+      partialize: (s) => ({ isCollapsed: s.isCollapsed, pinnedFolded: s.pinnedFolded, recentFolded: s.recentFolded }),
       // Defense-in-depth: zustand's default merge shallow-copies the persisted
       // blob over the initial state, so a STALE blob written before this fix
       // (which did persist `isOpen`) could still rehydrate an open drawer.
