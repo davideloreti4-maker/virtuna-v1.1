@@ -15,6 +15,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 
+import { MENU_ITEM } from "@/components/library-next/row-menu-layer";
 import type { Figure } from "@/lib/audience-next/audience-model";
 import type { CreatorPage } from "@/lib/discover-next/creator";
 import type { PulledVideo } from "@/lib/discover-next/pull";
@@ -668,6 +669,10 @@ describe("CreatorScreen — More", () => {
     expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull();
     expect(rows()).toEqual(["Open on TikTok", "Remove"]);
     expect(within(dialog()).getByRole("link", { name: /Open on TikTok/ })).toHaveFocus();
+    // Claude desktop's menu (`shell/desktop-menu.ts`): its surface; its rows (`MENU_ITEM`); Remove in the red.
+    expect(dialog().className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-float", "rounded-2xl", "px-1.5", "py-1"]));
+    expect(within(dialog()).getByRole("link", { name: /Open on TikTok/ }).className).toBe(MENU_ITEM);
+    expect(item("Remove").className.split(/\s+/)).toEqual(expect.arrayContaining(["md:h-7", "md:text-sm", "md:text-error"]));
     await user.keyboard("{Escape}");
     await settle();
     expect(screen.queryByRole("dialog")).toBeNull();

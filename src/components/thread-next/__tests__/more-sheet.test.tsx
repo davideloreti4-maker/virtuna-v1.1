@@ -14,6 +14,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { ToolId } from "@/components/app/home/composer-controls";
+import { DESKTOP_MENU, DESKTOP_MENU_ITEM_TWO } from "@/components/shell/desktop-menu";
 import { MORE_SKILLS, MoreSheet, SKILL_MENU, type MoreSheetProps } from "../more-sheet";
 import { ThreadField } from "../thread-field";
 
@@ -181,6 +182,37 @@ describe("MoreSheet on desktop", () => {
     const p = props();
     render(<WithField onOpenChange={p.onOpenChange} />);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(p.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  // Popup polish part 2 (2a): Claude desktop's menu (`shell/desktop-menu.ts`): no title and no ✕, named for a
+  // screen reader by its label; Escape (above) and a press outside close it.
+  it("is drawn as the desktop menu: its surface, the two-line rows, a check on the skill in use; no title, no ✕", async () => {
+    const p = props({ selected: "explore" });
+    render(<WithField {...p} />);
+    expect(dialog()).toHaveAttribute("aria-label", "Skills");
+    expect(dialog()).toHaveClass(DESKTOP_MENU);
+    for (const name of [/^Ideas/, /^Explore/, /^Read a file/]) expect(row(name)).toHaveClass(DESKTOP_MENU_ITEM_TWO);
+    expect(row(/^Explore/)).toHaveAttribute("aria-current", "true");
+    expect(row(/^Explore/).querySelectorAll("svg")).toHaveLength(2);
+    expect(row(/^Ideas/).querySelectorAll("svg")).toHaveLength(1);
+    expect(within(dialog()).queryByRole("heading")).toBeNull();
+    expect(within(dialog()).queryByRole("button", { name: "Close" })).toBeNull();
+    // Radix hands the focus to the first row.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(document.activeElement).toBe(row(/^Ideas/));
+  });
+
+  it("a press outside closes it", async () => {
+    const p = props();
+    render(<WithField onOpenChange={p.onOpenChange} />);
+    // Radix listens for a press outside from the next tick on.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    fireEvent.pointerDown(screen.getByTestId("field-anchor"));
     expect(p.onOpenChange).toHaveBeenCalledWith(false);
   });
 

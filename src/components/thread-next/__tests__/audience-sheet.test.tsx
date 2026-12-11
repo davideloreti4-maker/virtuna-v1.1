@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
+import { DESKTOP_MENU, DESKTOP_MENU_ITEM_TWO } from "@/components/shell/desktop-menu";
 import type { Audience } from "@/lib/audience/audience-types";
 import { AudienceSheet, type AudienceSheetProps } from "../audience-sheet";
 
@@ -188,6 +189,31 @@ describe("AudienceSheet on desktop", () => {
     expect(button("@nia")).toHaveAttribute("aria-pressed", "true");
     expect(button("Gym people")).toHaveAccessibleDescription("Described by you");
     expect(button("New audience")).toBeInTheDocument();
+  });
+
+  // Popup polish part 2 (2a): Claude desktop's menu (`shell/desktop-menu.ts`): no title and no ✕, named for a
+  // screen reader by its label; the platform control stays a control.
+  it("is drawn as the desktop menu: its surface and the two-line rows; no title, no ✕; the platform control kept", async () => {
+    render(<WithField />);
+    expect(dialog()).toHaveAttribute("aria-label", "Audience");
+    expect(dialog()).toHaveClass(DESKTOP_MENU);
+    for (const name of ["@nia", "Gym people", "New audience"]) expect(button(name)).toHaveClass(DESKTOP_MENU_ITEM_TWO);
+    expect(within(dialog()).queryByRole("heading", { level: 2 })).toBeNull();
+    expect(within(dialog()).queryByRole("button", { name: "Close" })).toBeNull();
+    expect(within(dialog()).getByRole("heading", { level: 3, name: "Testing for" })).toBeInTheDocument();
+    expect(within(dialog()).getByRole("group", { name: "Platform" })).toBeInTheDocument();
+    // Radix hands the focus to the first row.
+    await settle();
+    expect(document.activeElement).toBe(button("@nia"));
+  });
+
+  it("a press outside closes it", async () => {
+    const onOpenChange = vi.fn();
+    render(<WithField onOpenChange={onOpenChange} />);
+    // Radix listens for a press outside from the next tick on.
+    await settle();
+    fireEvent.pointerDown(screen.getByTestId("field-anchor"));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("opens downward when asked (Home)", () => {

@@ -5,11 +5,11 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LinkBreak, LinkSimple, PencilSimple, PushPin, Trash } from "@phosphor-icons/react";
 
-import { RemovePostedRows } from "@/components/posted-next/after-posting-card";
+import { CONFIRM_WAIT_MS, RemovePostedRows } from "@/components/posted-next/after-posting-card";
 import { POSTED_STRINGS } from "@/lib/posted/posted-words";
 import { cn } from "@/lib/utils";
 
-import { MENU_ITEM, MENU_PILL, MenuRow, RowMenuLayer } from "./row-menu-layer";
+import { MENU_CANCEL, MENU_FIELD, MENU_ITEM, MENU_ITEM_DESTRUCTIVE, MENU_PILL, MenuRow, RowMenuLayer } from "./row-menu-layer";
 
 /**
  * A chat row's More (spec 2026-11-23 §3.5): the sidebar's own actions on a chat, Rename,
@@ -33,9 +33,11 @@ import { MENU_ITEM, MENU_PILL, MenuRow, RowMenuLayer } from "./row-menu-layer";
  * - A closing layer does nothing: it stays on screen through its exit, and a second tap on Pin,
  *   Save or the confirming Delete there must not send a second request.
  * - Delete is asked once more ("Delete this chat?"), with the focus on Cancel, the safe default (as
- *   the sidebar's two-step delete). Every step's rows are of one shape and Delete is the menu's last
- *   row, so a second tap where Delete was lands on Cancel (the phone's sheet stands on its bottom
- *   edge), or below the shorter step (the desk's menu, on its top edge), never on the confirming Delete.
+ *   the sidebar's two-step delete). On the phone every step's rows are of one shape and Delete is the
+ *   menu's last row, so a second tap where Delete was lands on Cancel (the sheet stands on its bottom
+ *   edge), never on the confirming Delete. The desk's menu (Claude desktop's: rows of 28, the question
+ *   and its line over two or three) cannot keep that by position: there the confirming Delete ignores
+ *   every press for `CONFIRM_WAIT_MS` after the question appears (as You's Disconnect), dropped, not kept.
  * - The posted item, third, when the container gives one: "Add posted link" (a chat with a simulated
  *   piece and no posted link) closes the menu with the focus on More, and the container opens its
  *   sheet; "Remove posted link" (a chat with one) is asked once more, as on the result page's card
@@ -80,6 +82,11 @@ type Step = "menu" | "rename" | "delete" | "remove-posted";
 /** The longest title the server takes (`PATCH /api/threads/[id]`); it stores at most 48 of it. */
 const TITLE_MAX = 200;
 
+/** Whether the layer is the desk's menu (Tailwind's `md`, as `RowMenuLayer` decides), read at the press. */
+function onDesk(): boolean {
+  return window.matchMedia("(min-width: 768px)").matches;
+}
+
 /** The delete step's quiet line: what goes with the chat, and that it is for good. */
 function deleteLine(inside: string | null | undefined): string {
   return inside ? `This also deletes what's in it (${inside}). It can't be undone.` : "It can't be undone.";
@@ -109,6 +116,8 @@ export function RowMenu({
   // Open as of the last tap, not the last render: a closing layer stays on screen (and pressable)
   // through its 300 ms exit, and two taps can land before a render. Nothing acts once it is closing.
   const live = useRef(false);
+  // When the question appeared (`performance.now()`): on a desk the confirming Delete waits from there.
+  const askedAt = useRef(0);
 
   // A layer opens on the menu; a closing one keeps its step while it leaves.
   const onOpenChange = (next: boolean) => {
@@ -142,6 +151,7 @@ export function RowMenu({
   const askDelete = () => {
     if (!live.current) return;
     flushSync(() => setStep("delete"));
+    askedAt.current = performance.now();
     cancelRef.current?.focus();
   };
   /** Closes the layer with the focus on More, then `act`. A row's action that changes or removes the
@@ -154,8 +164,12 @@ export function RowMenu({
     triggerRef.current?.focus();
     act?.();
   };
-  // The row (and More with it) leaves at once; the list hands the focus on from More.
-  const confirmDelete = () => closeThen(onDelete);
+  // The row (and More with it) leaves at once; the list hands the focus on from More. On a desk a press inside
+  // the window is dropped (the second press of a double click on Delete lands here).
+  const confirmDelete = () => {
+    if (onDesk() && performance.now() - askedAt.current < CONFIRM_WAIT_MS) return;
+    closeThen(onDelete);
+  };
   // The container opens its sheet: it takes the focus from More, and gives it back there.
   const addPosted = () => closeThen(() => onAddPosted?.(triggerRef.current));
   const askRemovePosted = () => {
@@ -189,8 +203,7 @@ export function RowMenu({
             enterKeyHint="done"
             autoComplete="off"
             spellCheck={false}
-            // 16 on the phone: iOS zooms the page into a field set smaller. 15 on a desk.
-            className="h-11 w-full min-w-0 rounded-lg bg-surface-sunken px-4 text-title text-foreground placeholder:text-foreground-muted md:h-10 md:text-ui"
+            className={MENU_FIELD}
           />
         </MenuRow>
         <MenuRow>
@@ -205,7 +218,7 @@ export function RowMenu({
           </button>
         </MenuRow>
         <MenuRow>
-          <button type="button" onClick={close} className={cn(MENU_ITEM, "justify-center text-foreground-secondary")}>
+          <button type="button" onClick={close} className={MENU_CANCEL}>
             Cancel
           </button>
         </MenuRow>
@@ -215,13 +228,13 @@ export function RowMenu({
     rows = (
       <>
         <MenuRow>
-          {/* The question and, under it, what goes. 52 tall on a desk too (two lines of 16 under
-              a 20 line): the header gives up the 8 above, so the rows below keep their places. */}
-          <div className="flex min-w-0 flex-col justify-center px-2 md:h-[52px]">
-            <p id={questionId} className="text-ui font-[560] leading-5 text-foreground">
+          {/* The question and, under it, what goes. On a desk 14 over 13, the line whole, not selectable
+              (the second click of a double click on Delete lands here). */}
+          <div className="flex min-w-0 flex-col justify-center px-2 md:select-none md:py-1">
+            <p id={questionId} className="text-ui font-[560] leading-5 text-foreground md:text-sm">
               Delete this chat?
             </p>
-            <p id={lineId} className="line-clamp-2 text-label leading-4 text-foreground-secondary">
+            <p id={lineId} className="line-clamp-2 text-label leading-4 text-foreground-secondary md:line-clamp-none md:text-meta">
               {deleteLine(inside)}
             </p>
           </div>
@@ -237,7 +250,7 @@ export function RowMenu({
           </button>
         </MenuRow>
         <MenuRow>
-          <button ref={cancelRef} type="button" onClick={close} className={cn(MENU_ITEM, "justify-center text-foreground-secondary")}>
+          <button ref={cancelRef} type="button" onClick={close} className={MENU_CANCEL}>
             Cancel
           </button>
         </MenuRow>
@@ -277,7 +290,7 @@ export function RowMenu({
           </MenuRow>
         )}
         <MenuRow>
-          <button type="button" onClick={askDelete} className={MENU_ITEM}>
+          <button type="button" onClick={askDelete} className={cn(MENU_ITEM, MENU_ITEM_DESTRUCTIVE)}>
             <Trash size={18} aria-hidden className="shrink-0 text-foreground-secondary" />
             Delete
           </button>
@@ -307,7 +320,6 @@ export function RowMenu({
       firstRef={firstRef}
       triggerRef={triggerRef}
       divided={step === "menu"}
-      shortHeader={step === "delete"}
     >
       {rows}
     </RowMenuLayer>

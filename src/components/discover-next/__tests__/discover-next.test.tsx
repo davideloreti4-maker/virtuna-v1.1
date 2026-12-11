@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
 import { ToastProvider } from "@/components/ui/toast";
 import type { CardVideo, HubData } from "@/lib/discover-next/hub-data";
 import type { WatchlistData } from "@/lib/discover/watchlist-reads";
@@ -441,6 +442,10 @@ describe("DiscoverNext — on a desk: the filter stands on its button, the order
     const items = within(menu).getAllByRole("menuitemradio");
     expect(items.map((item) => item.textContent)).toEqual(["Most viewed", "Biggest jump", "Newest"]);
     expect(items[0]).toHaveAttribute("aria-checked", "true");
+    // Claude desktop's menu (`shell/desktop-menu.ts`): its surface and rows; the current order's check at its end.
+    expect(menu.className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-float", "rounded-2xl", "w-max"]));
+    for (const item of items) expect(item.className).toBe(DESKTOP_MENU_ITEM);
+    expect(items.map((item) => item.querySelector("[data-check]") !== null)).toEqual([true, false, false]);
     await waitFor(() => expect(items[0]).toHaveFocus());
     fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
     expect(items[1]).toHaveFocus();

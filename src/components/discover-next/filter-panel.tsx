@@ -6,11 +6,13 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DESKTOP_MENU } from "@/components/shell/desktop-menu";
 import { PhoneSheetBar } from "@/components/shell/phone-sheet";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { DISCOVER_ORDERS, DISCOVER_PLATFORMS, type DiscoverOrder, type DiscoverPlatform } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS, showVideos } from "@/lib/discover-next/discover-words";
 import type { NicheOption } from "@/lib/discover-next/niches";
+import { cn } from "@/lib/utils";
 
 import { useWide } from "./use-wide";
 
@@ -26,6 +28,9 @@ import { useWide } from "./use-wide";
  *   the hub renders on every key, and a closed panel counts nothing.
  *   Closed any other way, nothing changes, and the next opening starts from what is applied.
  * - Focus: on the first chip when it opens; back to what opened it when it closes.
+ * - The desk's menu is Claude desktop's (`shell/desktop-menu.ts`): its surface and radius, the title 14 and the
+ *   group labels 13; it keeps a padding of 16 and a width of 380, which its chips need. The phone's sheet is as
+ *   it was.
  */
 
 export interface FilterChoice {
@@ -50,9 +55,13 @@ export interface FilterPanelProps {
   returnFocus(): HTMLElement | null;
 }
 
+/** The desk menu's title (the phone's is its sheet bar's). */
+const TITLE = "text-sm font-[560] text-foreground";
 
-
-const TITLE = "text-subhead font-[640] tracking-[-0.018em] text-foreground";
+/** A chip's keyboard focus on a desk: a tint, not the app's ring (the first chip takes the focus as the menu opens,
+ *  and Claude desktop's menus show none there); the phone's chip is as it was. */
+const chipFocus = (selected: boolean) =>
+  cn("md:focus-visible:outline-none!", selected ? "md:focus-visible:bg-action/85" : "md:focus-visible:bg-active");
 
 /** One group of chips, named by its label (a phone's: the Claude app's section label, 15 in the light grey,
  *  25 under what is above and 9 over its chips). */
@@ -93,21 +102,21 @@ function Body({
   return (
     <>
       <Group label={S.filter.niche}>
-        <Chip ref={firstRef} surface="card" selected={choice.niche === null} onClick={() => onChoice({ ...choice, niche: null })}>
+        <Chip ref={firstRef} surface="card" selected={choice.niche === null} className={chipFocus(choice.niche === null)} onClick={() => onChoice({ ...choice, niche: null })}>
           {S.filter.all}
         </Chip>
         {niches.map((n) => (
-          <Chip key={n.key} surface="card" selected={choice.niche === n.key} onClick={() => onChoice({ ...choice, niche: n.key })}>
+          <Chip key={n.key} surface="card" selected={choice.niche === n.key} className={chipFocus(choice.niche === n.key)} onClick={() => onChoice({ ...choice, niche: n.key })}>
             {n.label}
           </Chip>
         ))}
       </Group>
       <Group label={S.filter.platform}>
-        <Chip surface="card" selected={choice.platform === null} onClick={() => onChoice({ ...choice, platform: null })}>
+        <Chip surface="card" selected={choice.platform === null} className={chipFocus(choice.platform === null)} onClick={() => onChoice({ ...choice, platform: null })}>
           {S.filter.all}
         </Chip>
         {DISCOVER_PLATFORMS.map((p) => (
-          <Chip key={p} surface="card" selected={choice.platform === p} onClick={() => onChoice({ ...choice, platform: p })}>
+          <Chip key={p} surface="card" selected={choice.platform === p} className={chipFocus(choice.platform === p)} onClick={() => onChoice({ ...choice, platform: p })}>
             {S.platforms[p]}
           </Chip>
         ))}
@@ -115,7 +124,7 @@ function Body({
       {withOrder && (
         <Group label={S.filter.order}>
           {DISCOVER_ORDERS.map((o) => (
-            <Chip key={o} surface="card" selected={choice.order === o} onClick={() => onChoice({ ...choice, order: o })}>
+            <Chip key={o} surface="card" selected={choice.order === o} className={chipFocus(choice.order === o)} onClick={() => onChoice({ ...choice, order: o })}>
               {S.orders[o]}
             </Chip>
           ))}
@@ -175,8 +184,8 @@ export function FilterPanel({ open, onOpenChange, anchor, niches, applied, count
     return (
       <Popover open={open} onOpenChange={onOpenChange} modal>
         <PopoverTrigger asChild>{anchor}</PopoverTrigger>
-        {/* The shared primitive's panel names `bg-popover` and `shadow-md`: given the new look's surface
-            and shadow here (`!`: cn() keeps `shadow-md` beside an arbitrary shadow). */}
+        {/* Claude desktop's menu surface (`DESKTOP_MENU`) over the shared primitive's panel, with the room its
+            chips need (`p-4` after it: tailwind-merge drops the menu's own padding). */}
         <PopoverContent
           side="bottom"
           align="end"
@@ -184,7 +193,11 @@ export function FilterPanel({ open, onOpenChange, anchor, niches, applied, count
           collisionPadding={12}
           aria-labelledby={titleId}
           {...focus}
-          className="z-[var(--z-modal)] max-h-[min(640px,var(--radix-popover-content-available-height))] w-[380px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-3xl border-0 bg-float p-5 text-foreground shadow-[var(--shadow-float)]!"
+          className={cn(
+            "z-[var(--z-modal)] max-h-[min(640px,var(--radix-popover-content-available-height))] w-[380px] max-w-[calc(100vw-24px)] overflow-y-auto",
+            DESKTOP_MENU,
+            "p-4",
+          )}
         >
           <h2 id={titleId} className={TITLE}>
             {DISCOVER_STRINGS.filter.title}

@@ -15,6 +15,9 @@ import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
+import { MENU_ITEM } from "@/components/library-next/row-menu-layer";
+import { MD_DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
+
 import { AccountMenu, type AccountMenuProps } from "../account-menu";
 import { DISCONNECT_LINE } from "../you-words";
 
@@ -153,6 +156,20 @@ describe("AccountMenu on a desk", () => {
     expect(rows()).toEqual(["Make primary", "Disconnect"]);
     expect(item("Make primary")).toHaveFocus();
   });
+
+  // Claude desktop's menu (`shell/desktop-menu.ts`): its surface; rows of 28 in 14 regular; Disconnect in the red.
+  it("is the desktop menu: its surface, its rows; Disconnect in the red", () => {
+    renderMenu();
+    open();
+    expect(layer().className.split(/\s+/)).toEqual(expect.arrayContaining(["bg-float", "rounded-2xl", "px-1.5", "py-1"]));
+    const classes = (name: string) => item(name).className.split(/\s+/);
+    expect(item("Make primary").className).toBe(MENU_ITEM);
+    expect(classes("Make primary")).toEqual(expect.arrayContaining(MD_DESKTOP_MENU_ITEM.split(" ")));
+    // The red takes the ink's place (tailwind-merge drops `md:text-foreground`); the rest of the row is the menu's.
+    expect(classes("Disconnect")).toEqual(expect.arrayContaining(["md:h-7", "md:text-sm", "md:font-normal!", "md:rounded-lg", "md:text-error", "md:[&>svg]:text-error"]));
+    expect(classes("Disconnect")).not.toContain("md:text-foreground");
+    expect(classes("Make primary")).not.toContain("md:text-error");
+  });
 });
 
 describe.each(["phone", "desk"] as const)("AccountMenu — the menu (%s)", (view) => {
@@ -202,10 +219,10 @@ describe.each(["phone", "desk"] as const)("AccountMenu — the menu (%s)", (view
     expect(p.onDisconnect).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["Escape", () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })],
-    ["Close", () => fireEvent.click(item("Close"))],
-  ])("closing with %s sends nothing and hands the focus back to More", async (_how, close) => {
+  // The phone's sheet bar has its cross; Claude desktop's menus have none (Escape or a press outside closes them).
+  const closers: Array<[string, () => void]> = [["Escape", () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })]];
+  if (view === "phone") closers.push(["Close", () => fireEvent.click(item("Close"))]);
+  it.each(closers)("closing with %s sends nothing and hands the focus back to More", async (_how, close) => {
     const { p } = renderMenu();
     open();
     close();
