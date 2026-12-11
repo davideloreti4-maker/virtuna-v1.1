@@ -170,6 +170,8 @@ describe('SideNav — places', () => {
     expect([...column.children].filter((el) => el.matches('a, button')).map(nameOf)).toEqual([
       'New chat', 'Search', 'Home', 'Discover', 'Audience', 'Library', 'Profile', 'Earn',
     ]);
+    // The mark in the top strip, first: the way to the landing.
+    expect(within(column.firstElementChild as HTMLElement).getByRole('link', { name: 'Attila home' })).toHaveAttribute('href', '/');
   });
 
   // Plan 2026-11-24-earn (ruling 10): its own row under Profile, "Earn" with nothing at the right.
@@ -440,6 +442,21 @@ describe('SideNav — recent threads', () => {
     expect(open).toHaveClass('group-has-[[data-state=open]]/row:pr-8', 'pointer-coarse:pr-8');
     expect(other).toHaveClass('group-has-[[data-state=open]]/row:pr-8');
     expect(other).not.toHaveClass('pointer-coarse:pr-8');
+  });
+
+  // The row draws its own "…" (`renderTrigger`); the menu finds it through the ref it hands over. Without that ref the
+  // focus would fall to <body> on close.
+  it('Escape in a chat\'s menu closes it with the focus back on its "…"', async () => {
+    deskWidth();
+    renderNav();
+    const more = screen.getByRole('button', { name: 'More: Why did Tuesday flop' });
+    more.focus();
+    fireEvent.click(more);
+    const dialog = await screen.findByRole('dialog', { name: 'Why did Tuesday flop' });
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+    await settle();
+    expect(screen.queryByRole('dialog', { name: 'Why did Tuesday flop' })).toBeNull();
+    expect(document.activeElement).toBe(more);
   });
 });
 

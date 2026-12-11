@@ -69,8 +69,8 @@ const menu = () => screen.queryByRole('button', { name: 'Open menu', hidden: tru
  *  (the sidebar's Recent rows sit outside it). */
 const pushedHeader = () => (back() ?? menu())!.closest('header')!;
 
-// The window width the sidebar's narrow-window rail reads. happy-dom's default (1024) is below
-// 1100, where the sidebar starts as the rail; the tests run on a desktop window unless they say.
+// The window width the sidebar's narrow-window default reads. happy-dom's default (1024) is below
+// 1100, where the sidebar starts hidden; the tests run on a desktop window unless they say.
 const realWidth = window.innerWidth;
 const setWidth = (value: number) =>
   Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
@@ -790,8 +790,10 @@ describe("NextShell — the phone's drawer", () => {
     expect(Array.from(lit, (element) => element.textContent)).toEqual([HEADSET.title]);
   });
 
-  it("the drawer's Recent lists the sidebar's Recent, in its order", async () => {
-    // A choice made and the sidebar expanded: on this narrow window it is not the rail, so it draws
+  // Only with nothing pinned: the sidebar gives pinned chats their own section, while the drawer still lists them
+  // among its Recent.
+  it("with nothing pinned, the drawer's Recent lists the sidebar's Recent, in its order", async () => {
+    // A choice made and the sidebar expanded: on this narrow window it is not hidden, so it draws
     // its Recent.
     localStorage.setItem(SIDE_NAV_CHOICE_KEY, '1');
     useSidebarStore.setState({ isCollapsed: false });

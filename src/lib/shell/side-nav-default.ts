@@ -13,13 +13,13 @@ export const SIDE_NAV_CHOICE_KEY = "maven-sidenav-chosen";
 
 const AUTO_COLLAPSE_BELOW = 1100;
 
-/** Below 1100px the sidebar starts as the rail, unless the creator already chose. */
+/** Below 1100px the sidebar starts hidden, unless the creator already chose. */
 export function shouldStartCollapsed(viewportWidth: number, hasStoredChoice: boolean): boolean {
   return !hasStoredChoice && viewportWidth < AUTO_COLLAPSE_BELOW;
 }
 
 /**
- * Whether the sidebar starts as the rail on this window, read from the window and storage now.
+ * Whether the sidebar starts hidden on this window, read from the window and storage now.
  * False on the server. Blocked storage counts as chosen: the sidebar is left as it is.
  */
 export function initialAutoRail(): boolean {
