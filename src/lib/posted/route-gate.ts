@@ -3,14 +3,15 @@
  * they answer and log a failure.
  *
  * SERVER ONLY. The gate, in order: the flag (off: 404 before anything is read, not even the session), the
- * session (401 signed out), the funnel wall (404 for a /go visitor: nothing of a simulation reaches one,
- * `verdict-seal.ts`), and on a write `csrfGuard` (415 / 403). The session client is used for auth only:
- * every table call goes through the service client with the caller's id from the session (ruling 12).
+ * session (401 signed out), the funnel wall (404 for a /go visitor who bought nothing: nothing of a simulation
+ * reaches one, `product-seal.ts`), and on a write `csrfGuard` (415 / 403). The session client is used for auth
+ * and the wall's plan read only (an anonymous session's own `user_subscriptions` row, RLS select-own): every
+ * posted table call goes through the service client with the caller's id from the session (ruling 12).
  */
 
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { csrfGuard } from "@/lib/http/csrf-guard";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import { IngestError } from "@/lib/scraping/types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,7 +27,7 @@ export async function postedGate(request: Request, write: boolean): Promise<{ us
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { answer: Response.json({ error: "Unauthorized" }, { status: 401 }) };
-  if (isSealedVisitor(user)) return { answer: notFound() };
+  if (await isProductSealed(supabase, user)) return { answer: notFound() };
   if (write) {
     const guard = csrfGuard(request);
     if (guard) return { answer: guard };

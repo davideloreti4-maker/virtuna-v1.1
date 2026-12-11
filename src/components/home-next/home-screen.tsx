@@ -107,6 +107,14 @@ export interface HomeScreenProps {
   mode?: "home" | "chat";
   /** The creator's connected account (owner 2026-11-26: their picture and name on Home). Null: none known. */
   face?: HomeFace | null;
+  /**
+   * Funnel v3's first run (spec 2026-12-10 part 2): the face with its build ring and the status line in the greeting's
+   * row, and the first Test card in the carousel's place (the phone has no room for both; the carousel returns with
+   * the usual Home). Null or absent: the usual Home.
+   */
+  firstRun?: { face: React.ReactNode; status: React.ReactNode; card: React.ReactNode } | null;
+  /** A quiet line over the field (the "Confirm your email" line). */
+  aboveField?: React.ReactNode;
 }
 
 /** The creator as Home shows them: their picture (or initials), and the account's platform and handle. */
@@ -140,6 +148,27 @@ const HOME_DOCK_PHONE = "max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md
 /** The room the phone's Home keeps under its page for the field at rest (the closed field's one 52 row, the dock's
  *  8 under it and 12 of air above it), so the carousel's last row is never under the field. */
 const HOME_DOCK_ROOM = "max-md:pb-[72px]";
+/** The same room with a quiet line over the field (`aboveField`, its 44 row): the line never lies over the page. */
+const HOME_DOCK_ROOM_LINE = "max-md:pb-[116px]";
+/**
+ * The first run's page on a phone. Its card does not give way as the carousel does, so the page centres only what
+ * fits (`safe`): taller than the room, it starts at the top, under the band <main> keeps free for the top bar, and
+ * what does not fit is cut at its foot, above the field (the skills card, which clips its own content), never under
+ * the menu. It is the room the result card's tiles ask about (`first-test-card.tsx`, `first-run-page`).
+ */
+const FIRST_RUN_PAGE = "max-md:justify-center-safe max-md:[container-type:size] max-md:[container-name:first-run-page]";
+/**
+ * The skills card under a first-run task card (the niche, `data-first-run-task="niche"`; the account step inline,
+ * `"account"`), on a phone too short for both whole: not drawn, rather than cut at its foot under the task (a task card
+ * on top and a cut menu under it is worse than the task alone; 375×667, 2026-12-11). Queries on the first-run page's
+ * room; the card's wrapper is the `peer` (`peer-has`). The rooms both need, whole: the head (68; 101 with a thin
+ * build's status line on three), the card's 24 above it, the skills card (256) and the task: the niche card 239 (587 to
+ * 620), the account step about 310 (658 to 691). The other first-run cards fit with it at 375×667 (538 of room).
+ */
+const SKILLS_UNDER_TASK_TIGHT = [
+  "[@container_first-run-page_(max-height:639.98px)]:peer-has-[[data-first-run-task=niche]]:hidden",
+  "[@container_first-run-page_(max-height:699.98px)]:peer-has-[[data-first-run-task=account]]:hidden",
+].join(" ");
 /** The carousel's card width on the phone's Home: what the room left under the card allows (the card is 2 by 3;
  *  92 = the section's head, its row's padding and the card's Remix under it), 120 to 152 (its width elsewhere). The
  *  room grows to 320 at most, what a 152 card needs (a cap, not a basis: from 0, so it never squeezes the card above
@@ -232,6 +261,8 @@ export function HomeScreen({
   editOpen = false,
   mode = "home",
   face = null,
+  firstRun = null,
+  aboveField = null,
 }: HomeScreenProps): React.JSX.Element {
   const recentId = useId();
   // Every skill, by stage, as one card; the armed one in its place (phone Home and New chat).
@@ -275,6 +306,23 @@ export function HomeScreen({
       </div>
     );
   }
+  // The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
+  // follows the screen (22 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines
+  // on a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold.
+  // The size is the width a 26-character greeting needs beside the picture (36 + 12), so a
+  // usual name stays on one line; a longer one wraps, balanced. The first run's face (52) takes the same size
+  // (the v6 board's 24 on a 390 phone).
+  const heading = (
+    <h1
+      className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-center md:text-4xl md:leading-10 ${
+        face || firstRun ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)]" : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)]"
+      }`}
+      style={{ letterSpacing: "-0.035em" }}
+      aria-busy={greeting === null || undefined}
+    >
+      {greeting ?? "\u00A0"}
+    </h1>
+  );
   return (
     <div data-testid="home-next" className="@container relative flex w-full flex-1 flex-col max-md:min-h-0">
       {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu at the left, New chat at the right, no
@@ -285,41 +333,52 @@ export function HomeScreen({
             the bottom of the screen when the page is shorter than it. On a phone it starts in the band
             the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
             not in a row of its own above it (owner 2026-12-09). */}
-        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", HOME_DOCK_ROOM)}>
-          {face && <FaceBlock face={face} />}
+        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun && FIRST_RUN_PAGE)}>
+          {/* The first run: its face (the build ring round the picture, a button that opens the build sheet) above
+              the greeting from md up, as the face is. */}
+          {firstRun ? (
+            <div data-part="face" className="mb-4 hidden justify-center md:flex">
+              {firstRun.face}
+            </div>
+          ) : (
+            face && <FaceBlock face={face} />
+          )}
           {/* On a phone 16 under the top bar. No line under the greeting (owner 2026-12-10: "remove the earned
-              line"). */}
+              line"); in the first run, its status line. */}
           <div data-part="head" className="mt-4 flex items-center gap-3 px-1 md:mt-0">
             {/* Phone only: the creator's picture beside the greeting (owner 2026-12-09), a picture now: the menu
-                opens from the top bar's button. */}
-            {face && (
-              <span data-part="face-phone" aria-hidden className="flex shrink-0 md:hidden">
-                <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="sm" className="h-9 w-9" />
+                opens from the top bar's button. In the first run, the face with its build ring. */}
+            {firstRun ? (
+              <span data-part="face-phone" className="flex shrink-0 md:hidden">
+                {firstRun.face}
               </span>
+            ) : (
+              face && (
+                <span data-part="face-phone" aria-hidden className="flex shrink-0 md:hidden">
+                  <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="sm" className="h-9 w-9" />
+                </span>
+              )
             )}
-            {/* The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
-                follows the screen (22 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines
-                on a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold.
-                The size is the width a 26-character greeting needs beside the picture (36 + 12), so a
-                usual name stays on one line; a longer one wraps, balanced. */}
-            <h1
-              className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-center md:text-4xl md:leading-10 ${
-                face ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)]" : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)]"
-              }`}
-              style={{ letterSpacing: "-0.035em" }}
-              aria-busy={greeting === null || undefined}
-            >
-              {greeting ?? "\u00A0"}
-            </h1>
+            {firstRun ? (
+              <div className="min-w-0 flex-1">
+                {heading}
+                {firstRun.status}
+              </div>
+            ) : (
+              heading
+            )}
           </div>
+
+          {/* The first run's first Test card, in the carousel's place, under the greeting (the v6 board). */}
+          {firstRun && <div className="peer mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]">{firstRun.card}</div>}
 
           {/* Every skill, by stage, under the greeting, scrolling with the page; from md up in the
               field's 720. It stays while the "/" list is open: that opens over the field. */}
-          {guide("mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
+          {guide(firstRun ? `mt-4 md:mx-auto md:mt-4 md:max-w-[720px] ${SKILLS_UNDER_TASK_TIGHT}` : "mt-6 md:mx-auto md:mt-8 md:max-w-[720px]")}
 
           {/* The remix carousel (owner 2026-11-26), in the field's column. On a phone it takes the room left above
-              the field, its cards sized to it (`CAROUSEL_FIT`). */}
-          {remixes && (
+              the field, its cards sized to it (`CAROUSEL_FIT`). Not in the first run: its card is in its place. */}
+          {remixes && !firstRun && (
             <div className={cn("mx-auto mt-5 w-full max-w-[720px] md:mt-8", CAROUSEL_FIT)}>
               <div className={CAROUSEL_TIGHT}>{remixes}</div>
             </div>
@@ -352,6 +411,8 @@ export function HomeScreen({
             on the field brings the keyboard up without Safari panning the page (use-keyboard-viewport). */}
         <div data-part="dock" data-keyboard-dock="" className={cn(DOCK, HOME_DOCK_PHONE)}>
           <div className="pointer-events-auto relative mx-auto mt-2 w-full max-w-[720px]">
+            {/* A quiet line over the field when given (the first run's "Confirm your email"). */}
+            {aboveField}
             {field}
             <ScrollEdge side="bottom" foot="8px" className="absolute -inset-x-2 -top-5 -bottom-2 -z-10 md:hidden" />
           </div>

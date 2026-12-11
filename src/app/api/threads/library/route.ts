@@ -13,7 +13,7 @@
 
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
 import { decodeLibraryCursor, readLibraryPage } from "@/lib/library/library-page";
-import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
 import { createClient } from "@/lib/supabase/server";
 
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
@@ -26,7 +26,7 @@ export async function GET(request: Request): Promise<Response> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  if (isSealedVisitor(user)) return notFound();
+  if (await isProductSealed(supabase, user)) return notFound();
 
   const params = new URL(request.url).searchParams;
   const cursor = params.get("cursor") || null;

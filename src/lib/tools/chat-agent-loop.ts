@@ -529,7 +529,7 @@ export interface ChatAgentStreamDeps {
    *
    * That is not hypothetical: a free tier is exactly what makes a skill non-billable, so the
    * planned credits→limits move is the most likely thing to arm it. The guard now keys on the same
-   * fact the route already uses to decide what to bind (`isSealedVisitor`), so the two cannot
+   * fact the route already uses to decide what to bind (`isProductSealed`), so the two cannot
    * drift. `unbound` is still honoured as a belt-and-braces fallback for callers that bind nothing.
    */
   sealedVisitor?: boolean;
@@ -1264,7 +1264,7 @@ export async function runChatAgentStream(
   const withheldOnly = unbound && !sealed && (deps.generatorsWithheld ?? false);
   /**
    * Whether to run the artefact guard. `sealedVisitor` is the FACT (the caller's own
-   * `isSealedVisitor`); `unbound` is kept as a fallback so a caller that binds nothing is still
+   * `isProductSealed`); `unbound` is kept as a fallback so a caller that binds nothing is still
    * covered (unless it bound nothing because everything already ran: `withheldOnly`). Inferring this
    * from `unbound` ALONE was the latent defect — see `sealedVisitor` in ChatAgentStreamDeps for why
    * a free tier would have switched the guard off silently.

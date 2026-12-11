@@ -40,7 +40,8 @@ export interface BuildState {
 /** The ring's wedges; all of them lit once the three steps are done. */
 const WEDGES = 10;
 
-/** The route's synthesis sentence starts so (`calibrate/route.ts`): the account was read fine. */
+/** The synthesis-failure sentence starts so (`runCalibration`, src/lib/audience-next/run-calibration.ts): the account
+ *  was read fine. */
 const READ_FINE = /^We read @[a-z0-9._]+ fine/;
 
 const ended = (s: BuildState) => s.phase === "thin" || s.phase === "failed" || s.phase === "done";

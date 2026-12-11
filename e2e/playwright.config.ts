@@ -32,7 +32,7 @@ export default defineConfig({
     },
     {
       name: 'chromium',
-      testIgnore: /landing-attila\.spec\.ts/,
+      testIgnore: [/landing-attila\.spec\.ts/, /funnel-v3\.spec\.ts/, /funnel-v3-first-run\.spec\.ts/],
       use: {
         viewport: { width: 1440, height: 900 },
         storageState: './e2e/auth/state.json',
@@ -43,6 +43,17 @@ export default defineConfig({
       // The Attila landing at / (new look): signed out, so no stored session and no setup step.
       name: 'landing',
       testMatch: /landing-attila\.spec\.ts/,
+    },
+    {
+      // Funnel v3's /start (goal → account → locked → the checkout sheet): signed out, no stored session.
+      name: 'funnel-v3',
+      testMatch: /funnel-v3\.spec\.ts/,
+    },
+    {
+      // Funnel v3's first run on Home (part 2): signed in as a made-up anonymous buyer through the spec's own stand-in
+      // Supabase (e2e/supabase-stub.ts), so no stored session and no setup step. Open it at localhost (CSRF origin).
+      name: 'funnel-v3-first-run',
+      testMatch: /funnel-v3-first-run\.spec\.ts/,
     },
   ],
 });

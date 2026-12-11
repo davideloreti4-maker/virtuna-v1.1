@@ -272,7 +272,8 @@ describe("GET /api/analyze/[id]/stream — the funnel wall (verdict seal, §0b�
     behavioral_predictions: { completion_pct: 55 },
   };
 
-  function anonClientOnce() {
+  /** `sub`: the session's `user_subscriptions` row, the wall's plan read (product-seal.ts); null = nothing bought. */
+  function anonClientOnce(sub: Record<string, unknown> | null = null) {
     return {
       auth: {
         getUser: vi.fn(async () => ({
@@ -284,6 +285,7 @@ describe("GET /api/analyze/[id]/stream — the funnel wall (verdict seal, §0b�
         eq: vi.fn().mockReturnThis(),
         is: vi.fn().mockReturnThis(),
         single: singleMock,
+        maybeSingle: vi.fn(async () => ({ data: sub, error: null })),
       })),
     };
   }
@@ -308,6 +310,25 @@ describe("GET /api/analyze/[id]/stream — the funnel wall (verdict seal, §0b�
     expect(body).not.toContain("weighted_curve");
     // The craft half survives.
     expect(complete.overall_score).toBe(74);
+  });
+
+  it("an anonymous BUYER (trial running) keeps the reception read — the wall is anonymous AND no plan (spec 2026-12-10)", async () => {
+    const server = await import("@/lib/supabase/server");
+    const trial = {
+      user_id: "anon-1",
+      virtuna_tier: "free",
+      trial_started_at: new Date(Date.now() - 60_000).toISOString(),
+      trial_ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+    };
+    (server.createClient as ReturnType<typeof vi.fn>).mockResolvedValueOnce(anonClientOnce(trial));
+    singleMock.mockResolvedValueOnce({ data: receptionRow, error: null });
+
+    const { GET } = await import("@/app/api/analyze/[id]/stream/route");
+    const res = await GET(buildReq("abc"), { params: Promise.resolve({ id: "abc" }) });
+    const body = await readAll(res);
+
+    expect(body).toContain("weighted_curve");
+    expect(body).not.toContain("verdict_sealed");
   });
 
   it("a REAL session's replay keeps the reception read", async () => {

@@ -28,8 +28,8 @@ import { usageVerdict } from "./meter";
 import { noteUsageUser } from "./usage-context";
 
 /**
- * What a gate can be asked about: a skill, or a plain chat turn. Callers never send an anonymous visitor's chat
- * turn through the gate: it is never gated (`chatGate` returns before any read).
+ * What a gate can be asked about: a skill, or a plain chat turn. Callers never send a sealed visitor's chat turn
+ * through the gate: it is never gated (`chatGate` returns before any read).
  */
 export type GatedAction = BillableAction | "chat";
 

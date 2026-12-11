@@ -1,10 +1,15 @@
 import { Metadata } from "next";
 import { redirect } from "next/navigation";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { SettingsPage } from "@/components/app/settings";
+import { ConfirmEmailSettings } from "@/components/home-next/first-run/confirm-email";
 import { SettingsNext } from "@/components/settings-next/settings-next";
 import { NEW_LOOK_ENABLED } from "@/lib/flags/new-look";
+import { confirmPendingFor } from "@/lib/funnel-v3/confirm-pending";
+import { createLogger } from "@/lib/logger";
 import { isSealedVisitor } from "@/lib/onboarding/verdict-seal";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { ensureReferralCode, referralLink } from "@/lib/referral/ensure-code";
 import { getUserTier } from "@/lib/whop/subscription";
 import { hasAccessToTier } from "@/lib/whop/config";
@@ -12,6 +17,8 @@ import {
   listConnectedAccounts,
   type ConnectedAccount,
 } from "@/lib/connected-accounts/connected-accounts-repo";
+
+const log = createLogger({ module: "settings.page" });
 
 export const metadata: Metadata = {
   title: "Settings | Attila",
@@ -45,7 +52,16 @@ export default async function Settings({ searchParams }: PageProps) {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user || isSealedVisitor(user)) return null;
+    if (!user) return null;
+    if (isSealedVisitor(user)) {
+      // Funnel v3 (spec part 2, "The same line sits in Settings"): an anonymous buyer sees the confirm line and the
+      // trial's cancel, nothing else (plan, spec deviation 4). A read that fails: nothing, as before, and said.
+      const pending = await confirmPendingFor(createServiceClient() as unknown as SupabaseClient, user, new Date()).catch((e: unknown) => {
+        log.error("confirm line read failed", { error: e instanceof Error ? e.message : String(e) });
+        return null;
+      });
+      return pending ? <ConfirmEmailSettings email={pending.email} userId={user.id} /> : null;
+    }
     return <SettingsNext />;
   }
 

@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { FUNNEL_EVENTS, type FunnelEvent } from "@/lib/analytics/funnel-events";
+import { FUNNEL_EVENTS, SERVER_ONLY_EVENTS, type FunnelEvent } from "@/lib/analytics/funnel-events";
 import type { Json } from "@/types/database.types";
 
 /**
@@ -15,6 +15,8 @@ import type { Json } from "@/types/database.types";
  * So the route accepts anonymous writes, and defends itself by SHAPE instead:
  *   · the event name must be in FUNNEL_EVENTS — an unknown string is dropped,
  *     which also means a stale client can never invent a metric;
+ *   · a name in SERVER_ONLY_EVENTS (`trial_started`) is dropped the same way:
+ *     only the server records it, and a beaconed one would forge the paid count;
  *   · session_id must parse as a UUID;
  *   · the payload is capped and stored as-is; it is diagnostics, never a
  *     source of truth for anything billable.
@@ -33,7 +35,9 @@ import type { Json } from "@/types/database.types";
 /** Beacon bodies are tiny by design; anything larger is a bug or an abuse. */
 const MAX_BODY_BYTES = 4_096;
 
-const EVENT_SET = new Set<string>(FUNNEL_EVENTS);
+/** What a browser may send: every declared event except the ones only the server records. */
+const SERVER_ONLY = new Set<string>(SERVER_ONLY_EVENTS);
+const EVENT_SET = new Set<string>(FUNNEL_EVENTS.filter((e) => !SERVER_ONLY.has(e)));
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

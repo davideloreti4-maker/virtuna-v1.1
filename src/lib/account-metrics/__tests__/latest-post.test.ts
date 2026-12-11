@@ -56,6 +56,7 @@ describe("getLatestPost — Instagram", () => {
       url: "https://www.instagram.com/reel/Dgh9RgKBJN2/",
       coverUrl: COVER("Dgh9RgKBJN2"),
       postedAt: "2026-12-04T14:50:41.000Z",
+      views: 0,
     });
   });
 
@@ -104,6 +105,7 @@ describe("getLatestPost — TikTok", () => {
       url: "https://www.tiktok.com/@nia.tests/video/7391234567890123456",
       coverUrl: null,
       postedAt: "2026-12-06T20:00:00.000Z",
+      views: 0,
     });
   });
 });

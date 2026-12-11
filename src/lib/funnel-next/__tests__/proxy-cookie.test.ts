@@ -43,3 +43,20 @@ describe("applyFunnelCookie", () => {
     expect(res.cookies.get("funnel_v2")?.value).toBe("1");
   });
 });
+
+describe("applyFunnelCookie, v3", () => {
+  it("preview: /?funnel=v3 sets funnel_v3, not funnel_v2", () => {
+    vi.stubEnv("FUNNEL_V2", "preview");
+    vi.stubEnv("FUNNEL_V3", "preview");
+    const res = applyFunnelCookie(at("/?funnel=v3"), NextResponse.next());
+    expect(res.cookies.get("funnel_v3")?.value).toBe("1");
+    expect(res.cookies.get("funnel_v2")).toBeUndefined();
+  });
+  it("off: an old v3 cookie is cleared; v2 untouched", () => {
+    vi.stubEnv("FUNNEL_V2", "on");
+    vi.stubEnv("FUNNEL_V3", "off");
+    const res = applyFunnelCookie(at("/", "funnel_v2=1; funnel_v3=1"), NextResponse.next());
+    expect(res.cookies.get("funnel_v3")?.value).toBe("");
+    expect(res.cookies.get("funnel_v2")).toBeUndefined();
+  });
+});

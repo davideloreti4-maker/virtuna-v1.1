@@ -3,7 +3,8 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { computeOptimalPostWindow } from "@/lib/engine/optimal-post";
 import { withFreshFrames, type FilmstripSegment } from "@/lib/engine/filmstrip/fresh-frames";
 import { signAnalysisFrames } from "@/lib/engine/filmstrip/storage";
-import { isSealedVisitor, sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
+import { isProductSealed } from "@/lib/onboarding/product-seal";
+import { sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
 
 /** How long a re-signed scene frame's address opens (seconds). */
 const FRAME_TTL_S = 60 * 60 * 24;
@@ -235,7 +236,7 @@ export async function GET(
     // THE WALL (ONBOARDING-FUNNEL-DESIGN.md §0b②) — sealed AFTER enrichment, so the
     // synthesized heatmap shim above cannot hand an anonymous session the curve the
     // persisted row happened not to carry.
-    return Response.json(isSealedVisitor(user) ? sealAnalysisPayload(enriched) : enriched);
+    return Response.json((await isProductSealed(supabase, user)) ? sealAnalysisPayload(enriched) : enriched);
   } catch (error) {
     console.error("[analysis/id] GET error:", error);
     return Response.json({ error: "Internal server error" }, { status: 500 });

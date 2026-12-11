@@ -4,15 +4,18 @@
  * Studio only, its code is made on first view (now through the moved `ensureReferralCode`), and the
  * numbers are the table counts. Flag on: `?tab=referrals` leads to /earn, and the page reads nothing of
  * the referrals. Flag on (spec 2026-11-26-settings, section 4): every other tab's address opens the one
- * new page, `SettingsNext`, for a signed-in account; nothing for a visitor signed out or from /go. Real: the
- * page, `getUserTier`, `hasAccessToTier`, the code loop, the link. Stood in for:
- * the build-time flag and the database behind the session client and the service client
- * (`fake-referral-db.ts`; the service client only writes a new code, ruling 36). Every id and code is made up.
+ * new page, `SettingsNext`, for a signed-in account; nothing for a visitor signed out or from /go, but an anonymous
+ * buyer who gave an email in the funnel (funnel v3 part 2, spec deviation 4): the confirm line and the trial's cancel,
+ * nothing else. Real: the page, `getUserTier`, `hasAccessToTier`, the code loop, the link, `confirmPendingFor`.
+ * Stood in for: the build-time flag and the database behind the session client and the service client
+ * (`fake-referral-db.ts`; the service client only writes a new code, ruling 36; the funnel's lead is read on the
+ * service client, `fake-db.ts`). Every id and code is made up.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement } from "react";
 
 import { fakeReferralDb, type FakeReferralDb } from "@/lib/earn/__tests__/fake-referral-db";
+import { fakeDb, type FakeDb } from "@/test/fake-db";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -20,20 +23,28 @@ const ME = "acct-nia";
 let db: FakeReferralDb;
 const savedUrl = process.env.NEXT_PUBLIC_APP_URL;
 
-async function load(flag: boolean) {
+/** `leads`: the funnel's tables behind the service client (the anonymous buyer's read); unset, the referral stand-in. */
+async function load(flag: boolean, leads?: FakeDb) {
   vi.resetModules();
   vi.doMock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: flag }));
   vi.doMock("@/lib/supabase/server", () => ({ createClient: async () => db.sessionClient() }));
-  vi.doMock("@/lib/supabase/service", () => ({ createServiceClient: () => db.serviceClient() }));
+  vi.doMock("@/lib/supabase/service", () => ({ createServiceClient: () => (leads ? leads.client : db.serviceClient()) }));
   const page = await import("../page");
   const { SettingsPage } = await import("@/components/app/settings");
   const { SettingsNext } = await import("@/components/settings-next/settings-next");
-  return { Page: page.default, SettingsPage, SettingsNext };
+  const { ConfirmEmailSettings } = await import("@/components/home-next/first-run/confirm-email");
+  return { Page: page.default, SettingsPage, SettingsNext, ConfirmEmailSettings };
 }
-const open = async (flag: boolean, tab?: string) => {
-  const { Page, SettingsPage, SettingsNext } = await load(flag);
-  return { element: (await Page({ searchParams: Promise.resolve(tab === undefined ? {} : { tab }) })) as ReactElement<Record<string, unknown>>, SettingsPage, SettingsNext };
+const open = async (flag: boolean, tab?: string, leads?: FakeDb) => {
+  const { Page, SettingsPage, SettingsNext, ConfirmEmailSettings } = await load(flag, leads);
+  return {
+    element: (await Page({ searchParams: Promise.resolve(tab === undefined ? {} : { tab }) })) as ReactElement<Record<string, unknown>>,
+    SettingsPage,
+    SettingsNext,
+    ConfirmEmailSettings,
+  };
 };
+const PAID = "2026-12-10T11:00:00Z";
 async function thrown(run: () => unknown): Promise<string> {
   try {
     await run();
@@ -144,9 +155,63 @@ describe("/settings, flag on (ruling 3)", () => {
     expect(element).toBeNull();
   });
 
-  it("a /go visitor (an anonymous session): nothing", async () => {
+  it("a /go visitor (an anonymous session) with no lead: nothing", async () => {
     db.state.user = { id: ME, is_anonymous: true };
-    const { element } = await open(true);
+    const leads = fakeDb({ funnel_leads: [] });
+    const { element } = await open(true, undefined, leads);
     expect(element).toBeNull();
+    expect(db.state.calls).toEqual([]);
+  });
+});
+
+describe("/settings, flag on: an anonymous buyer (funnel v3 part 2, spec deviation 4)", () => {
+  it.each([undefined, "billing", "profile"])("tab %s: the confirm line and the trial's cancel, nothing else read", async (tab) => {
+    db.state.user = { id: ME, is_anonymous: true };
+    const leads = fakeDb({ funnel_leads: [{ user_id: ME, email: "buyer@example.com", paid_at: PAID }] });
+    const { element, ConfirmEmailSettings } = await open(true, tab, leads);
+    expect(isValidElement(element) && element.type).toBe(ConfirmEmailSettings);
+    expect(element.props).toEqual({ email: "buyer@example.com", userId: ME });
+    // Only the lead (and the plan, when the lead is not stamped paid) is read; the rest of Settings stays closed.
+    expect(db.state.calls).toEqual([]);
+    expect(leads.calls.map((c) => c.table)).toEqual(["funnel_leads"]);
+  });
+
+  it("paid on Whop before the lead was stamped: the plan's trial counts", async () => {
+    db.state.user = { id: ME, is_anonymous: true };
+    const leads = fakeDb({
+      funnel_leads: [{ user_id: ME, email: "buyer@example.com", paid_at: null }],
+      user_subscriptions: [{ user_id: ME, virtuna_tier: "free", trial_started_at: "2026-12-10T10:00:00Z", trial_ends_at: "2099-01-01T00:00:00Z" }],
+    });
+    const { element, ConfirmEmailSettings } = await open(true, "billing", leads);
+    expect(isValidElement(element) && element.type).toBe(ConfirmEmailSettings);
+  });
+
+  it("an anonymous visitor who did not pay, or gave no email: nothing", async () => {
+    db.state.user = { id: ME, is_anonymous: true };
+    expect((await open(true, undefined, fakeDb({ funnel_leads: [{ user_id: ME, email: "buyer@example.com", paid_at: null }] }))).element).toBeNull();
+    expect((await open(true, undefined, fakeDb({ funnel_leads: [{ user_id: ME, email: null, paid_at: PAID }] }))).element).toBeNull();
+  });
+
+  it("another user's lead is not this visitor's", async () => {
+    db.state.user = { id: ME, is_anonymous: true };
+    const leads = fakeDb({ funnel_leads: [{ user_id: "acct-other", email: "other@example.com", paid_at: PAID }] });
+    expect((await open(true, undefined, leads)).element).toBeNull();
+  });
+
+  it("a read that fails: nothing, as before, and said in the log", async () => {
+    db.state.user = { id: ME, is_anonymous: true };
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const leads = fakeDb({}, { failOn: { funnel_leads: { message: "connection reset by peer" } } });
+    expect((await open(true, undefined, leads)).element).toBeNull();
+    expect(said.mock.calls.map((c) => String(c[0])).some((line) => line.includes("confirm line read failed"))).toBe(true);
+    said.mockRestore();
+  });
+
+  it("a member's Settings is as before: the lead is never read", async () => {
+    plan("pro");
+    const leads = fakeDb({ funnel_leads: [{ user_id: ME, email: "buyer@example.com", paid_at: PAID }] });
+    const { element, SettingsNext } = await open(true, "billing", leads);
+    expect(isValidElement(element) && element.type).toBe(SettingsNext);
+    expect(leads.calls).toEqual([]);
   });
 });

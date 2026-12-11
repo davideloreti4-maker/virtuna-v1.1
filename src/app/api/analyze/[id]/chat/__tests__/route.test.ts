@@ -238,6 +238,25 @@ describe("POST /api/analyze/[id]/chat", () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it("an anonymous $1 buyer (a running trial, no email yet) is a customer: answered, not walled", async () => {
+    // The product's wall is "anonymous AND no plan" (spec 2026-12-10 part 2, product-seal.ts): a buyer stays
+    // anonymous until they confirm an email, and the first run never waits for that.
+    const now = Date.now();
+    supabaseMockImpl = createSupabaseMock({
+      subscription: {
+        virtuna_tier: "starter",
+        trial_started_at: new Date(now - 60_000).toISOString(),
+        trial_ends_at: new Date(now + 3 * 86_400_000).toISOString(),
+      },
+    });
+    mockGetUser.mockResolvedValue({ data: { user: { id: "anon-paid", is_anonymous: true } } });
+    mockCreate.mockResolvedValue(fakeStream(["Paid ", "answer"]));
+    const res = await POST(makePostRequest({ message: "Who stopped watching?" }), makeParams());
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("event: done");
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
   it("a saved answer marks the chat turn delivered", async () => {
     mockGetUser.mockResolvedValue({ data: { user: TEST_USER } });
     mockCreate.mockResolvedValue(fakeStream(["Saved ", "answer"]));

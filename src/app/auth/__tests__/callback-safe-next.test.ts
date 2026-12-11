@@ -29,6 +29,10 @@ describe("safeNext — open-redirect guard (CR-01)", () => {
       ["protocol-relative with path", "//evil.com/phish"],
       ["scheme-only javascript", "javascript:alert(1)"],
       ["non-leading-slash relative", "evil.com"],
+      // The raw string passes the leading-slash checks, but its dot segments resolve to a pathname that itself
+      // starts with "//": the check has to hold on what is returned, not only on what came in.
+      ["dot segment before //host", "/.//evil.com"],
+      ["encoded dot-dot before //host", "/%2e%2e//evil.com/login"],
     ];
 
     it.each(malicious)("blocks %s -> /home", (_label, value) => {

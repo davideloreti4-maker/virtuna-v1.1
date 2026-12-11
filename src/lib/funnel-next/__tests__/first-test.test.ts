@@ -26,6 +26,22 @@ describe("runFirstTest", () => {
     await runFirstTest("aud1", { kind: "upload", storagePath: "u1/abc.mp4", platform: "instagram" }, fetcher);
     expect(JSON.parse(String(calls.at(-1)![1]!.body))).toEqual({ input_mode: "video_upload", video_storage_path: "u1/abc.mp4", content_type: "video", thread_id: "th1", platform: "instagram" });
   });
+  it("answers the stored result's id, from a fresh run's answer and from a cache hit's", async () => {
+    const answering = (body: string) =>
+      (async (url: string) => {
+        if (url === "/api/threads/new") return new Response(JSON.stringify({ threadId: "th1" }));
+        if (url === "/api/threads/th1") return new Response("{}");
+        return new Response(body, { headers: { "Content-Type": "application/json" } });
+      }) as unknown as typeof fetch;
+    const link = { kind: "link" as const, url: "https://www.tiktok.com/@me/video/9" };
+    // Fresh: analyze's JSON answer carries the row it inserted.
+    expect(await runFirstTest("aud1", link, answering(JSON.stringify({ overall_score: 70, id: "Xk3_9aBcD0eF" })))).toBe("Xk3_9aBcD0eF");
+    // Cached: the cached payload's own id (sealed for an anonymous session, the id kept).
+    expect(await runFirstTest("aud1", link, answering(JSON.stringify({ overall_score: 70, id: "cached-1", heatmap: null, verdict_sealed: true })))).toBe("cached-1");
+    // No id (the insert failed) or an unreadable body: the run still succeeded, with nothing to name.
+    expect(await runFirstTest("aud1", link, answering(JSON.stringify({ overall_score: 70 })))).toBeNull();
+    expect(await runFirstTest("aud1", link, answering("not json"))).toBeNull();
+  });
   it("throws when the Test fails, so the card can offer Try again", async () => {
     await expect(runFirstTest("aud1", { kind: "link", url: "https://www.tiktok.com/@me/video/9" }, fakeFetch(500).fetcher)).rejects.toThrow();
   });

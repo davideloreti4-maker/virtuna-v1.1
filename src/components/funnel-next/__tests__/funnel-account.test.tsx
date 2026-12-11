@@ -21,6 +21,7 @@ const auth = vi.hoisted(() => ({
   updateUser: vi.fn(),
   verifyOtp: vi.fn(),
   linkIdentity: vi.fn(),
+  signInWithOtp: vi.fn(),
   getUser: vi.fn(async () => ({ data: { user: { id: "6f0c1b9e-1d7a-4a39-9b1e-0a6f5d1c2b3a" } } })),
 }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth, from: () => ({ upsert: async () => ({ error: null }) }) }) }));
@@ -315,6 +316,18 @@ describe("the save done", () => {
     expect(screen.getByRole("heading", { name: W.testing.title(true) })).toBeTruthy();
     expect(screen.getByText("the audience, unlocked").closest("[inert]")).not.toBeNull();
     expect(kept()).toMatchObject({ userId: USER, audienceId: AUD, testStartedAt: expect.any(Number) });
+  });
+  it("an address that has an account: v2's card 7 keeps the plan move off (v2 never writes the buyer email): one sentence, back to the email, nothing signs in", async () => {
+    made();
+    auth.updateUser.mockResolvedValue({ data: { user: null }, error: { code: "email_exists", message: "A user with this email address has already been registered" } });
+    render(<FunnelFlow facts={{ ...BUYER, audience: { id: AUD, createdAt: Date.now() - 200_000 } }} place={onAudience} />);
+    fireEvent.change(await screen.findByLabelText(a.email), { target: { value: "member@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: a.send }));
+    expect(await screen.findByText(a.taken)).toBeTruthy();
+    expect(screen.queryByLabelText(a.code)).toBeNull();
+    expect(auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalledWith("/api/funnel/restore", expect.anything());
   });
   it("a result ready before the save: still the save first (the result opens after it)", async () => {
     made();

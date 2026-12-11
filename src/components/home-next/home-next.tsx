@@ -14,9 +14,14 @@ import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import { useThreadList, type ThreadSummary } from "@/hooks/queries";
 import { libraryKeys, useLibraryRecent } from "@/hooks/queries/use-library";
 import { useProfile } from "@/hooks/queries/use-profile";
+import { greetingNameOf } from "@/lib/funnel-v3/first-run-state";
 import type { LibraryChat, LibraryPage } from "@/lib/library/library-page";
 import { whenLabel } from "@/lib/time-ago";
 
+import { ConfirmEmailLine } from "./first-run/confirm-email";
+import { FirstRunCard } from "./first-run/first-run-card";
+import { FirstRunFace, FirstRunStatus } from "./first-run/first-run-head";
+import { useFirstRun } from "./first-run/first-run-provider";
 import { firstNameOf, greetingFor, initialsOf } from "./greeting";
 import { HomeScreen, type HomeFace, type HomeRecentRow, type HomeSkillId } from "./home-screen";
 import { platformIdOf } from "@/components/brand/platform-logo";
@@ -177,6 +182,12 @@ export function HomeNext({
   const { collapsed } = useSideNavCollapse();
   // Home never renders on the server (the shell's auth guard), so the clock is safe at first render.
   const [now] = useState(() => new Date());
+  // Funnel v3's first run (spec 2026-12-10 part 2), on Home only (never on the empty New chat). Without the provider,
+  // or with v3 off, nothing is read and Home is as before.
+  const firstRun = useFirstRun();
+  const fr = mode === "home" ? firstRun.read : null;
+  const name = (fr && greetingNameOf(fr)) ?? firstNameOf(profile?.name);
+  const face = faceOf(profile);
 
   // The summary's rows when they are in and agree with the sidebar's list; else the list's own.
   const page = summary.data;
@@ -209,7 +220,7 @@ export function HomeNext({
 
   return (
     <HomeScreen
-      greeting={profilePending ? null : greetingFor(now, firstNameOf(profile?.name))}
+      greeting={profilePending && !fr ? null : greetingFor(now, name)}
       remixes={remixes}
       // The phone's top bar, the Claude app's (owner 2026-12-10): the menu at the left; New chat at the right on
       // Home (on New chat itself there is nothing to start).
@@ -234,7 +245,11 @@ export function HomeNext({
       recentOnDesktop={collapsed}
       editOpen={editOpen}
       mode={mode}
-      face={faceOf(profile)}
+      face={face}
+      firstRun={fr ? { face: <FirstRunFace fallback={face} />, status: <FirstRunStatus />, card: <FirstRunCard /> } : null}
+      // The confirm line reads this tab's storage on its first render: it is only ever drawn after the first read,
+      // which the browser asks for once the page runs (never on the server, never while hydrating).
+      aboveField={mode === "home" && firstRun.confirm && firstRun.userId ? <ConfirmEmailLine email={firstRun.confirm.email} userId={firstRun.userId} /> : null}
     />
   );
 }

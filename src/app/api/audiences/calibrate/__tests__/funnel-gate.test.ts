@@ -51,6 +51,7 @@ beforeEach(() => {
   // Pinned, so a shell's own values cannot change what a test means: the funnel is off unless a test turns it on,
   // and the per-user free-build gate lets every build through, as in production before 2026-12-07.
   vi.stubEnv("FUNNEL_V2", "off");
+  vi.stubEnv("FUNNEL_V3", "off");
   vi.stubEnv("BILLING_ENFORCE_QUOTA", "false");
   vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://upstash.example");
   vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "token");
@@ -94,6 +95,25 @@ describe("the funnel's per-IP cap in the build route", () => {
     db.subscription = { virtuna_tier: "starter" };
     expect((await build()).status).toBe(200);
     expect(upstash.calls).toEqual([]);
+  });
+  // v2 answers off while v3 is on (switch.ts), so the cap must also hold for v3: a funnel_v3 cookie the client sets
+  // itself must not be a way around it.
+  it("v3 previewed here (v2 on): a build without payment still spends one of the IP's builds", async () => {
+    vi.stubEnv("FUNNEL_V2", "on");
+    vi.stubEnv("FUNNEL_V3", "preview");
+    const res = await build("funnel_v3=1");
+    expect(res.status).toBe(200);
+    await res.text();
+    expect(upstash.calls).toEqual(["203.0.113.7"]);
+  });
+  it("v3 on for everyone, no cookie: the build spends one, and over the cap it is the pay-first 402", async () => {
+    vi.stubEnv("FUNNEL_V3", "on");
+    upstash.success = false;
+    const res = await build();
+    expect(upstash.calls).toEqual(["203.0.113.7"]);
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual(PAY_FIRST_REFUSAL);
+    expect(calibrate).not.toHaveBeenCalled();
   });
 });
 

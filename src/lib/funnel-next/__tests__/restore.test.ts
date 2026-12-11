@@ -31,7 +31,7 @@ describe("restorePlan", () => {
     expect(await restorePlan(answers([200, { outcome: "surprise" }]), quick)).toBe("error");
     expect(await restorePlan((async () => { throw new TypeError("network"); }) as unknown as typeof fetch, quick)).toBe("error");
   });
-  it("ships off until the webhook writes the buyer email", () => {
+  it("v2's switch stays off: only funnel v3's webhook writes the buyer email (v3's confirm sheet moves through the card's own planMove)", () => {
     expect(PLAN_MOVE_READY).toBe(false);
   });
 });

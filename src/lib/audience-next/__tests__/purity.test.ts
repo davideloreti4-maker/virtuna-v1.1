@@ -1,7 +1,8 @@
 /**
  * The Audience part's pure modules stay pure. PURE FS test (`node`).
  *
- *   1. Every module in `src/lib/audience-next/` but the two server reads import nothing from React, Next,
+ *   1. Every module in `src/lib/audience-next/` but the two server reads and the build's pipeline
+ *      (`run-calibration.ts`, server code the calibrate route and the build runner share) import nothing from React, Next,
  *      Supabase, a repository (`-repo`), the topics builder (`@/lib/content-pillars`) or the server read
  *      itself: the model, the words and what later tasks add here are safe for the client and run on given
  *      data only. Type imports count too: a pure module names its inputs by their shape.
@@ -16,6 +17,8 @@ import { describe, expect, it } from "vitest";
 const LIB = join(__dirname, "..");
 const SCREEN = join(__dirname, "..", "..", "..", "components", "audience-next");
 const SERVER_READS = ["read-audience-page.ts", "read-audience-roster.ts"];
+/** The audience build's pipeline (spec 2026-12-10 part 2): server code, like the two reads. */
+const SERVER_MODULES = [...SERVER_READS, "run-calibration.ts"];
 
 /** The source files of a folder and its subfolders but the tests. */
 function sourcesOf(dir: string): string[] {
@@ -81,9 +84,9 @@ describe("rule 1: the pure modules of src/lib/audience-next", () => {
     expect(names).toEqual(expect.arrayContaining(["audience-model.ts", "audience-words.ts", ...SERVER_READS]));
   });
 
-  it("none but the two server reads import React, Next, Supabase, a repository, the topics builder or the server read", () => {
+  it("none but the two server reads and the build's pipeline import React, Next, Supabase, a repository, the topics builder or the server read", () => {
     for (const file of files) {
-      if (SERVER_READS.some((read) => file.endsWith(`/${read}`))) continue;
+      if (SERVER_MODULES.some((server) => file.endsWith(`/${server}`))) continue;
       expect(impureIn(readFileSync(file, "utf8")), file).toEqual([]);
     }
   });

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { GearSix, Plus, SidebarSimple, SignOut } from "@phosphor-icons/react";
 import { MavenLogo } from "@/components/brand/maven-logo";
+import { useFirstRun } from "@/components/home-next/first-run/first-run-provider";
+import { TenArcs } from "@/components/home-next/first-run/ten-arcs";
 import { Avatar } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -18,6 +20,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePinThread, useRenameThread, useThreadList } from "@/hooks/queries";
 import { libraryKeys } from "@/hooks/queries/use-library";
 import { useProfile } from "@/hooks/queries/use-profile";
+import { isBuilding, litOf } from "@/lib/funnel-v3/first-run-state";
+import { FIRST_RUN_WORDS } from "@/lib/funnel-v3/first-run-words";
 import { initialAutoRail } from "@/lib/shell/side-nav-default";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -110,6 +114,11 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   const router = useRouter();
   const supabase = createClient();
   const { collapsed, toggle } = useSideNavCollapse();
+  // Funnel v3's first run (spec 2026-12-10 part 2, desktop): while the buyer's audience builds, the Audience row
+  // shows the small ring and "Building" and opens the build sheet (the centred dialog from 768).
+  const firstRun = useFirstRun();
+  const fr = firstRun.read;
+  const building = fr !== null && (fr.build ? isBuilding(fr) : !fr.noAccount);
   const setAutoRail = useShellStore((s) => s.setAutoRail);
   const recentLabelId = useId();
   const activeThreadId = useBoardStore((s) => s.activeThreadId);
@@ -231,6 +240,30 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
         if (!place) return null;
         const Glyph = place.icon;
         const active = current === place.id && !(place.id === "home" && inThread);
+        if (place.id === "audience" && building && fr) {
+          const lit = litOf(fr);
+          return (
+            <Hint key={place.id} label={`${place.label} · ${FIRST_RUN_WORDS.sidebar.building}`} show={collapsed}>
+              <button
+                type="button"
+                onClick={firstRun.openSheet}
+                aria-label={collapsed ? `${place.label}, ${FIRST_RUN_WORDS.sidebar.building}` : undefined}
+                data-first-run-nav=""
+                className={rowClass(active, collapsed)}
+              >
+                <span aria-hidden className="flex size-[18px] shrink-0 items-center justify-center">
+                  <TenArcs size={18} stroke={2} gapDeg={10} tone={(i) => ({ color: "var(--color-foreground)", opacity: i < lit ? 1 : 0.18 })} />
+                </span>
+                {!collapsed && (
+                  <>
+                    <span className="truncate">{place.label}</span>
+                    <span className="ml-auto text-label text-foreground-secondary">{FIRST_RUN_WORDS.sidebar.building}</span>
+                  </>
+                )}
+              </button>
+            </Hint>
+          );
+        }
         return (
           <Hint key={place.id} label={place.label} show={collapsed}>
             <Link

@@ -64,13 +64,17 @@ export async function latestPostUrl(platform: FunnelPlatform, fetcher: typeof fe
   return url;
 }
 
-/** Runs the first Test; throws a `FirstTestError` when it ends without a result. */
+/**
+ * Runs the first Test; throws a `FirstTestError` when it ends without a result. Answers the stored result's id
+ * (analyze's JSON answer carries it, fresh or from the cache), or null when the answer names none (its row was not
+ * stored, or the body could not be read): the run succeeded, with nothing to name it by.
+ */
 export async function runFirstTest(
   audienceId: string,
   input: FirstTestInput,
   fetcher: typeof fetch = fetch,
   thread: FirstTestThread = {},
-): Promise<void> {
+): Promise<string | null> {
   /** A request before the Test is sent: any failure, an answer or none, means nothing runs. */
   const before = async (url: string, init: RequestInit): Promise<Response> => {
     try {
@@ -118,7 +122,10 @@ export async function runFirstTest(
   } catch (e) {
     throw new FirstTestError("unknown", null, { cause: e });
   }
-  if (tested.ok) return;
+  if (tested.ok) {
+    const { id } = ((await tested.json().catch(() => null)) ?? {}) as { id?: unknown };
+    return typeof id === "string" && id ? id : null;
+  }
   if (GATEWAY.has(tested.status)) throw new FirstTestError("unknown", tested.status);
   if (tested.status === 422) {
     const { cause } = ((await tested.json().catch(() => null)) ?? {}) as { cause?: unknown };

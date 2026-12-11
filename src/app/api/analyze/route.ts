@@ -8,7 +8,8 @@ import { createScrapingProvider } from "@/lib/scraping";
 import { createLogger } from "@/lib/logger";
 import { getCreditQuotaVerdict } from "@/lib/billing/quota";
 import { quotaRefusalBody } from "@/lib/billing/credit-gate";
-import { isSealedVisitor, sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
+import { isProductSealedByQuota } from "@/lib/onboarding/product-seal";
+import { sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
 import { recordUsage } from "@/lib/billing/record-usage";
 import { parseVideoLink, videoLinkOf } from "@/lib/platform/video-link";
 import { resolveRunPlatform } from "@/lib/engine/platform-frame";
@@ -410,7 +411,10 @@ async function handlePost(request: Request) {
     // $1 buys. Every response shape below — JSON, SSE complete, cache hit — passes through
     // this before it crosses the wire, so the verdict is never transmitted, not merely
     // hidden. The FULL result still persists server-side for the post-payment unlock.
-    const verdictSealed = isSealedVisitor(user);
+    // With the plan (spec 2026-12-10 part 2): sealed for an anonymous visitor who bought nothing, read off the
+    // verdict above, which already read this caller's plan. One read, so a buyer the gate admits as a trialist is
+    // never sealed (and never loses the Test card below); a failed read there answers free, so the wall stays shut.
+    const verdictSealed = isProductSealedByQuota(user, quota);
     const sealForWire = <T extends object>(payload: T): T =>
       verdictSealed ? sealAnalysisPayload(payload) : payload;
     if (quota.enforced && !quota.allowed) {
@@ -1048,7 +1052,9 @@ async function handlePost(request: Request) {
         await withinWait(card);
       }
 
-      return Response.json(sealForWire(finalResult));
+      // The stored row's id, as a cache hit's payload carries it: the caller names its result by it (the first
+      // run's `test_done`). None when the row was not stored.
+      return Response.json(sealForWire(insertError ? finalResult : { ...finalResult, id: jsonInsertId }));
     }
 
     // -------------------------------------------------------

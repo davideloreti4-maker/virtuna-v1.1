@@ -7,6 +7,7 @@ import { mapWhopProductToTier, isTrialPlanId } from "@/lib/whop/config";
 import { TRIAL } from "@/lib/pricing";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createLogger } from "@/lib/logger";
+import { onTrialStarted } from "@/lib/funnel-v3/on-trial-started";
 
 const log = createLogger({ module: "webhook/whop" });
 
@@ -250,11 +251,18 @@ export async function POST(request: Request) {
         // Whose row this is: the one holding the membership (a moved funnel plan), else the metadata user.
         const userId = await ownerOfMembership(supabase, data.id, supabaseUserId);
 
-        const { data: existing } = await supabase
+        const { data: existing, error: readError } = await supabase
           .from("user_subscriptions")
           .select("whop_membership_id, trial_started_at")
           .eq("user_id", userId)
           .maybeSingle();
+
+        // A failed read is not "no row": a renewal read as none would look like a new membership (a fresh trial
+        // window, a reset cancel flag, the funnel hook again). Write nothing; Whop retries a 500.
+        if (readError) {
+          log.error("Failed to read subscription", { event, error: readError.message });
+          return NextResponse.json({ error: readError.message }, { status: 500 });
+        }
 
         const sameMembership = existing?.whop_membership_id === data.id;
         const alreadyStamped = sameMembership && Boolean(existing?.trial_started_at);
@@ -280,6 +288,10 @@ export async function POST(request: Request) {
               current_period_end: periodEndOf(data),
               updated_at: now.toISOString(),
               ...trialFields,
+              // A new membership starts not cancelled. `true` is written only by GET /api/settings/plan-state, and
+              // one left from an earlier membership would silence this one's trial reminder. A renewal of the same
+              // membership leaves the column alone: there, a `true` is the customer's live cancel.
+              ...(sameMembership ? {} : { cancel_at_period_end: false }),
             },
             { onConflict: "user_id" }
           );
@@ -288,6 +300,9 @@ export async function POST(request: Request) {
           log.error("Failed to upsert subscription", { event, error: error.message });
           return NextResponse.json({ error: error.message }, { status: 500 });
         }
+
+        // Funnel v3: the first grant of a trial window (never a renewal, never a full-price plan).
+        if (isTrial && !alreadyStamped) await onTrialStarted(supabase, userId, now);
 
         break;
       }
