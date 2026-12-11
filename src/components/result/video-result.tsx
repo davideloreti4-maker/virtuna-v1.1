@@ -28,9 +28,9 @@ const PANEL_VIEWS: Record<PanelId, (props: { model: VideoModel }) => React.React
 /**
  * Where a score link stops the tabs: on a phone 12 under the pinned compact player (measured
  * 2026-12-07 at 390 wide: its bottom edge stood 181 below the top; 192 since the band's room above its
- * buttons, 2026-12-10), on desktop 32 under the top.
+ * buttons, 2026-12-10; 207 since the column's top went from 9 to 24, 2026-12-11), on desktop 32 under the top.
  */
-const TABS_SCROLL_MARGIN = "scroll-mt-[204px] md:scroll-mt-8";
+const TABS_SCROLL_MARGIN = "scroll-mt-[219px] md:scroll-mt-8";
 
 /** The line the first card has scrolled past when it is gone under the header. */
 const PIN_LINE_PX = PHONE_BAND + PHONE_TOP_PX;
@@ -64,7 +64,7 @@ interface Parts {
 }
 
 /**
- * Phone (the mock's `simP0`, RUN branch): one column, 16px sides. The first card (`Hero`); the score's
+ * Phone (the mock's `simP0`, RUN branch): one column, 20px sides (`PHONE_COLUMN`). The first card (`Hero`); the score's
  * card 18 below, with the sentence inside it (owner 2026-12-07: "score leads, tabs explain"); the switch
  * 20 below; the panel 10 below. Once the first card has scrolled under the header the compact player is
  * pinned there.
@@ -90,7 +90,7 @@ function PhoneResult({ model, tabs, panel, after, onOpen }: Parts) {
         // Pinned right under the header band, 12px under the header like the first card was. The ground
         // behind it (and the 9px above it) hides the content scrolling under it, as a header would.
         <div
-          className="fixed inset-x-0 z-[var(--z-sticky)] bg-background px-4"
+          className="fixed inset-x-0 z-[var(--z-sticky)] bg-background px-5"
           style={{ top: `calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`, paddingTop: PHONE_TOP_PX }}
         >
           <CompactPlayer model={model} />

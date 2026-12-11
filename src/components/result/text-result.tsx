@@ -388,7 +388,7 @@ export function TextResultView({
     <div className="flex min-h-full flex-col">
       <ResultHeader title={title} />
       {/* `@container`: the body's own width decides one column or two (the sidebar's width varies). */}
-      <div data-result-body="" className="@container flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+40px)] pt-[9px] md:px-8 md:pb-12 md:pt-8">
+      <div data-result-body="" className="@container flex-1 px-5 pb-[calc(env(safe-area-inset-bottom)+40px)] pt-6 md:px-8 md:pb-12 md:pt-8">
         {body}
       </div>
     </div>

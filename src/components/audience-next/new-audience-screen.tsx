@@ -94,7 +94,7 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <div data-testid="new-audience" className="flex w-full flex-1 flex-col">
       {/* On a phone the foot clears the home indicator: the shell keeps no safe area under a pushed page. */}
-      <div className="mx-auto flex w-full max-w-[592px] flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] max-md:pt-3 md:pb-12">
+      <div className="mx-auto flex w-full max-w-[592px] flex-col px-4 pb-[calc(env(safe-area-inset-bottom)+24px)] max-md:px-5 max-md:pt-3 md:pb-12">
         <header className="hidden h-[68px] items-center gap-2.5 md:flex">
           <IconButton aria-label={S.back} onClick={() => router.push(BACK_HREF)}>
             <BackIcon aria-hidden />

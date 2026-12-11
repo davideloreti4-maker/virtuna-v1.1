@@ -116,7 +116,7 @@ function Page({ title, busy, trailing, children }: { title: string; busy?: boole
   return (
     <div data-testid="creator-next" aria-busy={busy || undefined} className="flex min-h-full flex-col">
       <PushedHeader title={title} trailing={trailing} />
-      <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
+      <div className="px-5 pb-[calc(env(safe-area-inset-bottom)+40px)] md:px-8 md:pb-12">
         {/* The body: 980 at most, centred, and the size container the columns split by. */}
         <div className="@container mx-auto w-full max-w-[980px] pt-6 md:pt-1">{children}</div>
       </div>

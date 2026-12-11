@@ -124,7 +124,7 @@ export function CompareScreen({ state }: { state: CompareState }) {
   usePushedTitle(S.compare);
   return (
     <div data-testid="audience-compare" className="flex w-full flex-1 flex-col">
-      <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-6 md:pb-12">
+      <div className="mx-auto flex w-full max-w-[720px] flex-col px-4 pb-6 max-md:px-5 md:pb-12">
         <h1 className="hidden text-3xl font-bold leading-[35px] text-foreground md:block md:pb-[22px] md:pt-11" style={HEADING_STYLE}>
           {S.compare}
         </h1>

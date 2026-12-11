@@ -287,7 +287,7 @@ function Actions({ test, remix }: { test: Action | null; remix: Action | null })
   return (
     <div
       ref={dock}
-      className="flex flex-col gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[var(--z-sticky)] max-md:bg-background max-md:px-4 max-md:pb-[max(16px,env(safe-area-inset-bottom))] max-md:pt-3"
+      className="flex flex-col gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-[var(--z-sticky)] max-md:bg-background max-md:px-5 max-md:pb-[max(16px,env(safe-area-inset-bottom))] max-md:pt-3"
     >
       {/* Over the held Test, which points at it (`aria-describedby`): read with the button. */}
       {test?.held && (
@@ -316,7 +316,7 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
   if (props.state === "loading") {
     return (
       <Page busy>
-        <div className="px-4 pt-[9px] md:px-8 md:pt-8">
+        <div className="px-5 pt-6 md:px-8 md:pt-8">
           <div className={COLUMNS}>
             <div data-part="outline" className={cn("ghost-bar bg-surface-sunken", COVER_SHAPE)} />
             <div className="flex min-w-0 flex-col gap-4">
@@ -378,7 +378,7 @@ export function VideoScreen(props: VideoScreenProps): React.JSX.Element {
     <Page>
       <div
         className={cn(
-          "px-4 pt-[9px] md:px-8 md:pb-12 md:pt-8",
+          "px-5 pt-6 md:px-8 md:pb-12 md:pt-8",
           // Room under the last card for the docked buttons on a phone.
           (testing?.held ? HELD_FOOT : FOOT)[(testing ? 1 : 0) + (remixing ? 1 : 0)],
         )}
