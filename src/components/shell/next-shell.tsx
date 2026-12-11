@@ -31,6 +31,12 @@ import { useThreadActions } from "./use-thread-actions";
 import { useThreadTitle } from "./use-thread-title";
 
 /**
+ * A page a chat opens from one of its cards: a simulation's result, a remix's page (remix page spec §1: a pushed page
+ * like the result). Back returns to the chat, and the chat keeps its way back to Library while it is open.
+ */
+const openedFromThread = (pathname: string) => pathname.startsWith("/simulation/") || pathname.startsWith("/remix/");
+
+/**
  * The app frame of the new look (spec §6). Desktop: the sidebar, content beside it. Phone: no
  * bottom bar; the left drawer (mounted here once) is the one way around. The four places draw their
  * own top row, with the drawer's opener at its left; every other screen gets a band with Back, so
@@ -81,7 +87,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   // An edit opened from the chat keeps it too (plan 2026-11-24-editor-screens-a).
   const threadBack = useShellStore((s) => s.threadBack);
   useLayoutEffect(() => {
-    if (pathname === "/home" || pathname.startsWith("/simulation/") || pathname.startsWith("/edit/")) return;
+    if (pathname === "/home" || openedFromThread(pathname) || pathname.startsWith("/edit/")) return;
     const shell = useShellStore.getState();
     if (shell.threadBack !== null || shell.threadTitleHint !== null) shell.setThreadBack(null);
   }, [pathname]);
@@ -99,7 +105,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
           else router.push(threadBack);
         }
       : actions.newThread
-    : pathname.startsWith("/simulation/")
+    : openedFromThread(pathname)
       ? () => (window.history.length > 1 ? router.back() : router.push("/home"))
       : // A page Discover pushes goes back to the grid as it was left (its filter, search and scroll
         // are in the hub's history entry); opened directly, up to Discover.

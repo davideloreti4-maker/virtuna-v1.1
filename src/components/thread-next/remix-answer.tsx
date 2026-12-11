@@ -3,14 +3,17 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { BackIcon } from "@/components/shell/icons";
+import { REMIX_PAGE_ENABLED } from "@/lib/flags/remix-page";
 import type { HookProof, RemixCardBlock } from "@/lib/tools/blocks";
 import { landStyle } from "@/lib/thread-next/landing";
 import { remixBeatsOf, remixFilmOf, type RemixBeatRow, type RemixFilm } from "@/lib/thread-next/remix-film";
 import { formatSteps } from "@/lib/thread-next/remix-steps";
+import { sourceFiguresOf } from "@/lib/thread-next/run-source";
 import { cn } from "@/lib/utils";
 
-import { AnswerCard, AnswerPrimary, CardHeader, PROSE, keepHyphens } from "./answer-card";
+import { AnswerCard, AnswerPrimary, AnswerSecondary, CardHeader, PROSE, keepHyphens } from "./answer-card";
 import type { GaugeState } from "./answer-gauge";
+import { VideoIcon } from "./answer-icons";
 import { WithFilmButton } from "./film-button";
 import { FILM_TITLE, RemixFilmSheet } from "./film-sheet";
 import { quoted } from "@/lib/thread-next/quoted";
@@ -52,6 +55,13 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
  *   tap, disabled at either end).
  * - In a landing (thread feel §4.3, `[data-thread-landing] .land`): the source, the headline, the slot,
  *   the buttons and the pager come in one after another (`remixLands`). The card takes its height at once.
+ *
+ * With the remix page on (`REMIX_PAGE_ENABLED`, `remixPage` here; remix page spec 2026-12-11 §1), a page whose
+ * remix has its blueprint is a pointer to its own page instead (`RemixPointer`): "Remix of @handle" heads it, the
+ * original's still beside its views and this version's line, then Open (`/remix/<blueprintId>?v=<variant>`, a
+ * link) and Script it. Its test, its format and "How to film it" live on the page, so the pointer has none, and
+ * nothing of it opens a sheet, a panel or a dialog. The pager stays, each page pointing to its own version. Any
+ * other remix (the switch off, a block without a blueprint) is the card above, unchanged.
  */
 
 /**
@@ -306,7 +316,7 @@ function HookTest({ text, hook, style }: { text: string; hook: HookTestOf; style
  * source row, the headline, the slot, the steps, the button, the pager; a part the page does not
  * have takes no place. `last` is the place of the card's last part.
  */
-export function remixLands(item: RemixCardBlock, paged: boolean) {
+function cardLands(item: RemixCardBlock, paged: boolean) {
   let next = 0;
   const source = hasSource(item.props) ? next++ : null;
   const headline = next++;
@@ -316,12 +326,102 @@ export function remixLands(item: RemixCardBlock, paged: boolean) {
   return { source, headline, slot, button, pager, last: next - 1 };
 }
 
+/** The pointer's places: the still with its line, the actions, the pager. */
+function pointerLands(paged: boolean) {
+  let next = 0;
+  const body = next++;
+  const actions = next++;
+  const pager = paged ? next++ : null;
+  return { body, actions, pager, last: next - 1 };
+}
+
+/**
+ * The page a remix points to (`/remix/[blueprintId]`, `?v=` its version: its place in the blueprint's scripts,
+ * absent is 0), or null when it is today's card: the remix page off, or no blueprint to open it on.
+ */
+function remixPageOf(item: RemixCardBlock, remixPage: boolean): string | null {
+  const { blueprintId, blueprintVariant } = item.props;
+  return remixPage && blueprintId ? `/remix/${encodeURIComponent(blueprintId)}?v=${blueprintVariant ?? 0}` : null;
+}
+
+/**
+ * The places a remix takes in a landing, the pointer's when it points to its page (`remixPage`, the
+ * build's switch unless given). The thread reads `last` from it, to land its chips after the card.
+ */
+export function remixLands(item: RemixCardBlock, paged: boolean, remixPage: boolean = REMIX_PAGE_ENABLED) {
+  return remixPageOf(item, remixPage) !== null ? pointerLands(paged) : cardLands(item, paged);
+}
+
+/**
+ * The pointer to a remix's page (remix page spec §1), in the card's grammar: the header "Remix of @handle"
+ * ("Remix" with no receipt) with the page's Copy hook and Save; the original's still (the source row's cover,
+ * the receipt's else the card's own; none when it has neither) beside its views, said once ("854K views", the
+ * source strip's figure, never its multiple), and this version's line in quotes; then Open, the ink, a link to
+ * the page ("Open remix of @handle" to a screen reader), and Script it beside it (the page has no Script it of
+ * its own yet).
+ */
+function RemixPointer({
+  item,
+  href,
+  index,
+  onScript,
+  save,
+  paged,
+}: {
+  item: RemixCardBlock;
+  /** Its page (`remixPageOf`). */
+  href: string;
+  index: number;
+  onScript?: (adaptedHook: string) => void;
+  save?: React.ReactNode;
+  paged: boolean;
+}) {
+  const { adaptedHook, proof, coverUrl } = item.props;
+  const land = pointerLands(paged);
+  const handle = proof?.handle.trim().replace(/^@+/, "") || null;
+  const views = proof ? sourceFiguresOf(proof).views : null;
+  const cover = proof?.coverUrl?.trim() || coverUrl?.trim() || null;
+  return (
+    <>
+      <CardHeader
+        left={<b className="block truncate text-reading font-[640] leading-[21px] text-foreground">{handle ? `Remix of @${handle}` : "Remix"}</b>}
+        right={<HookActions key={index} hook={adaptedHook} save={save} />}
+      />
+      <div data-part="remix-pointer" className="land flex items-start gap-3 px-0.5 pt-1" style={landStyle(land.body)}>
+        {hasSource(item.props) && <ProofCover src={cover} slim />}
+        <div className={cn("min-w-0 flex-1", PROSE)}>
+          {views && <p className="text-meta leading-[18px] text-foreground-secondary tabular-nums">{views} views</p>}
+          <p className={cn("text-pretty text-subhead font-[620] leading-[26px] tracking-[-0.018em] text-foreground", views && "mt-0.5")}>
+            {keepHyphens(quoted(adaptedHook))}
+          </p>
+        </div>
+      </div>
+      <div className="land mt-3 flex flex-wrap items-center gap-2 md:mt-4" style={landStyle(land.actions)}>
+        {/* The video page's mark (a frame with a play mark), never the expand glyph's arrows (no arrows in buttons);
+            named for the remix it opens, so a screen reader's list of links tells one Open from another. */}
+        <AnswerPrimary
+          icon={<VideoIcon size={20} aria-hidden className="shrink-0" />}
+          label="Open"
+          ariaLabel={handle ? `Open remix of @${handle}` : "Open remix"}
+          href={href}
+        />
+        <AnswerSecondary
+          icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
+          label="Script it"
+          onClick={onScript ? () => onScript(adaptedHook) : undefined}
+        />
+      </div>
+    </>
+  );
+}
+
 export function RemixAnswer({
   items,
   hookOf,
   onScript,
   save,
   loadBeats = readBlueprint,
+  remixPage = REMIX_PAGE_ENABLED,
 }: {
   items: RemixCardBlock[];
   /** The adapted hook's test: its state, whether its last run failed, what a tap on the pill does, and its result page (step 2). */
@@ -331,6 +431,8 @@ export function RemixAnswer({
   save?: (item: RemixCardBlock, index: number) => React.ReactNode;
   /** Reads a page's beats for its "How to film it" (the blueprint route by default; a test or the dev page hands in an answer). */
   loadBeats?: (blueprintId: string) => Promise<unknown>;
+  /** The remix page's switch (`REMIX_PAGE_ENABLED` unless given; /dev/answers forces it): on, a remix with its blueprint points to its page. */
+  remixPage?: boolean;
 }) {
   const [page, setPage] = useState(0);
   // What each read that answered found, by blueprint and variant (`readKey`): kept for the life of the card.
@@ -343,11 +445,14 @@ export function RemixAnswer({
   const source = hasSource(item.props);
   const steps = formatSteps(formatBorrowed);
   const paged = items.length > 1;
-  const land = remixLands(item, paged);
+  const pageHref = remixPageOf(item, remixPage);
+  const land = cardLands(item, paged);
   const film = remixFilmOf(item.props);
   const key = film ? readKey(film) : null;
 
-  const body = (
+  const body = pageHref ? (
+    <RemixPointer item={item} href={pageHref} index={index} onScript={onScript} save={save?.(item, index)} paged={paged} />
+  ) : (
     <>
       <CardHeader
         left={<b className="block text-reading font-[640] leading-[21px] text-foreground">Remix</b>}
@@ -399,7 +504,7 @@ export function RemixAnswer({
       {paged ? (
         <section aria-label={`Remix ${index + 1} of ${items.length}`}>
           {body}
-          <Pager index={index} count={items.length} onPage={setPage} style={landStyle(land.pager ?? 0)} />
+          <Pager index={index} count={items.length} onPage={setPage} style={landStyle(remixLands(item, paged, remixPage).pager ?? 0)} />
         </section>
       ) : (
         body

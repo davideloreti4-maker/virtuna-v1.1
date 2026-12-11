@@ -13,12 +13,17 @@ import { axe } from "vitest-axe";
 import { useState } from "react";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+// The remix page's switch off for the whole file, whatever the shell exports (review M1): a card without the
+// `remixPage` prop is today's card here; the pointer's tests turn it on by the prop.
+vi.mock("@/lib/flags/remix-page", () => ({ REMIX_PAGE_ENABLED: false }));
 
+import { REMIX_PAGE_ENABLED } from "@/lib/flags/remix-page";
 import { sourceStatsOf } from "@/lib/thread-next/run-source";
 
 import type { GaugeState } from "../answer-gauge";
 import { settleClock } from "../answer-sheet";
-import { RemixAnswer } from "../remix-answer";
+import { ExpandIcon, VideoIcon } from "../answer-icons";
+import { RemixAnswer, remixLands } from "../remix-answer";
 import { BLUEPRINT_ANSWER, BLUEPRINT_ANSWER_SAID, REMIX_CAMERA, REMIX_COVER_ONLY, REMIX_DECODED, REMIX_FILMED, proof, remix } from "./fixtures/answers";
 
 // A sheet takes no click in its first moment (its own test is in answer-sheet.test.tsx); here its clock
@@ -873,6 +878,236 @@ describe("RemixAnswer — How to film it", () => {
     const { container } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} loadBeats={() => Promise.resolve(BLUEPRINT_ANSWER)} />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+// Remix page plan, Task 7 (spec 2026-12-11 §1; controller's addendum): with the remix page on, a remix that has
+// its blueprint is a pointer to its page (`/remix/<blueprintId>?v=<n>`); everything else is today's card.
+describe("RemixAnswer — the pointer to its page", () => {
+  /** A run's three versions on one blueprint, as a run writes them; the first carries no variant (read as 0). */
+  const RUN = THREE.map((t, i) => ({ ...t, props: { ...t.props, blueprintId: "bp-run-0001", ...(i > 0 ? { blueprintVariant: i } : {}) } }));
+  /** The pointer's Open, by its name's visible word ("Open remix of @handle"). */
+  const open = () => screen.getByRole("link", { name: /^Open\b/ });
+  const scriptIt = () => screen.getByRole("button", { name: "Script it" });
+  /** What a card offers and says: its controls by role and name, in order, and its text. */
+  const outline = (container: HTMLElement) => ({
+    controls: [...container.querySelectorAll<HTMLElement>("button, a[href], [role]")].map(
+      (el) => `${el.getAttribute("role") ?? (el.tagName === "A" ? "link" : "button")}: ${el.getAttribute("aria-label") ?? el.textContent?.trim() ?? ""}`,
+    ),
+    text: container.textContent,
+  });
+
+  it("the flag off: a remix with its blueprint is today's card, its test, Script it as the primary and How to film it", () => {
+    const { container } = render(
+      <RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} save={() => <button type="button" aria-label="Save" />} remixPage={false} />,
+    );
+    expect(screen.queryByRole("link", { name: /^Open\b/ })).toBeNull();
+    expect(scriptIt()).toHaveClass("bg-action");
+    expect(screen.getByRole("button", { name: "How to film it" })).toBeInTheDocument();
+    expect(outline(container)).toMatchInlineSnapshot(`
+      {
+        "controls": [
+          "button: Copy hook",
+          "status: ",
+          "button: Save",
+          "button: Built on @creator_one",
+          "button: Test the hook: Sam, if you skip this meal prep, I’m eating your last ramen",
+          "button: Script it",
+          "button: How to film it",
+        ],
+        "text": "Remix@creator_one · 854K viewsFormat: A dare, then The reveal, then The recipe“Sam, if you skip this meal prep, I’m eating your last ramen”Test the hookScript itHow to film it",
+      }
+    `);
+  });
+
+  it("the flag off, several remixes on one blueprint: today's card with its pager", () => {
+    const { container } = render(<RemixAnswer items={RUN} hookOf={empty} onScript={() => {}} remixPage={false} />);
+    expect(screen.queryByRole("link", { name: /^Open\b/ })).toBeNull();
+    expect(outline(container)).toMatchInlineSnapshot(`
+      {
+        "controls": [
+          "button: Copy hook",
+          "status: ",
+          "button: Built on @dij.arc",
+          "button: Test the hook: The $5 lunch that got me through finals",
+          "button: Script it",
+          "button: Previous",
+          "button: Next",
+        ],
+        "text": "Remix@dij.arc · 21K viewsFormat: Talking head, then Demo, then Payoff“The $5 lunch that got me through finals”Test the hookScript itRemix 1 of 3",
+      }
+    `);
+  });
+
+  it("without the prop the card follows the remix page's switch (off here, mocked above: today's card)", () => {
+    render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} />);
+    expect(screen.queryByRole("link", { name: /^Open\b/ }) !== null).toBe(REMIX_PAGE_ENABLED);
+    expect(screen.queryByRole("button", { name: "How to film it" }) !== null).toBe(!REMIX_PAGE_ENABLED);
+  });
+
+  it.each([
+    ["no blueprint, a receipt", REMIX_CAMERA],
+    ["no blueprint, a decode", REMIX_DECODED],
+    ["no blueprint, a cover only", REMIX_COVER_ONLY],
+  ])("the flag on and %s: exactly today's card", (_, block) => {
+    const off = render(<RemixAnswer items={[block]} hookOf={empty} onScript={() => {}} remixPage={false} />);
+    const before = off.container.innerHTML;
+    off.unmount();
+    const { container } = render(<RemixAnswer items={[block]} hookOf={empty} onScript={() => {}} remixPage />);
+    // The ids React makes differ from one render to the next; nothing else may.
+    const plain = (html: string) => html.replace(/ (id|aria-describedby|aria-labelledby|aria-controls)="[^"]*"/g, "");
+    expect(plain(container.innerHTML)).toBe(plain(before));
+    expect(screen.queryByRole("link", { name: /^Open\b/ })).toBeNull();
+    expect(scriptIt()).toHaveClass("bg-action");
+  });
+
+  it("the flag on: 'Remix of @handle' heads it; the original's still, its views once, this version's line; Open, then Script it", () => {
+    const onScript = vi.fn();
+    const { container } = render(
+      <RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={onScript} save={() => <button type="button" aria-label="Save" />} remixPage />,
+    );
+    const header = document.querySelector<HTMLElement>('[data-part="hook-actions"]')!.parentElement!.parentElement!;
+    expect(header.firstElementChild).toHaveTextContent(/^Remix of @creator_one$/);
+    expect(container.querySelector('[data-part="cover"] img')).toHaveAttribute("src", "/covers/c8.jpg");
+    expect(screen.getAllByText(/views/)).toHaveLength(1);
+    expect(screen.getByText("854K views")).toBeInTheDocument();
+    expect(screen.getByText("“Sam, if you skip this meal prep, I’m eating your last ramen”")).toBeInTheDocument();
+    // Open: a real link (a modifier opens it in a new tab), in the ink, first.
+    expect(open().tagName).toBe("A");
+    expect(open()).toHaveAttribute("href", "/remix/bp-fixture-01?v=1");
+    expect(open()).toHaveClass("bg-action");
+    expect(open()).toHaveTextContent(/^Open$/);
+    expect(scriptIt()).not.toHaveClass("bg-action");
+    expect(open().compareDocumentPosition(scriptIt()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(scriptIt());
+    expect(onScript).toHaveBeenCalledWith(REMIX_FILMED.props.adaptedHook);
+    // Copy hook and the page's Save stay in the header.
+    expect(within(header).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Copy hook", "Save"]);
+  });
+
+  // Fix round 1 (owner rule: no arrows in buttons): the expand glyph's two diagonal arrows are gone from Open.
+  it("Open's icon is the video page's mark, no arrows: VideoIcon at Script it's size and stroke, never Expand", () => {
+    render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage />);
+    const iconOf = (el: Element) => el.querySelector('[data-part="action-icon"] svg')!;
+    const video = render(<VideoIcon size={20} />).container.querySelector("svg")!;
+    const expand = render(<ExpandIcon size={20} />).container.querySelector("svg")!;
+    expect(iconOf(open()).innerHTML).toBe(video.innerHTML);
+    expect(iconOf(open()).innerHTML).not.toBe(expand.innerHTML);
+    expect(iconOf(open()).innerHTML).not.toBe(iconOf(scriptIt()).innerHTML);
+    for (const attr of ["width", "height", "stroke-width"]) expect(iconOf(open()).getAttribute(attr)).toBe(iconOf(scriptIt()).getAttribute(attr));
+  });
+
+  // Fix round 1 (review M5): a screen reader's list of links says which remix each Open opens; the visible word
+  // stays "Open" and starts the name (label in name).
+  it("Open is named for the remix it opens: 'Open remix of @handle', 'Open remix' with no receipt; it shows 'Open'", () => {
+    const { unmount } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} remixPage />);
+    expect(screen.getByRole("link", { name: "Open remix of @creator_one" })).toHaveTextContent(/^Open$/);
+    unmount();
+    render(<RemixAnswer items={[remix("Plain", { blueprintId: "bp-plain-01" })]} hookOf={empty} remixPage />);
+    expect(screen.getByRole("link", { name: "Open remix" })).toHaveTextContent(/^Open$/);
+  });
+
+  it("the flag on: no How to film it, no test, no strip, no format, nothing that opens a sheet, a panel or a dialog", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage />);
+    expect(screen.queryByRole("button", { name: "How to film it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Test the hook/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Built on/ })).toBeNull();
+    expect(container.querySelector('[data-part="format"]')).toBeNull();
+    expect(container.querySelector("[aria-haspopup]")).toBeNull();
+    expect(screen.getAllByRole("link")).toEqual([open()]);
+    expect(screen.queryByText(/[→›—]/)).toBeNull();
+  });
+
+  it("the views alone, never the multiple", () => {
+    render(<RemixAnswer items={[{ ...REMIX_CAMERA, props: { ...REMIX_CAMERA.props, blueprintId: "bp-camera-01" } }]} hookOf={empty} remixPage />);
+    expect(screen.getByText("154K views")).toBeInTheDocument();
+    expect(screen.queryByText(/×/)).toBeNull();
+    expect(open()).toHaveAttribute("href", "/remix/bp-camera-01?v=0");
+  });
+
+  it("no receipt: 'Remix' heads it and no views; a cover of its own is the still; without one no still", () => {
+    const { container, unmount } = render(
+      <RemixAnswer items={[{ ...REMIX_COVER_ONLY, props: { ...REMIX_COVER_ONLY.props, blueprintId: "bp-cover-01" } }]} hookOf={empty} remixPage />,
+    );
+    const header = document.querySelector<HTMLElement>('[data-part="hook-actions"]')!.parentElement!.parentElement!;
+    expect(header.firstElementChild).toHaveTextContent(/^Remix$/);
+    expect(screen.queryByText(/views/)).toBeNull();
+    expect(container.querySelector('[data-part="cover"] img')).toHaveAttribute("src", "/covers/c9.jpg");
+    expect(open()).toHaveAttribute("href", "/remix/bp-cover-01?v=0");
+    unmount();
+    const bare = render(<RemixAnswer items={[remix("Plain", { blueprintId: "bp-plain-01" })]} hookOf={empty} remixPage />);
+    expect(bare.container.querySelector('[data-part="cover"]')).toBeNull();
+    expect(screen.getByText("“Plain”")).toBeInTheDocument();
+    expect(open()).toHaveAttribute("href", "/remix/bp-plain-01?v=0");
+  });
+
+  it("the still is the source row's: a cover that fails leaves its plain tile", () => {
+    const { container } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} remixPage />);
+    fireEvent.error(container.querySelector('[data-part="cover"] img')!);
+    expect(container.querySelector('[data-part="cover"] img')).toBeNull();
+    expect(container.querySelector('[data-part="cover"]')).toBeInTheDocument();
+  });
+
+  it("the pager stays: each page's Open carries its version, Script it its hook, Copy hook and Save follow", () => {
+    const onScript = vi.fn();
+    const save = vi.fn((_item: unknown, index: number) => <button type="button" aria-label="Save" data-page={index} />);
+    render(<RemixAnswer items={RUN} hookOf={empty} onScript={onScript} save={save} remixPage />);
+    const hrefs: (string | null)[] = [];
+    const names: string[] = [];
+    for (let page = 0; page < 3; page++) {
+      expect(screen.getByRole("region", { name: `Remix ${page + 1} of 3` })).toBeInTheDocument();
+      hrefs.push(open().getAttribute("href"));
+      names.push(open().getAttribute("aria-label") ?? "");
+      fireEvent.click(scriptIt());
+      expect(onScript).toHaveBeenLastCalledWith(RUN[page]!.props.adaptedHook);
+      expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("data-page", String(page));
+      if (page < 2) fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    }
+    expect(hrefs).toEqual(["/remix/bp-run-0001?v=0", "/remix/bp-run-0001?v=1", "/remix/bp-run-0001?v=2"]);
+    expect(names).toEqual(["Open remix of @dij.arc", "Open remix of @nia.tests", "Open remix of @lacapture"]);
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(open()).toHaveAttribute("href", "/remix/bp-run-0001?v=1");
+  });
+
+  it("without Script it given, Script it is drawn disabled; Open still opens", () => {
+    render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} remixPage />);
+    expect(scriptIt()).toBeDisabled();
+    expect(open()).toHaveAttribute("href", "/remix/bp-fixture-01?v=1");
+  });
+
+  it("its places in a landing: the still and the line 0, the actions 1, the pager 2; the header takes none", () => {
+    const iOf = (el: Element | null) => (el as HTMLElement | null)?.style.getPropertyValue("--i") ?? null;
+    const { unmount } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage />);
+    expect(screen.getByRole("button", { name: "Copy hook" }).closest(".land")).toBeNull();
+    expect(iOf(screen.getByText(/I’m eating your last ramen/).closest(".land"))).toBe("0");
+    expect(iOf(document.querySelector('[data-part="cover"]')!.closest(".land"))).toBe("0");
+    expect(iOf(open().closest(".land"))).toBe("1");
+    expect(scriptIt().closest(".land")).toBe(open().closest(".land"));
+    unmount();
+    render(<RemixAnswer items={RUN} hookOf={empty} onScript={() => {}} remixPage />);
+    expect(iOf(screen.getByRole("button", { name: "Next" }).closest(".land"))).toBe("2");
+  });
+
+  it("remixLands: the pointer's last place for the thread's chips; today's card keeps its own", () => {
+    expect(remixLands(REMIX_FILMED, false, true).last).toBe(1);
+    expect(remixLands(REMIX_FILMED, true, true).last).toBe(2);
+    expect(remixLands(REMIX_FILMED, false, false).last).toBe(3);
+    expect(remixLands(REMIX_FILMED, true, false).last).toBe(4);
+    // No blueprint: today's card whatever the switch.
+    expect(remixLands(REMIX_CAMERA, false, true).last).toBe(3);
+    // Without the switch given, the build's.
+    expect(remixLands(REMIX_FILMED, false).last).toBe(REMIX_PAGE_ENABLED ? 1 : 3);
+  });
+
+  it("has no axe violations, one version and three", async () => {
+    const one = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage />);
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(one.container)).toHaveNoViolations();
+    one.unmount();
+    const three = render(<RemixAnswer items={RUN} hookOf={empty} onScript={() => {}} remixPage />);
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(three.container)).toHaveNoViolations();
   });
 });
 
