@@ -115,6 +115,45 @@ describe("runChatAgentStream [router mode]", () => {
     expect(res.text).toBe(long);
   });
 
+  // Task 13: the answer is drawn under the cards, so the closing round writes only the answer.
+  const routedNote = (stream: ReturnType<typeof scripted>) => {
+    const msgs = stream.mock.calls[0]![0].messages as Msg[];
+    return JSON.parse(msgs.find((m) => m.role === "tool" && m.tool_call_id === ROUTED_CALL_ID)!.content!).note as string;
+  };
+  const systemOf = (stream: ReturnType<typeof scripted>) => (stream.mock.calls[0]![0].messages as Msg[])[0]!.content ?? "";
+  const ANSWER_RULE = "your reply is only the answer to that question";
+
+  it("also_answer: the note asks only for the answer, in at most three sentences, and nothing about the cards", async () => {
+    const stream = scripted([[text("Post four or five times a week.")]]);
+    await runChatAgentStream(input({ routed: { kind: "run", skill: "hooks", args: { topic: "x" }, alsoAnswer: true } }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    const note = routedNote(stream);
+    expect(note).toContain("also asks a question");
+    expect(note).toContain("at most three sentences");
+    expect(note).toContain("nothing about the cards");
+    expect(note).not.toContain("closing line");
+    expect(note).not.toContain("Name the strongest");
+    expect(note).not.toContain("one short line about the cards");
+    // The directive's general "add ONE short line" after a run gives way to it, in router mode only.
+    expect(systemOf(stream)).toContain(ANSWER_RULE);
+  });
+
+  it("a plain routed run keeps the closing-line note", async () => {
+    const stream = scripted([[text("The meal prep one opens strongest.")]]);
+    await runChatAgentStream(input({ routed: { kind: "run", skill: "hooks", args: { topic: "x" }, alsoAnswer: false } }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    const note = routedNote(stream);
+    expect(note).toContain("ONE short closing line");
+    expect(note).not.toContain("also asks a question");
+  });
+
+  it("with the router off the directive has no side-answer rule", async () => {
+    const stream = scripted([[text("Sure.")]]);
+    await runChatAgentStream(input({ routerMode: false }),
+      { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
+    expect(systemOf(stream)).not.toContain(ANSWER_RULE);
+  });
+
   it("a routed field shows the prefilled input-request and the model writes one line", async () => {
     const onBlock = vi.fn();
     const stream = scripted([[text("Paste it in the field.")]]);

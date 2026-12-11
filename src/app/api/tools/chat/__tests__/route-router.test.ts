@@ -1,4 +1,4 @@
-import { HOOK_CARD, db, hookRuns, kept, ledger, lastRequest, post, readAll, requestAt, script, seedTurn, signInAnonymously, textRound } from "./turn-harness";
+import { HOOK_CARD, callRound, db, hold, hookRuns, kept, ledger, lastRequest, post, readAll, requestAt, script, seedTurn, signInAnonymously, textRound } from "./turn-harness";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { Route } from "@/lib/tools/router/route-schema";
 import { deriveRowId } from "@/lib/threads/turn-ids";
@@ -48,6 +48,11 @@ const userProps = () =>
   db()
     .userRows("thread-1")
     .map((r) => (r.body as { blocks: Array<{ props: Record<string, unknown> }> }).blocks[0]!.props);
+/** The props of the turn's stored text row (the closing round's markdown). */
+const storedText = (turnId: string) => {
+  const row = db().tables.messages!.find((r) => r.id === deriveRowId(turnId, "text"));
+  return (row?.body as { blocks: Array<{ type: string; props: Record<string, unknown> }> } | undefined)?.blocks[0]?.props;
+};
 const storedPanel = () => {
   const row = db().tables.messages!.find((r) => r.id === deriveRowId(TURN, "blocks"));
   return (row?.body as { blocks: Array<{ type: string; props: { askId: string; origin: string } }> } | undefined)?.blocks[0];
@@ -66,6 +71,15 @@ describe("CHAT_ROUTER unset (today)", () => {
     expect(routeTurn).not.toHaveBeenCalled();
     expect(toolNames()).toContain("generate_hooks");
     expect(toolNames()).not.toContain("ask_user");
+  });
+
+  it("a run the model makes itself: the closing text is stored as today, with no sideAnswer marker", async () => {
+    vi.stubEnv("CHAT_ROUTER", "");
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "hooks about meal prep, and how often should I post?", turnId: TURN }));
+    expect(hookRuns).toHaveLength(1);
+    expect(storedText(TURN)).toEqual({ text: "Five hooks are up.", origin: "chat-agent" });
+    expect(sse).not.toContain("sideAnswer");
   });
 });
 
@@ -92,6 +106,39 @@ describe("CHAT_ROUTER=on", () => {
     expect(lines[0]).toContain('"decision":"run"');
     expect(lines[0]).toContain('"skill":"hooks"');
     expect(lines[0]).toContain('"route":"hooks"');
+  });
+
+  // ── The side question's answer (Task 13) ──
+
+  it("a routed run whose message also asks a question: the predispatch says so, and the stored answer is marked", async () => {
+    routerSays(route({ route: "hooks", topic: "meal prep", count: 5, also_answer: true, confidence: 0.95 }));
+    script([textRound("Post four or five times a week.")]);
+    const sse = await readAll(await post({ ask: "hooks about meal prep, and how often should I post?", turnId: TURN }));
+    expect(ofEvent(sse, "predispatch").map((f) => f.data)).toEqual([{ skill: "hooks", certain: true, sideAnswer: true }]);
+    expect(hookRuns).toEqual([{ topic: "meal prep", count: 5 }]);
+    expect(storedText(TURN)).toEqual({ text: "Post four or five times a week.", origin: "chat-agent", sideAnswer: true });
+  });
+
+  it("a plain routed run: no marker on the frame or on the stored closing line", async () => {
+    routerSays(route({ route: "hooks", topic: "meal prep", count: 5, confidence: 0.95 }));
+    script([textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "5 hooks about meal prep", turnId: TURN }));
+    expect(ofEvent(sse, "predispatch").map((f) => f.data)).toEqual([{ skill: "hooks", certain: true }]);
+    expect(storedText(TURN)).toEqual({ text: "Five hooks are up.", origin: "chat-agent" });
+  });
+
+  it("Stop while the side answer streams: the words that streamed are kept, still marked", async () => {
+    routerSays(route({ route: "hooks", topic: "meal prep", count: 5, also_answer: true, confidence: 0.95 }));
+    const release = hold(1, [{ text: "Post four or five times a week " }], [{ text: "and keep the days steady." }]);
+    const stop = new AbortController();
+    const res = await post({ ask: "hooks about meal prep, and how often should I post?", turnId: TURN }, { signal: stop.signal });
+    const reading = readAll(res).catch(() => "");
+    await setStopFlag("u1", TURN);
+    stop.abort();
+    release();
+    await reading;
+    await Promise.all(kept);
+    expect(storedText(TURN)).toEqual({ text: "Post four or five times a week", origin: "chat-agent", sideAnswer: true });
   });
 
   it("a Stop pressed while the router call is out ends the turn there: no run, no model call, saved as stopped", async () => {

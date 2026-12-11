@@ -981,6 +981,10 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // CHAT_ROUTER (spec §3): the router's decision replaces the hint, the pins and the count hint below. A run
             // it decided is certain (the loop makes it before round 1); nothing else gets a frame.
             let routedInput: ChatAgentStreamInput["routed"];
+            // A routed run whose message also asks a question (`alsoAnswer`): the closing round's text is that
+            // question's answer, drawn under the cards. Marked on the predispatch frame (the live turn), on the
+            // stored text (done) and on what an early end saves. Only ever set under CHAT_ROUTER.
+            let sideAnswer = false;
             let loopPriorTurns = priorTurns;
             if (routerOn) {
               const routed = await routerPromise;
@@ -1041,6 +1045,8 @@ async function handleChatTurn(request: Request): Promise<Response> {
                   args: routedRunArgs(finalDecision.args),
                   alsoAnswer: finalDecision.alsoAnswer,
                 };
+                sideAnswer = finalDecision.alsoAnswer;
+                if (sideAnswer) record.markSideAnswer();
               } else if (finalDecision.kind === "field") {
                 routedInput = {
                   kind: "field",
@@ -1062,7 +1068,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
                       ? finalDecision.action
                       : null,
               });
-              if (finalDecision.kind === "run") send("predispatch", { skill: finalDecision.skill, certain: true });
+              if (finalDecision.kind === "run") {
+                send("predispatch", { skill: finalDecision.skill, certain: true, ...(sideAnswer ? { sideAnswer: true } : {}) });
+              }
               // The creator's answer to the model's own panel: priorTurns were read before this message was written,
               // so the panel replays unanswered ("did not answer"). The copy carries the answer the model asked for.
               const toolCallId = openAsk?.props.toolCallId;
@@ -1438,7 +1446,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 // origin:"chat-agent" makes the thread reload as ONE ordered stream in the chat view when
                 // the turn produced any blocks (skill cards OR a field), not just skill cards.
                 const producedBlocks = agentResult.skillRuns.length > 0 || agentResult.uiBlocks.length > 0;
-                const props = producedBlocks ? { text, origin: "chat-agent" } : { text };
+                const props = producedBlocks
+                  ? { text, origin: "chat-agent", ...(sideAnswer ? { sideAnswer: true } : {}) }
+                  : { text };
                 await insertMessageOnce(
                   deriveRowId(turnId, "text"),
                   openThread.id,

@@ -627,12 +627,19 @@ const DEFAULT_MAX_SKILL_RUNS = 2;
 const POST_TOOL_TEXT_CAP = 600;
 /**
  * The same budget on a turn whose routed run comes with a question (`routed.alsoAnswer`): the closing round
- * answers it first, in at most three sentences, then adds the line about the cards.
+ * answers it in at most three sentences and writes nothing else. Kept wider than three sentences need: a round
+ * that overruns it is cut live and its text dropped whole at assembly, so the margin guards a long sentence.
  */
 const ALSO_ANSWER_TEXT_CAP = 900;
-/** The sentence a routed run's tool result gains when the creator's message also asks a question. */
+/**
+ * A routed run's whole note when the creator's message also asks a question (Task 13): its text is drawn under
+ * the cards as the answer (`sideAnswer`), so it must be only the answer. It replaces the closing-line note, which
+ * asks for the very line about the cards this forbids (the walk saw two answer sentences, then three about the cards).
+ */
 const ALSO_ANSWER_NOTE =
-  "The creator's message also asks a question. Answer it first in at most three sentences, then add one short line about the cards.";
+  "The creator's message also asks a question. Your whole reply is the answer to it, in at most three " +
+  "sentences, and nothing about the cards: they are already on screen, so do not list, name, rank or " +
+  "introduce them, and add no line about what to do with them.";
 /**
  * The composed-card recipes that ARE the app's artefacts. Under the router only the app makes ideas, hooks and
  * scripts, so a free `emit_card` of one of these would be the same pack by another door: it renders nothing.
@@ -733,7 +740,8 @@ function toolUseDirective(
           "speak and its cards are shown to them, and you see it in this conversation as a tool call with its result. " +
           "You have no tool that makes them and you never write them yourself in prose: no hook lines, no idea list, no " +
           "script, not even one as an example. If they want one made and nothing ran this turn, say in one short line that " +
-          "the buttons under your answer make it. " +
+          "the buttons under your answer make it. When a run's result says the creator's message also asks a question, " +
+          "your reply is only the answer to that question, with no line about the cards. " +
           (analysis.length > 0 ? analysisLine(analysis) : "")
       : // Nothing generative is bound (an anonymous visitor). Say so honestly instead of silently
         // becoming the generator yourself — writing the pack in prose IS delivering the paid product.
@@ -1698,8 +1706,8 @@ export async function runChatAgentStream(
       // cannot see. See card-lines.ts for why this is safe HERE and was not safe in the
       // generator's bundle (§12.1) — narrator vs generator, opposite jobs.
       const onScreen = isChatCardsOnScreenEnabled() ? describeRunOutput(blocks) : null;
-      // The routed run whose message also asks a question: one more sentence on whichever note goes out.
-      const alsoAnswer = call.id === ROUTED_CALL_ID && routedAlsoAnswer ? ` ${ALSO_ANSWER_NOTE}` : "";
+      // The routed run whose message also asks a question: the answer is the whole reply (ALSO_ANSWER_NOTE).
+      const alsoAnswer = call.id === ROUTED_CALL_ID && routedAlsoAnswer;
       messages.push({
         role: "tool",
         tool_call_id: call.id,
@@ -1721,7 +1729,7 @@ export async function runChatAgentStream(
                   "these are the cards the creator can NOW SEE, in order. Reply with ONE short " +
                   "closing line that refers to them by their own words, never by number. Name the " +
                   "strongest and why, or point at the next step. They are ALREADY on screen: never re-list them, " +
-                  "and never present them as something you are producing now." + alsoAnswer,
+                  "and never present them as something you are producing now.",
               }
             : onScreen?.kind === "results"
               ? {
@@ -1730,13 +1738,15 @@ export async function runChatAgentStream(
                     "this is the RESULT the creator can NOW SEE, already rendered. Reply with ONE " +
                     "short closing line that builds on it — what it means for them, or the next " +
                     "step. Never restate it in full, never re-render the numbers, and never say " +
-                    "anything that contradicts it." + alsoAnswer,
+                    "anything that contradicts it.",
                 }
               : {
                   note:
                     "cards are shown to the creator; reply with ONE short closing line and do NOT " +
-                    "restate or rewrite the cards' content in prose" + alsoAnswer,
+                    "restate or rewrite the cards' content in prose",
                 }),
+          // Replaces whichever closing-line note went out (the key keeps its place in the JSON).
+          ...(alsoAnswer ? { note: ALSO_ANSWER_NOTE } : {}),
         }),
       });
     } catch (err) {

@@ -15,6 +15,12 @@
  *   `closing` text part (owner 2026-12-06). The chat writes that card itself, and its line under the
  *   card is the turn's answer in words, not a run's narration; a pack's or a script's stays hidden.
  *   The turn still holds a result card (`hasResultCard`), so its wait and its landing are a card's.
+ * - The second exception: the side question's answer (Part 2 follow-up, owner 2026-12-11). A routed run whose
+ *   message also asked a question answers it in its closing round, and that text is marked `sideAnswer`; it is a
+ *   `closing` text part too, at its block's place, which is after the cards both live (the stream's text follows
+ *   its blocks) and stored (the text row is written last). Unmarked prose beside it stays hidden. No Copy, as for
+ *   any line under cards: the cards carry their own, and the turn's Copy would take the answer without them.
+ *   In a turn with no result card a marked text is a plain answer, as any text there is.
  * - `input-request` and `outlier-grid` keep their legacy renderers (they are interactive).
  * - `turn-status` (how a chat turn ended when it did not simply finish, spec 2026-12-07 turn
  *   durability §4.3) is a `status` part: "Stopped", or "cut off" with Retry the rest while it is the
@@ -38,6 +44,7 @@ import type {
   CorpusReferencesBlock,
   HookCardBlock,
   IdeaCardBlock,
+  MarkdownBlock,
   ScriptCardBlock,
   RemixCardBlock,
   TurnStatusBlock,
@@ -64,7 +71,7 @@ export type AnswerPart =
   | { kind: "account"; item: Indexed<AccountReadBlock> }
   /** The chat's composed card (`emit_card`). */
   | { kind: "composed"; item: Indexed<ComposedCardBlock> }
-  /** Markdown, in a turn with no result card; `closing`, the line under a composed card. */
+  /** Markdown, in a turn with no result card; `closing`, the line under a composed card or a side answer under cards. */
   | { kind: "text"; index: number; text: string; closing?: true }
   /**
    * How the turn ended, when it did not simply finish: "Stopped", or cut off. `resumable`: the turn's
@@ -221,9 +228,9 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
         parts.push({ kind: "composed", item: { index, block: block as ComposedCardBlock } });
         return;
       case "markdown": {
-        const text = (block.props as { text: string }).text;
+        const { text, sideAnswer } = block.props as MarkdownBlock["props"];
         if (showText) parts.push({ kind: "text", index, text });
-        else if (closingText) parts.push({ kind: "text", index, text, closing: true });
+        else if (closingText || sideAnswer) parts.push({ kind: "text", index, text, closing: true });
         return;
       }
       case "corpus-references": {
