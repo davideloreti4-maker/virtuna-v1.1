@@ -5,6 +5,7 @@ import { useEffect, useId, useRef } from "react";
 import { BookmarkIcon } from "@/components/thread-next/answer-icons";
 import { IconButton } from "@/components/ui/icon-button";
 import type { PieceKind } from "@/lib/library/chat-summary";
+import { LIST_LINE, LIST_NAME, LIST_ROW } from "@/components/shell/phone-list";
 import { cn } from "@/lib/utils";
 
 import { MarkTile, ROW_TINT } from "./chat-row";
@@ -40,7 +41,7 @@ export interface SavedRowData {
   state?: "removed" | "failed";
 }
 
-const ROW = "flex min-h-[72px] min-w-0 flex-1 items-center gap-3 py-2 text-left";
+const ROW = cn("flex min-h-[72px] min-w-0 flex-1 items-center gap-3 py-2 text-left", LIST_ROW);
 /** An opening row: its hit area is the whole row, under the Remove control. */
 const OPENS = `${ROW} rounded-xl after:absolute after:inset-0`;
 
@@ -72,7 +73,7 @@ export function SavedRow({
   if (item.state === "removed") {
     return (
       <li className="relative flex items-center gap-3">
-        <div data-part="removed" className={ROW}>
+        <div data-part="removed" className={cn(ROW, "max-md:items-center")}>
           {/* Said by the row's status; shown here. */}
           <span aria-hidden className="min-w-0 flex-1 pl-1 text-ui text-foreground-secondary">
             Removed.
@@ -102,11 +103,11 @@ export function SavedRow({
         {/* The piece's own words, a shade lighter than a chat's title (a title names; this is the text). */}
         <span
           id={`${uid}-text`}
-          className={cn(opens ? "line-clamp-2" : "line-clamp-6", "text-ui font-[560] tracking-[-0.01em] text-foreground")}
+          className={cn(opens ? "line-clamp-2" : "line-clamp-6", "text-ui font-[560] tracking-[-0.01em] text-foreground", LIST_NAME)}
         >
           {item.text}
         </span>
-        <span id={`${uid}-line`} className="mt-px block truncate text-meta text-foreground-secondary">
+        <span id={`${uid}-line`} className={cn("mt-px block truncate text-meta text-foreground-secondary", LIST_LINE)}>
           {item.state === "failed" ? FAILED_LINE : item.line}
           {link && <span className="sr-only">, opens in a new tab</span>}
         </span>

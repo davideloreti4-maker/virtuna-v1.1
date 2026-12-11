@@ -550,23 +550,26 @@ describe.each(["phone", "desk"] as const)("RowMenu in its row: nothing done in i
   // On the phone the More sits in the card's right padding (16): pulled 12 into it,
   // with the row's 12 gap kept to the gauge. Its 44 tap area (24 drawn, 10 each side) then ends
   // 2 short of the gauge and 6 past the card's edge, inside the page's 16 gutter.
-  it("on the phone it is pulled into the card's right padding, the gap to the gauge kept", () => {
+  // On the phone the list has no card (Claude's Recents list, `shell/phone-list`): More's dots stand 38
+  // in from the screen's right edge, where Claude's list ends a row; the row's gap to the gauge kept.
+  it("on the phone it stands 10 in from the row's end (its dots 38 in from the screen's), the gap to the gauge kept", () => {
     renderRow();
     const wrapper = more().parentElement!;
-    expect(wrapper).toHaveClass("max-md:-mr-3");
+    expect(wrapper).toHaveClass("max-md:mr-2.5");
+    expect(wrapper).not.toHaveClass("max-md:-mr-3");
     expect(wrapper.closest("li")).toHaveClass("gap-3");
   });
 
-  // The keyboard ring sits 2 px outside a control in the new look (2 wide): pulled 12 into the
-  // card's 16, More's ring would end on the card's edge. On the phone it is drawn inside More; its
-  // place, its 24 and its 44 tap area are as they were, so More and the gauge still do not overlap.
-  it("on the phone its focus ring is drawn inside it, so the ring stays inside the card; its place and tap area unchanged", () => {
+  // The keyboard ring sits 2 px outside a control in the new look (2 wide). On the phone it is drawn
+  // inside More (from when More stood in a card's padding); its 24 and its 44 tap area are as they
+  // were, so More and the gauge still do not overlap.
+  it("on the phone its focus ring is drawn inside it; its tap area unchanged", () => {
     renderRow();
     const classes = more().className.split(/\s+/);
     expect(classes).toContain("max-md:focus-visible:outline-offset-[-2px]!");
     // From 768 (38 drawn, not pulled into the padding) the app's ring outside it.
     expect(classes.filter((c) => c.includes("outline-offset") && !c.startsWith("max-md:"))).toEqual([]);
-    expect(more().parentElement).toHaveClass("max-md:-mr-3");
+    expect(more().parentElement).toHaveClass("max-md:mr-2.5");
     expect(classes).toEqual(expect.arrayContaining(["tap-44", "size-6", "md:size-[38px]"]));
   });
 

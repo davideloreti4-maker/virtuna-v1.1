@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ArrowSquareOut, DownloadSimple, UserMinus } from "@phosphor-icons/react";
 
 import { MENU_ITEM, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
+import { LIST_FACE, LIST_LINE, LIST_NAME, LIST_ROW, LIST_TRAIL } from "@/components/shell/phone-list";
 import { useCoverSource } from "@/lib/covers/use-cover-source";
 import type { WatchlistSource } from "@/lib/discover/watchlist-reads";
 import { creatorHref, creatorPageHandle } from "@/lib/discover-next/discover-view";
@@ -56,7 +57,8 @@ type Step = "menu" | "remove";
 const S = DISCOVER_STRINGS.watchlist;
 
 /** The row, as a link, a button or a plain line: the picture, the words, the covers. */
-const ROW_BASE = "flex min-h-[64px] min-w-0 items-center gap-3 rounded-xl py-2.5 text-left";
+/** On a phone, Claude's list row (`shell/phone-list`): 71, the picture beside the name. */
+const ROW_BASE = cn("flex min-h-[64px] min-w-0 items-center gap-3 rounded-xl py-2.5 text-left", LIST_ROW);
 const ROW = `${ROW_BASE} w-full`;
 /** A row that opens something: tinted on a desk's hover and while its menu is open (Audience's group rows'
  *  tint), 8 of room either side; the words stay where they were. */
@@ -70,7 +72,10 @@ function Picture({ src, handle }: { src: string | null; handle: string }) {
     <span
       data-part="picture"
       aria-hidden
-      className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-sunken text-ui font-[640] text-foreground-secondary"
+      className={cn(
+        "flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-sunken text-ui font-[640] text-foreground-secondary",
+        LIST_FACE,
+      )}
     >
       {shown ? (
         // eslint-disable-next-line @next/next/no-img-element -- a stored picture address (it can expire); next/image has nothing to optimise
@@ -109,10 +114,11 @@ function CoverTile({ src, className }: { src: string; className?: string }) {
 function Covers({ covers }: { covers: string[] }) {
   if (covers.length === 0) return null;
   return (
-    <span data-part="covers" aria-hidden="true" className="flex shrink-0 gap-1">
+    <span data-part="covers" aria-hidden="true" className={cn("flex shrink-0 gap-1", LIST_TRAIL)}>
       {covers.map((src, i) => (
-        // A phone of 320 keeps room for the handle: the third cover waits for 360.
-        <CoverTile key={src} src={src} className={i === 2 ? "max-[359px]:hidden" : undefined} />
+        // The line keeps to one row on a phone (Claude's list, 15 on 20): the third cover waits for 414,
+        // the phone the list was measured on ("162M followers · 12 outliers" fits beside two at 390).
+        <CoverTile key={src} src={src} className={i === 2 ? "max-[413px]:hidden" : undefined} />
       ))}
     </span>
   );
@@ -144,11 +150,11 @@ export function WatchlistRow({ source, onPull, onRemove }: WatchlistRowProps): R
     <>
       <Picture src={source.avatarUrl} handle={handle} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-ui font-[600] tracking-[-0.012em] text-foreground">{name}</span>
+        <span className={cn("block truncate text-ui font-[600] tracking-[-0.012em] text-foreground", LIST_NAME)}>{name}</span>
         {line && (
           // Wraps to a second line beside the covers rather than cut a count ("162.3M followers · 2 proven"),
           // and only between its parts: "2 proven" never splits, and the "·" stays at the end of the first line.
-          <span id={lineId} className="mt-px block break-words text-meta text-foreground-secondary">
+          <span id={lineId} className={cn("mt-px block break-words text-meta text-foreground-secondary", LIST_LINE)}>
             {line.split(" · ").map((part, i, parts) =>
               i < parts.length - 1 ? (
                 <React.Fragment key={i}>
