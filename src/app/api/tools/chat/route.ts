@@ -985,6 +985,14 @@ async function handleChatTurn(request: Request): Promise<Response> {
             let loopPriorTurns = priorTurns;
             if (routerOn) {
               const routed = await routerPromise;
+              // The Stop watch starts with the loop, after this: a Stop pressed during the router's wait is read
+              // here, so a routed run never starts on a turn the creator already stopped.
+              await control.checkpoint();
+              const stoppedEarly = await reasonSettled();
+              if (stoppedEarly) {
+                await endEarly(stoppedEarly);
+                return;
+              }
               const guess = guessSkill(rawAsk);
               const fallbackGuess = guess && isGeneratorRoute(guess) ? guess : null;
               const decision: Decision =

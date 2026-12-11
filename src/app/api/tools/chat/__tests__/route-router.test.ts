@@ -1,7 +1,8 @@
-import { HOOK_CARD, db, hookRuns, ledger, lastRequest, post, readAll, requestAt, script, seedTurn, signInAnonymously, textRound } from "./turn-harness";
+import { HOOK_CARD, db, hookRuns, kept, ledger, lastRequest, post, readAll, requestAt, script, seedTurn, signInAnonymously, textRound } from "./turn-harness";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { Route } from "@/lib/tools/router/route-schema";
 import { deriveRowId } from "@/lib/threads/turn-ids";
+import { setStopFlag } from "@/lib/threads/stop-flags";
 
 /**
  * route-router.test.ts — the chat route under CHAT_ROUTER (Part 2, Task 6). Each typed signed-in turn gets one router
@@ -91,6 +92,26 @@ describe("CHAT_ROUTER=on", () => {
     expect(lines[0]).toContain('"decision":"run"');
     expect(lines[0]).toContain('"skill":"hooks"');
     expect(lines[0]).toContain('"route":"hooks"');
+  });
+
+  it("a Stop pressed while the router call is out ends the turn there: no run, no model call, saved as stopped", async () => {
+    let answerRouter!: (r: { route: Route; ms: number }) => void;
+    (routeTurn as Mock).mockReturnValue(new Promise((resolve) => (answerRouter = resolve)));
+    script([textRound("Five hooks are up.")]);
+    const res = await post({ ask: "5 hooks about meal prep for students", turnId: TURN });
+    const reading = readAll(res);
+    await setStopFlag("u1", TURN);
+    answerRouter({ route: route({ route: "hooks", topic: "meal prep for students", count: 5, confidence: 0.95 }), ms: 2000 });
+    const sse = await reading;
+    await Promise.all(kept);
+    expect(routeTurn).toHaveBeenCalledTimes(1);
+    expect(hookRuns).toEqual([]);
+    expect(ledger).toEqual([]);
+    expect(lastRequest()).toBeUndefined();
+    expect(ofEvent(sse, "predispatch")).toEqual([]);
+    expect(sse).not.toContain("event: done");
+    const status = db().tables.messages!.find((r) => r.id === deriveRowId(TURN, "status"));
+    expect((status?.body as { blocks: Array<{ props: { status: string } }> } | undefined)?.blocks[0]!.props.status).toBe("stopped");
   });
 
   it("router says chat: no predispatch, no run, the model answers", async () => {
