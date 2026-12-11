@@ -1,0 +1,12 @@
+<!--
+  Change Email Address: sent when funnel v3's anonymous $1 buyer adds their email (`updateUser({ email })`,
+  lib/funnel-next/claim-code.ts). The code confirms it in the app; the link (/auth/confirm, type email_change) signs the
+  buyer in on another device: the ready mail points to "the button in our Confirm your email message".
+  Mirrors the LIVE dashboard template (set and verified 2026-12-11); keep in step by hand.
+  Subject (config.toml): "{{ .Token }} is your Attila code".
+-->
+<h2>Your Attila code</h2>
+<p>Enter this code to save your account:</p>
+<p style="font-size:28px;font-weight:600;letter-spacing:6px;">{{ .Token }}</p>
+<p>On another device? <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change&next=/home">Open Attila here</a></p>
+<p>It works for one hour. If you didn't ask for it, you can ignore this email.</p>
