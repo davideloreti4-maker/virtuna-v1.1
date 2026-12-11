@@ -370,9 +370,19 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
                   )}
                 >
                   {/* The creator's picture (owner 2026-11-26: their connected account's, when they have not
-                      uploaded one; the profile read falls back to it) with the platform's mark at its corner. */}
+                      uploaded one; the profile read falls back to it) with the platform's mark at its corner. Claude's
+                      filled circle, no ring (spec §3: 20, filled neutral): the shared Avatar's ring and fill dropped
+                      here only, the circle the active tint (the open row's, never the accent), the initials in the ink
+                      on a clear fallback; a picture covers it. Filled on the circle itself, so it is there while the
+                      profile loads. */}
                   <span className="relative inline-flex shrink-0">
-                    <Avatar src={profile?.avatar ?? undefined} alt="" fallback={profileLoading ? "" : initials} size="xs" className="h-5 w-5" />
+                    <Avatar
+                      src={profile?.avatar ?? undefined}
+                      alt=""
+                      fallback={profileLoading ? "" : initials}
+                      size="xs"
+                      className="h-5 w-5 border-0 bg-active *:bg-transparent *:text-foreground"
+                    />
                     {accountPlatform && <PlatformBadge platform={accountPlatform} size={10} className="absolute -bottom-0.5 -right-0.5" />}
                   </span>
                   {profileLoading ? (

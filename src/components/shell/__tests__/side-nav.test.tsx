@@ -647,6 +647,25 @@ describe('SideNav — the account', () => {
     expect(button.querySelector('[data-part="chevron"]')).not.toBeNull();
   });
 
+  // Spec §3: "avatar 20, filled neutral (no accent)", Claude's filled circle with no ring. The shared Avatar is
+  // outlined (`border border-border-glass bg-surface-elevated`, its fallback `bg-surface text-foreground-secondary`):
+  // the sidebar's instance alone drops the ring and is filled by the active tint (the open row's), the initials in the
+  // ink over it. Classes only: happy-dom composes no colours (measured in the browser).
+  it('the picture is filled neutral with no ring: the active tint, the initials in the ink, never the accent', () => {
+    renderNav();
+    const initials = screen.getByText('NT');
+    const picture = initials.parentElement!;
+    const classes = picture.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['h-5', 'w-5', 'rounded-full', 'border-0', 'bg-active', '*:bg-transparent', '*:text-foreground']));
+    // tailwind-merge kept the overrides and dropped what they replace.
+    expect(classes).not.toContain('border');
+    expect(classes).not.toContain('bg-surface-elevated');
+    expect(classes).not.toContain('h-6');
+    // The fallback is the picture's child, so `*:` reaches it.
+    expect(initials.parentElement).toBe(picture);
+    expect(picture.outerHTML).not.toMatch(/accent/);
+  });
+
   it('keeps Settings and Log out one menu away', () => {
     renderNav();
     fireEvent.keyDown(screen.getByRole('button', { name: /^Account/ }), { key: 'Enter' });
