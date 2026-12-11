@@ -7,7 +7,7 @@
  * Real loop; the model's stream is the only thing scripted.
  */
 import { createHash } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runChatAgentStream, type ChatAgentStreamInput, type StreamChunk, type StreamingChatComplete } from "@/lib/tools/chat-agent-loop";
 import type { SkillTool } from "@/lib/tools/skill-dispatch";
 
@@ -188,5 +188,47 @@ describe("emit_card failure classes on the toolCall (Task 17, Part D)", () => {
 
   it("a card that renders carries no kind", async () => {
     expect(await kindOf(JSON.stringify({ cards: [COMPARISON] }))).toBeUndefined();
+  });
+});
+
+/**
+ * The composing cap (ruling 2026-12-11): a card call that runs away ends at `max_tokens`, measured at ~34 s with 4000
+ * and no card. In router mode with reasoning off a composing turn is capped at 2000, the cap every other chat turn
+ * already has. Reasoning on (it draws on the same budget) or the router off: 4000, as before.
+ */
+describe("the composing cap (Task 17 fix)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const caps = async (over: Partial<ChatAgentStreamInput>) => {
+    const stream = scripted([[call("emit_card", { cards: [BAD_COMPARISON] })], [text("Faces hold.")]]);
+    await runChatAgentStream(input(over), deps(stream));
+    return stream.seen.map((p) => p.max_tokens);
+  };
+
+  it("router mode, thinking off, composing: 2000 on every round", async () => {
+    vi.stubEnv("CHAT_THINKING", "");
+    expect(await caps({})).toEqual([2000, 2000]);
+  });
+
+  it("router off: 4000, as before", async () => {
+    vi.stubEnv("CHAT_THINKING", "");
+    expect(await caps({ routerMode: false })).toEqual([4000, 4000]);
+  });
+
+  it("router mode with thinking on: 4000, as before", async () => {
+    vi.stubEnv("CHAT_THINKING", "true");
+    expect(await caps({})).toEqual([4000, 4000]);
+  });
+
+  it("a truncated call still gets its one retry under the lower cap", async () => {
+    vi.stubEnv("CHAT_THINKING", "");
+    const cut = rawCall("emit_card", '{"cards": {"cards": ');
+    (cut.choices![0] as { finish_reason?: string }).finish_reason = "length";
+    const onBlock = vi.fn();
+    const stream = scripted([[cut], [call("emit_card", { cards: [COMPARISON] })], [text("Faces.")]]);
+    const res = await runChatAgentStream(input({ onBlock }), deps(stream));
+    expect(toolResultAt(stream, 1).note).toContain("one retry");
+    expect(namesAt(stream, 1)).toContain("emit_card");
+    expect(onBlock).toHaveBeenCalledWith(expect.objectContaining({ type: "composed-card" }));
+    expect(res.toolCalls.map((t) => t.kind)).toEqual(["truncated", undefined]);
   });
 });

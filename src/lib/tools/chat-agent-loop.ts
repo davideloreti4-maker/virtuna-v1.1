@@ -704,6 +704,18 @@ const COMPOSING_MAX_ROUNDS = 6;
 /** Room for a card beside the prose (and for reasoning, which draws on the same budget when on). */
 const COMPOSING_MAX_TOKENS = 4000;
 /**
+ * The composing cap under the router with reasoning off (ruling 2026-12-11). Measured 2026-12-11, local, qwen4-max,
+ * router mode, three comparison asks: 21 cards rendered, the largest 569 completion tokens (of the 14 with usage
+ * recorded), the longest arguments 2,171 characters, text rounds under 200. Twice a card call ran away: its arguments
+ * opened `cards` as an object, the round ended on `max_tokens` (4000) after ~34 s with nothing streamed, and no card;
+ * the one retry rendered both times. A card call's arguments arrive only at the end of its round, so nothing can stop
+ * a runaway earlier than the cap. 2000 is the cap every other chat turn has. Re-measured with 2000: two runaways ended
+ * at 18.5 and 18.7 s (one of the shape above, one a `cards` string repeating one slot until the cap), both retries
+ * rendered. The largest card it must still fit: a 4-card format-set at 1,292 completion tokens, so a 6-card set (the
+ * recipe's ceiling) would come close. Reasoning on (`CHAT_THINKING`) or the router off keeps COMPOSING_MAX_TOKENS.
+ */
+const ROUTER_COMPOSING_MAX_TOKENS = 2000;
+/**
  * CHAT_THINKING - reasoning on the chat's own turns. OFF unless the env says exactly "true".
  *
  * Until 2026-12-07 thinking followed `composing`, and `composing` (`COMPOSED_CARDS`) is default-ON,
@@ -2010,7 +2022,7 @@ export async function runChatAgentStream(
             : "auto",
       temperature: 0.3,
       seed,
-      max_tokens: composing ? COMPOSING_MAX_TOKENS : 2000,
+      max_tokens: !composing ? 2000 : routerMode && !thinking ? ROUTER_COMPOSING_MAX_TOKENS : COMPOSING_MAX_TOKENS,
       /**
        * Reasoning: off, sent explicitly (`CHAT_THINKING`, above). Leaving the field out is NOT off:
        * qwen4-max and the 3.8 models think by default when a request names no switch.
