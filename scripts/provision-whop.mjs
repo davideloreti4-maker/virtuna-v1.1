@@ -43,7 +43,7 @@ if (!KEY) {
 const TIERS = [
   { id: "starter", name: "Creator", price: 49, blurb: "500 credits/month — about 50 full Readings." },
   { id: "pro", name: "Pro", price: 99, blurb: "1,500 credits/month, 1,000-viewer population depth, priority support." },
-  { id: "studio", name: "Studio", price: 499, blurb: "Unlimited credits (fair use), 5 seats, API access, dedicated support." },
+  { id: "studio", name: "Studio", price: 399, blurb: "Unlimited credits (fair use), 5 seats, API access, dedicated support." },
 ];
 
 const TRIAL = { price: 1, days: 3 };
