@@ -150,14 +150,14 @@ export function VideosPanel({
       {countLine !== null && (
         // The line wraps rather than cut its count: at 320, with the longest filter names, Clear and the
         // order word beside it, the number is the part a cut would lose. The row keeps its first line level.
-        // On a phone Outliers (the grid with a note) draws no count while nothing narrows it, and never its
-        // note or the order's word (owner 2026-12-11: as quiet as Claude); filtered, the count and Clear.
-        <div className={cn("flex min-h-11 items-start gap-3 pt-3 md:pt-3.5", note !== null && !filtered && "max-md:hidden")}>
+        // On a phone the line at rest (Outliers' count with its note: nothing narrows or searches the grid)
+        // is not drawn (owner 2026-12-11: as quiet as Claude); narrowed or searched, it is, as before.
+        <div className={cn("flex min-h-11 items-start gap-3 pt-3 md:pt-3.5", note !== null && "max-md:hidden")}>
           <p id={lineId} data-part="count" className="min-w-0 break-words text-ui font-[640] text-foreground tabular-nums">
             {countLine}
             {/* The note wraps whole: at 320 "377 outliers ·" then "videos that blew up", never a word alone. */}
             {note !== null && (
-              <span className="font-normal text-foreground-secondary max-md:hidden">
+              <span className="font-normal text-foreground-secondary">
                 {" · "}
                 <span className="whitespace-nowrap">{note}</span>
               </span>
@@ -173,7 +173,7 @@ export function VideosPanel({
               {DISCOVER_STRINGS.videos.clear}
             </button>
           )}
-          <span data-part="order-word" className={cn("ml-auto shrink-0 text-ui text-foreground-secondary md:hidden", note !== null && "hidden")}>
+          <span data-part="order-word" className="ml-auto shrink-0 text-ui text-foreground-secondary md:hidden">
             {orderWord}
           </span>
         </div>
@@ -188,9 +188,9 @@ export function VideosPanel({
           )}
         />
       ) : (
-        // With no count above it (a phone's Outliers, unfiltered), 16 under the field.
+        // With no line above it (a phone's Outliers at rest), 16 under the field.
         visible.length > 0 && (
-          <div className={cn("@container mt-1.5", note !== null && !filtered && "max-md:mt-4")}>
+          <div className={cn("@container mt-1.5", note !== null && "max-md:mt-4")}>
             <ul ref={listRef} aria-label={DISCOVER_STRINGS.tabs.videos} className={GRID}>
               {visible.map((video) => (
                 <li key={video.id}>
