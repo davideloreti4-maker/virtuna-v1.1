@@ -1062,6 +1062,11 @@ export const CorpusReferencesBlockSchema = z.object({
     /** The facet constraints the search actually applied (rendered as chips; absent ⇒ none). */
     filters: z.record(z.string(), z.string()).optional(),
     sources: z.array(CorpusReferenceSchema).min(1),
+    /**
+     * Drawn under the answer's words, wherever the block sits (CHAT_LIBRARY_PREFETCH, Task 15): the rows a
+     * prefetched answer names, sent when its words end. Absent: the block keeps its place, as before.
+     */
+    under: z.literal(true).optional(),
   }),
 });
 
@@ -1081,6 +1086,7 @@ export function corpusReferencesBlock(
   warrant: "topical" | "structural",
   rows: readonly RetrievedExample[],
   filters?: Record<string, string>,
+  opts: { under?: boolean } = {},
 ): CorpusReferencesBlock {
   return {
     type: "corpus-references",
@@ -1088,6 +1094,7 @@ export function corpusReferencesBlock(
       query,
       warrant,
       ...(filters && Object.keys(filters).length > 0 ? { filters } : {}),
+      ...(opts.under ? { under: true as const } : {}),
       sources: rows.slice(0, MAX_REFERENCE_CARDS).map((e) => ({
         handle: e.handle ?? "",
         videoUrl: e.videoUrl,
