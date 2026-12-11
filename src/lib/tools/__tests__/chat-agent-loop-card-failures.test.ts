@@ -195,8 +195,8 @@ describe("emit_card failure classes on the toolCall (Task 17, Part D)", () => {
 
 /**
  * The composing cap (rulings 2026-12-11): a card call that runs away ends at `max_tokens`, measured at ~34 s with 4000
- * and no card. In router mode with reasoning off a composing turn is capped at 2500 (room for a 6-card set, measured
- * at about 320 tokens a card). Reasoning on (it draws on the same budget) or the router off: 4000, as before.
+ * and no card. In router mode with reasoning off a composing turn is capped at 2500 (a 6-card format-set measured
+ * 1,451 and 1,479 tokens). Reasoning on (it draws on the same budget) or the router off: 4000, as before.
  */
 describe("the composing cap (Task 17 fix)", () => {
   afterEach(() => vi.unstubAllEnvs());

@@ -705,11 +705,11 @@ const COMPOSING_MAX_TOKENS = 4000;
 /**
  * The composing cap under the router with reasoning off (rulings 2026-12-11). A card call that runs away ends on
  * `max_tokens` with no card, and a card call's arguments arrive only at the end of its round, so the cap is the only
- * thing that bounds it. Measured 2026-12-11, local, qwen4-max, router mode: at 4000 a runaway round took ~34 s; at
- * 2000, 18.5 to 21.6 s (up to 28.5 s in a slow batch); the one retry rendered 7 of 8 times. Two shapes: arguments
- * that open `cards` as an object and stop, and a `cards` string that repeats one slot until the cap. Cards that
- * rendered: comparisons up to 647 completion tokens; a 4-card format-set 1,292, about 320 a card, so a 6-card set
- * (format-set's ceiling) would land near 1,940. 2500 leaves that set room and still ends a runaway well under 34 s.
+ * thing that bounds it. Measured 2026-12-11, local, qwen4-max, router mode: a runaway round took ~34 s at 4000 and
+ * 18.5 to 25 s at 2500. The one retry after a cut rendered 7 of 12 times across all the runs. Two shapes: arguments
+ * that open `cards` as an object and stop, and a `cards` string that repeats one slot until the cap. The runaway rate
+ * swung between batches, 0 of 12 calls in one and 7 of 17 in another. Cards that rendered: comparisons up to 647
+ * completion tokens; a 6-card format-set (format-set's ceiling) 1,451 and 1,479, so 2500 leaves it ~1,000 tokens.
  * Reasoning on (`CHAT_THINKING`) or the router off keeps COMPOSING_MAX_TOKENS.
  */
 const ROUTER_COMPOSING_MAX_TOKENS = 2500;
@@ -730,7 +730,8 @@ const ROUTER_COMPOSING_MAX_TOKENS = 2500;
  * sample per ask, so a rate, not a verdict; rollback is `CHAT_THINKING=true` + redeploy.
  *
  * "true" turns it back on for every turn (the rollback), with the 1500 cap on the big model.
- * `max_tokens` stays keyed to `composing`, so a composing turn keeps its room either way.
+ * `max_tokens` is keyed to `composing`: COMPOSING_MAX_TOKENS, except ROUTER_COMPOSING_MAX_TOKENS (2500) in router
+ * mode with reasoning off.
  */
 function chatThinkingEnabled(): boolean {
   return process.env.CHAT_THINKING === "true";
