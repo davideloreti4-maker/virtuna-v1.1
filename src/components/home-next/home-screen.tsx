@@ -182,13 +182,35 @@ const SKILLS_UNDER_TASK_TIGHT = [
  *  (owner 2026-12-11, "why is the carousel on home not visible anymore?", chose smaller cards). With less room than
  *  an 88 card needs (132 tall + 50: a small phone) it is not drawn rather than cut under the field. All three are
  *  queries on the room the carousel sits in (`home-room`), so they are on its own box, inside that room. */
+/**
+ * The phone's Home page, a size container (`home-page`; the first run's is `first-run-page`), so the carousel's room can
+ * be given up when the page is too short for any carousel (owner's pick 2026-12-10, the small phone: the carousel
+ * hidden, the empty room closed, the greeting and the card centred). The room's own query (above) hides what it holds
+ * at 182 or less, but a room cannot size itself from its own query, so it kept its 140 empty on a 375x600 (the
+ * greeting and the card at the top, 172 empty under them). What the page holds above the room: the greeting 16 + 31,
+ * the card 24 + 240, the room's own 20 = 331; so with 513 of page or less the room would be under 182: not drawn, and
+ * the page centres the rest. With the creator's picture above the greeting (#764: 16 + 48 + 16, and the greeting's
+ * own 16 goes) it holds 395, so the room goes at 577 or less: the page's own face child (`data-part="face"`) picks
+ * that threshold. A greeting on two lines (a long name on a narrow phone) needs 31 more: there the room's own query
+ * still hides the carousel, with the room kept, as before.
+ */
+const HOME_PAGE = "max-md:[container-type:size] max-md:[container-name:home-page]";
+/** The room gone: on a page too short for it (`HOME_PAGE`; the taller threshold when the page holds the picture), or
+ *  when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing, the room's inner box
+ *  is empty). */
+const CAROUSEL_ROOM_GONE = [
+  "max-md:[@container_home-page_(max-height:512.98px)]:hidden",
+  "max-md:in-[[data-part=page]:has(>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
+  "max-md:has-[>:empty]:hidden",
+].join(" ");
 const CAROUSEL_TIGHT = [
   "[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,calc((100cqh_-_50px)*2/3),120px)]",
   "[@container_home-room_(max-height:271.98px)]:[&_[data-part=remix-go]]:hidden",
   "[@container_home-room_(max-height:181.98px)]:hidden",
 ].join(" ");
 const CAROUSEL_FIT =
-  "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:max-h-[320px] max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)]";
+  "max-md:flex max-md:min-h-0 max-md:flex-1 max-md:max-h-[320px] max-md:flex-col max-md:[container-type:size] max-md:[container-name:home-room] max-md:[--remix-card-w:clamp(120px,calc((100cqh_-_92px)*2/3),152px)] " +
+  CAROUSEL_ROOM_GONE;
 
 /** The tile of a row whose summary is not in yet: the plain chat mark. */
 const PLAIN_TILE: ChatTileData = { lead: "chat", frame: null, still: null };
@@ -337,7 +359,7 @@ export function HomeScreen({
             the bottom of the screen when the page is shorter than it. On a phone it starts in the band
             the shell keeps free (the root's negative margin): the picture is in the greeting's row now,
             not in a row of its own above it (owner 2026-12-09). */}
-        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun && FIRST_RUN_PAGE)}>
+        <div data-part="page" className={cn("flex flex-1 flex-col pb-6 md:pt-[clamp(40px,12vh,140px)] max-md:min-h-0 max-md:justify-center max-md:[overflow-y:clip]", aboveField ? HOME_DOCK_ROOM_LINE : HOME_DOCK_ROOM, firstRun ? FIRST_RUN_PAGE : HOME_PAGE)}>
           {/* The first run: its face (the build ring round the picture, a button that opens the build sheet) above
               the greeting from md up, as the face is. */}
           {firstRun ? (
