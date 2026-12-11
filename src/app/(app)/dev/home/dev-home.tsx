@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import type { ToolId } from "@/components/app/home/composer-controls";
-import { HomeScreen, type HomeRecentRow } from "@/components/home-next/home-screen";
+import { HomeScreen, type HomeFace, type HomeRecentRow } from "@/components/home-next/home-screen";
 import { homeSkillOf } from "@/components/home-next/skill-chips";
 import { MenuButton } from "@/components/shell/menu-button";
 import { AudienceSheet } from "@/components/thread-next/audience-sheet";
@@ -188,6 +188,9 @@ const DROPS: RemixDrop[] = [
   drop("d4", "Three dinners, one pan, ten minutes", 312_000, "onepan", { multiplier: 3.6, basis: "vs their usual views" }),
 ];
 
+/** The creator's face on the preview's Home (Home draws it above the greeting). */
+const DEV_FACE: HomeFace = { picture: null, initials: "NL", platform: "tiktok", handle: "nia.cooks" };
+
 export function DevHome({
   state,
   recentOnDesktop,
@@ -243,6 +246,8 @@ export function DevHome({
         }
         // The drawer's opener with a face of its own: the preview has no account to publish one.
         opener={<MenuButton variant="lines" />}
+        // A creator's face, as every signed-in Home has one (initials: the preview has no picture).
+        face={DEV_FACE}
         activeSkill={homeSkillOf(tool)}
         onPickSkill={setTool}
         onClearSkill={() => setTool("chat")}

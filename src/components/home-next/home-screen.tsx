@@ -125,13 +125,14 @@ export interface HomeFace {
   handle: string | null;
 }
 
-function FaceBlock({ face }: { face: HomeFace }) {
-  // Desktop: the picture above the greeting, centred, with the platform's mark at its corner; the
-  // handle under the greeting. The phone shows the picture in its top row (the opener) already.
+function FaceBlock({ face, className }: { face: HomeFace; className?: string }) {
+  // The picture above the heading, centred, with the platform's mark at its corner, on Home and on New chat, at
+  // every width (owner 2026-12-11: "add the profile pic in the center above the headline", "home and new chat";
+  // it had stood beside the greeting on a phone, where it read as a second top bar). 48 on a phone, 56 from md.
   return (
-    <div data-part="face" aria-hidden className="mb-4 hidden justify-center md:flex">
+    <div data-part="face" aria-hidden className={cn("mb-4 flex justify-center", className)}>
       <span className="relative inline-flex">
-        <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="lg" className="size-14" />
+        <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="lg" className="size-12 md:size-14" />
         {face.platform && <PlatformBadge platform={face.platform} size={20} className="absolute -bottom-0.5 -right-0.5" />}
       </span>
     </div>
@@ -288,6 +289,7 @@ export function HomeScreen({
         {opener && <PlaceTopBar leading={opener} trailing={trailing} />}
         <div className="mx-auto flex w-full max-w-[752px] flex-1 flex-col px-4">
           <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+            {face && <FaceBlock face={face} />}
             <h1 className="px-1 text-3xl font-bold leading-[35px] text-foreground md:text-4xl md:leading-10" style={{ letterSpacing: "-0.035em" }}>
               What are we making?
             </h1>
@@ -309,13 +311,15 @@ export function HomeScreen({
   // The global h1 tracking is unlayered and beats a utility: set inline. On a phone the size
   // follows the screen (22 to 30): at a flat 30 "Good afternoon, Alexandra." took two lines
   // on a 390 phone (measured 2026-12-05), and the second line pushed Recent below the fold.
-  // The size is the width a 26-character greeting needs beside the picture (36 + 12), so a
-  // usual name stays on one line; a longer one wraps, balanced. The first run's face (52) takes the same size
-  // (the v6 board's 24 on a 390 phone).
+  // The size is the width a 26-character greeting needs across the page, so a usual name stays on one line; a
+  // longer one wraps, balanced. The first run's face (52) beside it takes the smaller size (the v6 board's 24 on a
+  // 390 phone).
   const heading = (
     <h1
-      className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-center md:text-4xl md:leading-10 ${
-        face || firstRun ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)]" : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)]"
+      className={`min-w-0 flex-1 font-bold leading-[1.17] text-balance text-foreground md:text-4xl md:leading-10 ${
+        firstRun
+          ? "text-[length:clamp(22px,calc((100vw-88px)*0.08),30px)] md:text-center"
+          : "text-[length:clamp(24px,calc((100vw-40px)*0.08),30px)] text-center"
       }`}
       style={{ letterSpacing: "-0.035em" }}
       aria-busy={greeting === null || undefined}
@@ -341,23 +345,20 @@ export function HomeScreen({
               {firstRun.face}
             </div>
           ) : (
-            face && <FaceBlock face={face} />
+            face && <FaceBlock face={face} className="max-md:mt-4" />
           )}
-          {/* On a phone 16 under the top bar. No line under the greeting (owner 2026-12-10: "remove the earned
-              line"); in the first run, its status line. */}
-          <div data-part="head" className="mt-4 flex items-center gap-3 px-1 md:mt-0">
-            {/* Phone only: the creator's picture beside the greeting (owner 2026-12-09), a picture now: the menu
-                opens from the top bar's button. In the first run, the face with its build ring. */}
-            {firstRun ? (
+          {/* On a phone 16 under the top bar (the picture's 16 when it is there). No line under the greeting
+              (owner 2026-12-10: "remove the earned line"); in the first run, its status line. */}
+          <div data-part="head" className={cn("flex items-center gap-3 px-1 md:mt-0", (firstRun || !face) && "mt-4")}>
+            {/* Phone: the greeting alone, centred (owner 2026-12-11: "center the headline"). The creator's picture
+                stood beside it (owner 2026-12-09) until, under the top bar's two round buttons, it read as a second
+                top bar (owner 2026-12-11: "a doubled top navigation ... make this better and clean"); Profile is in
+                the menu. In the first run, the face with its build ring stays beside it: it is a button (the build
+                sheet). */}
+            {firstRun && (
               <span data-part="face-phone" className="flex shrink-0 md:hidden">
                 {firstRun.face}
               </span>
-            ) : (
-              face && (
-                <span data-part="face-phone" aria-hidden className="flex shrink-0 md:hidden">
-                  <Avatar src={face.picture ?? undefined} alt="" fallback={face.initials} size="sm" className="h-9 w-9" />
-                </span>
-              )
             )}
             {firstRun ? (
               <div className="min-w-0 flex-1">

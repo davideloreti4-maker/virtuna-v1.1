@@ -487,20 +487,25 @@ describe("HomeScreen — the phone's top bar and the picture beside the greeting
     expect(document.querySelector('a[href="/profile"], a[href="/you"]')).toBeNull();
   });
 
-  it("the greeting's row holds the picture (a picture, not a control) and the greeting alone: no balance tag", () => {
+  it("the greeting's row holds the greeting alone: no picture beside it (owner 2026-12-11: with the top bar's round buttons it read as a second top bar), no balance tag", () => {
     const { container } = render(<HomeScreen {...props({ face: FACE })} />);
     const head = container.querySelector<HTMLElement>('[data-part="head"]')!;
     expect(container.querySelector('[data-part="credits"]')).toBeNull();
-    expect(head.children).toHaveLength(2);
-    const picture = head.querySelector<HTMLElement>('[data-part="face-phone"]')!;
-    expect(picture).toHaveClass("md:hidden");
-    expect(picture).toHaveAttribute("aria-hidden");
-    expect(picture.querySelector("button")).toBeNull();
+    expect(container.querySelector('[data-part="face-phone"]')).toBeNull();
+    expect(head.children).toHaveLength(1);
+    expect(head.firstElementChild?.tagName).toBe("H1");
+    // The heading takes the size a greeting without a picture beside it gets, centred at every width.
+    expect(head.firstElementChild?.className).toContain("calc((100vw-40px)*0.08)");
+    expect(head.firstElementChild).toHaveClass("text-center");
     expect(screen.queryByText(/credits?$|% used/)).not.toBeInTheDocument();
   });
 
-  it("on a phone the row sits 16 under the top bar; the page is not pulled up under it any more", () => {
+  it("on a phone 16 under the top bar (the picture's 16 when there is one); the page is not pulled up under it any more", () => {
     renderHome({ face: FACE });
+    expect(document.querySelector('[data-part="face"]')).toHaveClass("max-md:mt-4");
+    expect(document.querySelector('[data-part="head"]')).not.toHaveClass("mt-4");
+    cleanup();
+    renderHome({ face: null });
     const head = document.querySelector<HTMLElement>('[data-part="head"]')!;
     expect(head).toHaveClass("mt-4", "px-1", "md:mt-0");
     expect(screen.getByTestId("home-next")).not.toHaveClass("max-md:-mt-[var(--mobile-nav-band)]");
@@ -600,6 +605,30 @@ describe("HomeScreen — the creator's face (owner 2026-11-26)", () => {
     );
     expect(container.querySelector('[data-part="face"] [data-platform-badge="tiktok"]')).not.toBeNull();
     expect(container.querySelector('[data-part="handle"]')).toBeNull();
+  });
+
+  it("on a phone too: the picture centred above the greeting, 16 under the top bar and 16 over the greeting (owner 2026-12-11)", () => {
+    const { container } = render(<HomeScreen {...props({ face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia" } })} />);
+    const face = container.querySelector<HTMLElement>('[data-part="face"]')!;
+    const head = container.querySelector<HTMLElement>('[data-part="head"]')!;
+    // Shown at every width (no `hidden`), centred, before the greeting's row.
+    expect(face).not.toHaveClass("hidden");
+    expect(face).toHaveClass("flex", "justify-center", "mb-4", "max-md:mt-4");
+    expect(face.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The 16 under the top bar is the picture's now: the greeting's row adds none on top of the picture's 16.
+    expect(head).not.toHaveClass("mt-4");
+    expect(face.querySelector("img, [data-slot='avatar']") ?? face.firstElementChild).not.toBeNull();
+  });
+
+  it("New chat too: the picture centred above \"What are we making?\" (owner 2026-12-11: \"home and new chat\")", () => {
+    const { container } = render(
+      <HomeScreen {...props({ mode: "chat", face: { picture: null, initials: "NL", platform: "tiktok", handle: "nia" } })} />,
+    );
+    const face = container.querySelector<HTMLElement>('[data-part="face"]')!;
+    expect(face).not.toBeNull();
+    expect(face).not.toHaveClass("hidden");
+    const heading = screen.getByRole("heading", { level: 1, name: "What are we making?" });
+    expect(face.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("no face: nothing of it", () => {
