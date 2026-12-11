@@ -70,6 +70,7 @@ import type { Audience } from "@/lib/audience/audience-types";
 import type { IntentLens } from "@/lib/audience/intent-lens";
 import { IdeaCardBlockSchema } from "@/lib/tools/blocks";
 import type { HookProof, IdeaCardBlock } from "@/lib/tools/blocks";
+import { plainDashes } from "@/lib/tools/plain-dashes";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the rank-1 idea's SIM personas; with no SIM on this
 // path it moves to the fired simulation. Only the RunnerPinContext type is still referenced (the
 // accepted-but-unused `pin` input, kept so the route call site is unchanged).
@@ -236,6 +237,35 @@ function targetedOutputContract(contract: IdeasContract): string {
 OUTPUT FORMAT: Respond with a single JSON object — no markdown, no code fences, no prose.
 Shape: { "ideas": [ { "title": string, "angle": string, "mechanism": string, "seedHook": string, "needsTake": boolean, "topic": string, "take": string, "format": string | null, "targetArchetype": string${groundedField}${PROJECTION_FIELD} } ] }
 Return an "ideas" array of exactly ${contract === "remix" ? `${REMIX_PACK_RULE}. In assignment order` : `${IDEA_COUNT} STRONG, distinct idea objects, in assignment order`} — idea N is for person N from the list above. Every field is required (use "" or null where empty); "seedHook" must be non-empty. "targetArchetype" is the bare slug of the person this idea was written for. For "personaStops", estimate the stop-count specifically for THAT assigned person's segment.${groundedRule}${PROJECTION_RULE}`;
+}
+
+/**
+ * THE ASKED SUBJECT WINS (owner 2026-12-11, measured the same day). The writer hears the account's own subject from
+ * five places: the profile's Niche line, the setup's "Creator —" steer, the people each idea is written for, the
+ * system prompt ("inside the creator's niche") and the single-source header ("a NEW subject for THIS creator").
+ * Nothing said the ask outranks them, so "ideas for my bakery" on an account set up for AI tools came back as four
+ * AI-tools ideas. Removing any one of those inputs left it at 0 of 4 bakery ideas; this one line, first in the
+ * overrides, gave 4 of 4. Over ten off-niche topics on such an account, on-topic ideas went from 4 of 40 to 34 of
+ * 40 (none off-topic). The first wording also let the account shape the angle and stopped at 24 of 40, mostly
+ * "AI for <topic>". The account shapes the voice, the audience and the format; the subject and the angle are the
+ * ask's.
+ */
+const ASKED_SUBJECT_RULE =
+  'The subject is the creator ask. Every idea is about what the ask names, even when that is far from the niche, the profile, the "Creator —" line, the people the ideas are written for or the grounding video. Those shape only the voice, the audience and the format, never the subject or the angle. Only when the ask names no subject (it just asks for ideas, or points at the account itself) is the niche the subject.';
+
+/** The account pointing at itself ("my account", the router's topic for "ideas for my account"): no subject of its own. */
+const SELF_REFERENCE = /^(?:my|our|this)\s+(?:own\s+)?(?:account|channel|profile|page|niche|content|feed)$/i;
+
+/**
+ * Does the ask name a subject of its own? Not when it is empty (the runner then asks from the profile), the niche
+ * itself (the router's "Ideas about what?" panel runs on it), or the account pointing at itself. Those keep today's
+ * prompt byte for byte, with the niche as the subject.
+ */
+function asksForSubject(ask: string, niche: string | null): boolean {
+  const a = ask.replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
+  if (!a) return false;
+  if (niche && a.toLowerCase() === niche.replace(/\s+/g, " ").trim().toLowerCase()) return false;
+  return !SELF_REFERENCE.test(a);
 }
 
 // ─── Input type ───────────────────────────────────────────────────────────────
@@ -549,7 +579,11 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
   // names nobody (bindTarget) — we never print a reader we did not brief the writer on.
   const assignments = new Map<string, PersonaTarget>(targets.map((t) => [t.archetype, t]));
 
-  const overrides = [creatorSteer, targetAssignments].filter(Boolean).join("\n") || undefined;
+  // The asked subject's rule leads the overrides (ASKED_SUBJECT_RULE). Never on a rewrite of the cards on screen,
+  // whose subject is the cards, and never on an ask with no subject of its own, which keeps today's bundle.
+  const subjectRule =
+    !cards?.length && asksForSubject(ask, creatorNiche(profileRow)) ? ASKED_SUBJECT_RULE : undefined;
+  const overrides = [subjectRule, creatorSteer, targetAssignments].filter(Boolean).join("\n") || undefined;
 
   // ── GROUND (§11f fan-out, gated): pull LIVE outlier teardowns for the topic → the one
   //    additive corpus field. OFF by default; TikTok-only. ANY failure degrades to
@@ -799,21 +833,23 @@ export async function runIdeasPipeline(input: IdeasPipelineInput): Promise<Ideas
       subject: candidate.idea.title,
     });
 
+    // Every text field the card renders goes through the chat's dash guard (`plainDashes`): creator-visible copy
+    // carries no em or en dash, and the writer puts them in anyway (every measured run, 2026-12-11).
     const blockData = {
       type: "idea-card" as const,
       props: {
-        title: candidate.idea.title,
-        angle: candidate.idea.angle,
-        whyItFits: groundingLine,   // GROUND-03 (Plan 02)
-        mechanism: candidate.idea.mechanism,
-        seedHook: candidate.idea.seedHook,
+        title: plainDashes(candidate.idea.title),
+        angle: plainDashes(candidate.idea.angle),
+        whyItFits: plainDashes(groundingLine),   // GROUND-03 (Plan 02); its own templates carry a dash too
+        mechanism: plainDashes(candidate.idea.mechanism),
+        seedHook: plainDashes(candidate.idea.seedHook),
         needsTake: candidate.idea.needsTake,
-        topic: candidate.idea.topic,
-        take: candidate.idea.take,
-        format: candidate.idea.format,
+        topic: plainDashes(candidate.idea.topic),
+        take: plainDashes(candidate.idea.take),
+        format: candidate.idea.format === null ? null : plainDashes(candidate.idea.format),
         band: candidate.band,
         fraction: candidate.fraction,
-        scrollQuote: candidate.scrollQuote,
+        scrollQuote: plainDashes(candidate.scrollQuote),
         model: "sim1-flash" as const,
         // PROJECTION (new call system): band/fraction/quote are the WRITER'S self-estimate, not a
         // measured room reaction. The renderer gates ALL measurement language on this; the measured
