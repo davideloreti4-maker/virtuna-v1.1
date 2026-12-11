@@ -7,8 +7,9 @@
  *    audience, else General. Before, an unpinned chat ran as General.
  *  - The creator baseline belongs to the run's owner: the engine is handed `userId` (it reads the
  *    owner's own profile row by user_id; creator.test.ts / pipeline.test.ts) and `followerCount`, the
- *    newest `account_snapshots` follower count of the creator's CURRENT account
- *    (resolveCurrentAccount). The default creator_handle stays the profile's tiktok_handle.
+ *    newest `account_snapshots` follower count of the run's audience's account (`source_account_id`;
+ *    an old chat pinned to it keeps it), else of the creator's CURRENT account (resolveCurrentAccount).
+ *    The default creator_handle stays the profile's tiktok_handle.
  *
  * The route, resolveThreadAudience, resolveUserAudience, getAudience, resolveCurrentAccount,
  * listConnectedAccounts and getAccountSnapshots are real. The stand-ins are the I/O edges: the database (the in-memory store as
@@ -273,6 +274,62 @@ describe("POST /api/analyze — the creator baseline belongs to the owner and fo
     const { input } = await engineCall();
 
     expect(input.creator_handle).toBe("profile.handle");
+  });
+
+  it("an old chat pinned to an audience built from B, while the current account is A: B's followers", async () => {
+    chat(FROM_B.id);
+    pickLast(LAST_USED.id); // a target audience: the current account is the primary, A
+
+    const { audience, opts } = await engineCall();
+
+    expect(audience.id).toBe("aud-b");
+    expect(opts.followerCount).toBe(42_000);
+  });
+
+  it("a chat pinned to an audience built from A, while B is current (picked since): A's followers", async () => {
+    session.tables.audiences!.push(audienceRow("aud-a", { type: "personal", source_account_id: ACCOUNT_A }));
+    chat("aud-a");
+    pickLast(FROM_B.id);
+
+    const { opts } = await engineCall();
+
+    expect(opts.followerCount).toBe(1_100);
+  });
+
+  it("a pinned audience whose account has no snapshot: none handed, never the current account's", async () => {
+    chat(FROM_IG.id);
+    pickLast(FROM_B.id);
+
+    const { opts } = await engineCall();
+
+    expect(opts.followerCount).toBeUndefined();
+  });
+
+  it("a chat pinned to an audience built from no account: the current account's followers", async () => {
+    chat(PINNED.id);
+    pickLast(FROM_B.id);
+
+    const { opts } = await engineCall();
+
+    expect(opts.followerCount).toBe(42_000);
+  });
+
+  it("an unpinned chat: the current account's followers (the last pick's account)", async () => {
+    chat(null);
+    pickLast(FROM_B.id);
+
+    const { audience, opts } = await engineCall();
+
+    expect(audience.id).toBe("aud-b");
+    expect(opts.followerCount).toBe(42_000);
+  });
+
+  it("the audience is resolved once: the open chat is looked up once per run", async () => {
+    chat(FROM_B.id);
+
+    await engineCall();
+
+    expect(createOpenThreadLazy).toHaveBeenCalledTimes(1);
   });
 
   it("a handle the client sent is kept", async () => {

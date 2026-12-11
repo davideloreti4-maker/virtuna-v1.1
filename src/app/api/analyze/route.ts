@@ -610,9 +610,9 @@ async function handlePost(request: Request) {
     // engine spend.
     //
     // `test` (a real video) scores against a TikTok FYP; a `mode: 'general'` audience is a
-    // panel, not a crowd on a feed. The audience is resolved again far below (R1′b) to steer
-    // the fold — but that happens AFTER the pipeline has run and persisted, far too late to
-    // refuse. So resolve the pin here and reject up front.
+    // panel, not a crowd on a feed. The run's audience is resolved ONCE, here, so a panel is
+    // refused before any spend; the same audience later steers the fold (R1′b) and picks the
+    // follower baseline.
     //
     // Fails OPEN (a resolve error → fall through → General): a flaky lookup must never cost
     // a customer a paid Reading.
@@ -621,13 +621,13 @@ async function handlePost(request: Request) {
     // The audience the run is tested on, as it stands now, by the skills' rule (AUD-SYNC-01,
     // resolveThreadAudience): the chat's pin, else the creator's last-used audience, else General.
     // Its platform decides an upload's run platform, which the cache key carries and the engine is
-    // handed (spec 2026-12-07 §2-D; see the content hash below). The R1′b load further down resolves
-    // it again, the same way, for the fold only.
-    let pinnedAudience: Audience | null = null;
+    // handed (spec 2026-12-07 §2-D; see the content hash below). The fold (R1′b) and the follower
+    // baseline use this same audience; null (a failed resolve) runs as General.
+    let runAudience: Audience | null = null;
     try {
-      const pinnedThread = await createOpenThreadLazy(user.id);
-      pinnedAudience = await resolveThreadAudience(supabase, pinnedThread, user.id);
-      audienceRefusal = requireSocialsAudience(pinnedAudience, "test");
+      const openThread = await createOpenThreadLazy(user.id);
+      runAudience = await resolveThreadAudience(supabase, openThread, user.id);
+      audienceRefusal = requireSocialsAudience(runAudience, "test");
     } catch {
       // Non-fatal — fall through and run against General (D-04).
     }
@@ -675,7 +675,7 @@ async function handlePost(request: Request) {
     // without this the pipeline always cold-starts (follower_count null) and R11's
     // EngagementRange stays dormant in the product even though the compute is correct.
     // (With the owner's id passed below, the engine reads the creator's own profile row by user_id,
-    // not by this handle; the current account's follower count is passed as `followerCount`.)
+    // not by this handle; the run's account's follower count is passed as `followerCount`.)
     if (!validated.creator_handle && creatorProfile?.tiktok_handle) {
       validated.creator_handle = creatorProfile.tiktok_handle;
     }
@@ -752,17 +752,17 @@ async function handlePost(request: Request) {
     // An upload read as an Instagram Reel is keyed apart (`::platform=instagram`, spec
     // 2026-12-07 §2-D); a link's platform is already in its URL; TikTok keys are unchanged.
     // The run platform is resolved ONCE, here: the link the same way the pipeline picks it, an
-    // upload from the audience pinned at the MODE-01 guard above.
+    // upload from the run's audience, resolved at the MODE-01 guard above.
     const runLink = videoLinkOf(validated);
     const runPlatform = resolveRunPlatform({
       input_mode: validated.input_mode,
       linkPlatform: parseVideoLink(runLink)?.platform ?? null,
       requested: validated.platform,
-      audiencePlatform: pinnedAudience?.platform,
+      audiencePlatform: runAudience?.platform,
     });
     // The engine is handed the same platform for an upload, so its prompts name the feed the key
-    // names: its resolveRunPlatform returns a sent platform as is, and never re-decides from the R1′b
-    // audience, a second read of the pin that may have moved since. A link decides for itself.
+    // names: its resolveRunPlatform returns a sent platform as is, and never re-decides from the
+    // audience it is handed. A link decides for itself.
     if (validated.input_mode === "video_upload") validated.platform = runPlatform;
     const contentHash = computeContentHash(validated, undefined, runPlatform);
 
@@ -922,31 +922,32 @@ async function handlePost(request: Request) {
     });
 
     // -------------------------------------------------------
-    // R1′b — Load the active calibrated audience by the generative skills' rule
-    // (resolveThreadAudience, AUD-SYNC-01: the chat's pin, else the creator's last-used
-    // audience). The Read fires from the same composer, so it picks up the SAME active
-    // audience → the fold simulates the user's REAL audience (the moat: one audience
-    // substrate everywhere). Resolves to GENERAL_AUDIENCE (is_general → no repaint →
-    // byte-identical fold) on any miss/failure — never blocks the Read.
+    // R1′b — the fold simulates the run's audience, resolved once at the MODE-01 guard above by
+    // the generative skills' rule (resolveThreadAudience, AUD-SYNC-01: the chat's pin, else the
+    // creator's last-used audience). The Read fires from the same composer, so it picks up the
+    // SAME active audience → the fold simulates the user's REAL audience (the moat: one audience
+    // substrate everywhere). A failed resolve is GENERAL_AUDIENCE (is_general → no repaint →
+    // byte-identical fold) — never blocks the Read.
     // -------------------------------------------------------
-    let activeAudience: Audience = GENERAL_AUDIENCE;
-    try {
-      const openThread = await createOpenThreadLazy(user.id);
-      activeAudience = await resolveThreadAudience(supabase, openThread, user.id);
-    } catch {
-      // Non-fatal: fall back to General (no regression — the fold runs generic archetypes).
-    }
+    const activeAudience: Audience = runAudience ?? GENERAL_AUDIENCE;
 
-    // The follower baseline follows the creator's CURRENT account (resolveCurrentAccount: the
-    // account the last-picked audience was built from, else the primary): its newest
-    // account_snapshots follower count. No account, no snapshot, a count of 0 or a failed read →
-    // undefined, and the engine keeps the profile's tiktok_followers, as before. Never blocks the run.
-    let currentFollowerCount: number | undefined;
+    // The follower baseline is the run's audience's account: an audience built from one of the
+    // creator's accounts (`source_account_id`) reads that account, so a Test in an old chat pinned to
+    // it anchors on its followers, whatever was picked since. Any other audience (a target audience,
+    // General, one whose account was disconnected: the FK is set null) follows the creator's CURRENT
+    // account (resolveCurrentAccount: the last-picked audience's account, else the primary). The
+    // newest account_snapshots follower count; no account, no snapshot, a count of 0 or a failed read
+    // → undefined, and the engine keeps the profile's tiktok_followers. Never blocks the run.
+    // Ownership rests on RLS: the audience was loaded under the session (own rows only) and the
+    // snapshot read is the session client too (account_snapshots: auth.uid() = user_id), so an id
+    // that is not the caller's reads nothing.
+    let runFollowerCount: number | undefined;
     try {
-      const current = await resolveCurrentAccount(supabase, user.id);
-      const newest = current ? (await getAccountSnapshots(supabase, current.id, 1))[0] : undefined;
+      const accountId =
+        activeAudience.source_account_id || (await resolveCurrentAccount(supabase, user.id))?.id;
+      const newest = accountId ? (await getAccountSnapshots(supabase, accountId, 1))[0] : undefined;
       if (newest && Number.isFinite(newest.follower_count) && newest.follower_count > 0) {
-        currentFollowerCount = newest.follower_count;
+        runFollowerCount = newest.follower_count;
       }
     } catch {
       // Non-fatal: the profile's follower count.
@@ -966,7 +967,7 @@ async function handlePost(request: Request) {
           // reading-ux S1 (2026-06-15): owner id so a tiktok_url re-host lands at a
           // signable, owner-prefixed path and is kept on success for the scrubber.
           userId: user.id,
-          followerCount: currentFollowerCount,
+          followerCount: runFollowerCount,
           // R1′b — the active calibrated audience repaints the fold's 10 archetypes.
           audience: activeAudience,
         });
@@ -1231,7 +1232,7 @@ async function handlePost(request: Request) {
             // reading-ux S1 (2026-06-15): owner id so a tiktok_url re-host lands at a
             // signable, owner-prefixed path and is kept on success for the scrubber.
             userId: user.id,
-            followerCount: currentFollowerCount,
+            followerCount: runFollowerCount,
             // R1′b — the active calibrated audience repaints the fold's 10 archetypes.
             audience: activeAudience,
             onStageEvent: (event: StageEvent) => {
