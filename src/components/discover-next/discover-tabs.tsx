@@ -54,7 +54,7 @@ export function DiscoverTabs({ tab, onTab, panelId, idBase }: DiscoverTabsProps)
       aria-label={DISCOVER_STRINGS.hub.title}
       onKeyDown={onKeyDown}
       className={cn(
-        "-mx-4 flex gap-6 overflow-x-auto border-b border-border px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "-mx-4 flex gap-6 overflow-x-auto border-b border-border px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:border-b-0",
         "md:mx-0 md:overflow-visible md:px-0",
       )}
     >

@@ -547,6 +547,9 @@
   /* The phone's message field (owner 2026-12-10, measured on the Claude app's screenshots): #303030 over
      the #151515 page, the page still showing through it (its blur is light, thread-field.tsx). */
   --color-glass-field: rgba(55, 55, 55, 0.8);
+  /* The glyph on a glass button (the phone's top bar), warm grey as the Claude app's: #e0dfd5 on its
+     #383838 buttons over the #151515 page (owner 2026-12-11: "not color accurate"; ours was #efefef). */
+  --color-glass-ink: #e0dfd5;
   --color-scrim: rgba(0, 0, 0, 0.6);
 
   /* Dark: depth is a step in tone (ground 19, card 1f, floating layer 30) and a line, not a
@@ -559,9 +562,10 @@
   --shadow-lift: 0 0 0 1px var(--color-border-hover);
   --shadow-press: 0 0 0 1px var(--color-border);
   --shadow-control: 0 0 0 1px var(--color-border);
-  /* Glass chrome on the phone (the header's pieces), as the Claude app's (owner 2026-12-10, measured): the
-     composer's fine bright rim, inside the edge, not a ring around it. */
-  --shadow-glass: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.06);
+  /* Glass chrome on the phone (the header's pieces), as the Claude app's (measured 2026-12-11 on its chat
+     page, #383838 buttons over #151515): a bright edge all the way round, inside it, fading in over 2
+     (at 2x: 105, 85, 66, 63 … 56 from the edge in, top and bottom alike); ours was lit on top only. */
+  --shadow-glass: inset 0 0 0 0.5px rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.13), inset 0 0 4px rgba(255, 255, 255, 0.08);
   --shadow-float: 0 0 0 1px var(--color-border), 0 4px 8px rgba(0, 0, 0, 0.08), 0 12px 28px -2px rgba(0, 0, 0, 0.24);
   /* The message field in dark, as claude.ai's: an INSET ring at white 8% (on #303030 an outer
      ring would sit on the darker ground and read as a halo), and the same soft fall. */

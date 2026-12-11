@@ -137,7 +137,7 @@ export function OverviewScreen({ state }: { state: OverviewState }) {
           menu, the place's name, Compare at the right while some audience has groups. */}
       <PlaceTopBar leading={<MenuButton variant="lines" />} title={S.title} titleAs="div" trailing={canCompare ? <BarCompare /> : undefined} />
       {/* 16 under the top bar's band on a phone, as the other places. */}
-      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-4 md:pb-12">
+      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-6 md:pb-12">
         {/* Phone: the top bar names the place, so the heading stays for the outline, unseen, and the row's
             actions are a desk's (Compare is in the bar; New audience closes the grid). */}
         <header className="flex items-center gap-3 max-md:sr-only md:pb-[22px] md:pt-11">

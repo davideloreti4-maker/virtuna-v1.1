@@ -20,3 +20,12 @@ const BAR_FOOT = 1;
 
 /** The band, below the safe area: 57. */
 export const PHONE_BAND = BAR_ROOM + BAR_ROW + BAR_FOOT;
+
+/**
+ * Under the band, every phone page's first line (its first ink: the tabs' words, a list's first chip or
+ * row, a card's edge, a section's name) stands 24 under the bar's buttons, as in the Claude app's lists
+ * (22 to 26 measured on Projects, Recents and Artifacts). Owner 2026-12-11: the room under the top bar was
+ * "way too big" and not the same from page to page (it ran from 12 to 41). Each page sets the room above
+ * its first part so that its ink lands there (within 2); Home is centred and keeps its own.
+ */
+export const PAGE_FIRST_LINE = 24;

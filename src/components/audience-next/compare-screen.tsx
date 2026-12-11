@@ -128,7 +128,7 @@ export function CompareScreen({ state }: { state: CompareState }) {
         <h1 className="hidden text-3xl font-bold leading-[35px] text-foreground md:block md:pb-[22px] md:pt-11" style={HEADING_STYLE}>
           {S.compare}
         </h1>
-        <div className="mt-3 md:mt-0" aria-busy={state.kind === "loading" || undefined}>
+        <div className="mt-6 md:mt-0" aria-busy={state.kind === "loading" || undefined}>
           {state.kind === "compare" && <Comparison key={`${state.pair.a}:${state.pair.b}`} sides={state.sides} pair={state.pair} invite={state.invite} />}
           {state.kind === "loading" && (
             <>

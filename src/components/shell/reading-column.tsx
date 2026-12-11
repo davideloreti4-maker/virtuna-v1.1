@@ -11,7 +11,7 @@ import type * as React from "react";
  */
 export function ReadingColumn({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
   return (
-    <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 max-md:px-5 max-md:pt-[25px] md:pb-16 md:pt-11">
+    <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 max-md:px-5 max-md:pt-[22px] md:pb-16 md:pt-11">
       <div className="flex w-full max-w-[688px] flex-col">{children}</div>
     </div>
   );

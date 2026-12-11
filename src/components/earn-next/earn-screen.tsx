@@ -61,7 +61,7 @@ function useHasShareSheet(): boolean {
 function Frame({ busy, children }: { busy?: boolean; children: React.ReactNode }) {
   return (
     <div data-testid="earn-next" className="flex w-full flex-1 flex-col">
-      <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 max-md:px-5 max-md:pt-[25px] md:pb-16 md:pt-11">
+      <div aria-busy={busy || undefined} className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-12 pt-1 max-md:px-5 max-md:pt-[11px] md:pb-16 md:pt-11">
         <h1 className="hidden pb-2 text-3xl font-bold leading-[35px] text-foreground md:block" style={HEADING_STYLE}>
           {EARN_STRINGS.title}
         </h1>
