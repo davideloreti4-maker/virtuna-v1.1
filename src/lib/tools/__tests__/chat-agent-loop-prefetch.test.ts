@@ -173,6 +173,8 @@ describe("runChatAgentStream [library prefetch]", () => {
     expect(rest).toEqual(JSON.parse(seed.content));
     expect(app_note).toMatch(/ran this search before you spoke/);
     expect(app_note).toMatch(/HONESTY ABOUT PROOF/);
+    // Its Sources show only the creators the answer names (walk 2026-12-11: rows used as proof, unnamed, showed none).
+    expect(app_note).toMatch(/name its creator by the handle/);
 
     const offered = toolNames(stream.seen[0]!);
     expect(offered).not.toContain("search_corpus");

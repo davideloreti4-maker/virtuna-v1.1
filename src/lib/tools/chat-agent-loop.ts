@@ -450,11 +450,13 @@ export const PREFETCH_CALL_ID = "prefetch_1";
 const PREFETCH_STEP_ID = "0:0";
 /**
  * What the seeded result adds for the model (`app_note`). In the tool result, not the system prompt, so the system
- * prompt stays byte-stable with the flag off and the prefix cache holds.
+ * prompt stays byte-stable with the flag off and the prefix cache holds. It asks for the handle because the Sources
+ * show only the creators the answer names: a walk saw rows used as proof with no name, and no Sources under them.
  */
 export const PREFETCH_NOTE =
   "The app ran this search before you spoke. Answer now in words, grounded on these rows and following HONESTY " +
-  "ABOUT PROOF. If none of them fit the question, answer from what you know and do not mention them.";
+  "ABOUT PROOF. When you use a row as an example, name its creator by the handle it gives. If none of them fit " +
+  "the question, answer from what you know and do not mention them.";
 
 /** The seeded result with its app note, or the result as it was if it is not a JSON object. */
 function withPrefetchNote(content: string): string {
