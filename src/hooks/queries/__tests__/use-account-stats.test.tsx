@@ -2,9 +2,10 @@
 /**
  * useAccountStats: the stats line's query sits under the profile's key, so every audience pick (each invalidates
  * `queryKeys.profile.current()`) reads the new account's figures with no call of its own; off, it asks nothing.
- * useRefreshStaleStats: stale figures ask the server to read the account again, once per account per browser session
- * (sessionStorage), then the profile key (and the figures under it) is read again.
- * Stand-in: `fetch`; the QueryClient and the browser's sessionStorage (happy-dom) are real. Made-up handles only.
+ * useRefreshStaleStats: stale figures ask the server to read the account again, once per account per UTC day in this
+ * browser (localStorage), then the profile key (and the figures under it) is read again.
+ * Stand-in: `fetch` (and the clock, for the day); the QueryClient and the browser's localStorage (happy-dom) are real.
+ * Made-up handles only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -92,6 +93,7 @@ describe("useRefreshStaleStats", () => {
   let refresh: () => Response;
 
   beforeEach(() => {
+    localStorage.clear();
     sessionStorage.clear();
     refresh = () => json({ refreshed: true, stats: stats("nia.tests", 13_100) });
     vi.stubGlobal(
@@ -123,14 +125,15 @@ describe("useRefreshStaleStats", () => {
     await waitFor(() => expect(invalidated).toHaveBeenCalledWith({ queryKey: queryKeys.profile.current() }));
     expect(refreshCalls()).toHaveLength(1);
     expect(refreshCalls()[0]![1]).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    expect(sessionStorage.getItem(refreshAskedKey("acct-nia.tests"))).not.toBeNull();
+    expect(localStorage.getItem(refreshAskedKey("acct-nia.tests", new Date().toISOString().slice(0, 10)))).not.toBeNull();
   });
 
-  it("once per account per session: re-renders, a remount and a second Home do not ask again; another account does", async () => {
+  it("once per account per day: re-renders, a remount, a new tab (a new session) do not ask again; another account does", async () => {
     const first = mount(stale("nia.tests"));
     await waitFor(() => expect(refreshCalls()).toHaveLength(1));
     first.rerender({ s: { ...stale("nia.tests"), followers: 12_401 } });
     first.unmount();
+    sessionStorage.clear(); // a new tab: localStorage is the browser's, not the tab's
     mount(stale("nia.tests"));
     await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
     expect(refreshCalls()).toHaveLength(1);
@@ -151,5 +154,24 @@ describe("useRefreshStaleStats", () => {
     await waitFor(() => expect(refreshCalls()).toHaveLength(2));
     await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
     expect(refused.invalidated).not.toHaveBeenCalled();
+  });
+
+  it("a new UTC day asks again, and the earlier day's mark is cleared", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-10T23:30:00Z"));
+      const first = mount(stale("nia.tests"));
+      await waitFor(() => expect(refreshCalls()).toHaveLength(1));
+      first.unmount();
+      expect(localStorage.getItem(refreshAskedKey("acct-nia.tests", "2026-12-10"))).not.toBeNull();
+
+      vi.setSystemTime(new Date("2026-12-11T00:30:00Z"));
+      mount(stale("nia.tests"));
+      await waitFor(() => expect(refreshCalls()).toHaveLength(2));
+      expect(localStorage.getItem(refreshAskedKey("acct-nia.tests", "2026-12-10"))).toBeNull();
+      expect(localStorage.getItem(refreshAskedKey("acct-nia.tests", "2026-12-11"))).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

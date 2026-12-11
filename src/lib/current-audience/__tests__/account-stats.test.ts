@@ -97,7 +97,7 @@ describe("readAccountStats", () => {
       // (1500 + 300 + 2000 + 200) / 80000: totals over totals, not the mean of each post's rate (5.25%).
       engagement: 4_000 / 80_000,
       countedOn: "2026-12-10",
-      stale: false,
+      stale: true, // yesterday's (NOW is 12-11): Home asks for a refresh
     });
   });
 
@@ -206,7 +206,7 @@ describe("readAccountStats", () => {
     expect(postsCall?.filters).toEqual(expect.arrayContaining(["eq:account_id", "eq:user_id", "gt:views"]));
   });
 
-  it("stale: a snapshot from before yesterday", async () => {
+  it("stale: a snapshot from before today (UTC); yesterday's is stale", async () => {
     const at = (date: string) =>
       readAccountStats(
         fakeDb({
@@ -219,7 +219,7 @@ describe("readAccountStats", () => {
         NOW,
       );
     expect((await at("2026-12-11"))?.stale).toBe(false);
-    expect((await at("2026-12-10"))?.stale).toBe(false);
+    expect((await at("2026-12-10"))?.stale).toBe(true);
     expect((await at("2026-12-09"))?.stale).toBe(true);
     expect((await at("2026-08-14"))?.stale).toBe(true);
   });
@@ -236,9 +236,10 @@ describe("postFigures and isStale", () => {
   });
 
   it("isStale: the day boundary in UTC, and an unreadable date is stale", () => {
-    // 2026-12-09 ended at 12-10T00:00Z; stale once more than 24h past that.
-    expect(isStale("2026-12-09", new Date("2026-12-10T23:59:59Z"))).toBe(false);
-    expect(isStale("2026-12-09", new Date("2026-12-11T00:00:01Z"))).toBe(true);
+    expect(isStale("2026-12-10", new Date("2026-12-10T23:59:59Z"))).toBe(false);
+    expect(isStale("2026-12-10", new Date("2026-12-11T00:00:00Z"))).toBe(true);
+    // Late evening west of UTC is already the next UTC day.
+    expect(isStale("2026-12-10", new Date("2026-12-10T20:00:00-05:00"))).toBe(true);
     expect(isStale("not a date", NOW)).toBe(true);
   });
 });

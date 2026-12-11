@@ -11,9 +11,8 @@
  * A figure the data cannot give is null and the view leaves it out (no post with views: no avg views and no
  * engagement). No account, or an account with no snapshot yet: null, and Home shows no line.
  *
- * `stale`: the newest snapshot is surely more than a day old. A snapshot has a date, not a time (one row per
- * account per UTC day), so it was taken some time on that day: older than yesterday is surely past 24 hours.
- * Part A computes it and nothing reads it yet (the background refresh is Part B).
+ * `stale`: the newest snapshot is from before today (UTC; a snapshot has a date, not a time, one row per account per
+ * UTC day). Home then asks `POST /api/account-stats/refresh` to read the account again, in the background.
  *
  * Never throws: any failed or thrown read is null (no account, no snapshot) or a null figure (the posts).
  *
@@ -44,7 +43,7 @@ export interface AccountStats {
   engagement: number | null;
   /** The newest snapshot's day, "YYYY-MM-DD". */
   countedOn: string;
-  /** The newest snapshot is older than yesterday (UTC). Unused in Part A. */
+  /** The newest snapshot is from before today (UTC): Home asks for a refresh (`useRefreshStaleStats`). */
   stale: boolean;
 }
 
@@ -60,8 +59,6 @@ export interface PostNumbers {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type UntypedClient = { from: (t: string) => any };
 
-const DAY_MS = 86_400_000;
-
 const count = (v: unknown): number => {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;
@@ -76,12 +73,13 @@ export function postFigures(posts: readonly PostNumbers[]): { avgViews: number |
   return { avgViews: Math.round(views / seen.length), engagement: interactions / views };
 }
 
-/** A snapshot day ("YYYY-MM-DD") is stale at `now` when it is older than yesterday (UTC); unreadable is stale. */
+/** The UTC day of `now`, as a snapshot is dated ("YYYY-MM-DD"). */
+export const utcDayOf = (now: Date): string => now.toISOString().slice(0, 10);
+
+/** A snapshot day ("YYYY-MM-DD") is stale at `now` when it is before today (UTC); an unreadable one is stale. */
 export function isStale(countedOn: string, now: Date): boolean {
-  const day = Date.parse(`${countedOn}T00:00:00Z`);
-  if (!Number.isFinite(day)) return true;
-  // The day ended at day + 24h; more than 24h after that, the snapshot is surely over a day old.
-  return now.getTime() - (day + DAY_MS) > DAY_MS;
+  if (!Number.isFinite(Date.parse(`${countedOn}T00:00:00Z`))) return true;
+  return countedOn < utcDayOf(now);
 }
 
 /** The account's newest `STATS_POSTS` posts with views, newest first; [] on any failure. */

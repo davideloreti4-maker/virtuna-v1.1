@@ -2,9 +2,11 @@
 /**
  * POST /api/account-stats/refresh (plan 2026-12-11-home-stats-line, Task B2): stale figures are read again at most once
  * a day per account. Real: the route, `resolveCurrentAccount`, `readAccountStats`, the snapshot and account
- * repositories, `persistAccountAvatar` and the rehost core. Stood in for, at the I/O edges only: the Supabase session
- * client (`src/test/fake-db.ts`, with its auth call), the service client's Storage, the scraping provider (no Apify call
- * is ever made here) and `fetch` (the picture's download). Ids and handles are made up.
+ * repositories, `persistAccountAvatar`, the rehost core, the attempt mark (`claimRefreshAttempt`) and the app's Upstash
+ * client factory (`upstashRedis`). Stood in for, at the I/O edges only: the Supabase session client
+ * (`src/test/fake-db.ts`, with its auth call), the service client's Storage, the Upstash SDK (an in-memory store that
+ * keeps SET's NX rule), the scraping provider (no Apify call is ever made here) and `fetch` (the picture's download).
+ * Ids and handles are made up.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +19,25 @@ const h = vi.hoisted(() => ({
   profile: null as unknown,
   scrapeError: null as unknown,
   uploads: [] as string[],
+  // The Upstash store: key → expiry in seconds; every SET as it was sent.
+  redis: new Map<string, number>(),
+  sets: [] as Array<{ key: string; opts: unknown }>,
+  redisDown: false,
+  scrapeGate: null as Promise<void> | null,
+  /** How many marks the store held at each scrape. */
+  marksAtScrape: [] as number[],
+}));
+
+vi.mock("@upstash/redis", () => ({
+  Redis: class {
+    async set(key: string, _value: string, opts: { nx?: boolean; ex?: number }) {
+      h.sets.push({ key, opts });
+      if (h.redisDown) throw new Error("fetch failed: upstash unreachable");
+      if (opts.nx && h.redis.has(key)) return null;
+      h.redis.set(key, opts.ex ?? 0);
+      return "OK";
+    }
+  },
 }));
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => h.db }));
@@ -37,6 +58,8 @@ vi.mock("@/lib/scraping/apify-provider", () => {
   const read = (platform: string) =>
     async function (this: unknown, handle: string) {
       h.scrapes.push(`${platform}:${handle}`);
+      h.marksAtScrape.push(h.redis.size);
+      if (h.scrapeGate) await h.scrapeGate;
       if (h.scrapeError) throw h.scrapeError;
       return h.profile;
     };
@@ -134,6 +157,13 @@ const writes = (db: FakeDb) => db.calls.filter((c) => c.op !== "select");
 let logged: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://upstash.test");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "test-token");
+  h.redis = new Map();
+  h.sets = [];
+  h.redisDown = false;
+  h.scrapeGate = null;
+  h.marksAtScrape = [];
   h.scrapes = [];
   h.uploads = [];
   h.profile = profile();
@@ -148,6 +178,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -186,16 +217,53 @@ describe("POST /api/account-stats/refresh", () => {
     expect(writes(db)).toEqual([]);
   });
 
-  it("refuses when the account was read in the last 24 hours, even with an old snapshot", async () => {
-    const db = session(ME, staleTables({ last_synced_at: new Date(Date.now() - 23 * 3_600_000).toISOString() }));
+  it("refuses when an attempt on this account was marked in the last 24 hours: fresh, no scrape, nothing written", async () => {
+    h.redis.set(`account-stats:refresh:${MINE}`, 86_400);
+    const db = session(ME, staleTables());
     expect(await (await post()).json()).toEqual({ refreshed: false, reason: "fresh" });
     expect(h.scrapes).toEqual([]);
     expect(writes(db)).toEqual([]);
   });
 
-  it("stale: one profile scrape, today's snapshot written, the account marked read, the fresh figures back", async () => {
+  it("marks the attempt BEFORE the scrape, once a day per account: SET NX with a 24 h expiry", async () => {
+    session(ME, staleTables());
+    await post();
+    expect(h.marksAtScrape).toEqual([1]);
+    expect(h.sets).toEqual([{ key: `account-stats:refresh:${MINE}`, opts: { nx: true, ex: 86_400 } }]);
+  });
+
+  it("a failed attempt still counts: the next call within the day is refused without a scrape", async () => {
+    h.scrapeError = new Error("Actor run did not succeed (status: FAILED)");
+    session(ME, staleTables());
+    expect(await (await post()).json()).toEqual({ refreshed: false, reason: "failed" });
+    h.scrapeError = null;
+    expect(await (await post()).json()).toEqual({ refreshed: false, reason: "fresh" });
+    expect(h.scrapes).toEqual(["tiktok:nia.tests"]);
+  });
+
+  it("two calls at once (two tabs): one scrape", async () => {
+    let release!: () => void;
+    h.scrapeGate = new Promise<void>((resolve) => (release = resolve));
+    session(ME, staleTables());
+    const both = Promise.all([post(), post()]);
+    await vi.waitFor(() => expect(h.scrapes).toHaveLength(1));
+    release();
+    const bodies = await Promise.all((await both).map((res) => res.json()));
+    expect(bodies.map((b: { refreshed: boolean; reason?: string }) => b.reason ?? "refreshed").sort()).toEqual(["fresh", "refreshed"]);
+    expect(h.scrapes).toEqual(["tiktok:nia.tests"]);
+  });
+
+  it("the store unreachable: fail open, the account is read (today's snapshot still holds the line)", async () => {
+    h.redisDown = true;
     const db = session(ME, staleTables());
-    const before = Date.now();
+    expect((await (await post()).json()).refreshed).toBe(true);
+    expect(h.scrapes).toEqual(["tiktok:nia.tests"]);
+    expect(snapshotsOf(db, MINE).some((r) => r.snapshot_date === today())).toBe(true);
+  });
+
+  it("stale: one profile scrape, today's snapshot written, the fresh figures back; last_synced_at untouched", async () => {
+    const db = session(ME, staleTables());
+    const synced = db.rows("connected_accounts").find((r) => r.id === MINE)!.last_synced_at;
     const res = await post();
     expect(res.status).toBe(200);
     const body = (await res.json()) as { refreshed: boolean; stats: Record<string, unknown> };
@@ -213,9 +281,9 @@ describe("POST /api/account-stats/refresh", () => {
       video_count: 42,
       recent_views: null,
     });
-    // Marked read now.
-    const synced = Date.parse(String(db.rows("connected_accounts").find((r) => r.id === MINE)!.last_synced_at));
-    expect(synced).toBeGreaterThanOrEqual(before);
+    // A profile-only read is not a full sync: last_synced_at stays as it was.
+    expect(db.rows("connected_accounts").find((r) => r.id === MINE)!.last_synced_at).toBe(synced);
+    expect(writes(db).filter((c) => c.table === "connected_accounts")).toEqual([]);
     // The picture was there already: not fetched again.
     expect(fetch).not.toHaveBeenCalled();
     expect(h.uploads).toEqual([]);
@@ -223,7 +291,8 @@ describe("POST /api/account-stats/refresh", () => {
     expect(body.refreshed).toBe(true);
     expect(body.stats).toMatchObject({ accountId: MINE, followers: 13_100, avgViews: 38_000, countedOn: today(), stale: false });
 
-    // A second call the same day is refused, without a scrape.
+    // A second call the same day is refused, without a scrape (today's snapshot; the mark too).
+    h.redis.clear();
     expect(await (await post()).json()).toEqual({ refreshed: false, reason: "fresh" });
     expect(h.scrapes).toEqual(["tiktok:nia.tests"]);
   });
@@ -236,6 +305,7 @@ describe("POST /api/account-stats/refresh", () => {
     expect(snapshotsOf(ig, MINE).find((r) => r.snapshot_date === today())).toMatchObject({ platform: "instagram", recent_views: null });
 
     h.scrapes = [];
+    h.redis.clear(); // the same account id: its mark from the Instagram call
     const yt = session(ME, staleTables({ platform: "youtube", handle: "niatests" }));
     h.profile = profile({ handle: "niatests", heartCount: 0, viewCount: 9_800_000 });
     expect((await (await post()).json()).stats).toMatchObject({ platform: "youtube", followers: 13_100 });
@@ -253,7 +323,7 @@ describe("POST /api/account-stats/refresh", () => {
     );
   });
 
-  it("a failed scrape: 200 failed, logged, no snapshot, the account not marked read (a later session may try again)", async () => {
+  it("a failed scrape: 200 failed, logged, no snapshot, last_synced_at untouched", async () => {
     h.scrapeError = Object.assign(new Error("Monthly usage hard limit exceeded"), { name: "ApifyApiError", statusCode: 403 });
     const db = session(ME, staleTables());
     const synced = db.rows("connected_accounts").find((r) => r.id === MINE)!.last_synced_at;
@@ -272,6 +342,7 @@ describe("POST /api/account-stats/refresh", () => {
     expect(await (await post()).json()).toEqual({ refreshed: false, reason: "failed" });
 
     h.profile = profile();
+    h.redis.clear();
     const db = session(ME, staleTables(), { failOn: { account_snapshots: { message: "connection reset by peer" } } });
     const synced = db.rows("connected_accounts").find((r) => r.id === MINE)!.last_synced_at;
     expect(await (await post()).json()).toEqual({ refreshed: false, reason: "failed" });
@@ -284,10 +355,8 @@ describe("POST /api/account-stats/refresh", () => {
     await post({ body: JSON.stringify({ accountId: THEIRS, handle: "someone.else", userId: OTHER }) });
     expect(h.scrapes).toEqual(["tiktok:nia.tests"]);
     expect(JSON.stringify([db.rows("connected_accounts").find((r) => r.id === THEIRS), snapshotsOf(db, THEIRS)])).toBe(theirsBefore);
-    for (const call of writes(db)) {
-      if (call.table === "account_snapshots") expect(call.values).toMatchObject({ account_id: MINE, user_id: ME });
-      if (call.table === "connected_accounts") expect(call.filters).toEqual(["eq:id"]);
-    }
-    expect(writes(db).filter((c) => c.table === "connected_accounts").length).toBe(1);
+    expect(writes(db).map((c) => c.table)).toEqual(["account_snapshots"]);
+    expect(writes(db)[0]!.values).toMatchObject({ account_id: MINE, user_id: ME });
+    expect(h.sets.map((s) => s.key)).toEqual([`account-stats:refresh:${MINE}`]);
   });
 });

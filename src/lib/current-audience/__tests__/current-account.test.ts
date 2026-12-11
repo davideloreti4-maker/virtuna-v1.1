@@ -61,7 +61,6 @@ describe("resolveCurrentAccount", () => {
       displayName: "Nia Cooks",
       avatar: "https://proj.supabase.co/storage/v1/object/public/avatars/account/instagram/nia.cooks.jpg",
       isPrimary: false,
-      lastSyncedAt: null,
     });
   });
 

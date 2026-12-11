@@ -1,10 +1,11 @@
 /**
  * POST /api/account-stats/refresh — read the signed-in creator's CURRENT account again when Home's figures are stale
  * (plan 2026-12-11-home-stats-line, Task B2), at most once a day per account. Home calls it in the background once a
- * session per account; nothing on screen waits for it.
+ * day per account per browser; nothing on screen waits for it.
  *
  *   204                                        no connected account
- *   200 { refreshed: false, reason: "fresh" }  the newest snapshot is today's (UTC), or the account was read in the last 24 h
+ *   200 { refreshed: false, reason: "fresh" }  the newest snapshot is today's (UTC), or an attempt on this account was
+ *                                              made in the last 24 h (the mark, `claimRefreshAttempt`)
  *   200 { refreshed: false, reason: "failed" } the scrape (or the snapshot write) failed: logged, never a 5xx to the page
  *   200 { refreshed: true, stats }             today's snapshot written; `stats` as GET /api/account-stats returns them
  *   401 { error: "unauthorized" } · 415 / 403 (csrfGuard) · 500 { error: "server_error" } (before any scrape)
@@ -12,7 +13,12 @@
  * What it does, as the connect route does it: ONE light profile scrape for the account's platform (TikTok
  * `scrapeProfile`, Instagram `scrapeInstagramProfile`, YouTube `scrapeYouTubeChannel`; no video scrape, so avg views
  * and engagement keep the stored posts), today's `upsertAccountSnapshot`, the picture rehosted only when the account
- * has none (`persistAccountAvatar`), then `touchAccountSynced` (as the cron does) once the snapshot is there.
+ * has none (`persistAccountAvatar`).
+ *
+ * Once a day per account: today's snapshot refuses a second read, and the attempt is marked (24 h, in the app's
+ * Upstash store) BEFORE the scrape, so a failed read, a second tab or two calls at once never scrape again the same
+ * day. `last_synced_at` is NOT touched: it means a full sync elsewhere (the audience re-read nudge, the audience's
+ * "Last", Settings' "synced today", the latest-post pick), and a profile-only read is not one.
  *
  * Security: auth first, then the CSRF guard (it spends a scrape). The session user is the only input: the body is
  * never read, and the account is `resolveCurrentAccount`'s, from the caller's own list (RLS-scoped session client), so
@@ -22,9 +28,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { getAccountSnapshots, upsertAccountSnapshot } from "@/lib/account-metrics/account-metrics-repo";
 import { persistAccountAvatar } from "@/lib/connected-accounts/account-media";
-import { touchAccountSynced } from "@/lib/connected-accounts/connected-accounts-repo";
-import { readAccountStats } from "@/lib/current-audience/account-stats";
+import { readAccountStats, utcDayOf } from "@/lib/current-audience/account-stats";
 import { resolveCurrentAccount, type CurrentAccount } from "@/lib/current-audience/current-account";
+import { claimRefreshAttempt } from "@/lib/current-audience/refresh-attempt";
 import { csrfGuard } from "@/lib/http/csrf-guard";
 import { createLogger } from "@/lib/logger";
 import { ApifyScrapingProvider } from "@/lib/scraping/apify-provider";
@@ -37,18 +43,8 @@ export const maxDuration = 300;
 
 const log = createLogger({ module: "account-stats.refresh" });
 const NO_STORE = { "Cache-Control": "no-store" };
-const DAY_MS = 86_400_000;
 
 const answer = (body: unknown) => Response.json(body, { headers: NO_STORE });
-
-/** The UTC day of `now`, as a snapshot is dated ("YYYY-MM-DD"). */
-const dayOf = (now: Date) => now.toISOString().slice(0, 10);
-
-/** Read in the last 24 hours. */
-function syncedWithinDay(lastSyncedAt: string | null, now: Date): boolean {
-  const at = lastSyncedAt ? Date.parse(lastSyncedAt) : Number.NaN;
-  return Number.isFinite(at) && now.getTime() - at < DAY_MS;
-}
 
 /** The platform's light, profile-only scrape (the connect route's calls). */
 function scrapeProfileOf(account: CurrentAccount): Promise<ProfileData> {
@@ -91,7 +87,7 @@ async function readAgain(supabase: SupabaseClient, userId: string, account: Curr
     });
     // The write answers its errors rather than throwing: today's snapshot must be there to count as refreshed.
     const [written] = await getAccountSnapshots(supabase, account.id, 1);
-    if (written?.snapshot_date !== dayOf(new Date())) throw new Error("today's snapshot was not written");
+    if (written?.snapshot_date !== utcDayOf(new Date())) throw new Error("today's snapshot was not written");
     return true;
   } catch (err) {
     log.warn("account refresh failed", {
@@ -116,21 +112,13 @@ export async function POST(request: Request): Promise<Response> {
     const account = await resolveCurrentAccount(supabase, user.id);
     if (!account) return new Response(null, { status: 204, headers: NO_STORE });
 
-    // At most once a day: today's snapshot is there, or the account was read in the last 24 hours.
-    const now = new Date();
+    // At most once a day: today's snapshot is there, or an attempt was made in the last 24 hours (marked before the
+    // scrape, so it counts whatever the scrape does).
     const [newest] = await getAccountSnapshots(supabase, account.id, 1);
-    if (newest?.snapshot_date === dayOf(now) || syncedWithinDay(account.lastSyncedAt, now)) {
-      return answer({ refreshed: false, reason: "fresh" });
-    }
+    if (newest?.snapshot_date === utcDayOf(new Date())) return answer({ refreshed: false, reason: "fresh" });
+    if ((await claimRefreshAttempt(account.id)) === "taken") return answer({ refreshed: false, reason: "fresh" });
 
     if (!(await readAgain(supabase, user.id, account))) return answer({ refreshed: false, reason: "failed" });
-
-    // Record the read (the once-a-day rule, the switcher's "updated"). Non-fatal: the snapshot already landed.
-    try {
-      await touchAccountSynced(supabase, account.id);
-    } catch {
-      /* today's snapshot already keeps a second read away until tomorrow */
-    }
     return answer({ refreshed: true, stats: await readAccountStats(supabase, user.id) });
   } catch (err) {
     log.error("refresh failed", { error: err instanceof Error ? err.message : String(err) });

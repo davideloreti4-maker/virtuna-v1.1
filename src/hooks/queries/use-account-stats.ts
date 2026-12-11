@@ -32,37 +32,49 @@ export function useAccountStats({ enabled = true }: { enabled?: boolean } = {}) 
   });
 }
 
-/** The browser session's record of the accounts a refresh was asked for (`sessionStorage`). */
-export const refreshAskedKey = (accountId: string) => `attila:account-stats-refresh:${accountId}`;
+const ASKED_PREFIX = "attila:account-stats-refresh:";
 
-/** Where `sessionStorage` cannot be used (a private window that refuses it): this page's own memory. */
+/** This browser's record that a refresh of the account was asked for on a UTC day (`localStorage`). */
+export const refreshAskedKey = (accountId: string, day: string) => `${ASKED_PREFIX}${accountId}:${day}`;
+
+/** Where `localStorage` cannot be used (a private window that refuses it): this page's own memory. */
 const askedHere = new Set<string>();
 
-/** True the first time in this browser session for this account (and marks it); false after. */
-function firstAskThisSession(accountId: string): boolean {
+/**
+ * True the first time today (UTC) in this browser for this account, and marks it; false after. The marks of earlier
+ * days are cleared as a new one is set, so the store holds one key per account at most.
+ */
+function firstAskToday(accountId: string): boolean {
+  const key = refreshAskedKey(accountId, new Date().toISOString().slice(0, 10));
   try {
-    const key = refreshAskedKey(accountId);
-    if (window.sessionStorage.getItem(key) !== null) return false;
-    window.sessionStorage.setItem(key, "1");
+    const store = window.localStorage;
+    if (store.getItem(key) !== null) return false;
+    const ours = `${ASKED_PREFIX}${accountId}:`;
+    for (let i = store.length - 1; i >= 0; i--) {
+      const old = store.key(i);
+      if (old?.startsWith(ours)) store.removeItem(old);
+    }
+    store.setItem(key, "1");
     return true;
   } catch {
-    if (askedHere.has(accountId)) return false;
-    askedHere.add(accountId);
+    if (askedHere.has(key)) return false;
+    askedHere.add(key);
     return true;
   }
 }
 
 /**
- * When the figures are stale (the newest snapshot older than yesterday), ask the server once per account per browser
- * session to read the account again (POST /api/account-stats/refresh; it refuses a second read within a day), then
- * read the profile again: the figures sit under its key, and the picture may have come with the refresh. The stored
- * figures show meanwhile; nothing waits for the read, and a failed one changes nothing.
+ * When the figures are stale (the newest snapshot from before today, UTC), ask the server once per account per day in
+ * this browser to read the account again (POST /api/account-stats/refresh; the server itself allows one attempt per
+ * account per day, whatever the browser), then read the profile again: the figures sit under its key, and the picture
+ * may have come with the refresh. The stored figures show meanwhile; nothing waits for the read, and a failed one
+ * changes nothing.
  */
 export function useRefreshStaleStats(stats: AccountStats | null | undefined): void {
   const queryClient = useQueryClient();
   const staleAccount = stats?.stale ? stats.accountId : null;
   useEffect(() => {
-    if (!staleAccount || !firstAskThisSession(staleAccount)) return;
+    if (!staleAccount || !firstAskToday(staleAccount)) return;
     void (async () => {
       try {
         const res = await fetch("/api/account-stats/refresh", {
