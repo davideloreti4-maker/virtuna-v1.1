@@ -41,6 +41,7 @@ import { forgetLeftRuns, leaveRun } from "@/lib/thread-next/left-runs";
 import { useBoardStore } from "@/stores/board-store";
 import { useShellStore } from "@/stores/shell-store";
 import { useSidebarStore } from "@/stores/sidebar-store";
+import { BAR_ROOM, PHONE_BAND } from "../band";
 import { DRAWER_WIDTH, Drawer } from "../drawer";
 import { useThreadActions } from "../use-thread-actions";
 
@@ -250,6 +251,29 @@ describe("Drawer: opening and what it holds", () => {
     expect(rows.queryByRole("heading", { name: "Attila" })).toBeNull();
     // The dialog is the container: no second navigation landmark beside the sidebar's.
     expect(rows.queryByRole("navigation")).toBeNull();
+  });
+
+  it("its head is the page's band; the secondary words, the foot and the pill as the Claude app's menu (measured 2026-12-10)", async () => {
+    renderDrawer();
+    const panel = await open();
+    const rows = within(panel);
+    await rows.findByRole("list", { name: "Recent" });
+    const classes = (element: Element) => element.className.split(/\s+/);
+    // Search sits where the page's bar buttons are: the band's height, its row BAR_ROOM under the top, the
+    // same glass button as the bars (no raised fill of its own).
+    const head = panel.querySelector<HTMLElement>('[data-part="drawer-head"]')!;
+    expect(head.style.height).toBe(`${PHONE_BAND}px`);
+    expect(head.style.paddingTop).toBe(`${BAR_ROOM}px`);
+    const search = within(head).getByRole("button", { name: "Search chats" });
+    expect(classes(search)).toEqual(expect.arrayContaining(["size-11", "rounded-full"]));
+    expect(classes(search)).not.toContain("bg-surface-elevated");
+    // Recent and View all: the app's light warm grey, 80% of the ink, not the page's secondary.
+    expect(classes(rows.getByText("Recent"))).toContain("text-foreground/80");
+    expect(classes(rows.getByRole("link", { name: "View all" }))).toContain("text-foreground/80");
+    // The foot 28 from the sides and the foot; the pill's words 15 medium.
+    const pill = rows.getByRole("button", { name: "New chat" });
+    expect(classes(pill.parentElement!)).toEqual(expect.arrayContaining(["px-7", "pb-7"]));
+    expect(classes(pill)).toEqual(expect.arrayContaining(["text-ui", "font-[560]", "h-12"]));
   });
 
   it("draws the places as plain rows, the open chat lit, and New chat as the ink pill", async () => {

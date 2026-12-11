@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The database is the only fake: the user's client (auth, the subscription row, the credit sum and the ledger count)
-// and the service client's spend read (BILLING_METER=usd).
+// The database is the only fake: the user's client (auth, the subscription row and the ledger count) and the
+// service client's spend read.
 const db = vi.hoisted(() => ({
   user: { id: "u1" } as { id: string; is_anonymous?: boolean },
   sub: { data: null, error: null } as { data: Record<string, unknown> | null; error: Record<string, unknown> | null },
@@ -53,14 +53,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each([
-  ["credits (BILLING_METER unset)", ""],
-  ["usd (BILLING_METER=usd)", "usd"],
-])("GET /api/subscription, meter %s", (_name, meter) => {
-  beforeEach(() => {
-    vi.stubEnv("BILLING_METER", meter);
-  });
-
+describe("GET /api/subscription, a failed tier read", () => {
   it("a failed read answers 500, never a 200 that says 'free', and logs the error", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     db.sub = { data: null, error: FAILED };

@@ -1,11 +1,7 @@
 /**
- * The 402 — "you're out of credits" — as a thing the client can actually reason about.
- *
- * Every paid route answers a spent allowance with `402 Payment Required` and this body. The
- * client used to throw away everything but the slug (`throw new Error(err.error)`), so the one
- * moment in the whole product where we have to say something precise and generous — "your $1
- * trial's 50 credits are spent, your Creator allowance starts on the 16th" — came out as the
- * word `credit_quota_exceeded` in an error line. This carries the payload instead.
+ * The 402 — "this week's usage is used", or one of the funnel's doors — as a thing the client can actually reason
+ * about. Every paid route answers a refusal with `402 Payment Required` and this body; the client raises the wall
+ * dialog with it (credit-wall.ts) instead of printing the slug.
  *
  * Client-safe: a type and a type-guard, no server imports, no `process.env`.
  */
@@ -26,19 +22,11 @@ export interface CreditQuotaExceeded {
   /** Human copy, written server-side where the tier and window are known. Show THIS. */
   message: string;
   tier: NumenTier;
-  /**
-   * Credits spent in the window that applies. Present under the credit meter only: the weekly dollar meter
-   * (BILLING_METER=usd) sends no credit number, so a client must not read this as a definite number.
-   */
-  used?: number;
-  /** The allowance that was hit. Null only for a fair-use refusal (unlimited tier). Credit meter only. */
-  limit?: number | null;
-  /** True = they spent the 50-credit $1-trial pool, NOT their plan's allowance. */
+  /** True = the trial's one pool is what was used, not a plan's week. */
   inTrial: boolean;
   /**
    * Which wall was hit.
-   *  - `allowance`  — the period allowance is spent.
-   *  - `fair_use`   — the daily ceiling behind "unlimited".
+   *  - `allowance`  — this week's usage (or the trial's) is used.
    *  - `demo_used`  — the /go funnel visitor has had their ONE free Test. A DIFFERENT
    *    situation from the other two and the highest-intent moment in the product: they are
    *    not a customer who ran out, they are a stranger who just watched their free read and
@@ -55,12 +43,10 @@ export interface CreditQuotaExceeded {
    * admitted it, so the one branch worth special-casing was invisible to every client that
    * narrowed on this field.
    */
-  reason: "allowance" | "fair_use" | "demo_used" | "trial_required" | "ip_daily_cap";
-  /** What the refused action would have cost, in credits. Credit meter only. */
-  cost?: number;
-  /** Under the weekly dollar meter: 0–100, floored; 100 = this week's (or the trial's) usage is used. Never dollars. */
+  reason: "allowance" | "demo_used" | "trial_required" | "ip_daily_cap";
+  /** 0–100, floored; 100 = this week's (or the trial's) usage is used. Never dollars. */
   percentUsed?: number;
-  /** Under the weekly dollar meter: when the usage resets (ISO), or null with no plan. */
+  /** When the usage resets (ISO), or null with no plan or on a funnel door. */
   resetsAt?: string | null;
 }
 

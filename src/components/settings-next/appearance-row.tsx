@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useId, useLayoutEffect, useRef } from "react";
-import { Desktop, Moon, Sun, type Icon } from "@phosphor-icons/react";
+import { Desktop, Moon, Palette, Sun, type Icon } from "@phosphor-icons/react";
 
 import { Chip } from "@/components/ui/chip";
 import { RowButton, cancelOnEscape } from "@/components/you-next/row-parts";
@@ -35,7 +35,7 @@ export interface AppearanceRowProps {
 const ICONS: Record<ThemeChoice, Icon> = { light: Sun, dark: Moon, system: Desktop };
 
 export function AppearanceRow(props: AppearanceRowProps): React.JSX.Element {
-  if (!props.open) return <RowButton label={APPEARANCE} value={THEME_LABEL[props.theme]} onOpen={props.onOpen} buttonRef={props.buttonRef} />;
+  if (!props.open) return <RowButton label={APPEARANCE} value={THEME_LABEL[props.theme]} onOpen={props.onOpen} buttonRef={props.buttonRef} glyph={<Palette />} />;
   return <ThemePicker {...props} />;
 }
 

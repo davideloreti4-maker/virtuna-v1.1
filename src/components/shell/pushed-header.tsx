@@ -36,6 +36,7 @@ export function PushedHeader({
   leading,
   trailing,
   titleAs: Title = "h1",
+  plain = false,
 }: {
   title: string;
   subtitle?: string;
@@ -44,11 +45,16 @@ export function PushedHeader({
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   titleAs?: "h1" | "div";
+  /** The Claude app's settings screens (owner 2026-12-10, measured on its Settings and Usage): the name as plain
+   *  text in the middle, caps 12 (17 semibold, a place's bar's), no glass pill. Profile, Settings, Earn. */
+  plain?: boolean;
 }) {
   // The Claude app's (owner 2026-12-10, measured): title caps 9.5 (13 in Inter), semibold; subtitle caps 8
   // (11), #c2c2b8 on the pill (the text at 75%).
-  const titleClass = "w-full truncate text-center text-meta font-[600] leading-[1.25] text-foreground";
-  const shown = Boolean(title || subtitle);
+  const titleClass = plain
+    ? "w-full truncate text-center text-[17px] font-[600] leading-[22px] text-foreground"
+    : "w-full truncate text-center text-meta font-[600] leading-[1.25] text-foreground";
+  const shown = Boolean(title || subtitle) && !plain;
   return (
     <header className="flex h-11 items-center gap-3">
       {leading ?? (

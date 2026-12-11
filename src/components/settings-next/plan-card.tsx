@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import type { PaidPlanId } from "@/lib/pricing";
 import type { PlanView } from "@/lib/settings/plan-view";
+import { LIST_CARD, ROW_LABEL, ROW_TRAIL, ROW_VALUE, TWO_LINE } from "@/components/you-next/row-parts";
 import { cn } from "@/lib/utils";
 
 import { PlansSheet } from "./plans-sheet";
@@ -33,8 +34,8 @@ import {
  *
  * The usage: under the weekly usage meter (spec 2026-12-08 §2) one row, Claude's settings row: "This week" over
  * "Resets Monday 1:00 AM", a thin bar, "74% used" (the trial: "Your trial" over "Ends Thursday 6:12 PM"). Never a
- * credit count (owner 2026-12-09: "remove credits everywhere"): under the credit meter (until phase 4 deletes it)
- * the card says nothing about usage.
+ * credit count (owner 2026-12-09: "remove credits everywhere"): with no plan, or before the usage is read, the card
+ * says nothing about usage.
  *
  *   a plan that runs        Creator [Active] · the line · the usage row · Manage on Whop (a link, new tab)
  *   payment failed          the line in ink, "Update on Whop" (the ink button, a link), the usage in words
@@ -56,7 +57,6 @@ export interface PlanCardProps {
 }
 
 /** You's card of rows: 18 at the sides, 4 above and below; rows split by hairlines. */
-const LIST_CARD = "px-[18px] py-1";
 /** The plan's name: 20 at 720 (spec 2.1). */
 const NAME = "text-xl font-[720] leading-7 tracking-[-0.02em] text-foreground";
 const LINE = "mt-1 text-ui text-foreground-secondary";
@@ -170,14 +170,14 @@ function Ready({ view, manageHref, onStartPlan }: { view: PlanView; manageHref: 
       {/* Payment failed: the button above is the way, so no row; the usage stays in words, with no meter. */}
       {pastDue && usage && <UsageRow row={usage} percent={percent} withMeter={false} className="py-3.5" />}
       {!pastDue && (
-        <a href={manageHref} {...NEW_TAB} aria-label={opensWhop(MANAGE)} aria-describedby={lineId} className="flex min-h-16 items-center gap-3 py-3.5">
+        <a href={manageHref} {...NEW_TAB} aria-label={opensWhop(MANAGE)} aria-describedby={lineId} className={cn("flex items-center gap-3", TWO_LINE)}>
           <span className="min-w-0 flex-1">
-            <span className="block text-title font-[640] text-foreground">{MANAGE}</span>
-            <span id={lineId} className="mt-0.5 block text-ui text-foreground-secondary">
+            <span className={cn("block", ROW_LABEL)}>{MANAGE}</span>
+            <span id={lineId} className={cn("mt-0.5 block", ROW_VALUE)}>
               {MANAGE_LINE}
             </span>
           </span>
-          <ArrowSquareOut size={18} aria-hidden className="shrink-0 text-foreground-muted" />
+          <ArrowSquareOut size={18} aria-hidden className={ROW_TRAIL} />
         </a>
       )}
     </div>
@@ -206,7 +206,7 @@ export function PlanCard({ plan, manageHref, onStartPlan }: PlanCardProps): Reac
   }
   if (plan.state === "error") {
     return (
-      <Card ref={cardRef} data-plan="error" className="p-[18px]">
+      <Card ref={cardRef} data-plan="error" className="p-[18px] max-md:p-5">
         <p role="alert" className="text-ui text-foreground">
           {PLAN_FAILED}
         </p>

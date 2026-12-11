@@ -23,8 +23,7 @@ import {
 import { localWhen } from "@/lib/billing/local-when";
 
 type Plan = Extract<PlanView, { kind: "plan" }>;
-const CREDITS = { left: 312, limit: 500, resetsOn: "14 Dec" };
-const plan = (over: Partial<Plan> = {}): PlanView => ({ kind: "plan", name: "Creator", price: "$49 a month", state: "renews", on: "14 Dec", credits: CREDITS, ...over });
+const plan = (over: Partial<Plan> = {}): PlanView => ({ kind: "plan", name: "Creator", price: "$49 a month", state: "renews", on: "14 Dec", ...over });
 const [CREATOR, PRO, STUDIO] = PLANS as unknown as [(typeof PLANS)[number], (typeof PLANS)[number], (typeof PLANS)[number]];
 
 describe("planLine: the line under the plan's name", () => {
@@ -33,7 +32,7 @@ describe("planLine: the line under the plan's name", () => {
     ["cancelled, still running", plan({ state: "cancelled" }), "Ends 14 Dec. Nothing more is billed."],
     ["payment failed", plan({ state: "pastDue" }), "Whop couldn't take the payment. Update your card there to keep your plan."],
     ["in the trial", plan({ state: "trial", on: "29 Nov" }), "$1 for 3 days. Becomes Creator, $49 a month, on 29 Nov unless you cancel."],
-    ["Studio", plan({ name: "Studio", price: "$499 a month", on: "2 Dec", credits: "unlimited" }), "$499 a month · renews 2 Dec"],
+    ["Studio", plan({ name: "Studio", price: "$499 a month", on: "2 Dec" }), "$499 a month · renews 2 Dec"],
     ["no plan, trial unused", { kind: "none", trialAvailable: true }, "Try any plan for $1 for 3 days."],
     ["no plan, trial used", { kind: "none", trialAvailable: false }, "Plans from $49 a month."],
   ])("%s", (_state, view, line) => {
@@ -64,13 +63,11 @@ describe('no credits (owner 2026-12-09: "remove credits everywhere")', () => {
     for (const word of words) expect(word).not.toMatch(/credit/i);
   });
 
-  it("a view that still carries a credit pool (the credit meter) gets no credit count and no usage row", () => {
-    for (const credits of [CREDITS, "unlimited", null] as const) {
-      for (const state of ["renews", "cancelled", "pastDue", "trial"] as const) {
-        const view = plan({ state, credits });
-        expect(planLine(view)).not.toMatch(/credit|312|500/i);
-        expect(usageRow(view)).toBeNull();
-      }
+  it("a view with no meter (usage not read) gets no credit word and no usage row, in any state", () => {
+    for (const state of ["renews", "cancelled", "pastDue", "trial"] as const) {
+      const view = plan({ state });
+      expect(planLine(view)).not.toMatch(/credit/i);
+      expect(usageRow(view)).toBeNull();
     }
   });
 });
@@ -123,18 +120,18 @@ describe("the weekly usage meter's row (spec 2026-12-08 §2)", () => {
   const TRIAL_END = { percent: 40, resetsAt: "2026-12-10T17:12:00Z", inTrial: true };
 
   it("a paid week: This week, when it resets in the viewer's time, the percentage", () => {
-    expect(usageRow(plan({ credits: null, meter: WEEK }), "Europe/Zurich")).toEqual({
+    expect(usageRow(plan({ meter: WEEK }), "Europe/Zurich")).toEqual({
       label: "This week",
       when: "Resets Monday 1:00 AM",
       used: "74% used",
       meterLabel: "Usage this week",
     });
     // The same instant, read in New York: Sunday evening.
-    expect(usageRow(plan({ credits: null, meter: WEEK }), "America/New_York")?.when).toBe("Resets Sunday 7:00 PM");
+    expect(usageRow(plan({ meter: WEEK }), "America/New_York")?.when).toBe("Resets Sunday 7:00 PM");
   });
 
   it("the trial: Your trial, when it ends", () => {
-    expect(usageRow(plan({ state: "trial", credits: null, meter: TRIAL_END }), "Europe/Zurich")).toEqual({
+    expect(usageRow(plan({ state: "trial", meter: TRIAL_END }), "Europe/Zurich")).toEqual({
       label: "Your trial",
       when: "Ends Thursday 6:12 PM",
       used: "40% used",
@@ -143,15 +140,15 @@ describe("the weekly usage meter's row (spec 2026-12-08 §2)", () => {
   });
 
   it("a cancelled plan says no reset (its line says when it ends); no instant says none", () => {
-    expect(usageRow(plan({ state: "cancelled", credits: null, meter: WEEK }), "Europe/Zurich")?.when).toBeNull();
-    expect(usageRow(plan({ credits: null, meter: { ...WEEK, resetsAt: null } }), "Europe/Zurich")?.when).toBeNull();
+    expect(usageRow(plan({ state: "cancelled", meter: WEEK }), "Europe/Zurich")?.when).toBeNull();
+    expect(usageRow(plan({ meter: { ...WEEK, resetsAt: null } }), "Europe/Zurich")?.when).toBeNull();
     expect(localWhen("not a date")).toBeNull();
   });
 
-  it("no meter (the credit meter, or no plan): no row, and never a word about credits or dollars in one", () => {
+  it("no meter (usage not read, or no plan): no row, and never a word about credits or dollars in one", () => {
     expect(usageRow(plan())).toBeNull();
     expect(usageRow({ kind: "none", trialAvailable: true })).toBeNull();
-    const row = usageRow(plan({ credits: null, meter: { ...WEEK, percent: 100 } }), "Europe/Zurich")!;
+    const row = usageRow(plan({ meter: { ...WEEK, percent: 100 } }), "Europe/Zurich")!;
     expect(row.used).toBe("100% used");
     expect(JSON.stringify(row)).not.toMatch(/credit|\$/);
   });

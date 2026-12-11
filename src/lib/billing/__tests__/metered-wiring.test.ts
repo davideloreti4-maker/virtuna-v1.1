@@ -21,6 +21,7 @@ const sourceFiles = (dir: string) =>
 const METERED_ROUTES = [
   "account-read/route.ts",
   "analyze/route.ts",
+  "analyze/[id]/chat/route.ts",
   "audiences/calibrate/route.ts",
   "builds/run/route.ts",
   "discover/route.ts",
@@ -42,7 +43,7 @@ const METERED_ROUTES = [
 /** Reads the verdict to show a balance; makes no model call or scrape. */
 const VERDICT_ONLY = ["subscription/route.ts"];
 
-const BILLING_CALL = /creditGate\(|getCreditQuotaVerdict\(|checkCreditQuota\(|freeBuildRefusal\(|recordUsage\(|billUsage\(/;
+const BILLING_CALL = /creditGate\(|chatGate\(|getCreditQuotaVerdict\(|checkCreditQuota\(|freeBuildRefusal\(|recordUsage\(|billUsage\(/;
 
 describe("metering guard", () => {
   it.each(METERED_ROUTES)("%s exports POST through metered()", (rel) => {
@@ -70,7 +71,7 @@ describe("metering guard", () => {
 
   it("every OpenAI client in src is metered", () => {
     const clients = sourceFiles(SRC).filter((f) => read(join(SRC, f)).includes("new OpenAI("));
-    expect(clients.sort()).toEqual(["lib/ai/strategy-analysis.ts", "lib/ai/viral-explainer.ts", "lib/engine/qwen/client.ts"]);
+    expect(clients.sort()).toEqual(["lib/engine/qwen/client.ts"]);
     for (const f of clients) expect(read(join(SRC, f))).toContain("fetch: meteredFetch(");
   });
 

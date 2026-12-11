@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthGuard } from "@/components/app/auth-guard";
 import { NextShellSkeleton } from "./shell-ghosts";
@@ -22,7 +22,7 @@ import { DRAWER_WIDTH, Drawer } from "./drawer";
 import { EDGE_REACH, GlassButton, ScrollEdge } from "./glass";
 import { ComposeIcon } from "./icons";
 import { MenuButton } from "./menu-button";
-import { SIDE_NAV_RAIL, SIDE_NAV_WIDTH, backInHistory, backTarget, onPlaceScreen } from "./nav-config";
+import { EARN, PROFILE, SIDE_NAV_RAIL, SIDE_NAV_WIDTH, backInHistory, backTarget, onPlaceScreen } from "./nav-config";
 import { PushedHeader } from "./pushed-header";
 import { SideNav } from "./side-nav";
 import { useShellShortcuts } from "./use-shell-shortcuts";
@@ -113,6 +113,9 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   const onPlace = onPlaceScreen(pathname, threadOpen);
   // The editor draws its own header in the band: Back, Undo, Redo and Export (E19), more than the pushed header's one action.
   const ownHeader = pathname.startsWith("/edit/");
+  // The settings family (Profile, Settings, Earn): the Claude app's settings screens' bar, the name as plain text
+  // and no New chat (owner 2026-12-10).
+  const settingsPage = pathname === PROFILE.href || pathname === "/settings" || pathname === EARN.href;
   // While the list loads the title stays empty, so the header does not flash "New chat" first.
   const threadTitle = useThreadTitle();
 
@@ -128,11 +131,12 @@ export function NextShell({ children }: { children: React.ReactNode }) {
   // The top scroll edge shows only while something is under the header (owner 2026-12-10, the Claude app: its
   // page at rest is not dimmed under its bar; iOS draws the edge once the content scrolls under it). Read off
   // <main>'s scroll and a chat's own scroller (`data-page-scroller`, a chat scrolls inside the composer), caught
-  // on the way down to them (a scroll does not bubble), and again on every new screen.
-  const mainRef = useRef<HTMLElement>(null);
+  // on the way down to them (a scroll does not bubble), and again on every new screen. <main> held in state, not a
+  // ref: on a fresh load AuthGuard draws the skeleton first, so <main> is not there when the shell mounts, and with
+  // a ref the listener was never set until the next screen (the edge stayed off on the first page).
+  const [main, setMain] = useState<HTMLElement | null>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const main = mainRef.current;
     if (!main) return;
     const read = () => {
       const inner = main.querySelector<HTMLElement>("[data-page-scroller]");
@@ -141,7 +145,7 @@ export function NextShell({ children }: { children: React.ReactNode }) {
     read();
     main.addEventListener("scroll", read, { passive: true, capture: true });
     return () => main.removeEventListener("scroll", read, { capture: true });
-  }, [pathname, threadOpen]);
+  }, [main, pathname, threadOpen]);
 
   return (
     <AuthGuard fallback={<NextShellSkeleton />}>
@@ -217,18 +221,22 @@ export function NextShell({ children }: { children: React.ReactNode }) {
                     titleAs={inThread || pushedTitle ? "h1" : "div"}
                     onBack={back}
                     leading={menuInBand ? <MenuButton variant="lines" /> : undefined}
-                    // As in the reference: a new chat is one tap away on every pushed screen.
+                    plain={settingsPage}
+                    // As in the reference: a new chat is one tap away on every pushed screen but the settings
+                    // family's (the Claude app's settings have none).
                     trailing={
-                      <GlassButton aria-label="New chat" onClick={actions.newThread}>
-                        <ComposeIcon aria-hidden />
-                      </GlassButton>
+                      settingsPage ? undefined : (
+                        <GlassButton aria-label="New chat" onClick={actions.newThread}>
+                          <ComposeIcon aria-hidden />
+                        </GlassButton>
+                      )
                     }
                   />
                 </div>
               )}
 
               <main
-                ref={mainRef}
+                ref={setMain}
                 className={cn(
                   "relative h-full overflow-auto pt-[calc(env(safe-area-inset-top)+var(--mobile-nav-band))] md:pt-0",
                   // A place's last row scrolls clear of the phone's home indicator: the four screens pad

@@ -93,7 +93,7 @@ import { addCountHint, isCountHintEnabled } from "@/lib/tools/count-hint";
 import { addCompareHint, isCompareHintEnabled } from "@/lib/tools/compare-hint";
 import { isProseCallPinEnabled } from "@/lib/tools/prose-call";
 import { billUsage, chatGate, creditGate, quotaRefusalBody, quotaRefusalMessage } from "@/lib/billing/credit-gate";
-import { creditCost, type BillableAction } from "@/lib/pricing";
+import type { BillableAction } from "@/lib/pricing";
 import type { QuotaUser } from "@/lib/billing/quota";
 import type { NumenTier } from "@/lib/whop/config";
 import { isProductSealed } from "@/lib/onboarding/product-seal";
@@ -212,7 +212,7 @@ function parsePersonaGrounding(raw: unknown): PersonaGrounding | null {
  * The gate + till the chat agent charges a dispatched skill through.
  *
  * Deliberately a thin wrapper over the SAME `creditGate` / `billUsage` / `quotaRefusalMessage` the
- * dedicated skill routes call: the price, the admission rules and the refusal wording all have one
+ * dedicated skill routes call: the admission rules and the refusal wording all have one
  * implementation, so "ask the agent for hooks" and "press the Hooks skill" can never quietly become
  * two different products. The only difference is the SHAPE of a refusal — a route returns a 402, but
  * a turn that is already streaming cannot, so the honest sentence goes back as a tool result for the
@@ -223,14 +223,13 @@ function skillBilling(supabase: Awaited<ReturnType<typeof createClient>>, user: 
     gate: async (action: BillableAction) => {
       const { refusal, verdict } = await creditGate(supabase, user, action);
       if (refusal) {
-        const cost = creditCost(action);
         return {
           allowed: false,
-          reason: quotaRefusalMessage(verdict, cost),
+          reason: quotaRefusalMessage(verdict),
           tier: verdict.tier,
           // The same body the 402 carries, so the client can raise the SAME wall dialog. Rebuilt
           // rather than read off `refusal` (a Response whose body is a stream we would consume).
-          quota: quotaRefusalBody(verdict, cost),
+          quota: quotaRefusalBody(verdict),
         };
       }
       return { allowed: true, tier: verdict.tier };
@@ -427,7 +426,8 @@ async function handleChatTurn(request: Request): Promise<Response> {
   if (!user) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  // Plain chat passes no gate, so it names itself to the usage ledger here.
+  // Named to the usage ledger first thing. A signed-in turn is metered by `chatGate` below (spec 2026-12-08
+  // rule 1), which names it too; an anonymous /go visitor's turn is not gated, so this is what names it.
   noteUsageUser(user.id, "chat");
   // The funnel's wall, with the plan (spec 2026-12-10 part 2): a $1 buyer still anonymous gets the paid chat. One
   // read for the whole turn.
@@ -445,9 +445,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
   const limited = await rateLimitGuard(user.id, "chat");
   if (limited) return limited;
 
-  // ── Usage meter (spec 2026-12-08 rule 1) — under BILLING_METER=usd a plain chat turn is metered like every
-  // skill, so it is admitted here, before the ask is saved or any model runs. Under `credits` (the default) chat
-  // stays free and this reads nothing; a sealed /go visitor (anonymous, no plan) is never gated, an anonymous buyer is.
+  // ── Usage meter (spec 2026-12-08 rule 1) — a plain chat turn is metered like every skill, so it is admitted
+  // here, before the ask is saved or any model runs. A sealed /go visitor (anonymous, no plan) is never gated; an
+  // anonymous buyer is.
   const walled = await chatGate(supabase, user, sealed, log);
   if (walled) return walled;
 
@@ -477,7 +477,10 @@ async function handleChatTurn(request: Request): Promise<Response> {
   // ── (2b) Parse optional personaGrounding (P9 / LIVE-03, D-03) ────────────────
   // The "Ask them why →" chat-with-persona drawer POSTs this. Validated + length-capped
   // server-side (WARNING-5 — independent of the client). archetype must be a known enum.
-  const personaGrounding = parsePersonaGrounding(body.personaGrounding);
+  // A sealed visitor's turn (anonymous, no plan) always takes the guarded agent loop: persona and meet chat
+  // need an audience, which a visitor does not have, and the persona pipeline has no artefact guard. An anonymous
+  // $1 buyer has one (spec 2026-12-10 part 2): `sealed` is the route's plan-aware seal.
+  const personaGrounding = sealed ? null : parsePersonaGrounding(body.personaGrounding);
 
   // "Retry the rest" (spec §4.5) names the cut-off turn it continues. Open chat only: persona and meet
   // requests ignore it (they never write a cut-off turn). A resume keeps its chip and Stage B riders
@@ -1098,13 +1101,13 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 onRevised: (r) => fromLoop("revised", r),
               },
               {
-                // THE TRIAL WALL, on chat's back door. This route is free BY DECISION (the glue of the
-                // product) — but the skills the agent can dispatch are not: ideas, hooks and scripts are
-                // metered actions with their own creditGate and their own 402. An anonymous /go visitor is
-                // entitled to ONE free Test and nothing else, so the paid tools are not even BOUND for
-                // them: the agent answers in words instead of running an engine. Filtering the registry is
-                // the whole fix because `deps.skills` drives both what the model is offered and what the
-                // loop will execute.
+                // THE TRIAL WALL, on chat's back door. A plain chat turn is metered by `chatGate` (spec
+                // 2026-12-08 rule 1), and an anonymous /go visitor's turn is not gated at all — but the skills
+                // the agent can dispatch are paid actions: ideas, hooks and scripts each pass their own
+                // creditGate and their own 402. An anonymous /go visitor is entitled to ONE free Test and
+                // nothing else, so the paid tools are not even BOUND for them: the agent answers in words
+                // instead of running an engine. Filtering the registry is the whole fix because `deps.skills`
+                // drives both what the model is offered and what the loop will execute.
                 //
                 // A resume after cards landed finishes in WORDS (owner ruling 2026-12-07, spec §4.5): it
                 // binds no paid skill at all, not just the delivered ones. Withholding only those let a

@@ -42,12 +42,12 @@ describe("openPaywall", () => {
     await openPaywall({ reason: "trial_required", context: { niche: "budget meals" }, pending });
     expect(pending).not.toHaveBeenCalled();
     expect(walls).toHaveLength(1);
-    expect(walls[0]).toMatchObject({ reason: "trial_required", tier: "free", used: 0, limit: 0, inTrial: false });
+    expect(walls[0]).toMatchObject({ reason: "trial_required", tier: "free", inTrial: false });
     expect((walls[0] as { message: string }).message).toMatch(/^\$1 unlocks the whole platform/);
   });
 
   it("billing enforcement is off (usage.enforced false): a free creator's action runs, no wall", async () => {
-    subscription({ tier: "free", isTrial: false, usage: { used: 0, limit: 0, enforced: false } });
+    subscription({ tier: "free", isTrial: false, usage: { percentUsed: 100, resetsAt: null, enforced: false, inTrial: false } });
     const pending = vi.fn();
     await openPaywall({ reason: "trial_required", context: {}, pending });
     expect(pending).toHaveBeenCalledOnce();
@@ -260,7 +260,7 @@ describe("the wall keeps the action until it is paid for or closed", () => {
     plans(FREE, TRIAL_ON);
     const pending = vi.fn();
     const mine = await walled(pending);
-    const server: CreditQuotaExceeded = { message: "Start a plan.", tier: "free", used: 0, limit: 0, inTrial: false, reason: "allowance", cost: 1 };
+    const server: CreditQuotaExceeded = { message: "Start a plan.", tier: "free", inTrial: false, reason: "allowance", percentUsed: 100, resetsAt: null };
     raiseCreditWall(server);
     expect(paywallPaid(server)).toBeNull();
     paywallClosed(server);

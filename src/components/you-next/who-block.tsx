@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-import { EditorActions, ErrorLine, ROW_BUTTON, cancelOnEscape } from "./row-parts";
+import { EditorActions, ErrorLine, ROW_BUTTON, ROW_VALUE, cancelOnEscape } from "./row-parts";
 import { CHANGE_PHOTO, NAME_LABEL, SAVE_FAILED, WHO_EDIT } from "./you-words";
 
 /** The longest name `PATCH /api/profile` takes. */
@@ -47,7 +47,7 @@ export function WhoBlock(props: WhoBlockProps): React.JSX.Element {
 /** The drawing's `.av`: 56, ink, white initials. Drawn, not read (the name follows it). */
 function Face({ initials, avatar }: { initials: string; avatar: string | null }) {
   return (
-    <AvatarRoot aria-hidden size="xl" className="h-14 w-14 border-0 bg-action">
+    <AvatarRoot aria-hidden size="xl" className="h-14 w-14 border-0 bg-action max-md:size-10">
       {avatar && <AvatarImage src={avatar} alt="" />}
       <AvatarFallback className="bg-action text-title font-[640] text-action-foreground">{initials}</AvatarFallback>
     </AvatarRoot>
@@ -62,14 +62,19 @@ function WhoButton({ name, initials, avatar, line, onOpen, buttonRef }: WhoBlock
       ref={buttonRef}
       type="button"
       onClick={onOpen}
-      className="-mx-2 mb-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-3.5 rounded-3xl px-2 py-2.5 text-left transition-colors duration-150 [@media(hover:hover)]:hover:bg-hover"
+      className={cn(
+        "-mx-2 mb-2 flex w-[calc(100%+16px)] cursor-pointer items-center gap-3.5 rounded-3xl px-2 py-2.5 text-left transition-colors duration-150 [@media(hover:hover)]:hover:bg-hover",
+        // A phone: the Claude app's account card at the top of its Settings (owner 2026-12-10): a card of its own,
+        // the picture 40 at the card's 20, the name 17 regular and the line 15 in the light grey beside it, 74 tall.
+        "max-md:mx-0 max-md:mb-0 max-md:w-full max-md:gap-2.5 max-md:bg-surface max-md:px-5 max-md:py-[17px] max-md:shadow-[var(--shadow-rest)]",
+      )}
     >
       <Face initials={initials} avatar={avatar} />
       <span className="min-w-0 flex-1">
         <span className="sr-only">{WHO_EDIT}</span>
-        <span className={cn("block truncate text-heading font-bold", name ? "text-foreground" : "text-foreground-muted")}>{name || "Add"}</span>
+        <span className={cn("block truncate text-heading font-bold max-md:text-lead max-md:font-normal", name ? "text-foreground" : "text-foreground-muted")}>{name || "Add"}</span>
         {/* The leading space keeps the button's name "… Nia Test @nia.tests", not "Nia Test@nia.tests". */}
-        {line && <span className="block truncate text-ui text-foreground-secondary"> {line}</span>}
+        {line && <span className={cn("block truncate", ROW_VALUE)}> {line}</span>}
       </span>
     </button>
   );
@@ -88,7 +93,7 @@ function WhoEditor({ initials, avatar, draft, placeholder, busy, failed, photoBu
   }, []);
   const empty = draft.trim() === "";
   return (
-    <Card className="mb-2 p-[18px]" onKeyDown={cancelOnEscape(busy, onCancel)}>
+    <Card className="mb-2 p-[18px] max-md:mb-0 max-md:p-5" onKeyDown={cancelOnEscape(busy, onCancel)}>
       <div className="flex items-center gap-3.5">
         <Face initials={initials} avatar={avatar} />
         <Button

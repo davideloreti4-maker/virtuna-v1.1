@@ -1,10 +1,9 @@
 /**
  * Qwen client for viral video explanation and hashtag gap analysis (competitor
- * intelligence), on the registry's `intelligence` role via DashScope International
- * (OpenAI-compatible). The file was ai/gemini.ts until 2026-12-10; no Gemini model runs here.
+ * intelligence), on the registry's `intelligence` role through the shared DashScope client
+ * (`getQwenClient`). The file was ai/gemini.ts until 2026-12-10; no Gemini model runs here.
  */
 
-import OpenAI from "openai";
 import type { ZodType } from "zod";
 import {
   ViralExplanationSchema,
@@ -15,25 +14,9 @@ import {
 } from "./types";
 import { buildViralPrompt, buildHashtagGapPrompt } from "./prompts";
 import { stripModelOutput } from "../engine/utils/strip";
+import { getQwenClient } from "../engine/qwen/client";
 import { roleModel } from "../engine/qwen/roles";
 import type { QwenParams } from "../engine/qwen/creative";
-import { recordQwenUsage } from "../billing/cost-ledger";
-import { meteredFetch } from "../engine/qwen/metered-fetch";
-
-const DASHSCOPE_ENDPOINT = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
-// The registry's `intelligence` role, read at each request.
-const model = () => roleModel("intelligence");
-
-let client: OpenAI | null = null;
-
-function getClient(): OpenAI {
-  if (!client) {
-    const apiKey = process.env.DASHSCOPE_API_KEY;
-    if (!apiKey) throw new Error("Missing DASHSCOPE_API_KEY environment variable");
-    client = new OpenAI({ apiKey, baseURL: DASHSCOPE_ENDPOINT, fetch: meteredFetch({ onUsage: recordQwenUsage }) });
-  }
-  return client;
-}
 
 interface GeminiResult<T> {
   analysis: T;
@@ -44,10 +27,11 @@ async function callQwen<T>(
   prompt: string,
   schema: ZodType<T>,
 ): Promise<GeminiResult<T>> {
-  const ai = getClient();
+  // The one DashScope client: metered, and a 429/5xx is retried once under the meter (client.ts).
+  const ai = getQwenClient();
 
   const params: QwenParams = {
-    model: model(),
+    model: roleModel("intelligence"),
     messages: [{ role: "user", content: prompt }],
     response_format: { type: "json_object" },
     // Sent explicitly (2026-12-07): the qwen3.5–3.8 series and qwen4-max think when it is missing.

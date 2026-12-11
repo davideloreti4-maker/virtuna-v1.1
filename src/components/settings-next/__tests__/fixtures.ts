@@ -12,11 +12,11 @@ import type { SettingsScreenProps } from "../settings-screen";
 
 type Plan = Extract<PlanView, { kind: "plan" }>;
 
-export const PAID: Plan = { kind: "plan", name: "Creator", price: "$49 a month", state: "renews", on: "14 Dec", credits: { left: 312, limit: 500, resetsOn: "14 Dec" } };
+export const PAID: Plan = { kind: "plan", name: "Creator", price: "$49 a month", state: "renews", on: "14 Dec" };
 export const CANCELLED: Plan = { ...PAID, state: "cancelled" };
 export const PAST_DUE: Plan = { ...PAID, state: "pastDue" };
-export const IN_TRIAL: Plan = { ...PAID, state: "trial", on: "29 Nov", credits: { left: 30, limit: 50, resetsOn: "29 Nov" } };
-export const STUDIO: Plan = { kind: "plan", name: "Studio", price: "$499 a month", state: "renews", on: "2 Dec", credits: "unlimited" };
+export const IN_TRIAL: Plan = { ...PAID, state: "trial", on: "29 Nov" };
+export const STUDIO: Plan = { kind: "plan", name: "Studio", price: "$499 a month", state: "renews", on: "2 Dec" };
 export const NO_PLAN: PlanView = { kind: "none", trialAvailable: true };
 export const NO_PLAN_TRIAL_USED: PlanView = { kind: "none", trialAvailable: false };
 

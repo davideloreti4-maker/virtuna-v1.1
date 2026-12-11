@@ -51,7 +51,6 @@ describe("isProductSealedByQuota", () => {
       fakeDb({ user_subscriptions: subs, reading_events: [] }, { rpc: credits, ...(failOn ? { failOn: failOn as never } : {}) }).client,
       user,
       "score",
-      10,
       NOW,
     );
 

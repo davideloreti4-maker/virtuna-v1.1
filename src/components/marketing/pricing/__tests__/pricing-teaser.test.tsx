@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { PricingTeaser } from "../pricing-teaser";
-import { PLANS, TRIAL } from "@/lib/pricing";
+import { PLANS, TRIAL, usageLabel } from "@/lib/pricing";
 
 /**
  * CONVERT-01 Nyquist gate on <PricingTeaser>.
@@ -62,13 +62,13 @@ describe("<PricingTeaser /> — CONVERT-01", () => {
     expect(bullets.length).toBeGreaterThanOrEqual(PLANS.length * 3);
     expect(bullets.length).toBeLessThanOrEqual(PLANS.length * 4);
 
-    // What they're buying is credits — so the meter is the first line of every card.
+    // What they're buying is usage — so the plan's usage is the first line of every card.
     // Exact SSOT strings, not regexes: a substring match would let the meter drift off
-    // the first bullet unnoticed. The numbers themselves are locked in pricing.test.ts.
+    // the first bullet unnoticed. The multiples themselves are locked in pricing.test.ts.
     for (const plan of PLANS) {
       const meter = plan.bullets[0] ?? "";
       expect(screen.getByText(meter)).toBeInTheDocument();
-      expect(meter).toMatch(/credits/i);
+      expect(meter).toBe(usageLabel(plan));
     }
   });
 

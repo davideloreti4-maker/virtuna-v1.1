@@ -4,11 +4,14 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { GLASS, GLASS_FILL } from "@/components/shell/glass";
 import { PlusIcon } from "@/components/shell/icons";
 import { MenuButton } from "@/components/shell/menu-button";
+import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { cn } from "@/lib/utils";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 import { COMPARE_HREF } from "@/lib/audience-next/compare-model";
 import type { AudienceOverview, Invite } from "@/lib/audience-next/overview-model";
@@ -16,9 +19,10 @@ import type { AudienceOverview, Invite } from "@/lib/audience-next/overview-mode
 import { OverviewCard } from "./overview-card";
 
 /**
- * `/audience` (spec 2026-12-06-audience-insight-first, section 5): the title row (the drawer's opener on a
- * phone, the page's `h1`, Compare when some audience has groups, New audience from two audiences: in the
- * row from md, the grid's last card on a phone), one card per audience that leads with its read, and the
+ * `/audience` (spec 2026-12-06-audience-insight-first, section 5): on a phone the Claude app's top bar, as the other
+ * places (owner 2026-12-10: the menu, the place's name, Compare at the right); from md the title row (the page's
+ * `h1`, Compare when some audience has groups, New audience from two audiences: in the row from md, the grid's last
+ * card on a phone), one card per audience that leads with its read, and the
  * "Compare with another creator" invitation only while there is one audience. One column, two once the column is 720 wide (a container query), in Library's 1012
  * column. States: the overview, loading (the outline), failed (one card and Try again). No audience at all
  * is not this screen: the route shows the audience page's invitation (`AudienceNext`, `none`).
@@ -33,6 +37,24 @@ export const INVITE: Record<Invite, { name: string; line: string; href: string }
   creator: { name: S.inviteCreator, line: S.doorOtherLine, href: "/audience/new?door=handle" },
   new: { name: S.newAudience, line: S.newAudienceLine, href: "/audience/new" },
 };
+
+/** Compare in the phone's top bar: a 44 glass pill holding the word, as the bar's other pieces (glass, the bright
+ *  rim). A link, so `pointer-events-auto`: the bar's band lets taps through to the page except on its buttons. */
+function BarCompare() {
+  return (
+    <Link
+      href={COMPARE_HREF}
+      style={GLASS}
+      className={cn(
+        "pointer-events-auto inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full px-4 text-meta font-[600] text-foreground",
+        GLASS_FILL,
+        "duration-150 transition-[color,box-shadow,scale] motion-safe:active:scale-[0.98]",
+      )}
+    >
+      {S.compare}
+    </Link>
+  );
+}
 
 export type OverviewState = { kind: "loading" } | { kind: "failed" } | { kind: "overview"; overview: AudienceOverview };
 
@@ -109,17 +131,20 @@ export function OverviewScreen({ state }: { state: OverviewState }) {
   const canCompare = state.kind === "overview" && state.overview.canCompare;
   const newInHeader = state.kind === "overview" && state.overview.invite === "new";
   return (
-    <div data-testid="audience-overview" className="flex w-full flex-1 flex-col max-md:-mt-[var(--mobile-nav-band)]">
-      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 md:pb-12">
-        <header className="flex h-11 items-center gap-3 pl-1 max-md:mt-3 md:h-auto md:pb-[22px] md:pl-0 md:pt-11">
-          <div data-part="opener" className="flex shrink-0 md:hidden">
-            <MenuButton variant="picture" />
-          </div>
-          <h1 className="shrink-0 text-3xl font-bold leading-[35px] text-foreground max-md:text-2xl" style={HEADING_STYLE}>
+    <div data-testid="audience-overview" className="flex w-full flex-1 flex-col">
+      {/* Phone: the Claude app's top bar (owner 2026-12-10), as Discover, Library and an audience's page: the
+          menu, the place's name, Compare at the right while some audience has groups. */}
+      <PlaceTopBar leading={<MenuButton variant="lines" />} title={S.title} titleAs="div" trailing={canCompare ? <BarCompare /> : undefined} />
+      {/* 16 under the top bar's band on a phone, as the other places. */}
+      <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-4 md:pb-12">
+        {/* Phone: the top bar names the place, so the heading stays for the outline, unseen, and the row's
+            actions are a desk's (Compare is in the bar; New audience closes the grid). */}
+        <header className="flex items-center gap-3 max-md:sr-only md:pb-[22px] md:pt-11">
+          <h1 className="shrink-0 text-3xl font-bold leading-[35px] text-foreground" style={HEADING_STYLE}>
             {S.title}
           </h1>
           {(canCompare || newInHeader) && (
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2 max-md:hidden">
               {canCompare && (
                 <Button asChild variant="secondary" size="sm" className="whitespace-nowrap">
                   <Link href={COMPARE_HREF}>{S.compare}</Link>
@@ -133,7 +158,7 @@ export function OverviewScreen({ state }: { state: OverviewState }) {
             </div>
           )}
         </header>
-        <div className="mt-3 md:mt-0" aria-busy={state.kind === "loading" || undefined}>
+        <div aria-busy={state.kind === "loading" || undefined}>
           {state.kind === "overview" && <Cards overview={state.overview} />}
           {state.kind === "loading" && <Loading />}
           {state.kind === "failed" && <Failed onRetry={() => router.refresh()} />}

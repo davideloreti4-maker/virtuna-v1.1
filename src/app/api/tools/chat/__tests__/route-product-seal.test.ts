@@ -2,8 +2,10 @@
  * route-product-seal.test.ts — the chat's skill gating under the funnel's wall with the plan (spec 2026-12-10
  * part 2, "Unsealing paid buyers"). A $1 buyer stays anonymous until they confirm an email; the turn must treat
  * them as the paying creator they are: the paid skills bound, the creative model, a call that runs. An anonymous
- * visitor who bought nothing still gets words only. The plan is read once for the whole turn. The real route and
- * loop, with only the I/O faked (turn-harness.ts).
+ * visitor who bought nothing still gets words only. The seal reads the plan once (none for a member); since #741 the
+ * usage gate (`chatGate`) reads it once more for every customer's turn, a sealed visitor's turn excepted (the buyer's
+ * second read is the 12-10 final review's parked minor). The real route and loop, with only the I/O faked
+ * (turn-harness.ts).
  */
 import { describe, expect, it } from "vitest";
 
@@ -46,12 +48,13 @@ describe("the chat's skill gating, with the plan", () => {
     expect(boundTools()).toContain("generate_hooks");
     expect(lastRequest().model).not.toBe(roleModel("chat.anonymous"));
     expect(hookRuns).toHaveLength(1);
-    expect(planReads()).toBe(1);
+    // The seal's read, then the usage gate's.
+    expect(planReads()).toBe(2);
   });
 
-  it("a member costs no plan read", async () => {
+  it("a member's seal costs no plan read: the one read is the usage gate's", async () => {
     script([textRound("Post the night-shift story.")]);
     await readAll(await post({ ask: "what should I post today?" }));
-    expect(planReads()).toBe(0);
+    expect(planReads()).toBe(1);
   });
 });

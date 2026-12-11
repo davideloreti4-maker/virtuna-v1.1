@@ -121,10 +121,19 @@ describe("POST /api/tools/chat (SSE route)", () => {
 
   it("Test 2: returns 400 when ask exceeds 2000 chars (server-side cap)", async () => {
     const { createClient } = await import("@/lib/supabase/server");
+    const { createServiceClient } = await import("@/lib/supabase/service");
+    // A signed-in turn passes the usage gate before the body is read: a Creator row, nothing spent this week.
     (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
       auth: {
         getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-123" } } }),
       },
+      from: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { virtuna_tier: "starter" }, error: null }),
+    });
+    (createServiceClient as ReturnType<typeof vi.fn>).mockReturnValueOnce({
+      rpc: vi.fn().mockResolvedValue({ data: 0, error: null }),
     });
 
     const { POST } = await import("@/app/api/tools/chat/route");

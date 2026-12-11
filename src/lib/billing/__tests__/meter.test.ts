@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TRIAL_BUDGET_USD, WEEKLY_BUDGET_USD } from "../budgets";
 import { USAGE_MULTIPLE } from "@/lib/pricing";
 import {
-  billingMeter,
   budgetFor,
   meterEnv,
   meterWindow,
@@ -159,15 +158,7 @@ describe("percentUsed — floored; 100 exactly when the next action is refused",
   });
 });
 
-describe("billingMeter and meterEnv", () => {
-  it("credits unless BILLING_METER is exactly 'usd'", () => {
-    vi.stubEnv("BILLING_METER", "");
-    expect(billingMeter()).toBe("credits");
-    vi.stubEnv("BILLING_METER", "USD");
-    expect(billingMeter()).toBe("credits");
-    vi.stubEnv("BILLING_METER", "usd");
-    expect(billingMeter()).toBe("usd");
-  });
+describe("meterEnv", () => {
   it("production reads production rows, whatever USAGE_METER_ENV says", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("USAGE_METER_ENV", "local");

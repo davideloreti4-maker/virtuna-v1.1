@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import { createServiceClient } from "@/lib/supabase/service";
 
 /**
- * Under BILLING_METER=usd a plain chat turn is metered (spec rule 1): a user at their budget is refused with the
- * 402 BEFORE anything is written or any model is called. Under credits, chat stays free with no meter read. Real:
- * the route, the gate, the quota and the meter. Faked: the database (the harness store + the spend rpc).
+ * A plain chat turn is metered (spec rule 1): a user at their budget is refused with the 402 BEFORE anything is
+ * written or any model is called. Real: the route, the gate, the quota and the meter. Faked: the database (the
+ * harness store + the spend rpc).
  */
 
 let spend = 0;
@@ -33,9 +33,8 @@ afterEach(() => {
   warn.mockRestore();
 });
 
-describe("chat under BILLING_METER=usd", () => {
+describe("chat is metered", () => {
   it("a Creator at the budget: 402 before the ask is saved or the model is called", async () => {
-    vi.stubEnv("BILLING_METER", "usd");
     spend = 2.5;
     const logs = vi.spyOn(console, "log").mockImplementation(() => {});
     const res = await post({ ask: "what should I post today?" });
@@ -51,7 +50,6 @@ describe("chat under BILLING_METER=usd", () => {
     expect(refused[0]).toContain('"reason":"allowance"');
   });
   it("under the budget: the turn runs", async () => {
-    vi.stubEnv("BILLING_METER", "usd");
     spend = 1;
     script([textRound("Post the night-shift story.")]);
     const res = await post({ ask: "what should I post today?" });
@@ -60,7 +58,6 @@ describe("chat under BILLING_METER=usd", () => {
     expect(rpcCalls).toBe(1);
   });
   it("an anonymous buyer (a $1 trial, no email yet) is metered: 402 at the budget, nothing saved", async () => {
-    vi.stubEnv("BILLING_METER", "usd");
     signInAnonymously("anon-paid");
     const now = Date.now();
     db().tables.user_subscriptions = [
@@ -82,7 +79,6 @@ describe("chat under BILLING_METER=usd", () => {
     expect(rpcCalls).toBe(1);
   });
   it("a sealed anonymous visitor's turn (no plan) is never gated, whatever the ledger says", async () => {
-    vi.stubEnv("BILLING_METER", "usd");
     signInAnonymously();
     spend = 999;
     script([textRound("Hi!")]);
@@ -92,12 +88,12 @@ describe("chat under BILLING_METER=usd", () => {
   });
 });
 
-describe("chat under credits (the default)", () => {
-  it("is free: no meter read, the turn runs", async () => {
+describe("no flag", () => {
+  it("with BILLING_METER unset, a Creator at the budget is still refused before the model runs", async () => {
+    vi.stubEnv("BILLING_METER", "");
     spend = 999;
     script([textRound("Post the night-shift story.")]);
     const res = await post({ ask: "what should I post today?" });
-    expect(res.status).toBe(200);
-    expect(rpcCalls).toBe(0);
+    expect(res.status).toBe(402);
   });
 });

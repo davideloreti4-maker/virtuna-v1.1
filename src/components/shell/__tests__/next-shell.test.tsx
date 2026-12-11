@@ -188,7 +188,7 @@ describe('NextShell — what frames a screen', () => {
   });
 
   it('a pushed screen keeps a new chat one tap away, in its header', () => {
-    pathname = '/settings';
+    pathname = '/audience/compare';
     useBoardStore.setState({ activeThreadId: 't1' });
     renderShell();
     fireEvent.click(within(pushedHeader()).getByRole('button', { name: 'New chat' }));
@@ -666,6 +666,21 @@ describe("NextShell — the phone's drawer", () => {
     expect(menu()).toBeNull();
   });
 
+  // The settings family: the Claude app's settings screens' bar (owner 2026-12-10, measured): Back, the name as
+  // plain text (no glass pill), no New chat.
+  it.each(['/profile', '/settings', '/earn'])('the settings family keeps Back, a plain title and no New chat: %s', (path) => {
+    pathname = path;
+    useShellStore.setState({ pushedTitle: 'Settings' });
+    renderShell();
+    const header = pushedHeader();
+    expect(header.firstElementChild).toBe(back());
+    expect(within(header).queryByRole('button', { name: 'New chat' })).toBeNull();
+    const pill = header.querySelector<HTMLElement>('[data-part="title-pill"]')!;
+    expect(pill.className).not.toContain('bg-glass');
+    expect(pill.style.backdropFilter).toBe('');
+    expect(within(header).getByRole('heading', { level: 1, name: 'Settings' }).className).toContain('text-[17px]');
+  });
+
   it.each(['/library', '/feed', '/audience', '/home'])(
     'a place draws no menu in the shell (its screen carries the opener): %s',
     (place) => {
@@ -868,7 +883,7 @@ describe('NextShell — no bottom bar on a phone', () => {
 
   it.each([
     ['a chat', '/home', true],
-    ['a pushed page', '/settings', false],
+    ['a pushed page', '/audience/compare', false],
     ['a page Discover pushes', '/feed/video/v1', false],
     ['a pushed page under a place', '/audience/new', false],
   ] as const)("%s (%s): no bar; the band as before, its New chat the only one drawn; no foot on <main> but the guide's room (0 when unset)", (_what, path, chat) => {
@@ -920,7 +935,7 @@ describe('NextShell — the header floats over the page (Claude app, 2026-12-09)
 
   it.each([
     ['a chat', '/home', true],
-    ['a pushed page', '/settings', false],
+    ['a pushed page', '/audience/compare', false],
   ] as const)('%s: nothing behind the header, no fade; taps pass between its parts, its buttons take them', (_what, path, chat) => {
     pathname = path;
     useShellStore.setState({ threadOpen: chat });

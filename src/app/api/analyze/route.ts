@@ -11,7 +11,6 @@ import { quotaRefusalBody } from "@/lib/billing/credit-gate";
 import { isProductSealedByQuota } from "@/lib/onboarding/product-seal";
 import { sealAnalysisPayload } from "@/lib/onboarding/verdict-seal";
 import { recordUsage } from "@/lib/billing/record-usage";
-import { CREDITS_PER_READING } from "@/lib/pricing";
 import { parseVideoLink, videoLinkOf } from "@/lib/platform/video-link";
 import { resolveRunPlatform } from "@/lib/engine/platform-frame";
 import { LinkReadError, linkReadErrorBody } from "@/lib/engine/link-read-error";
@@ -348,17 +347,17 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-// INFRA-01: daily Reading-count ceilings by tier — belt-and-braces UNDER the credit meter,
-// here to stop a runaway loop or scripted farm inside a single day, not to price anything.
-// The credit allowance is the real wall (Creator 500/mo · Pro 1,500/mo); Studio's daily
-// bound is the credit fair-use ceiling (UNLIMITED_DAILY_CREDIT_CEILING), so its row here is
-// effectively unreachable. ⚠️ EVERY tier id needs a row — an absent key falls back to
-// `free`, which is how Studio spent a week capped at 50/day (the 2026-07-15 tier-cap bug).
+// INFRA-01: daily Reading-count ceilings by tier — belt-and-braces BESIDE the weekly usage meter
+// (lib/billing/meter.ts): a separate counter that can bind first (see the check). Studio's row is
+// Infinity: its weekly budget bounds it.
+// Here to stop a runaway loop or scripted farm inside a single day, not to price anything.
+// ⚠️ EVERY tier id needs a row — an absent key falls back to `free`, which is how Studio spent
+// a week capped at 50/day (the 2026-07-15 tier-cap bug).
 const DAILY_LIMITS: Record<string, number> = {
   free: 10, // pre-enforcement testing headroom; post-enforcement the 402 fires first
   starter: 50,
   pro: 150,
-  studio: Infinity, // bounded by the credit fair-use ceiling, not this counter
+  studio: Infinity, // bounded by its weekly usage budget, not this counter
 };
 /** A real user's ceiling when their tier could not be read: the highest finite one (see the check). */
 const TIER_UNKNOWN_DAILY_LIMIT = Math.max(
@@ -392,24 +391,20 @@ async function handlePost(request: Request) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // BILLING — credits are the metered unit (Creator 500/mo · Pro 1,500/mo · Studio
-    // unlimited behind a fair-use ceiling), and a Reading is the priciest action on the
-    // list (CREDITS_PER_READING = 10). The meter is checked HERE, before any engine spend.
-    // Both modes of this route (score, remix decode) cost the same, so the gate does not
-    // need the body. Inert until BILLING_ENFORCE_QUOTA=true: the verdict is computed and
-    // logged either way, so the real usage can be watched before the gate ever closes on a
-    // customer. Quota failures fail OPEN (see lib/billing/quota.ts) — a flaky count must
-    // not cost a paid Reading.
+    // BILLING — the weekly usage meter admits the run HERE, before any engine spend
+    // (lib/billing/quota.ts). Quota failures fail OPEN for a real user. Both modes of this
+    // route (score and remix) are gated as `score`.
+    // Inert until BILLING_ENFORCE_QUOTA=true: the verdict is computed and logged either way, so
+    // the real usage can be watched before the gate ever closes on a customer.
     // The gate takes the USER, not their id: `is_anonymous` marks a `/go` funnel visitor, and
     // that decides which allowance applies — the demo entitlement (one free Test, enforced
     // whether or not BILLING_ENFORCE_QUOTA is on) rather than tier `free`'s zero. See
     // lib/billing/quota.ts (QuotaUser) for why it is the identity and not an option.
     //
-    // Priced as `score` for BOTH modes of this route: a remix decode is the same 10-credit
-    // Reading, and the body is not parsed until further down (the gate must run before any
-    // spend, and parsing is not spend). For an anonymous visitor that means whichever mode
-    // they run draws the single free Reading — /go only ever launches the Test.
-    const quota = await getCreditQuotaVerdict(supabase, user, "score", CREDITS_PER_READING);
+    // The body is not parsed until further down (the gate must run before any spend, and
+    // parsing is not spend). For an anonymous visitor that means whichever mode they run draws
+    // the single free Reading — /go only ever launches the Test.
+    const quota = await getCreditQuotaVerdict(supabase, user, "score");
 
     // THE WALL (ONBOARDING-FUNNEL-DESIGN.md §0b②) — an anonymous visitor's run is free,
     // but the reception read (attention curve, fold cast, intents, forecast) is what the
@@ -425,14 +420,14 @@ async function handlePost(request: Request) {
     if (quota.enforced && !quota.allowed) {
       log.info("quota exceeded", {
         tier: quota.tier,
-        ...(quota.meter === "usd" ? { percentUsed: quota.percentUsed } : { used: quota.used, limit: quota.limit }),
+        percentUsed: quota.percentUsed,
         inTrial: quota.inTrial,
         reason: quota.reason,
       });
 
       // Four dead-ends, four different things to say — the copy lives in ONE place
       // (lib/billing/credit-gate.ts) so this wall and every skill route's wall agree.
-      return Response.json(quotaRefusalBody(quota, CREDITS_PER_READING), {
+      return Response.json(quotaRefusalBody(quota), {
         status: 402, // Payment Required — the client turns this into the upgrade prompt.
       });
     }
@@ -577,11 +572,13 @@ async function handlePost(request: Request) {
     // pipeline stream for ALL input_mode values including "tiktok_url".
     // This is the cost-exhaustion guard for the remix path: paste-spam cannot trigger
     // unbounded billable Apify resolves. Do NOT add a second rate limiter for tiktok_url.
-    // Tier unknown (the read failed) — the same directions as the credit gate (lib/billing/quota.ts):
+    // The per-tier daily rows (`starter` / `pro`) are a separate counter from the weekly usage budget, not
+    // a share of it: on a heavy Reading day they can bind before the week does, and that customer gets this
+    // 429, not the wall.
+    // Tier unknown (the read failed) — the same directions as the usage gate (lib/billing/quota.ts):
     // - A real user fails OPEN, to the highest FINITE ceiling, not Studio's Infinity. That gate reads the
     //   same table and fails open on the same blip, so this ceiling may be the only bound left on a
-    //   runaway loop. No paying customer reaches it: a Reading is 10 credits, and Pro's 1,500 a month
-    //   and Studio's 300-a-day fair-use ceiling run out first.
+    //   runaway loop.
     // - An anonymous visitor fails CLOSED, to free's ceiling: their real wall is the gate's one free
     //   Test, and an unknown tier must not open a wider daily door than the tightest one there is.
     const limit =
