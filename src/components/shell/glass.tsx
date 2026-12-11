@@ -36,7 +36,8 @@ export const GlassButton = React.forwardRef<HTMLButtonElement, GlassButtonProps>
       type={type}
       style={{ ...GLASS, ...style }}
       className={cn(
-        "inline-flex size-11 shrink-0 items-center justify-center rounded-full text-foreground [&_svg]:size-[22px]",
+        // The glyph in the glass ink (warm grey in dark, as the Claude app's); the ink elsewhere.
+        "inline-flex size-11 shrink-0 items-center justify-center rounded-full text-[color:var(--color-glass-ink,var(--color-foreground))] [&_svg]:size-[22px]",
         GLASS_FILL,
         "duration-150 transition-[color,box-shadow,scale] motion-safe:active:scale-[0.98]",
         "disabled:pointer-events-none disabled:opacity-40",

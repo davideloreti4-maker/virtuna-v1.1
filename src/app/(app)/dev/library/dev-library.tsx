@@ -203,10 +203,9 @@ export function DevLibrary({ state, query: startQuery }: { state: DevLibraryStat
   );
 
   return (
-    // On the phone /dev/library is not a place, so the shell draws its Back header in the band that
-    // Library's header takes on /library (where the shell draws no header). The page starts under
-    // that header here, so the header stays in view; /library itself has no such offset.
-    <div className="flex min-h-full flex-col max-md:pt-[var(--mobile-nav-band)]">
+    // The shell's main keeps the phone's band on every page, so the screen starts where it does on
+    // /library (a second band here once put Library's first line 57 lower than the real page's).
+    <div className="flex min-h-full flex-col">
       <LibraryScreen
         filter={filter}
         onFilter={setFilter}

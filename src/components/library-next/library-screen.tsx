@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { PlusIcon } from "@/components/shell/icons";
 import { GlassButton } from "@/components/shell/glass";
 import { PlaceBar } from "@/components/shell/place-bar";
+import { LIST_FLAT, LIST_MARK, LIST_NO_LINES, LIST_ROW } from "@/components/shell/phone-list";
 import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Chip } from "@/components/ui/chip";
@@ -162,7 +163,7 @@ const HEADING_STYLE: React.CSSProperties = { letterSpacing: "-0.035em", outline:
 /** The card the rows sit in: the drawing's one card, 2 / 16 inside on a phone, 4 / 24 on a desk. Its
  *  own width picks the table's columns (`@container`, `TABLE_GRID`): the sidebar's width varies. */
 function Card({ children }: { children: React.ReactNode }) {
-  return <div className="@container mt-3 rounded-3xl bg-surface px-4 py-0.5 shadow-[var(--shadow-rest)] md:mt-4 md:px-6 md:py-1">{children}</div>;
+  return <div className={cn("@container mt-3 rounded-3xl bg-surface px-4 py-0.5 shadow-[var(--shadow-rest)] md:mt-4 md:px-6 md:py-1", LIST_FLAT)}>{children}</div>;
 }
 
 /** A sentence in place of the list, and at most one control. Announced: a status, or for the
@@ -178,8 +179,8 @@ function Notice({ line, children, alert }: { line: string; children?: React.Reac
 
 function Placeholder() {
   return (
-    <li aria-hidden data-part="placeholder" className="flex min-h-[72px] items-center gap-3 py-2 md:min-h-[76px]">
-      <span className="ghost-bar h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken md:h-[58px] md:w-11" />
+    <li aria-hidden data-part="placeholder" className={cn("flex min-h-[72px] items-center gap-3 py-2 md:min-h-[76px]", LIST_ROW)}>
+      <span className={cn("ghost-bar h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken md:h-[58px] md:w-11", LIST_MARK)} />
       <span className="flex flex-1 flex-col gap-2.5">
         <span className="ghost-bar h-3.5 w-3/5 rounded-full bg-surface-sunken" />
         <span className="ghost-bar h-3 w-2/5 rounded-full bg-surface-sunken" />
@@ -359,7 +360,7 @@ export function LibraryScreen({
   if (state === "loading") {
     body = (
       <Card>
-        <ul aria-label="Chats" aria-busy="true" className="divide-y divide-border">
+        <ul aria-label="Chats" aria-busy="true" className={cn("divide-y divide-border", LIST_NO_LINES)}>
           {Array.from({ length: PLACEHOLDERS }, (_, i) => (
             <Placeholder key={i} />
           ))}
@@ -398,7 +399,7 @@ export function LibraryScreen({
         <ul
           ref={savedRef}
           aria-label="Saved"
-          className="divide-y divide-border"
+          className={cn("divide-y divide-border", LIST_NO_LINES)}
           // Which row's control has the focus, for the hand-off when that row leaves or changes.
           onFocus={(e) => {
             const row = (e.target as HTMLElement).closest("li");
@@ -447,7 +448,7 @@ export function LibraryScreen({
           ref={listRef}
           aria-label="Chats"
           aria-busy={busy || undefined}
-          className="divide-y divide-border"
+          className={cn("divide-y divide-border", LIST_NO_LINES)}
           // Which row's control has the focus, for the hand-off when that row leaves. A focus inside a
           // row's menu (portalled: it bubbles here through React, not through the page) is not a row's.
           onFocus={(e) => {

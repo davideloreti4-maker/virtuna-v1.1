@@ -97,7 +97,7 @@ export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
   remix: {
     kind: "link",
     label: "Paste a TikTok or Instagram video link and I'll adapt it for your audience.",
-    cardAction: "Adapt a video →",
+    cardAction: "Adapt a video",
     placeholder: "https://…",
     // A creator who PASTED a link and asked to remix it should not have to paste it again — the
     // field opens holding the link they already gave, one tap from running. Only a link the route
@@ -111,15 +111,15 @@ export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
   account: {
     kind: "none",
     label: "I'll read your latest posts and pull the patterns.",
-    cardAction: "Read my account →",
+    cardAction: "Read my account",
     when:
       "the creator wants a read of THEIR OWN account or recent posts (\"read my account\", \"how am I doing\", \"look at my last videos\")",
   },
   explore: {
     kind: "text",
-    label: "Name a niche or a competitor to scan — or leave it blank to pull your niche.",
-    cardAction: "Scan the niche →",
-    placeholder: "e.g. fitness coaches, @creator…",
+    label: "Which niche or account should I scan? Leave it empty to use your niche.",
+    cardAction: "Scan a niche",
+    placeholder: "fitness coaches, @creator",
     prefill: "text",
     when:
       "the creator wants to DISCOVER outlier / trending videos to learn from (\"what's working right now\", \"show me outliers\", \"what are people posting about X\")",
@@ -127,7 +127,7 @@ export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
   read: {
     kind: "text",
     label: "What should I run past your audience?",
-    cardAction: "Run this past my audience →",
+    cardAction: "Test on my audience",
     placeholder: "Paste a hook, concept, or draft…",
     prefill: "text",
     // Read is ALSO bound as a tool (`read_concept`, skill-dispatch.ts). The two doors do not
@@ -140,7 +140,7 @@ export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
   predict: {
     kind: "text",
     label: "What outcome should I predict?",
-    cardAction: "Predict an outcome →",
+    cardAction: "Predict an outcome",
     placeholder: "e.g. will this launch hit 10k signups by March?",
     prefill: "text",
     when:
@@ -155,7 +155,7 @@ export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
     // input the creator already has a place to drop.
     kind: "text",
     label: "Paste the evidence and I'll read who they are.",
-    cardAction: "Read a person →",
+    cardAction: "Read a person",
     placeholder: "A chat log, email thread, or call transcript…",
     prefill: "text",
     when:
@@ -164,7 +164,7 @@ export const SKILL_CAPABILITIES: Record<SkillInputAction, SkillCapability> = {
   test: {
     kind: "upload",
     label: "Drop the video (or paste its link) and I'll test it against your audience.",
-    cardAction: "Test a video →",
+    cardAction: "Test a video",
     placeholder: "https://…",
     // A pasted TikTok or Instagram link is the ONE thing this field can be seeded with — a file drop
     // cannot be. Anything that is not such a link is dropped, because the field itself rejects it.

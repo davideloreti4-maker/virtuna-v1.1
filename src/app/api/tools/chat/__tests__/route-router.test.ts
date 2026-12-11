@@ -1,4 +1,4 @@
-import { HOOK_CARD, db, hookRuns, kept, ledger, lastRequest, post, readAll, requestAt, script, seedTurn, signInAnonymously, textRound } from "./turn-harness";
+import { HOOK_CARD, callRound, db, hold, hookRuns, kept, ledger, lastRequest, post, readAll, requestAt, script, seedTurn, signInAnonymously, textRound } from "./turn-harness";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { Route } from "@/lib/tools/router/route-schema";
 import { deriveRowId } from "@/lib/threads/turn-ids";
@@ -48,6 +48,11 @@ const userProps = () =>
   db()
     .userRows("thread-1")
     .map((r) => (r.body as { blocks: Array<{ props: Record<string, unknown> }> }).blocks[0]!.props);
+/** The props of the turn's stored text row (the closing round's markdown). */
+const storedText = (turnId: string) => {
+  const row = db().tables.messages!.find((r) => r.id === deriveRowId(turnId, "text"));
+  return (row?.body as { blocks: Array<{ type: string; props: Record<string, unknown> }> } | undefined)?.blocks[0]?.props;
+};
 const storedPanel = () => {
   const row = db().tables.messages!.find((r) => r.id === deriveRowId(TURN, "blocks"));
   return (row?.body as { blocks: Array<{ type: string; props: { askId: string; origin: string } }> } | undefined)?.blocks[0];
@@ -66,6 +71,15 @@ describe("CHAT_ROUTER unset (today)", () => {
     expect(routeTurn).not.toHaveBeenCalled();
     expect(toolNames()).toContain("generate_hooks");
     expect(toolNames()).not.toContain("ask_user");
+  });
+
+  it("a run the model makes itself: the closing text is stored as today, with no sideAnswer marker", async () => {
+    vi.stubEnv("CHAT_ROUTER", "");
+    script([callRound("generate_hooks", { topic: "meal prep" }), textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "hooks about meal prep, and how often should I post?", turnId: TURN }));
+    expect(hookRuns).toHaveLength(1);
+    expect(storedText(TURN)).toEqual({ text: "Five hooks are up.", origin: "chat-agent" });
+    expect(sse).not.toContain("sideAnswer");
   });
 });
 
@@ -92,6 +106,39 @@ describe("CHAT_ROUTER=on", () => {
     expect(lines[0]).toContain('"decision":"run"');
     expect(lines[0]).toContain('"skill":"hooks"');
     expect(lines[0]).toContain('"route":"hooks"');
+  });
+
+  // ── The side question's answer (Task 13) ──
+
+  it("a routed run whose message also asks a question: the predispatch says so, and the stored answer is marked", async () => {
+    routerSays(route({ route: "hooks", topic: "meal prep", count: 5, also_answer: true, confidence: 0.95 }));
+    script([textRound("Post four or five times a week.")]);
+    const sse = await readAll(await post({ ask: "hooks about meal prep, and how often should I post?", turnId: TURN }));
+    expect(ofEvent(sse, "predispatch").map((f) => f.data)).toEqual([{ skill: "hooks", certain: true, sideAnswer: true }]);
+    expect(hookRuns).toEqual([{ topic: "meal prep", count: 5 }]);
+    expect(storedText(TURN)).toEqual({ text: "Post four or five times a week.", origin: "chat-agent", sideAnswer: true });
+  });
+
+  it("a plain routed run: no marker on the frame or on the stored closing line", async () => {
+    routerSays(route({ route: "hooks", topic: "meal prep", count: 5, confidence: 0.95 }));
+    script([textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "5 hooks about meal prep", turnId: TURN }));
+    expect(ofEvent(sse, "predispatch").map((f) => f.data)).toEqual([{ skill: "hooks", certain: true }]);
+    expect(storedText(TURN)).toEqual({ text: "Five hooks are up.", origin: "chat-agent" });
+  });
+
+  it("Stop while the side answer streams: the words that streamed are kept, still marked", async () => {
+    routerSays(route({ route: "hooks", topic: "meal prep", count: 5, also_answer: true, confidence: 0.95 }));
+    const release = hold(1, [{ text: "Post four or five times a week " }], [{ text: "and keep the days steady." }]);
+    const stop = new AbortController();
+    const res = await post({ ask: "hooks about meal prep, and how often should I post?", turnId: TURN }, { signal: stop.signal });
+    const reading = readAll(res).catch(() => "");
+    await setStopFlag("u1", TURN);
+    stop.abort();
+    release();
+    await reading;
+    await Promise.all(kept);
+    expect(storedText(TURN)).toEqual({ text: "Post four or five times a week", origin: "chat-agent", sideAnswer: true });
   });
 
   it("a Stop pressed while the router call is out ends the turn there: no run, no model call, saved as stopped", async () => {
@@ -223,12 +270,49 @@ describe("CHAT_ROUTER=on", () => {
 
   it("the router call throws and the old guess hits: a confirm panel, nothing runs", async () => {
     (routeTurn as Mock).mockRejectedValue(new Error("boom"));
-    const sse = await readAll(await post({ ask: "write hooks about meal prep", turnId: TURN }));
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    const sse = await readAll(await post({ ask: "rewrite my hooks about meal prep", turnId: TURN }));
+    const lines = logs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("chat route"));
+    logs.mockRestore();
     const blocks = blocksOf(sse);
     expect(blocks).toHaveLength(1);
     expect(blocks[0]!.type).toBe("ask-user");
     expect(lastRequest()).toBeUndefined();
     expect(hookRuns).toEqual([]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain("fallback");
+  });
+
+  it("a router timeout on an unmistakable ask still runs it: certain predispatch, a dispatch, the log says fallback certain", async () => {
+    routerSays(null);
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    script([textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "5 hooks about meal prep for students", turnId: TURN }));
+    const lines = logs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("chat route"));
+    logs.mockRestore();
+    expect(blocksOf(sse).filter((b) => b.type === "ask-user")).toEqual([]);
+    expect(ofEvent(sse, "predispatch").map((f) => f.data)).toEqual([{ skill: "hooks", certain: true }]);
+    expect(ofEvent(sse, "dispatch").map((f) => f.data)).toEqual([{ skill: "hooks" }]);
+    expect(hookRuns).toEqual([{ topic: "meal prep for students", count: 5 }]);
+    expect(ledger).toEqual([{ action: "hooks" }]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"decision":"run"');
+    expect(lines[0]).toContain('"fallback":"certain"');
+    expect(lines[0]).toContain("router timeout");
+  });
+
+  it("a router timeout on a question that names a skill: no run, no fallback mark", async () => {
+    routerSays(null);
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    script([textRound("Lead with the claim.")]);
+    const sse = await readAll(await post({ ask: "5 hooks about meal prep, and how often should I post?", turnId: TURN }));
+    const lines = logs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("chat route"));
+    logs.mockRestore();
+    expect(ofEvent(sse, "predispatch")).toEqual([]);
+    expect(ofEvent(sse, "dispatch")).toEqual([]);
+    expect(hookRuns).toEqual([]);
+    expect(ledger).toEqual([]);
+    expect(lines[0]).not.toContain("fallback");
   });
 
   it("the router returns no route and the old guess misses: plain chat", async () => {

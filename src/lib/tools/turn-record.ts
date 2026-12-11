@@ -28,6 +28,14 @@ export class TurnRecord {
     this.inherited = opts.inheritedSkills ?? [];
   }
 
+  /** The turn's prose answers the creator's side question (a routed run with `alsoAnswer`, CHAT_ROUTER). */
+  private sideAnswer = false;
+
+  /** Set by the route once the router decided a run whose message also asks a question: the saved prose is marked. */
+  markSideAnswer(): void {
+    this.sideAnswer = true;
+  }
+
   text(delta: string): void {
     this.prose += delta;
   }
@@ -66,7 +74,14 @@ export class TurnRecord {
       const producedBlocks = this.blocks.length > 0 || this.persisted.size > 0 || this.skills.length > 0;
       rows.push({
         id: deriveRowId(turnId, "text"),
-        blocks: [{ type: "markdown", props: producedBlocks ? { text, origin: "chat-agent" } : { text } }],
+        blocks: [
+          {
+            type: "markdown",
+            props: producedBlocks
+              ? { text, origin: "chat-agent", ...(this.sideAnswer ? { sideAnswer: true } : {}) }
+              : { text },
+          },
+        ],
       });
     }
     rows.push({

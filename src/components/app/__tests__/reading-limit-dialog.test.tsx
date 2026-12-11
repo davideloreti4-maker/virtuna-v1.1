@@ -7,6 +7,9 @@ import { __funnelBuffer, __resetFunnel } from "@/lib/analytics/funnel-events";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
 import { PAY_FIRST_REFUSAL } from "@/lib/funnel-next/ip-bucket";
 
+/** The new look is on in production: the wall is Claude's dialog (wall-surface.flag-off.test.tsx: the old one). */
+vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+
 /**
  * THE WALL. Four walls, and they must NOT offer the same way out — the trial one especially.
  *
@@ -51,10 +54,11 @@ const wall = (over: Partial<CreditQuotaExceeded> = {}): CreditQuotaExceeded => (
 });
 
 describe("the quota wall", () => {
-  it("shows the server's human message, never the slug", () => {
+  it("never shows the slug, nor the server's sentence: the wall writes its own words (spec 2026-12-11)", () => {
     render(<ReadingLimitDialog open quota={wall()} onClose={vi.fn()} />);
 
-    expect(screen.getByText("Upgrade to keep going now, or wait for the reset.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You've hit this week's limit" })).toBeTruthy();
+    expect(screen.queryByText("Upgrade to keep going now, or wait for the reset.")).toBeNull();
     // The regression this whole thing exists to prevent: the machine slug on screen.
     expect(screen.queryByText(/credit_quota_exceeded/)).toBeNull();
     expect(screen.queryByText(/reading_quota_exceeded/)).toBeNull();
@@ -101,7 +105,8 @@ describe("the quota wall", () => {
         onClose={vi.fn()}
       />
     );
-    expect(screen.getAllByText(/Start a plan to run a Reading/i)).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "Start your trial to keep going" })).toHaveLength(1);
+    expect(screen.queryAllByText(/Start a plan to run a Reading/i)).toHaveLength(0);
   });
 
   it("names the /go visitor's actual situation — never 'you don't have a plan yet'", () => {
@@ -123,9 +128,11 @@ describe("the quota wall", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { name: /free test used/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "That was your free test" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /don't have a plan/i })).toBeNull();
-    expect(screen.getByText(/\$1 unlocks the whole platform for 3 days — the simulation verdict included/i)).toBeTruthy();
+    expect(
+      screen.getByText(/^Start your trial to see the full verdict and use every skill\. \$1 for 3 days, then \$49 a month\. Cancel anytime\.$/)
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: /start for/i })).toBeTruthy();
   });
 
@@ -149,12 +156,12 @@ describe("the quota wall", () => {
     );
 
     expect(screen.getByRole("heading", { name: /needs the trial/i })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: /free test used/i })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /free test/i })).toBeNull();
     expect(screen.queryByRole("heading", { name: /don't have a plan/i })).toBeNull();
     // The body says what the dollar buys, in the server's sentence's place (the exact sentence is pinned
     // against pricing in reading-limit-dialog.paid.test.tsx; no pick here, so the default plan's price).
     expect(
-      screen.getByText(/^Test your videos on your audience for \$1\. \d+ days, then \$49 a month\. Cancel anytime\.$/)
+      screen.getByText(/^Every skill, tested on your audience\. \$1 for \d+ days, then \$49 a month\. Cancel anytime\.$/)
     ).toBeTruthy();
     expect(screen.queryByText(/unlocks the whole platform/i)).toBeNull();
     // The $1 door still opens, and it opens as a TRIAL (not a plan purchase).
@@ -199,11 +206,10 @@ describe("the quota wall", () => {
         />
       );
 
-      expect(screen.getByRole("heading", { name: /free test used/i })).toBeTruthy();
-      expect(screen.getByText(/That was your free test/i)).toBeTruthy();
-      // The activation copy must not appear under a demo heading.
-      expect(screen.queryByText(/written for one of the/i)).toBeNull();
-      expect(screen.queryByRole("button", { name: /write for all/i })).toBeNull();
+      expect(screen.getByRole("heading", { name: "That was your free test" })).toBeTruthy();
+      // The activation wall's words and its count must not appear under a demo heading.
+      expect(screen.queryByRole("heading", { name: "Start your trial to keep going" })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/written for|write for all|more people/i);
       expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
     });
 
@@ -225,13 +231,14 @@ describe("the quota wall", () => {
       );
 
       expect(screen.getByRole("heading", { name: /needs the trial/i })).toBeTruthy();
-      expect(screen.queryByText(/written for one of the/i)).toBeNull();
-      expect(screen.queryByRole("button", { name: /write for all/i })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Start your trial to keep going" })).toBeNull();
     });
 
-    /** The real activation wall still fires — the fix narrows the branch, it does not delete it. */
-    it("still personalises for a calibrated creator who is simply out of allowance", () => {
+    /** The real activation wall still fires and is counted; its words no longer claim a card was just written
+     *  (it fired on any refused action, a plain chat question included). */
+    it("the calibrated creator out of allowance: the trial's door, counted once as activation_wall_shown", () => {
       hooks.calibrated = { name: "@zachking", personas: Array.from({ length: 10 }) };
+      __resetFunnel();
 
       render(
         <ReadingLimitDialog
@@ -247,9 +254,10 @@ describe("the quota wall", () => {
         />
       );
 
-      expect(screen.getByRole("heading", { name: /9 more people to write for/i })).toBeTruthy();
-      expect(screen.getByText(/written for one of the 10 people/i)).toBeTruthy();
-      expect(screen.getByRole("button", { name: /write for all 10/i })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Start your trial to keep going" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Start for $1" })).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/written for|write for all|more people/i);
+      expect(__funnelBuffer().filter((r) => r.event === "activation_wall_shown")).toHaveLength(1);
     });
 
     /** The funnel's per-IP cap (PAY_FIRST_REFUSAL) reaches the wall on /audience/new and Read again: the creator
@@ -260,9 +268,8 @@ describe("the quota wall", () => {
 
       render(<ReadingLimitDialog open quota={wall({ ...PAY_FIRST_REFUSAL, percentUsed: undefined, resetsAt: undefined })} onClose={vi.fn()} />);
 
-      expect(screen.queryByRole("heading", { name: /more people to write for|your audience is ready/i })).toBeNull();
-      expect(screen.queryByText(/written for one of the/i)).toBeNull();
-      expect(screen.queryByRole("button", { name: /write for all/i })).toBeNull();
+      expect(screen.getByRole("heading", { name: "Today's free builds are used" })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Start your trial to keep going" })).toBeNull();
       expect(screen.getByRole("button", { name: /start for \$1/i })).toBeTruthy();
       expect(__funnelBuffer().map((r) => r.event)).not.toContain("activation_wall_shown");
     });
@@ -289,21 +296,25 @@ describe("the wall under the weekly usage meter", () => {
   it("a spent Creator: this week's limit, when it resets, Pro at 5× Creator's usage; never credits", () => {
     render(<ReadingLimitDialog open quota={usdWall()} onClose={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "You've hit this week's limit" })).toBeTruthy();
-    expect(screen.getByText("Upgrade to keep going now, or wait for the reset.")).toBeTruthy();
-    expect(screen.getByText(/^Resets /).textContent).toMatch(new RegExp(`^Resets ${DAY_TIME.source}\\.$`));
-    expect(screen.getByText("Pro gives you 5× Creator's usage for $99/mo.")).toBeTruthy();
+    expect(screen.getByText(/^Resets /).textContent).toMatch(new RegExp(`^Resets ${DAY_TIME.source}$`));
+    expect(screen.getByRole("meter", { name: "Usage this week" }).getAttribute("aria-valuenow")).toBe("100");
+    expect(screen.getByText("100% used")).toBeTruthy();
+    expect(screen.getByText("Pro has 5× Creator's usage, $99 a month.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Upgrade to Pro" })).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/credit/i);
   });
 
   it("a spent Pro: Studio at 20× Creator's usage", () => {
     render(<ReadingLimitDialog open quota={usdWall({ tier: "pro" })} onClose={vi.fn()} />);
-    expect(screen.getByText("Studio gives you 20× Creator's usage for $499/mo.")).toBeTruthy();
+    expect(screen.getByText("Studio has 20× Creator's usage, $499 a month.")).toBeTruthy();
   });
 
   it("a spent Studio: the reset, no plan above it", () => {
     render(<ReadingLimitDialog open quota={usdWall({ tier: "studio", message: "Your usage resets every Monday." })} onClose={vi.fn()} />);
     expect(screen.getByText(/^Resets /)).toBeTruthy();
-    expect(screen.queryByText(/gives you/)).toBeNull();
+    expect(screen.queryByText(/ has \d+× /)).toBeNull();
+    expect(screen.queryByRole("button", { name: /upgrade/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
   });
 
   it("the trial's pool: its own title, the day the plan starts, no checkout", () => {
@@ -323,6 +334,6 @@ describe("the wall under the weekly usage meter", () => {
   it("a funnel door without a reset says no date at all", () => {
     render(<ReadingLimitDialog open quota={usdWall({ tier: "free", reason: "ip_daily_cap", percentUsed: undefined, resetsAt: undefined, message: "Today's free builds from this connection are used." })} onClose={vi.fn()} />);
     expect(screen.queryByText(/^Resets /)).toBeNull();
-    expect(screen.queryByText(/gives you/)).toBeNull();
+    expect(screen.queryByText(/ has \d+× /)).toBeNull();
   });
 });

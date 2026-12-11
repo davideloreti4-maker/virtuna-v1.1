@@ -10,6 +10,8 @@
  *   event: meta  { coldStart: boolean, turnId: string } — cold-start signal (D-08) + the turn's id; FIRST
  *   event: token { delta: string }       — per-token text chunk
  *   event: step  { id, kind, detail?, status } — what the chat is doing (chat-steps.ts); the latest active one is `step`
+ *   event: predispatch { skill, certain, sideAnswer? } — the run the route will make; `sideAnswer` (CHAT_ROUTER):
+ *                                          its message also asks a question, so the text is that answer (toBlocks)
  *   event: done  { }                     — stream complete
  *   event: error { message: string, resumable?: true } — the turn broke: always "The answer was cut
  *                                          off." `resumable`: the route saved what was delivered, with a
@@ -316,6 +318,9 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
   // Flag on (step progress §4.5): where the text stood when the first card landed; the words before it go.
   const [cardTextAt, setCardTextAt] = useState<number | null>(null);
   const cardTextAtRef = useRef<number | null>(null);
+  // The run's text answers the creator's side question (the `predispatch` frame's `sideAnswer`, CHAT_ROUTER):
+  // `toBlocks` marks it, so the live turn draws it under the cards as the stored turn does.
+  const [sideAnswer, setSideAnswer] = useState(false);
   // Phase 5 (Task 2): revisedSheets accumulator + the per-blueprintId nonce counter. Both persist
   // for the life of the hook instance — never reset by start()/reset() — so a nonce keeps
   // incrementing correctly even across turns, and the append-only log never loses an earlier bump.
@@ -361,6 +366,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     setStep(null);
     cardTextAtRef.current = null;
     setCardTextAt(null);
+    setSideAnswer(false);
   }, []);
 
   const stop = useCallback(() => {
@@ -454,6 +460,7 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     setStep(null);
     cardTextAtRef.current = null;
     setCardTextAt(null);
+    setSideAnswer(false);
     // Set by the route's `error` frame when it saved the turn as cut off (spec §4.5): only then is
     // there a turn for Retry to continue.
     let cutOff = false;
@@ -610,8 +617,10 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
             // certain:false = a heuristic guess on a typed ask — a hint only, never the capsule.
             const skill = typeof data.skill === 'string' ? data.skill : '';
             if (skill && isLive()) {
-              if (data.certain === true) setDispatchedSkill(skill);
-              else setPreGuess(skill);
+              if (data.certain === true) {
+                setDispatchedSkill(skill);
+                if (data.sideAnswer === true) setSideAnswer(true);
+              } else setPreGuess(skill);
             }
 
           } else if (eventType === 'dispatch') {
@@ -756,8 +765,9 @@ export function useChatStream(streamOpts: StreamHookOptions = {}): UseChatStream
     // Flag on: once a card landed, only the words after it (step progress §4.5; the save's F-1 rule).
     const text = cardTextAt === null ? streamingText : streamingText.slice(cardTextAt).trimStart();
     if (!text) return [];
-    return [{ type: 'markdown', props: { text } }];
-  }, [streamingText, cardTextAt]);
+    // The side question's answer carries the route's mark, as its stored row will (`partsOf` draws it under the cards).
+    return [{ type: 'markdown', props: sideAnswer ? { text, sideAnswer: true } : { text } }];
+  }, [streamingText, cardTextAt, sideAnswer]);
 
   return {
     streamingText,

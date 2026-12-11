@@ -11,6 +11,7 @@ import { BulbIcon, DocIcon, LoopIcon, PenIcon, ScissorsIcon } from "@/components
 import { StoredStill, VideoThumb } from "@/components/thread-next/video-answer";
 import type { PieceKind } from "@/lib/library/chat-summary";
 import type { PostedUsual } from "@/lib/posted/posted";
+import { LIST_LINE, LIST_MARK, LIST_NAME, LIST_ROW } from "@/components/shell/phone-list";
 import { cn } from "@/lib/utils";
 
 import { ChatIcon } from "./library-icons";
@@ -21,8 +22,10 @@ export { fallbackTitle, rowLine } from "./row-line";
  * One chat in Library (spec 2026-11-23 §3.1, §3.2; reference v11 Library A, `lbRow`, and the
  * desktop table, `Dk.lib`):
  *
- *   phone   [tile] Title, two lines at most        (46 gauge)
+ *   phone   [mark] Title, one line, cut              (46 gauge)  …
  *                  3 hooks · tested 2h ago
+ *           (Claude's Recents list, `shell/phone-list`: no card, no lines, rows 71, the 24 mark beside the
+ *           title, a video's picture in it too)
  *   desk    [tile] | Title / its line | gauge  would stop to watch | After posting   (`TABLE_GRID`)
  *
  * - ONE button, named by the title and described by the line (and "Pinned," first for a pinned
@@ -155,7 +158,9 @@ export const ROW_TINT =
 /** The tile's box: 42 × 56, the drawing's hairline. */
 const TILE = "h-14 w-[42px] shrink-0 rounded-lg bg-surface-sunken shadow-[0_0_0_1px_var(--color-border)]";
 /** In Library's table from 768: 44 × 58. */
-const TILE_TABLE = "md:h-[58px] md:w-11";
+/** In Library's table from 768: 44 × 58. On a phone Library's list is Claude's (`phone-list`): the
+ *  24 mark, a video's picture in it too. */
+const TILE_TABLE = cn("md:h-[58px] md:w-11", LIST_MARK);
 
 const MARK: Record<PieceKind, ShellIcon> = {
   video: VideoIcon,
@@ -205,6 +210,7 @@ export function ChatTile({ lead, frame, still, table = true }: ChatTileData & { 
         TILE,
         table && TILE_TABLE,
         "aspect-auto [&_[data-part=video-mark]]:size-[18px] [&_[data-part=video-mark]]:text-foreground-secondary",
+        table && "max-md:[&_[data-part=video-mark]]:size-4",
       )}
     />
   );
@@ -230,9 +236,9 @@ const TONE: Record<RowMark["tone"], string | undefined> = {
  *  (`QuietLine`), so the "when" at its end is never the part cut off; from 768 (the table) one line,
  *  cut. Measured 2026-12-05 at 360: one cut line made a row with a gauge read "2 scripts · tested
  *  1d …" (its wrap was set for `max-[360px]`, which is `width < 360`: 360 was left out). */
-const LINE = "mt-px block overflow-hidden text-meta text-foreground-secondary tabular-nums md:truncate";
+const LINE = cn("mt-px block overflow-hidden text-meta text-foreground-secondary tabular-nums md:truncate", LIST_LINE);
 /** A posted chat's line: its phone form wraps (two or three lines, as drawn); from 768 one line, cut. */
-const POSTED_LINE = "mt-px block text-meta text-foreground-secondary tabular-nums md:truncate";
+const POSTED_LINE = cn("mt-px block text-meta text-foreground-secondary tabular-nums md:truncate", LIST_LINE);
 /** Home's posted line: the phone form at every width. */
 export const POSTED_LINE_HOME = "mt-px block text-meta text-foreground-secondary tabular-nums";
 
@@ -372,11 +378,14 @@ export function ChatRow({
         aria-labelledby={`${uid}-title`}
         aria-describedby={described}
         onClick={() => onOpen(chat.id)}
-        className="flex min-h-[72px] min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left after:absolute after:inset-0 md:col-span-2 md:grid md:min-h-[76px] md:grid-cols-subgrid md:py-[9px]"
+        className={cn(
+          "flex min-h-[72px] min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left after:absolute after:inset-0 md:col-span-2 md:grid md:min-h-[76px] md:grid-cols-subgrid md:py-[9px]",
+          LIST_ROW,
+        )}
       >
         <ChatTile lead={chat.lead} frame={chat.frame} still={chat.still} />
         <span className="min-w-0 flex-1">
-          <span id={`${uid}-title`} className="line-clamp-2 text-ui font-[600] tracking-[-0.012em] text-foreground">
+          <span id={`${uid}-title`} className={cn("line-clamp-2 text-ui font-[600] tracking-[-0.012em] text-foreground max-md:line-clamp-1", LIST_NAME)}>
             {chat.title}
           </span>
           {chat.pinned && (
@@ -411,9 +420,9 @@ export function ChatRow({
         )}
       </span>
       {after && <AfterCell posted={chat.posted} />}
-      {/* On the phone pulled 12 into the card's right padding (16), the row's 12 gap to the gauge
-          kept: the title keeps that room. */}
-      {menu && <span className="relative z-[1] flex shrink-0 max-md:-mr-3">{menu}</span>}
+      {/* On the phone its dots centred 38 in from the screen's right edge, where Claude's list ends a row
+          (`phone-list`). */}
+      {menu && <span className="relative z-[1] flex shrink-0 max-md:mr-2.5">{menu}</span>}
     </li>
   );
 }

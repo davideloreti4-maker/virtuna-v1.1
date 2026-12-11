@@ -67,6 +67,10 @@ export const MarkdownBlockSchema = z.object({
     // render as ONE ordered stream in the chat view. Optional + non-strict-safe: absent on every
     // existing block and every flag-off write, so rehydration of old threads is byte-identical.
     origin: z.string().optional(),
+    // On an assistant text only (Part 2 follow-up, CHAT_ROUTER): the text of a routed run whose message also asked
+    // a question (`alsoAnswer`), so it is that question's answer, drawn under the cards; any other prose in a run
+    // turn is narration and stays hidden. Absent on every other block, so old threads re-parse byte-identical.
+    sideAnswer: z.literal(true).optional(),
     // Chat regenerate and edit (spec 2026-12-07-chat-regenerate-edit §4.1): on a user row only, the
     // `messages.id` of the question this one replaces (a Try again or an Edit). Declared, or the
     // rehydration re-parse would strip it.

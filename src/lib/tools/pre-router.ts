@@ -33,7 +33,7 @@ export type PreRouteGuess = "ideas" | "hooks" | "script";
  * `can`/`could`/`would`/`will` are deliberately absent — "can you write me hooks" is a polite
  * request, and refusing to guess on it would give up the most common phrasing there is.
  */
-const QUESTION_OPENER =
+export const QUESTION_OPENER =
   /^\s*(how|what|which|why|when|who|whose|where|is|are|was|were|does|do|did|should)\b/i;
 
 /**
