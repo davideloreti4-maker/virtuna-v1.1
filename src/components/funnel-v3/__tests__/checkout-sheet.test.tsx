@@ -135,7 +135,7 @@ describe("CheckoutSheet", () => {
     unmount();
     writePickedPlan(localStorage, { plan: "studio", annual: false });
     render(<CheckoutSheet pay="email" answers={{ goal: "grow", noAccount: true }} prepared={{ ...prepared(), checkout: null } as never} onEmail={noop} onCard={noop} onClose={noop} onPaid={noop} />);
-    expect(screen.getByText("Studio, $499/mo")).toBeTruthy();
+    expect(screen.getByText("Studio, $399/mo")).toBeTruthy();
     expect(track).toHaveBeenCalledWith("checkout_open", expect.objectContaining({ planId: "studio" }));
   });
 
@@ -260,7 +260,7 @@ describe("CheckoutSheet", () => {
     expect(radios.map((r) => r.textContent)).toEqual([
       "Creator$49/mo1× usage",
       "Pro$99/mo5× more usage than Creator",
-      "Studio$499/mo20× more usage than Creator",
+      "Studio$399/mo20× more usage than Creator",
     ]);
     expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     fireEvent.click(within(list).getByRole("radio", { name: /^Pro/ }));
@@ -300,7 +300,7 @@ describe("CheckoutSheet", () => {
     await user.keyboard(" ");
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(document.activeElement).toBe(changeButton());
-    expect(screen.getByText("Studio, $499/mo")).toBeTruthy();
+    expect(screen.getByText("Studio, $399/mo")).toBeTruthy();
     expect(p.renewCheckout).toHaveBeenCalledWith("studio");
   });
 

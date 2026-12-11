@@ -34,7 +34,7 @@ also raised a worry nobody had.
 at its right. Tapped, the row opens the three plans in place (name, usage, price; the current one checked); a pick
 closes it, keeps the pick (`writePickedPlan`), and prepares a new checkout for that plan (`renewCheckout`).
 *Why:* no step and no tap is added on the default path (most cold traffic comes from the hero, Creator); the landing's
-plan cards already sell the choice; a plan page before the card would put $499 in front of a $1 visitor. Everything
+plan cards already sell the choice; a plan page before the card would put $399 in front of a $1 visitor. Everything
 downstream follows the checkout's plan already: Whop's plan → the webhook's tier → the reminder mail (it reads the
 tier); the "already paying" guard does not depend on the plan. The locked screen's line reads the prepared plan, so it
 follows too.

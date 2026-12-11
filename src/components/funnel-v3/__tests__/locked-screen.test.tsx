@@ -104,7 +104,7 @@ describe("LockedScreen", () => {
     const { rerender } = render(ui({}));
     expect(screen.getAllByText("$1 for 3 days, then $49/mo. Cancel anytime.").length).toBeGreaterThan(0);
     rerender(ui({ checkout: null, checkoutState: "pending", plan: "studio" }));
-    expect(screen.getAllByText("$1 for 3 days, then $499/mo. Cancel anytime.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$1 for 3 days, then $399/mo. Cancel anytime.").length).toBeGreaterThan(0);
     expect(screen.queryByText("$1 for 3 days, then $49/mo. Cancel anytime.")).toBeNull();
   });
 

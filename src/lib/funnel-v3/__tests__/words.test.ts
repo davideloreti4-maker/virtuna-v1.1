@@ -48,7 +48,7 @@ describe("V3_WORDS", () => {
   it("price words: the price once, in the line ($1 first); a refused trial at the plan's price", () => {
     const creator = getPlan("starter");
     expect(lockedPrice(creator, true)).toEqual({ button: "Build my audience", line: "$1 for 3 days, then $49/mo. Cancel anytime." });
-    expect(lockedPrice(getPlan("studio"), true).line).toBe("$1 for 3 days, then $499/mo. Cancel anytime.");
+    expect(lockedPrice(getPlan("studio"), true).line).toBe("$1 for 3 days, then $399/mo. Cancel anytime.");
     expect(lockedPrice(creator, false)).toEqual({ button: "Get Creator for $49/mo", line: "Your account has already used its $1 trial. Creator is $49/mo." });
   });
   it("the goal cards' lines: one line each beside the tile on a 390 px phone (Inter 15 px: 250 and 175 of 260 px)", () => {
