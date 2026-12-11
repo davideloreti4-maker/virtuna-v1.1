@@ -131,7 +131,7 @@ const tabs = () => '<div class="vf-tabs"><span class="on">Audience</span><span>E
 
 /* ring-layout.ts `ringDots`: 1,000 dots in one wedge per group, as wide as its share, on rows between r1 and R at one
    pitch. Each row of a wedge comes back as its radius, its dots and the wedge's angles. */
-const ringRows = (ws: readonly number[], r1: number, R: number, n = 1000, gapDeg = 2.6, pad = 10) => {
+export const ringRows = (ws: readonly number[], r1: number, R: number, n = 1000, gapDeg = 2.6, pad = 10) => {
   const size = Math.ceil(2 * R + pad);
   const gap = (gapDeg * Math.PI) / 180;
   const span = 2 * Math.PI - ws.length * gap;
