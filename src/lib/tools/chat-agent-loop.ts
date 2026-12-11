@@ -35,7 +35,7 @@ import {
   isConversationDigestEnabled,
 } from "@/lib/tools/conversation-digest";
 import { describeRunOutput, isChatCardsOnScreenEnabled } from "@/lib/tools/on-screen";
-import { SEARCH_CORPUS_TOOL, executeCorpusSearch } from "@/lib/grounding/corpus-tool";
+import { SEARCH_CORPUS_TOOL, executeCorpusSearch, type ToolCallRecord } from "@/lib/grounding/corpus-tool";
 import { EMIT_CARD_TOOL, handleEmitCard } from "@/lib/tools/emit-card-tool";
 import type { RecipeId } from "@/lib/tools/composed-card-schema";
 import { REVISE_REMIX_TOOL, handleReviseRemix, type ReviseRemixDeps } from "@/lib/tools/revise-remix-tool";
@@ -424,6 +424,97 @@ export interface ChatAgentStreamInput {
     | { kind: "run"; skill: string; args: SkillToolArgs; alsoAnswer: boolean }
     | { kind: "field"; action: string; prefill?: string }
     | { kind: "ask"; block: unknown };
+  /**
+   * CHAT_LIBRARY_PREFETCH (Task 15): the library search the route ran beside the router, for a turn the router sent
+   * to chat. Round 1 reads it as a `search_corpus` call already made, with its result and one app note, and is offered
+   * neither `search_corpus` nor `emit_card`, so it answers in words. The Sources (only the rows the answer names) come
+   * after the words, in `afterText`. No library step, live or stored: the Sources card carries the proof, and the words
+   * never move (ruling, fix round 2). Ignored unless router mode with no `routed` decision and grounding on: anywhere
+   * else the requests are the ones sent without it.
+   */
+  prefetched?: PrefetchedSearch;
+}
+
+/** A library search made before the model speaks (`prefetched`): `executeCorpusSearch`'s own result for `args`. */
+export interface PrefetchedSearch {
+  args: { query: string };
+  /**
+   * The creator's own words this turn, one line, capped: what the Sources say they matched. Never the query itself,
+   * which may carry the previous ask and the niche.
+   */
+  ask: string;
+  /** The tool result the model reads, as `executeCorpusSearch` returned it. */
+  content: string;
+  /** The rows that may go under a Sources header (the warrant's citable subset). */
+  citable: RetrievedExample[];
+  record: ToolCallRecord;
+}
+
+/** The seeded search's call id (`prefetched`): the assistant message that carries it and its result share it. */
+export const PREFETCH_CALL_ID = "prefetch_1";
+/**
+ * What the seeded result adds for the model (`app_note`). In the tool result, not the system prompt, so the system
+ * prompt stays byte-stable with the flag off and the prefix cache holds. It asks for the handle because the Sources
+ * show only the creators the answer names: a walk saw rows used as proof with no name, and no Sources under them. And
+ * it names the library as the creator knows it: answers said "from the corpus" (ruling, fix round 2).
+ */
+export const PREFETCH_NOTE =
+  "The app ran this search before you spoke. Answer now in words, grounded on these rows and following HONESTY " +
+  "ABOUT PROOF. When you use a row as an example, name its creator by the handle it gives. To the creator, call " +
+  "this the library of proven videos (or just proven videos), never the corpus. If none of them fit the question, " +
+  "answer from what you know and do not mention them.";
+
+/** The seeded result with its app note, or the result as it was if it is not a JSON object. */
+function withPrefetchNote(content: string): string {
+  try {
+    const parsed: unknown = JSON.parse(content);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return JSON.stringify({ ...parsed, app_note: PREFETCH_NOTE });
+  } catch {
+    /* not JSON: handed over unchanged */
+  }
+  return content;
+}
+
+/**
+ * The rows whose creator the answer names, in the rows' own order. A row with no handle is never named. Named is:
+ * - the handle, case-insensitive, with or without the `@`, as a word of its own ("glaze.dailytips" is not
+ *   "glaze.daily"; a full stop after a handle ends the sentence, not the handle);
+ * - or the handle written as a name: two or three capitalized words, apart only by spaces, that spell it ("Mara
+ *   Quill's" for maraquill; a probe answer named a creator so). Capitalized only: "quiet clay lessons" in a sentence
+ *   is words.
+ */
+export function rowsNamedIn(text: string, rows: readonly RetrievedExample[]): RetrievedExample[] {
+  const plain = text.replace(/\\/g, "").toLowerCase();
+  const names = capitalizedNames(text);
+  return rows.filter((row) => {
+    const handle = (row.handle ?? "").trim().replace(/^@+/, "").toLowerCase();
+    if (!handle) return false;
+    const escaped = handle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`(?<![a-z0-9_.])@?${escaped}(?!\\.?[a-z0-9_])`).test(plain)) return true;
+    const spelled = handle.replace(/[^a-z0-9]/g, "");
+    return spelled.length > 0 && names.has(spelled);
+  });
+}
+
+/** Every run of two or three capitalized words apart only by spaces, letters and digits only, lower-cased and joined. */
+function capitalizedNames(text: string): Set<string> {
+  const words = [...text.matchAll(/[A-Za-z0-9]+(?:['’][A-Za-z]+)?/g)].map((m) => ({
+    word: m[0].replace(/['’]s$/i, ""),
+    start: m.index ?? 0,
+    end: (m.index ?? 0) + m[0].length,
+  }));
+  const out = new Set<string>();
+  for (let i = 0; i < words.length; i++) {
+    let joined = "";
+    for (let n = 0; n < 3 && i + n < words.length; n++) {
+      const w = words[i + n]!;
+      if (!/^[A-Z]/.test(w.word)) break;
+      if (n > 0 && !/^ +$/.test(text.slice(words[i + n - 1]!.end, w.start))) break;
+      joined += w.word.toLowerCase();
+      if (n > 0) out.add(joined);
+    }
+  }
+  return out;
 }
 
 /**
@@ -446,6 +537,11 @@ export interface ChatAgentStreamResult {
   uiBlocks: unknown[];
   /** Telemetry: every tool the model called. */
   toolCalls: Array<{ name: string; ran: boolean; note?: string }>;
+  /**
+   * Blocks drawn under the answer's words (already emitted via onBlock): a prefetched answer's Sources (`prefetched`).
+   * The route writes them in their own row after the text row, so the stored order is the drawn one.
+   */
+  afterText?: unknown[];
 }
 
 /**
@@ -1815,6 +1911,25 @@ export async function runChatAgentStream(
   /** The closing budget once cards are on screen: wider when the routed run's message also asks a question. */
   const closingCap = routedAlsoAnswer ? ALSO_ANSWER_TEXT_CAP : POST_TOOL_TEXT_CAP;
 
+  /**
+   * THE PREFETCHED SEARCH (CHAT_LIBRARY_PREFETCH, Task 15), before round 1: router mode, no routed decision (a chat
+   * turn), grounding on. The search the route ran beside the router goes in as the `search_corpus` call it is, with
+   * its result and the app note: a shape the model already reads, and the one HONESTY ABOUT PROOF speaks of. It is
+   * the turn's first search for the governor (the same query again is a repeat). It shows no step (ruling, fix round 2).
+   */
+  const prefetch = routerMode && !input.routed && input.grounding && !deps.signal?.aborted ? (input.prefetched ?? null) : null;
+  if (prefetch) {
+    const { args } = prefetch;
+    messages.push({
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id: PREFETCH_CALL_ID, type: "function", function: { name: "search_corpus", arguments: JSON.stringify(args) } }],
+    });
+    messages.push({ role: "tool", tool_call_id: PREFETCH_CALL_ID, content: withPrefetchNote(prefetch.content) });
+    searchGovernor.check(args);
+    toolCalls.push({ name: "search_corpus", ran: true, note: "prefetch" });
+  }
+
   for (let round = 1; round <= maxRounds; round++) {
     // Turn durability (§4.2, §4.4): the route reads the Stop flag here, and a stopped turn starts no
     // further round. Whatever streamed so far is the route's to save. Not before round 1: that read
@@ -1846,6 +1961,9 @@ export async function runChatAgentStream(
     const lastRound = round === maxRounds;
     const roundTools = tools.filter((t) => {
       const name = (t as { function?: { name?: string } }).function?.name ?? "";
+      // A seeded round 1 answers in words: no search (it has the rows) and no card (measured: offered one, the model
+      // composes it every time, and the card is where 60% of a library question's wait went). Later rounds get both back.
+      if (prefetch && round === 1 && (name === "search_corpus" || name === "emit_card")) return false;
       if (name === "search_corpus") return !(searchGovernor.exhausted() || lastRound);
       if (WEB_TOOL_NAMES.has(name)) return !(webCalls >= MAX_WEB_CALLS || lastRound);
       if (LIVE_TOOL_NAMES.has(name)) return !(liveCalls >= MAX_LIVE_CALLS || lastRound);
@@ -2476,6 +2594,28 @@ export async function runChatAgentStream(
     return closing.length > closingCap && !routedAlsoAnswer ? "" : closing;
   })();
   const answer = cardsDelivered ? closingLine : capRunawayProse(stripLeakedReasoning(fullText));
+  /**
+   * A prefetched answer's Sources (owner 2026-12-11): only the rows its words name, and only with today's warrant
+   * rule (topical or structural, at least one row). The warrant alone cannot keep Sources off "thanks" (a raw ask
+   * clears the floor), the naming does. Sent after the last word and marked `under`, so they are drawn under the
+   * words, live and stored (the route writes them after the text row). Never for a turn that ended early.
+   */
+  const afterText: unknown[] = [];
+  if (prefetch && !deps.signal?.aborted) {
+    const warrant = prefetch.record.warrant;
+    const named = rowsNamedIn(answer, prefetch.citable);
+    if ((warrant === "topical" || warrant === "structural") && named.length > 0) {
+      const block = corpusReferencesBlock(
+        prefetch.ask,
+        warrant,
+        named,
+        prefetch.record.facets as Record<string, string> | undefined,
+        { under: true },
+      );
+      input.onBlock(block);
+      afterText.push(block);
+    }
+  }
   // ⚠️ The unbound exit gets the SAME treatment, not just the strip. It short-circuits `answer`
   // entirely, so applying the cap only there left the guard covering every door but the anonymous
   // one: `FREE_SKILL_TOOLS` is empty, so a sealed `/go` visitor binds no generator and lands here,
@@ -2506,5 +2646,7 @@ export async function runChatAgentStream(
     skillRuns,
     uiBlocks,
     toolCalls,
+    // Only when there are some: every other turn's result is the shape it was.
+    ...(afterText.length > 0 ? { afterText } : {}),
   };
 }
