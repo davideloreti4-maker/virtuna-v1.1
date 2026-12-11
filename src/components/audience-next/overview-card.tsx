@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useId } from "react";
 
+import { CARD_HEAD, CARD_ROOM, LIST_LINE, LIST_NAME } from "@/components/shell/phone-list";
 import { CheckIcon } from "@/components/thread-next/answer-icons";
+import { cn } from "@/lib/utils";
 import type { OverviewCard as OverviewCardModel } from "@/lib/audience-next/overview-model";
 import { AUDIENCE_STRINGS } from "@/lib/audience-next/audience-words";
 
@@ -35,23 +37,27 @@ export function OverviewCard({ card }: { card: OverviewCardModel }) {
       aria-labelledby={`${id}-name`}
       aria-describedby={described}
       data-audience-card={card.id}
-      className="flex h-full flex-col rounded-3xl bg-surface p-4 shadow-[var(--shadow-rest)] transition-shadow duration-150 hover:shadow-[var(--shadow-lift)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]"
+      className={cn(
+        "flex h-full flex-col rounded-3xl bg-surface p-4 shadow-[var(--shadow-rest)] transition-shadow duration-150 hover:shadow-[var(--shadow-lift)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]",
+        CARD_ROOM,
+      )}
     >
-      <div className="flex items-start gap-3">
+      {/* On a phone the head of a card in Claude's Artifacts list (`shell/phone-list`). */}
+      <div className={cn("flex items-start gap-3", CARD_HEAD)}>
         <Face face={card.face} size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
-            <p id={`${id}-name`} className="truncate text-ui font-[620] text-foreground">
+            <p id={`${id}-name`} className={cn("truncate text-ui font-[620] text-foreground", LIST_NAME)}>
               {card.name}
             </p>
             {card.read !== null && (
-              <span id={`${id}-read`} className="shrink-0 text-meta text-foreground-secondary tabular-nums">
+              <span id={`${id}-read`} className="shrink-0 text-meta text-foreground-secondary tabular-nums max-md:text-ui max-md:text-foreground/53">
                 {card.read}
               </span>
             )}
           </div>
           {card.line !== "" && (
-            <p id={`${id}-line`} className="truncate text-meta text-foreground-secondary">
+            <p id={`${id}-line`} className={cn("truncate text-meta text-foreground-secondary", LIST_LINE)}>
               <PlatformLine line={card.line} platform={card.face.platform} />
             </p>
           )}

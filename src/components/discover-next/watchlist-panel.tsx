@@ -4,11 +4,13 @@ import * as React from "react";
 import { useEffect, useId, useMemo, useRef } from "react";
 
 import { PlusIcon } from "@/components/shell/icons";
+import { LIST_FACE, LIST_FLAT, LIST_LINE, LIST_NAME, LIST_NO_LINES } from "@/components/shell/phone-list";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import type { WatchlistSource } from "@/lib/discover/watchlist-reads";
 import { DISCOVER_STRINGS, libraryHolds } from "@/lib/discover-next/discover-words";
 import { rowKeys } from "@/lib/discover-next/watchlist";
+import { cn } from "@/lib/utils";
 
 import { PRESSABLE_ROW, WatchlistRow } from "./watchlist-row";
 
@@ -51,7 +53,8 @@ const focusDropped = () => {
 };
 
 /** The card the rows sit in: 2 / 16 inside on a phone, 4 / 24 on a desk (as Library's). */
-const CARD = "rounded-3xl bg-surface px-4 py-0.5 shadow-[var(--shadow-rest)] md:px-6 md:py-1";
+/** On a phone no card: Claude's list (`shell/phone-list`). */
+const CARD = cn("rounded-3xl bg-surface px-4 py-0.5 shadow-[var(--shadow-rest)] md:px-6 md:py-1", LIST_FLAT);
 
 export function WatchlistPanel({
   state,
@@ -149,7 +152,7 @@ export function WatchlistPanel({
         </div>
       )}
       <div className={CARD}>
-        <ul ref={listRef} aria-label={DISCOVER_STRINGS.tabs.watchlist} className="divide-y divide-border">
+        <ul ref={listRef} aria-label={DISCOVER_STRINGS.tabs.watchlist} className={cn("divide-y divide-border", LIST_NO_LINES)}>
           {rows.map((source, i) => {
             const key = keys[i]!;
             return (
@@ -168,14 +171,14 @@ export function WatchlistPanel({
               onClick={(e) => onFollow(e.currentTarget)}
               className={PRESSABLE_ROW}
             >
-              <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-foreground-secondary">
+              <span aria-hidden className={cn("flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-foreground-secondary", LIST_FACE)}>
                 <PlusIcon size={18} />
               </span>
               <span className="min-w-0 flex-1">
-                <span id={`${base}-follow`} className="block truncate text-ui font-[600] tracking-[-0.012em] text-foreground">
+                <span id={`${base}-follow`} className={cn("block truncate text-ui font-[600] tracking-[-0.012em] text-foreground", LIST_NAME)}>
                   {S.followRow}
                 </span>
-                <span id={`${base}-follow-line`} className="mt-px block truncate text-meta text-foreground-secondary">
+                <span id={`${base}-follow-line`} className={cn("mt-px block truncate text-meta text-foreground-secondary", LIST_LINE)}>
                   {S.followRowLine}
                 </span>
               </span>
