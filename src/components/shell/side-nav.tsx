@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { GearSix, MagnifyingGlass, Plus, SidebarSimple, SignOut } from "@phosphor-icons/react";
+import { CaretDown, GearSix, MagnifyingGlass, Plus, SidebarSimple, SignOut } from "@phosphor-icons/react";
 import { MavenLogo } from "@/components/brand/maven-logo";
 import { useFirstRun } from "@/components/home-next/first-run/first-run-provider";
 import { TenArcs } from "@/components/home-next/first-run/ten-arcs";
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { useQueryClient } from "@tanstack/react-query";
-import { usePinThread, useRenameThread, useThreadList } from "@/hooks/queries";
+import { usePinThread, useRenameThread, useThreadList, type ThreadSummary } from "@/hooks/queries";
 import { libraryKeys } from "@/hooks/queries/use-library";
 import { useProfile } from "@/hooks/queries/use-profile";
 import { isBuilding, litOf } from "@/lib/funnel-v3/first-run-state";
@@ -82,13 +82,44 @@ function OwnRow({ item, current }: { item: { label: string; href: string; icon: 
 }
 
 /**
+ * A section of chats, Claude desktop's: its heading 13 in the grey with a chevron, a button that folds the list
+ * (the choice is kept). 18 above the heading (Claude: 20 from the last place's box), the heading a 32 row.
+ */
+function Section({ label, folded, onFold, children }: { label: string; folded: boolean; onFold(): void; children: React.ReactNode }) {
+  const listId = useId();
+  return (
+    <div className="mt-[18px] flex flex-col gap-0.5">
+      <button
+        type="button"
+        aria-expanded={!folded}
+        aria-controls={listId}
+        onClick={onFold}
+        className={cn(
+          "flex h-8 w-fit items-center gap-2 rounded-lg pl-[11px] pr-2 text-body font-normal text-foreground-secondary transition-colors duration-150 hover:text-foreground",
+          SHELL_FOCUS,
+        )}
+      >
+        {label}
+        <CaretDown size={10} weight="bold" aria-hidden className={cn("motion-safe:transition-transform motion-safe:duration-150", folded && "-rotate-90")} />
+      </button>
+      {!folded && (
+        <ul id={listId} aria-label={label} className="flex flex-col gap-0.5">
+          {children}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
  * The desktop sidebar (new look, spec §6.2), Claude desktop's: 278 wide, a panel of its own as in Claude's
  * (redesign 2026-11-26: on the bare ground it had no separation from the page): its own tone
  * (`--color-sidebar`) edged by a hairline; the top strip, New chat and Search, the four places, Profile and
- * Earn, Recent, then the account under a divider. Collapsed it is hidden, not a rail: nothing is drawn and
- * nothing in it takes focus (`inert`); its toggle alone stays, in a 44 strip at the window's top left. The same shortcut (⌘\)
- * and the same persisted choice as the legacy sidebar; below 1100px it starts hidden until the creator
- * chooses (useSideNavCollapse). Shown from 768px up; on a phone the left drawer holds the same rows.
+ * Earn, the chats under "Pinned" and "Recent", then the account under a divider. Collapsed it is hidden, not a
+ * rail: nothing is drawn and nothing in it takes focus (`inert`); its toggle alone stays, in a 44 strip at the
+ * window's top left. The same shortcut (⌘\) and the same persisted choice as the legacy sidebar; below 1100px it
+ * starts hidden until the creator chooses (useSideNavCollapse). Shown from 768px up; on a phone the left drawer
+ * holds the same rows.
  */
 export function SideNav({ actions }: { actions: ThreadActions }) {
   const pathname = usePathname();
@@ -102,7 +133,9 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   const building = fr !== null && (fr.build ? isBuilding(fr) : !fr.noAccount);
   const setAutoRail = useShellStore((s) => s.setAutoRail);
   const setCommandOpen = useSidebarStore((s) => s.setCommandOpen);
-  const recentLabelId = useId();
+  const pinnedFolded = useSidebarStore((s) => s.pinnedFolded);
+  const recentFolded = useSidebarStore((s) => s.recentFolded);
+  const setFolded = useSidebarStore((s) => s.setFolded);
   const activeThreadId = useBoardStore((s) => s.activeThreadId);
   const { data: threads, isLoading: threadsLoading } = useThreadList();
   const renameThread = useRenameThread();
@@ -125,18 +158,21 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
     setAutoRail(initialAutoRail());
   }, [setAutoRail]);
 
-  // The newest thread always shows (it may be the open, still untitled one); beyond it only
-  // titled threads, because an untitled placeholder carries no signal.
+  // Claude desktop's two sections: every pinned chat under "Pinned", then the others under "Recent". There the
+  // newest always shows (it may be the open, still untitled one); beyond it only titled ones.
+  const pinned = (threads ?? []).filter((thread) => thread.pinned_at != null);
   const recent = (threads ?? [])
+    .filter((thread) => thread.pinned_at == null)
     .filter((thread, index) => index === 0 || Boolean(thread.title?.trim()))
     .slice(0, RECENT_LIMIT);
+  const listed = [...pinned, ...recent];
   // Inside a thread the thread's own row is the current thing, not Home: two highlights said two
   // things (review 2026-11-23; the reference marks the thread only). Only while that row is listed:
-  // for a thread that is not among the recent ones, Home keeps the mark, so something always says
+  // for a thread that is neither pinned nor among the recent ones, Home keeps the mark, so something always says
   // where the creator is. Hidden or open alike: the hidden sidebar still holds its rows, so its one
   // mark stays put while it slides.
   const chatOnScreen = threadOpen && pathname === "/home";
-  const inThread = chatOnScreen && recent.some((thread) => thread.id === activeThreadId);
+  const inThread = chatOnScreen && listed.some((thread) => thread.id === activeThreadId);
 
   // Home is the way out of a chat, as in the drawer (`drawer-rows.tsx`'s `leaveChat`): a chat is shown
   // AT /home, so the link alone went nowhere and the creator stayed in the chat. Elsewhere Home is the
@@ -185,6 +221,30 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
       <SidebarSimple size={18} aria-hidden />
     </IconButton>
   );
+
+  const threadItem = (thread: ThreadSummary) => {
+    // The open thread is on screen only on /home.
+    const isActive = pathname === "/home" && thread.id === activeThreadId;
+    return (
+      <li key={thread.id}>
+        <ThreadRow
+          thread={thread}
+          isActive={isActive}
+          onOpen={() => actions.openThread(thread.id)}
+          onDelete={() => {
+            void actions.deleteThread(thread.id, isActive).then((deleted) => {
+              if (deleted) libraryFollows();
+            });
+          }}
+          onTogglePin={() =>
+            // Each call's own promise: a per-call `onSuccess` is dropped when a second call follows quickly.
+            void pinThread.mutateAsync({ id: thread.id, pinned: thread.pinned_at == null }).then(libraryFollows, () => {})
+          }
+          onRename={(title) => void renameThread.mutateAsync({ id: thread.id, title }).then(libraryFollows, () => {})}
+        />
+      </li>
+    );
+  };
 
   return (
     <>
@@ -261,38 +321,33 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
           {/* Recent: while the list loads, ghost rows in its place, so the list does not pop in under a
               bare sidebar (loading audit L6). Nothing to read yet: hidden from a screen reader. */}
           {threadsLoading && <RecentGhosts />}
-          {recent.length > 0 && (
-            <div className="mt-5 flex min-h-0 flex-1 flex-col gap-0.5">
-              <p id={recentLabelId} className="mx-2.5 mb-1 text-label font-[560] leading-5 text-foreground-secondary">
-                Recent
-              </p>
-              <ul aria-labelledby={recentLabelId} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-                {recent.map((thread) => {
-                  // The open thread is on screen only on /home.
-                  const isActive = pathname === "/home" && thread.id === activeThreadId;
-                  return (
-                    <li key={thread.id}>
-                      <ThreadRow
-                        thread={thread}
-                        isActive={isActive}
-                        onOpen={() => actions.openThread(thread.id)}
-                        onDelete={() => {
-                          void actions.deleteThread(thread.id, isActive).then((deleted) => {
-                            if (deleted) libraryFollows();
-                          });
-                        }}
-                        onTogglePin={() =>
-                          // Each call's own promise: a per-call `onSuccess` is dropped when a second call follows quickly.
-                          void pinThread.mutateAsync({ id: thread.id, pinned: thread.pinned_at == null }).then(libraryFollows, () => {})
-                        }
-                        onRename={(title) => void renameThread.mutateAsync({ id: thread.id, title }).then(libraryFollows, () => {})}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
+          {/* Pinned and Recent in one scroller, so the account stays at the foot however many chats there are. */}
+          {!threadsLoading && listed.length > 0 && (
+            <div className="-mx-[7px] flex min-h-0 flex-1 flex-col overflow-y-auto px-[7px]">
+              {pinned.length > 0 && (
+                <Section label="Pinned" folded={pinnedFolded} onFold={() => setFolded("pinned", !pinnedFolded)}>
+                  {pinned.map(threadItem)}
+                </Section>
+              )}
+              {recent.length > 0 && (
+                <Section label="Recent" folded={recentFolded} onFold={() => setFolded("recent", !recentFolded)}>
+                  {recent.map(threadItem)}
+                  <li>
+                    <Link
+                      href="/library"
+                      className={cn(
+                        "flex h-8 items-center rounded-lg pl-[11px] text-reading text-foreground-secondary transition-colors duration-150 hover:bg-hover hover:text-foreground",
+                        SHELL_FOCUS,
+                      )}
+                    >
+                      View all
+                    </Link>
+                  </li>
+                </Section>
+              )}
             </div>
           )}
+          {!threadsLoading && listed.length === 0 && <div className="flex-1" />}
 
           {/* Account */}
           {/* Under a divider that runs the sidebar's width, as in Claude's. */}

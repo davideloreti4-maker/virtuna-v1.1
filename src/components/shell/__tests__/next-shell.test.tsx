@@ -810,10 +810,14 @@ describe("NextShell — the phone's drawer", () => {
     pathname = '/library';
     renderShell();
     await settle();
+    // The chats' names: the sidebar's list ends with a "View all" link, a row that is not a chat.
     const names = (list: HTMLElement) =>
       within(list)
         .getAllByRole('listitem')
-        .map((item) => item.querySelector('button')!.textContent!.trim());
+        .flatMap((item) => {
+          const open = item.querySelector('button');
+          return open ? [open.textContent!.trim()] : [];
+        });
 
     const sidebar = screen.getByRole('navigation', { name: 'App navigation' });
     const sidebarRecent = names(within(sidebar).getByRole('list', { name: 'Recent' }));

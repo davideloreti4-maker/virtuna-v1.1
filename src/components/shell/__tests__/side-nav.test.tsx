@@ -128,7 +128,7 @@ beforeEach(() => {
   pin.mockResolvedValue(undefined);
   archive.mockReset();
   signOut.mockReset();
-  useSidebarStore.setState({ isCollapsed: false });
+  useSidebarStore.setState({ isCollapsed: false, pinnedFolded: false, recentFolded: false });
   useShellStore.setState({ autoRail: false, threadOpen: false });
   useBoardStore.setState({ activeThreadId: null });
   // Last: resetting sidebar-store above writes its persist key.
@@ -287,19 +287,37 @@ describe('SideNav — places', () => {
 });
 
 describe('SideNav — recent threads', () => {
-  const recent = () => within(screen.getByRole('list', { name: 'Recent' })).getAllByRole('listitem');
-
-  it('shows six at most: the newest plus titled ones; older untitled ones are noise', () => {
+  it('pinned chats under "Pinned", the rest under "Recent": six at most there, the newest plus titled ones, then "View all"', () => {
     renderNav();
-    expect(recent()).toHaveLength(6);
-    expect(recent().map((li) => within(li).getAllByRole('button')[0]?.textContent)).toEqual([
-      'New chat',
-      'Three hooks for the gym video',
-      'Why did Tuesday flop',
-      'Script: morning routine',
-      'Remix the 19x one',
-      'Ask the audience about pricing',
+    const pinnedList = screen.getByRole('list', { name: 'Pinned' });
+    expect(within(pinnedList).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Script: morning routine']);
+    const recentList = screen.getByRole('list', { name: 'Recent' });
+    // A chat's open button is named by its title; the row's own action buttons carry labels.
+    const titles = within(recentList).getAllByRole('button').filter((b) => !b.hasAttribute('aria-label'));
+    expect(titles.map((b) => b.textContent)).toEqual([
+      'New chat', 'Three hooks for the gym video', 'Why did Tuesday flop', 'Remix the 19x one',
+      'Ask the audience about pricing', 'Hooks for the protein video',
     ]);
+    expect(within(recentList).getByRole('link', { name: 'View all' })).toHaveAttribute('href', '/library');
+  });
+
+  it('a section folds from its heading, and stays folded on the next visit', () => {
+    const { unmount } = renderNav();
+    const heading = screen.getByRole('button', { name: 'Recent' });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
+    unmount();
+    renderNav();
+    expect(screen.getByRole('button', { name: 'Recent' })).toHaveAttribute('aria-expanded', 'false');
+    expect(JSON.parse(localStorage.getItem(sidebarKey())!).state.recentFolded).toBe(true);
+  });
+
+  it('no "Pinned" heading while nothing is pinned', () => {
+    threads = threads.map((t) => ({ ...t, pinned_at: null }));
+    renderNav();
+    expect(screen.queryByRole('button', { name: 'Pinned' })).toBeNull();
   });
 
   it('opens a thread: points the app at it and goes Home', () => {
