@@ -30,9 +30,12 @@ vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 // One object, as the real App Router returns.
 const router = { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn() };
+// The page's query (`?stats=`), as a test sets it.
+const nav = vi.hoisted(() => ({ search: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/home",
   useRouter: () => router,
+  useSearchParams: () => nav.search,
 }));
 
 import { HOME_RECENT_LIMIT, HomeNext, recentRows, summaryAgrees } from "../home-next";
@@ -377,6 +380,111 @@ describe("HomeNext — no earned line (owner 2026-12-10: \"remove the earned lin
     expect(requested().filter((url) => url.startsWith("/api/earn"))).toEqual([]);
     expect(document.querySelector('[data-part="money"], [data-part="identity"]')).toBeNull();
     expect(screen.queryByText(/earned/)).toBeNull();
+  });
+});
+
+describe("HomeNext — the stats line behind ?stats= (plan 2026-12-11-home-stats-line, Part A)", () => {
+  const STATS = {
+    accountId: "acct-1",
+    platform: "tiktok",
+    handle: "nia.tests",
+    followers: 12_400,
+    avgViews: 38_000,
+    engagement: 0.061,
+    countedOn: "2026-12-11",
+    stale: false,
+  };
+  let statsAnswers: unknown[];
+
+  beforeEach(() => {
+    stubMatchMedia();
+    statsAnswers = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/profile")) return json({ name: "Nia Long", avatar: null, email: "x" });
+        if (url.endsWith("/api/threads/list")) return json({ threads: [] });
+        if (url.startsWith("/api/threads/library")) return json({ chats: [], next: null });
+        // The queued answers in turn, the last one kept; none queued: STATS.
+        if (url === "/api/account-stats") return json({ stats: statsAnswers.length === 0 ? STATS : statsAnswers.length > 1 ? statsAnswers.shift() : statsAnswers[0] });
+        return json({}, 404);
+      }),
+    );
+    useSidebarStore.setState({ isCollapsed: false });
+    useShellStore.setState({ autoRail: false });
+  });
+
+  afterEach(() => {
+    nav.search = new URLSearchParams();
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const statsRequests = () => requested().filter((url) => url.startsWith("/api/account-stats"));
+  const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
+  const line = () => document.querySelector<HTMLElement>('[data-part="stats"]');
+
+  it("no param: Home as before, nothing asked for and no line", async () => {
+    renderHomeNext();
+    await screen.findByRole("heading", { level: 1, name: /Nia/ });
+    await settle();
+    expect(statsRequests()).toEqual([]);
+    expect(line()).toBeNull();
+  });
+
+  it.each(["", "d", "A", "true"])("an unknown value (%j): nothing asked for, no line", async (value) => {
+    nav.search = new URLSearchParams({ stats: value });
+    renderHomeNext();
+    await screen.findByRole("heading", { level: 1, name: /Nia/ });
+    await settle();
+    expect(statsRequests()).toEqual([]);
+    expect(line()).toBeNull();
+  });
+
+  it.each(["a", "b", "c"] as const)("?stats=%s: one read, and that variant right under the greeting", async (variant) => {
+    nav.search = new URLSearchParams({ stats: variant });
+    renderHomeNext();
+    await waitFor(() => expect(line()).not.toBeNull());
+    const shown = line()!;
+    expect(shown).toHaveAttribute("data-variant", variant);
+    // The greeting's row, then the line.
+    expect(shown.previousElementSibling).toHaveAttribute("data-part", "head");
+    expect(shown.previousElementSibling).toContainElement(screen.getByRole("heading", { level: 1 }));
+    expect(shown.textContent).toContain("12.4K");
+    expect(shown.textContent).toContain("38K");
+    expect(shown.textContent).toContain("6.1%");
+    expect(statsRequests()).toEqual(["/api/account-stats"]);
+  });
+
+  it("no line to draw (no account, no snapshot): nothing under the greeting", async () => {
+    statsAnswers = [null];
+    nav.search = new URLSearchParams({ stats: "a" });
+    renderHomeNext();
+    await waitFor(() => expect(statsRequests()).toHaveLength(1));
+    await settle();
+    expect(line()).toBeNull();
+  });
+
+  it("an audience pick (the profile key invalidated) redraws the line with the new account's figures", async () => {
+    statsAnswers = [STATS, { ...STATS, accountId: "acct-2", platform: "instagram", handle: "nia.cooks", followers: 820, avgViews: null, engagement: null }];
+    nav.search = new URLSearchParams({ stats: "c" });
+    const { qc } = renderHomeNext();
+    await waitFor(() => expect(line()?.textContent).toContain("@nia.tests"));
+    await act(() => qc.invalidateQueries({ queryKey: queryKeys.profile.current() }));
+    await waitFor(() => expect(line()?.textContent).toContain("@nia.cooks"));
+    expect(line()!.textContent).toContain("820 followers");
+    expect(line()!.textContent).not.toContain("avg views");
+  });
+
+  it("the empty chat (New chat) draws no line and asks nothing, even with the param", async () => {
+    nav.search = new URLSearchParams({ stats: "a" });
+    renderHomeNext({ mode: "chat" });
+    await screen.findByRole("heading", { level: 1, name: "What are we making?" });
+    await settle();
+    expect(statsRequests()).toEqual([]);
+    expect(line()).toBeNull();
   });
 });
 

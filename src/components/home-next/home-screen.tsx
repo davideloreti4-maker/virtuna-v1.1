@@ -15,9 +15,11 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { PlatformBadge, type PlatformId } from "@/components/brand/platform-logo";
 import { ScrollEdge } from "@/components/shell/glass";
+import type { AccountStats } from "@/hooks/queries/use-account-stats";
 import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { cn } from "@/lib/utils";
 
+import { HomeStats, type HomeStatsVariant } from "./home-stats";
 import { SectionHead } from "./section-head";
 import { SkillGuide, type HomeSkillId } from "./skill-chips";
 
@@ -115,6 +117,10 @@ export interface HomeScreenProps {
   firstRun?: { face: React.ReactNode; status: React.ReactNode; card: React.ReactNode } | null;
   /** A quiet line over the field (the "Confirm your email" line). */
   aboveField?: React.ReactNode;
+  /** The current account's figures for the stats line under the greeting (plan 2026-12-11-home-stats-line). */
+  stats?: AccountStats | null;
+  /** Which stats line to draw (`?stats=a|b|c`, Part A); null or absent: none, Home as before. */
+  statsVariant?: HomeStatsVariant | null;
 }
 
 /** The creator as Home shows them: their picture (or initials), and the account's platform and handle. */
@@ -295,6 +301,8 @@ export function HomeScreen({
   face = null,
   firstRun = null,
   aboveField = null,
+  stats = null,
+  statsVariant = null,
 }: HomeScreenProps): React.JSX.Element {
   const recentId = useId();
   // Every skill, by stage, as one card; the armed one in its place (phone Home and New chat).
@@ -400,6 +408,10 @@ export function HomeScreen({
               heading
             )}
           </div>
+
+          {/* The stats line under the greeting, phone and desktop (Part A: only with `?stats=a|b|c`). Not in the first
+              run: its status line is there. */}
+          {!firstRun && <HomeStats stats={stats} variant={statsVariant} className="mt-2" />}
 
           {/* The first run's first Test card, in the carousel's place, under the greeting (the v6 board). */}
           {firstRun && <div className="peer mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]">{firstRun.card}</div>}

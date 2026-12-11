@@ -25,6 +25,7 @@ const replace = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({}),
   usePathname: () => "/home",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn() }),
 }));
 
