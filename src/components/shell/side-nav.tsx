@@ -92,7 +92,8 @@ function Section({ label, folded, onFold, children }: { label: string; folded: b
       <button
         type="button"
         aria-expanded={!folded}
-        aria-controls={listId}
+        // Only while the list is drawn: folded, it is gone, and the heading must not point at nothing.
+        aria-controls={folded ? undefined : listId}
         onClick={onFold}
         className={cn(
           "flex h-8 w-fit items-center gap-2 rounded-lg pl-[11px] pr-2 text-body font-normal text-foreground-secondary transition-colors duration-150 hover:text-foreground",
@@ -166,13 +167,15 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
     .filter((thread, index) => index === 0 || Boolean(thread.title?.trim()))
     .slice(0, RECENT_LIMIT);
   const listed = [...pinned, ...recent];
+  // The chats whose rows are drawn: a folded section's are not.
+  const drawn = [...(pinnedFolded ? [] : pinned), ...(recentFolded ? [] : recent)];
   // Inside a thread the thread's own row is the current thing, not Home: two highlights said two
-  // things (review 2026-11-23; the reference marks the thread only). Only while that row is listed:
-  // for a thread that is neither pinned nor among the recent ones, Home keeps the mark, so something always says
-  // where the creator is. Hidden or open alike: the hidden sidebar still holds its rows, so its one
-  // mark stays put while it slides.
+  // things (review 2026-11-23; the reference marks the thread only). Only while that row is drawn:
+  // for a thread that is neither pinned nor among the recent ones, or whose section is folded, Home
+  // keeps the mark, so something always says where the creator is. Hidden or open alike: the hidden
+  // sidebar still holds its rows, so its one mark stays put while it slides.
   const chatOnScreen = threadOpen && pathname === "/home";
-  const inThread = chatOnScreen && listed.some((thread) => thread.id === activeThreadId);
+  const inThread = chatOnScreen && drawn.some((thread) => thread.id === activeThreadId);
 
   // Home is the way out of a chat, as in the drawer (`drawer-rows.tsx`'s `leaveChat`): a chat is shown
   // AT /home, so the link alone went nowhere and the creator stayed in the chat. Elsewhere Home is the
@@ -347,7 +350,6 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
               )}
             </div>
           )}
-          {!threadsLoading && listed.length === 0 && <div className="flex-1" />}
 
           {/* Account */}
           {/* Under a divider that runs the sidebar's width, as in Claude's. */}

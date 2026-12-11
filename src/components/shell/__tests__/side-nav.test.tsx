@@ -305,13 +305,28 @@ describe('SideNav — recent threads', () => {
     const { unmount } = renderNav();
     const heading = screen.getByRole('button', { name: 'Recent' });
     expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(heading.getAttribute('aria-controls')!)).toBe(screen.getByRole('list', { name: 'Recent' }));
     fireEvent.click(heading);
     expect(heading).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('list', { name: 'Recent' })).toBeNull();
+    // The list is gone, so the heading points at nothing.
+    expect(heading).not.toHaveAttribute('aria-controls');
     unmount();
     renderNav();
     expect(screen.getByRole('button', { name: 'Recent' })).toHaveAttribute('aria-expanded', 'false');
     expect(JSON.parse(localStorage.getItem(sidebarKey())!).state.recentFolded).toBe(true);
+  });
+
+  it('one mark through a fold: the open chat\'s row folded away leaves the mark on Home; unfolded, on the row again', () => {
+    useBoardStore.setState({ activeThreadId: 't3' });
+    useShellStore.setState({ threadOpen: true });
+    renderNav();
+    const marked = () => [...nav().querySelectorAll('[aria-current="page"]')].map(nameOf);
+    expect(marked()).toEqual(['Why did Tuesday flop']);
+    fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
+    expect(marked()).toEqual(['Home']);
+    fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
+    expect(marked()).toEqual(['Why did Tuesday flop']);
   });
 
   it('no "Pinned" heading while nothing is pinned', () => {
