@@ -21,10 +21,10 @@ export const LIST_ROW = "max-md:min-h-[71px] max-md:items-start max-md:gap-4 max
 
 /** The mark: 24 square with no rim, 12 in from the page's room, its centre on the middle of the title's
  *  capitals (Inter 17 on 22: 11 down the line, so 1 above the line's top). */
-export const LIST_MARK = "max-md:-mt-px max-md:ml-3 max-md:size-6 max-md:rounded-[6px] max-md:shadow-none max-md:[&_svg]:size-4";
+export const LIST_MARK = "max-md:-mt-px max-md:ml-3 max-md:size-6 max-md:rounded-sm max-md:shadow-none max-md:[&_svg]:size-4";
 
-/** A person's picture in the mark's place: the same 24 and place, round; its initial at 11. */
-export const LIST_FACE = "max-md:-mt-px max-md:ml-3 max-md:size-6 max-md:text-[11px] max-md:[&_svg]:size-4";
+/** A person's picture in the mark's place: the same 24 and place, round; its initial at 11 (`text-caption`). */
+export const LIST_FACE = "max-md:-mt-px max-md:ml-3 max-md:size-6 max-md:text-caption max-md:[&_svg]:size-4";
 
 /** Trailing pictures (a creator's covers, 48 tall): their right edge 30 in from the screen's, as Claude's
  *  spinner; centred on the row, 2 of each end let into its room, so a row with covers is 71 as the rest. */
