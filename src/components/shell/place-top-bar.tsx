@@ -51,7 +51,7 @@ export function PlaceTopBar({
         </div>
         <div className="flex min-w-0 flex-1 justify-center">
           {title && (
-            <Title aria-hidden={Title === "div" || undefined} style={TITLE_TRACKING} className="truncate text-center text-[17px] font-[600] leading-[22px] text-foreground">
+            <Title aria-hidden={Title === "div" || undefined} style={TITLE_TRACKING} className="truncate text-center text-lead font-[600] leading-[22px] text-foreground">
               {title}
             </Title>
           )}
