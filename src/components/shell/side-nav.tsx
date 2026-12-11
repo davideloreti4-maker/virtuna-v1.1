@@ -44,7 +44,7 @@ import {
 import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from "./desktop-menu";
 import type { ShellIcon } from "./icons";
 import { ThreadRow } from "./thread-row";
-import { useSideNavCollapse } from "./use-side-nav-collapse";
+import { takeFocusAtToggle, useSideNavCollapse } from "./use-side-nav-collapse";
 import type { ThreadActions } from "./use-thread-actions";
 
 /**
@@ -199,26 +199,30 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   // The connected account (primary first): its platform's mark on the picture.
   const accountPlatform = platformIdOf(profile?.account?.platform);
 
-  // Two toggles: the sidebar's own, and the strip's while it is hidden. A press on the focused one moves the focus
-  // to the other once the sidebar has shut or opened (the pressed one is then inert, or gone). Only then: ⌘\ or a
-  // press that did not hold the focus leaves the focus where it is.
+  // Two toggles: the sidebar's own, and the strip's while it is hidden. Shutting makes the sidebar inert and opening
+  // drops the strip, so focus there would fall to <body>: a toggle (a press or ⌘\) with the focus anywhere in the
+  // sidebar hands it to the strip's toggle, and one with the focus on the strip's toggle hands it to the sidebar's.
+  // With the focus elsewhere (the page) it stays where it is.
+  const navRef = useRef<HTMLElement>(null);
   const navToggle = useRef<HTMLButtonElement>(null);
   const stripToggle = useRef<HTMLButtonElement>(null);
-  const focusOtherToggle = useRef(false);
+  // The strip's toggle as last drawn: once the sidebar opens it is gone (its ref is null), and compared with this.
+  const drawnStripToggle = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
-    if (!focusOtherToggle.current) return;
-    focusOtherToggle.current = false;
-    (collapsed ? stripToggle : navToggle).current?.focus();
+    const from = takeFocusAtToggle();
+    if (collapsed) {
+      if (from && navRef.current?.contains(from)) stripToggle.current?.focus();
+      drawnStripToggle.current = stripToggle.current;
+    } else if (from && from === drawnStripToggle.current) {
+      navToggle.current?.focus();
+    }
   }, [collapsed]);
   const toggleButton = (ref: React.RefObject<HTMLButtonElement | null>) => (
     <IconButton
       ref={ref}
       surface="quiet"
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      onClick={(event) => {
-        focusOtherToggle.current = document.activeElement === event.currentTarget;
-        toggle();
-      }}
+      onClick={toggle}
     >
       <SidebarSimple size={18} aria-hidden />
     </IconButton>
@@ -251,6 +255,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   return (
     <>
       <nav
+        ref={navRef}
         aria-label="App navigation"
         inert={collapsed}
         style={{ width: collapsed ? 0 : SIDE_NAV_WIDTH }}

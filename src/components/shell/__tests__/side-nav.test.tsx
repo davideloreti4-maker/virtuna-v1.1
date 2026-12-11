@@ -510,6 +510,27 @@ describe('SideNav — collapsed: hidden, as Claude desktop\'s', () => {
     expect(document.activeElement).toBe(within(nav()).getByRole('button', { name: 'Collapse sidebar' }));
   });
 
+  // Shutting makes the sidebar inert and opening drops the strip: either would leave the focus on <body>.
+  it('⌘\\ with the focus in the sidebar hands it to the strip\'s toggle', () => {
+    renderNav(<WithShortcuts />);
+    const row = within(nav()).getByRole('link', { name: 'Discover' });
+    row.focus();
+    fireEvent.keyDown(row, { key: '\\', metaKey: true });
+    expect(nav()).toHaveAttribute('inert');
+    expect(document.activeElement).toBe(within(strip()!).getByRole('button', { name: 'Expand sidebar' }));
+  });
+
+  it('⌘\\ with the focus on the strip\'s toggle hands it to the sidebar\'s', () => {
+    setWidth(1000); // hidden by default
+    renderNav(<WithShortcuts />);
+    const open = within(strip()!).getByRole('button', { name: 'Expand sidebar' });
+    open.focus();
+    fireEvent.keyDown(open, { key: '\\', metaKey: true });
+    expect(nav()).not.toHaveAttribute('inert');
+    expect(strip()).toBeNull();
+    expect(document.activeElement).toBe(within(nav()).getByRole('button', { name: 'Collapse sidebar' }));
+  });
+
   it('⌘\\ with the focus elsewhere leaves it there, both ways', () => {
     renderNav(
       <>
