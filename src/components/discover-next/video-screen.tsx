@@ -97,8 +97,8 @@ const COLUMNS = "mx-auto flex max-w-[980px] flex-col gap-4 md:grid md:grid-cols-
 /** The cover's shape: taller than wide on a phone, the video's own 9:16 beside the cards on a desk. */
 const COVER_SHAPE = "aspect-[4/5] rounded-3xl max-md:rounded-[var(--radius-phone-card)] md:aspect-[9/16]";
 /** The cards' padding and their titles. */
-const CARD = "p-[18px]";
-const CARD_TITLE = "text-reading font-[640] text-foreground";
+const CARD = "p-[18px] max-md:p-5";
+const CARD_TITLE = "text-reading font-[640] text-foreground max-md:text-lead max-md:font-normal!";
 /** The round buttons over the cover: 38 drawn, 44 to the touch. */
 const ON_COVER =
   "tap-44 inline-flex size-[38px] shrink-0 items-center justify-center rounded-full [&_svg]:size-[18px] transition-[scale,opacity] duration-150 motion-safe:active:scale-[0.98] aria-disabled:opacity-60";

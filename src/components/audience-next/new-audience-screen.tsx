@@ -117,7 +117,7 @@ function Doors({ door, onDoor }: { door: NewDoor; onDoor(door: NewDoor): void })
         <legend className="sr-only">{S.newAudienceLine}</legend>
         <div className="divide-y divide-border">
           {DOORS.map((d) => (
-            <label key={d.key} className="flex min-h-[60px] cursor-pointer items-center gap-3.5 px-4 py-3">
+            <label key={d.key} className="flex min-h-[60px] cursor-pointer items-center gap-3.5 px-4 py-3 max-md:min-h-[72px] max-md:px-5">
               <input
                 type="radio"
                 name="door"
@@ -129,7 +129,7 @@ function Doors({ door, onDoor }: { door: NewDoor; onDoor(door: NewDoor): void })
                 className={RADIO}
               />
               <span className="min-w-0">
-                <span id={`${base}-${d.key}`} className="block break-words text-ui font-[620] text-foreground">
+                <span id={`${base}-${d.key}`} className="block break-words text-ui font-[620] text-foreground max-md:text-lead max-md:font-normal!">
                   {d.title}
                 </span>
                 <span id={`${base}-${d.key}-line`} className="block text-meta text-foreground-secondary">

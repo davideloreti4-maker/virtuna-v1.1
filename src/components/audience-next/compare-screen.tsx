@@ -89,8 +89,8 @@ function Comparison({ sides, pair, invite }: { sides: CompareSide[]; pair: Pair;
         </div>
       </div>
       <CompareReads a={a} b={b} shared={sharedInterests(a.read, b.read)} />
-      <p className="mt-5 text-title font-[640] text-foreground">{biggest ? biggestGap(biggest.name, biggest.a!, biggest.b!) : spread === 0 ? S.noGap : groupsClose(spread)}</p>
-      <Card className="mt-3 px-4 py-1">
+      <p className="mt-5 text-title font-[640] text-foreground max-md:text-lead max-md:font-normal!">{biggest ? biggestGap(biggest.name, biggest.a!, biggest.b!) : spread === 0 ? S.noGap : groupsClose(spread)}</p>
+      <Card className="mt-3 px-4 py-1 max-md:px-5">
         <ul className="divide-y divide-border">
           {rows.map((row) => (
             <CompareRowView
@@ -109,7 +109,7 @@ function Comparison({ sides, pair, invite }: { sides: CompareSide[]; pair: Pair;
         {[a, b]
           .filter((s) => s.hasPage)
           .map((s) => (
-            <Link key={s.id} href={audienceHref(s.id)} className="flex h-12 items-center justify-between rounded-xl px-1 text-ui font-[560] text-foreground transition-colors hover:bg-hover">
+            <Link key={s.id} href={audienceHref(s.id)} className="flex h-12 items-center justify-between rounded-xl px-1 text-ui font-[560] text-foreground transition-colors hover:bg-hover max-md:h-[52px] max-md:text-lead max-md:font-normal!">
               {openAudience(s.name)}
               <ChevronIcon size={16} strokeWidth={2.1} aria-hidden className="text-foreground-muted" />
             </Link>

@@ -41,10 +41,10 @@ export function GroupsCard({ groups, whose, focus, onPick }: GroupsCardProps) {
   };
 
   return (
-    <Card className="px-4 pb-2 pt-1">
+    <Card className="px-4 pb-2 pt-1 max-md:px-5">
       <section aria-labelledby={headingId}>
         <div className="flex items-baseline justify-between gap-3 pb-1 pt-3">
-          <h2 id={headingId} className="text-title font-[650] text-foreground">
+          <h2 id={headingId} className="text-title font-[650] text-foreground max-md:text-lead max-md:font-normal!">
             {S.whoTheyAre}
           </h2>
           <span className="text-meta text-foreground-secondary">{shareOf(whose)}</span>
@@ -66,10 +66,10 @@ export function GroupsCard({ groups, whose, focus, onPick }: GroupsCardProps) {
               >
                 <span aria-hidden className="mt-[8px] size-1.5 shrink-0 rounded-full bg-foreground" />
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-ui font-[630] leading-5 text-foreground">{g.name}</span>
+                  <span className="block break-words text-ui font-[630] leading-5 text-foreground max-md:text-lead max-md:font-normal! max-md:leading-[22px]">{g.name}</span>
                   {g.line && <span className="mt-0.5 block break-words text-meta text-foreground-secondary">{`“${g.line}”`}</span>}
                 </span>
-                <span className="shrink-0 text-ui font-bold leading-5 text-foreground tabular-nums">{`${g.percent}%`}</span>
+                <span className="shrink-0 text-ui font-bold leading-5 text-foreground tabular-nums max-md:text-lead max-md:font-normal max-md:leading-[22px] max-md:text-foreground-secondary">{`${g.percent}%`}</span>
               </button>
             </li>
           ))}

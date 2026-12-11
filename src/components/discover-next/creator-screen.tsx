@@ -181,7 +181,7 @@ function Videos({
       {/* One size, as the pull page writes its own heading line: the heading at its weight, the order
           word regular and quiet. */}
       <div className={VIDEOS_HEAD}>
-        <h2 id={headingId} className="text-ui font-[640] text-foreground">
+        <h2 id={headingId} className="text-ui font-[640] text-foreground max-md:font-normal! max-md:text-foreground-secondary">
           {S.videos}
         </h2>
         {any && <span className="ml-auto shrink-0 text-ui text-foreground-secondary">{S.order}</span>}

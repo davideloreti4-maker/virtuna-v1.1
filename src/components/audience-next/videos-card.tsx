@@ -60,10 +60,10 @@ export function VideosCard({ videos, whose }: { videos: NonNullable<AudiencePage
   const headingId = useId();
   const pictured = videos.rows.some((row) => row.cover !== null);
   return (
-    <Card className="px-4 pb-4 pt-1">
+    <Card className="px-4 pb-4 pt-1 max-md:px-5">
       <section aria-labelledby={headingId}>
         <div className="pb-1 pt-3">
-          <h2 id={headingId} className="text-title font-[650] text-foreground">
+          <h2 id={headingId} className="text-title font-[650] text-foreground max-md:text-lead max-md:font-normal!">
             {videos.heading}
           </h2>
         </div>

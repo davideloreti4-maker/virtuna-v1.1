@@ -97,13 +97,13 @@ export function IdentityCard({
   const { title, line, description } = page.source;
   const stale = page.read?.stale === true && page.readAgain !== null && onReadAgain !== undefined;
   return (
-    <Card className="flex flex-col px-4 py-3">
+    <Card className="flex flex-col px-4 py-3 max-md:px-5">
       {/* Top-aligned, one layout at every width: Read again sits under the lines, so on a 320 phone the
           line keeps the row's width (beside the face it left it ~42 px and broke "TikTok" mid-word). */}
       <div className="flex items-start gap-3">
         <Face face={page.face} size={40} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 id={titleId} className="line-clamp-2 break-words text-title font-[650] text-foreground">
+          <h2 id={titleId} className="line-clamp-2 break-words text-title font-[650] text-foreground max-md:text-lead max-md:font-normal!">
             {title}
           </h2>
           {/* Nothing known about the source (no platform, date or count): no line. */}
