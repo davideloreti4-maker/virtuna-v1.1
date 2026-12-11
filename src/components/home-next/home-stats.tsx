@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
 /**
  * Home's stats line (plan 2026-12-11-home-stats-line; the owner picked variant b of three on 2026-12-11): the current
  * account's followers, avg views and engagement under the greeting, each number over its label, hairlines between, no
- * card. Monochrome, type through the role tokens only (`text-ui` 21 over `text-meta` 18: the row is 39 tall; the phone
- * Home's room thresholds in `home-screen.tsx` count it). A null figure is left out; YouTube counts subscribers.
+ * card. Monochrome, type through the role tokens only (`text-ui` 21 over `text-meta` 18: the row is 39 tall). On a
+ * phone it stands at the right of the picture, in its row (`home-screen.tsx`, `PROFILE_ROW`); on a desktop under the
+ * greeting. A null figure is left out; YouTube counts subscribers.
  *
  * While the figures of an account are on their way (`pending`), the row holds its place, unseen, so nothing on Home
  * moves when they land (as the greeting holds for the profile).
@@ -40,8 +41,14 @@ export function statFigures(stats: AccountStats): StatFigure[] {
   return figures;
 }
 
-/** The row's place while the figures are on their way: one figure of blank lines, the same 39 tall. */
-const HOLD: StatFigure[] = [{ key: "followers", value: " ", label: " " }];
+/** The row's place while the figures are on their way: the three labels under blank numbers, the same 39 tall and
+ *  (but for YouTube's longer "Subscribers") as wide, so the picture beside it on a phone does not move either. */
+const BLANK = "\u00A0";
+const HOLD: StatFigure[] = [
+  { key: "followers", value: BLANK, label: "Followers" },
+  { key: "avgViews", value: BLANK, label: "Avg views" },
+  { key: "engagement", value: BLANK, label: "Engagement" },
+];
 
 export function HomeStats({
   stats,
@@ -63,7 +70,8 @@ export function HomeStats({
       className={cn("flex justify-center divide-x divide-border", !stats && "invisible", className)}
     >
       {figures.map((f) => (
-        <div key={f.key} data-stat={f.key} className="flex flex-col-reverse items-center px-4">
+        // A phone's row shares its width with the picture: 10 a side, none at the ends.
+        <div key={f.key} data-stat={f.key} className="flex flex-col-reverse items-center px-4 max-md:px-2.5 max-md:first:pl-0 max-md:last:pr-0">
           <dt className="text-meta text-foreground-muted">{f.label}</dt>
           <dd className="text-ui font-medium text-foreground tabular-nums">{f.value}</dd>
         </div>

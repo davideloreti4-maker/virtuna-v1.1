@@ -192,11 +192,16 @@ export function HomeNext({
   // The account's figures under the greeting (plan 2026-12-11-home-stats-line), on Home only (not New chat, not the
   // first run, which has its status line there). While an account's figures are on their way (first attempt only, as
   // the heading), the line holds its place; none (no account, no snapshot, a failed read): no line, Home as before.
-  // Stale figures show while the account is read again in the background, once a session.
+  // Stale figures show while the account is read again in the background, once a day.
   const statsShown = mode === "home" && !fr;
   const statsQuery = useAccountStats({ enabled: statsShown });
-  const stats = statsShown ? (statsQuery.data ?? null) : null;
-  const statsPending = statsShown && !!profile?.account && statsQuery.isPending && statsQuery.failureCount === 0;
+  const account = profile?.account ?? null;
+  const fetched = statsShown ? (statsQuery.data ?? null) : null;
+  // Right after an audience pick the profile and the figures are read again separately: until both name the same
+  // account, the old account's figures never stand beside the new picture (the row holds its place).
+  const theirs = !!fetched && !!account && (fetched.handle !== account.handle || fetched.platform !== account.platform);
+  const stats = theirs ? null : fetched;
+  const statsPending = statsShown && !!account && ((statsQuery.isPending && statsQuery.failureCount === 0) || theirs);
   useRefreshStaleStats(stats);
 
   // The summary's rows when they are in and agree with the sidebar's list; else the list's own.
