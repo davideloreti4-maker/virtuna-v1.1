@@ -56,13 +56,42 @@ export async function getOwnedOpenThread(userId: string, threadId: string): Prom
   return (data as ThreadRow | null) ?? null;
 }
 
+// ─── lastPickedAudienceId ─────────────────────────────────────────────────────
+/**
+ * The audience a NEW chat is pinned to: the creator's last-picked one (`user_settings.last_audience_id`,
+ * written by the audience switcher). A chat pinned at birth keeps its own audience when the pick later
+ * moves on (owner ruling 2026-12-11: "an old chat keeps its own audience"); an unpinned one would drift
+ * to whatever is picked now. NULL (no pick, General) stays NULL.
+ *
+ * Never fails a create: a read error, a thrown read or no settings row is null (an unpinned chat, as
+ * before). The service client bypasses RLS, so the read is scoped by user_id by hand (CR-01).
+ */
+async function lastPickedAudienceId(
+  supabase: ReturnType<typeof createServiceClient>,
+  userId: string,
+): Promise<string | null> {
+  try {
+    const { data, error } = await supabase
+      .from("user_settings")
+      .select("last_audience_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) return null;
+    return (data?.last_audience_id as string | null | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // ─── createOpenThreadLazy ──────────────────────────────────────────────────────
 /**
  * Get-or-create the user's ACTIVE open thread (type:"open", reading_id IS NULL).
  *
  * Active = the most-recently-touched open thread. When none exists yet, insert a
- * fresh one. This is the entry point the generative tool routes call to append to
- * "the current thread" — they remain agnostic about which thread is active.
+ * fresh one, pinned to the last-picked audience (lastPickedAudienceId); an existing
+ * thread is returned as it is. This is the entry point the generative tool routes
+ * call to append to "the current thread" — they remain agnostic about which thread
+ * is active.
  *
  * Ownership: user_id is always passed from the authenticated session, never from a
  * request body (CR-01 trust boundary). Service client bypasses RLS; reads/inserts
@@ -76,11 +105,12 @@ export async function createOpenThreadLazy(userId: string): Promise<ThreadRow> {
   const existing = await getOpenThread(userId);
   if (existing) return existing;
 
-  // None yet → create the user's first open thread.
+  // None yet → create the user's first open thread, pinned to the last-picked audience.
   const supabase = createServiceClient();
+  const active_audience_id = await lastPickedAudienceId(supabase, userId);
   const { data: inserted, error: insertError } = await supabase
     .from("threads")
-    .insert({ type: "open" as const, reading_id: null, user_id: userId })
+    .insert({ type: "open" as const, reading_id: null, user_id: userId, active_audience_id })
     .select("*")
     .single();
 
@@ -172,14 +202,16 @@ async function readActiveThreadPointer(): Promise<string | null> {
 /**
  * Insert a fresh open thread for the user. Because updated_at defaults to now(),
  * the new thread is the newest → it immediately becomes the ACTIVE thread.
- * Backs the "New Thread" sidebar action.
+ * Backs the "New Thread" sidebar action. Pinned at birth to the last-picked audience
+ * (lastPickedAudienceId; null when none or the read fails).
  */
 export async function createNewThread(userId: string): Promise<ThreadRow> {
   const supabase = createServiceClient();
 
+  const active_audience_id = await lastPickedAudienceId(supabase, userId);
   const { data, error } = await supabase
     .from("threads")
-    .insert({ type: "open" as const, reading_id: null, user_id: userId })
+    .insert({ type: "open" as const, reading_id: null, user_id: userId, active_audience_id })
     .select("*")
     .single();
 
