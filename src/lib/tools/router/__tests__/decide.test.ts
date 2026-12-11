@@ -167,8 +167,53 @@ describe("decideRoute", () => {
     expect(d).toEqual({ kind: "run", skill: "ideas", args: { topic: "budget travel" }, alsoAnswer: false });
   });
   it("a failed router with a regex guess asks to confirm, without one goes to chat", () => {
-    expect(decideRoute(base({ route: null, fallbackGuess: "hooks" })).kind).toBe("ask");
-    expect(decideRoute(base({ route: null }))).toEqual({ kind: "chat" });
+    expect(decideRoute(base({ route: null, rawAsk: "rewrite my hooks about meal prep", fallbackGuess: "hooks" })).kind).toBe("ask");
+    expect(decideRoute(base({ route: null, rawAsk: "rewrite my hooks about meal prep" }))).toEqual({ kind: "chat" });
+  });
+
+  // ── A failed router (Task 14) ──
+
+  it("a failed router on an unmistakable ask runs it, with its topic and count, marked as the certain fallback", () => {
+    expect(decideRoute(base({ route: null, rawAsk: "5 hooks about meal prep for students", fallbackGuess: "hooks" }))).toEqual({
+      kind: "run", skill: "hooks", args: { topic: "meal prep for students", count: 5 }, alsoAnswer: false, fallback: "certain",
+    });
+    expect(decideRoute(base({ route: null, rawAsk: "write me an idea for my bakery", fallbackGuess: "ideas" }))).toEqual({
+      kind: "run", skill: "ideas", args: { topic: "my bakery" }, alsoAnswer: false, fallback: "certain",
+    });
+  });
+  it("a failed router's certain run carries a count only on hooks, as a router run does", () => {
+    const d = decideRoute(base({ route: null, rawAsk: "write me 3 scripts about desk stretches", fallbackGuess: "script" }));
+    expect(d).toEqual({ kind: "run", skill: "script", args: { topic: "desk stretches" }, alsoAnswer: false, fallback: "certain" });
+  });
+  it("a failed router never runs a question, even when the old guess fires on it", () => {
+    for (const rawAsk of ["5 hooks about meal prep?", "ideas for my bakery, and how often should I post", "rewrite my hooks"]) {
+      expect(decideRoute(base({ route: null, rawAsk, fallbackGuess: "hooks" })).kind).toBe("ask");
+    }
+  });
+  it("a failed router's confirm panel runs on a topic held to the router's own topic cap, and Just answer keeps the whole ask", () => {
+    const rawAsk = `rewrite my hooks about ${"night shift meal prep ".repeat(20)}`.trim();
+    expect(rawAsk.length).toBeGreaterThan(200);
+    const d = decideRoute(base({ route: null, rawAsk, fallbackGuess: "hooks" }));
+    if (d.kind !== "ask") throw new Error(`expected a panel, got ${d.kind}`);
+    const run = d.panel.options[0]!.intent;
+    expect(run).toMatchObject({ kind: "run", skill: "hooks" });
+    const topic = (run as { topic: string }).topic;
+    expect(topic.length).toBeLessThanOrEqual(200);
+    expect(rawAsk.startsWith(topic)).toBe(true);
+    expect(d.panel.options[1]!.intent).toEqual({ kind: "chat", ask: rawAsk });
+  });
+  it("a failed router with no guess and no certain ask goes to chat", () => {
+    expect(decideRoute(base({ route: null, rawAsk: "what should I post today" }))).toEqual({ kind: "chat" });
+  });
+  it("an armed skill with a failed router is unchanged by a certain ask in the text", () => {
+    const d = decideRoute(base({ armed: "script", route: null, rawAsk: "5 hooks about meal prep", lastUserText: "budget travel" }));
+    expect(d).toEqual({ kind: "run", skill: "script", args: { topic: "budget travel" }, alsoAnswer: false });
+  });
+  it("a route the router did return is unchanged by a certain ask in the text", () => {
+    expect(decideRoute(base({ route: route({ route: "chat", confidence: 0.95 }), rawAsk: "5 hooks about meal prep" }))).toEqual({ kind: "chat" });
+    expect(decideRoute(base({ route: route({ route: "ideas", topic: "lunch" }), rawAsk: "5 hooks about meal prep" }))).toEqual({
+      kind: "run", skill: "ideas", args: { topic: "lunch" }, alsoAnswer: false,
+    });
   });
   it("field routes give the prefilled field", () => {
     expect(decideRoute(base({ route: route({ route: "remix", topic: null }), link: "https://www.tiktok.com/@a/video/1" })))

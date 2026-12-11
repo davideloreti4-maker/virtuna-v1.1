@@ -6,7 +6,8 @@
  */
 import { MAX_CARDS } from "@/lib/tools/blocks";
 import type { SkillToolArgs } from "@/lib/tools/skill-dispatch";
-import { isFieldRoute, isGeneratorRoute, type FieldRoute, type GeneratorRoute, type Route } from "./route-schema";
+import { certainAsk } from "./certain-ask";
+import { isFieldRoute, isGeneratorRoute, TOPIC_CAP, type FieldRoute, type GeneratorRoute, type Route } from "./route-schema";
 
 export interface CardOnScreen {
   id: string;
@@ -28,7 +29,8 @@ export interface RouterPanel {
 
 export type Decision =
   | { kind: "chat" }
-  | { kind: "run"; skill: GeneratorRoute; args: SkillToolArgs; alsoAnswer: boolean }
+  /** `fallback: "certain"`: the router failed and certain-ask.ts ran the ask (the chat route logs it). */
+  | { kind: "run"; skill: GeneratorRoute; args: SkillToolArgs; alsoAnswer: boolean; fallback?: "certain" }
   | { kind: "field"; action: FieldRoute; prefill?: string }
   | { kind: "ask"; panel: RouterPanel };
 
@@ -183,9 +185,17 @@ export function decideRoute(d: DecideInput): Decision {
 
   const r = d.route;
   if (!r) {
-    // The router failed: the old guess may only ask, never run.
+    // The router failed. An ask in the one shape a question cannot take still runs (certain-ask.ts); its count rides
+    // only on hooks, as a router run's does (argsFor).
+    const certain = certainAsk(d.rawAsk);
+    if (certain) {
+      const { skill, topic, count } = certain;
+      const args: SkillToolArgs = { topic, ...(count && skill === "hooks" ? { count } : {}) };
+      return { kind: "run", skill, args, alsoAnswer: false, fallback: "certain" };
+    }
+    // The old guess may only ask, never run, on a topic held to the router's own topic cap.
     if (d.fallbackGuess) {
-      return { kind: "ask", panel: confirmPanel(d.fallbackGuess, { topic: d.rawAsk }, d.rawAsk) };
+      return { kind: "ask", panel: confirmPanel(d.fallbackGuess, { topic: d.rawAsk.slice(0, TOPIC_CAP).trimEnd() }, d.rawAsk) };
     }
     return { kind: "chat" };
   }

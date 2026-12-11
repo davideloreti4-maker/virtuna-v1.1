@@ -270,12 +270,49 @@ describe("CHAT_ROUTER=on", () => {
 
   it("the router call throws and the old guess hits: a confirm panel, nothing runs", async () => {
     (routeTurn as Mock).mockRejectedValue(new Error("boom"));
-    const sse = await readAll(await post({ ask: "write hooks about meal prep", turnId: TURN }));
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    const sse = await readAll(await post({ ask: "rewrite my hooks about meal prep", turnId: TURN }));
+    const lines = logs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("chat route"));
+    logs.mockRestore();
     const blocks = blocksOf(sse);
     expect(blocks).toHaveLength(1);
     expect(blocks[0]!.type).toBe("ask-user");
     expect(lastRequest()).toBeUndefined();
     expect(hookRuns).toEqual([]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain("fallback");
+  });
+
+  it("a router timeout on an unmistakable ask still runs it: certain predispatch, a dispatch, the log says fallback certain", async () => {
+    routerSays(null);
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    script([textRound("Five hooks are up.")]);
+    const sse = await readAll(await post({ ask: "5 hooks about meal prep for students", turnId: TURN }));
+    const lines = logs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("chat route"));
+    logs.mockRestore();
+    expect(blocksOf(sse).filter((b) => b.type === "ask-user")).toEqual([]);
+    expect(ofEvent(sse, "predispatch").map((f) => f.data)).toEqual([{ skill: "hooks", certain: true }]);
+    expect(ofEvent(sse, "dispatch").map((f) => f.data)).toEqual([{ skill: "hooks" }]);
+    expect(hookRuns).toEqual([{ topic: "meal prep for students", count: 5 }]);
+    expect(ledger).toEqual([{ action: "hooks" }]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"decision":"run"');
+    expect(lines[0]).toContain('"fallback":"certain"');
+    expect(lines[0]).toContain("router timeout");
+  });
+
+  it("a router timeout on a question that names a skill: no run, no fallback mark", async () => {
+    routerSays(null);
+    const logs = vi.spyOn(console, "log").mockImplementation(() => {});
+    script([textRound("Lead with the claim.")]);
+    const sse = await readAll(await post({ ask: "5 hooks about meal prep, and how often should I post?", turnId: TURN }));
+    const lines = logs.mock.calls.map((c) => String(c[0])).filter((l) => l.includes("chat route"));
+    logs.mockRestore();
+    expect(ofEvent(sse, "predispatch")).toEqual([]);
+    expect(ofEvent(sse, "dispatch")).toEqual([]);
+    expect(hookRuns).toEqual([]);
+    expect(ledger).toEqual([]);
+    expect(lines[0]).not.toContain("fallback");
   });
 
   it("the router returns no route and the old guess misses: plain chat", async () => {
