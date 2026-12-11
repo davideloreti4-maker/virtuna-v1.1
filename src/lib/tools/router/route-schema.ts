@@ -52,8 +52,8 @@ export const ROUTE_RESPONSE_FORMAT = {
   },
 } as const;
 
-const TOPIC_CAP = 200;
-const MAX_COUNT = 20;
+export const TOPIC_CAP = 200;
+export const MAX_COUNT = 20;
 
 export const isGeneratorRoute = (r: string): r is GeneratorRoute => (GENERATOR_ROUTES as readonly string[]).includes(r);
 export const isFieldRoute = (r: string): r is FieldRoute => (FIELD_ROUTES as readonly string[]).includes(r);

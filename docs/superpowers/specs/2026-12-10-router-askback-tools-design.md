@@ -62,6 +62,11 @@ Rules, in code:
 5. Anonymous (no generators on the account): a skill route gets today's "making it needs a plan"
    answer; the free-content limit text stays on the chat model.
 6. The `predispatch` frame now carries the router's real decision; the regex guess retires.
+7. The router call fails or times out (2.5 s): an armed skill still runs (rule 1). With no cards on
+   screen, an unmistakable ask with one explicit new subject runs (`certain-ask.ts`: "5 hooks about
+   meal prep", never with a question mark, a question word, advice, a placeholder, a card reference
+   or a second clause) and is logged `fallback: "certain"`. Any other ask the old guess reads as a
+   skill gets the confirm panel; the rest is chat.
 
 The chat model no longer has generator tools. Its prompt loses the dispatch rules (Part 4's CHAT v2
 gets shorter). To move from talk to making, it ends with follow-up chips (`chat-followups.ts`), and a

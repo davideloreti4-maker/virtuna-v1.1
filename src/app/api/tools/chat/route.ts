@@ -1067,6 +1067,8 @@ async function handleChatTurn(request: Request): Promise<Response> {
                     : finalDecision.kind === "field"
                       ? finalDecision.action
                       : null,
+                // The router failed and an unmistakable ask ran anyway (certain-ask.ts): counted in production logs.
+                ...(finalDecision.kind === "run" && finalDecision.fallback ? { fallback: finalDecision.fallback } : {}),
               });
               if (finalDecision.kind === "run") {
                 send("predispatch", { skill: finalDecision.skill, certain: true, ...(sideAnswer ? { sideAnswer: true } : {}) });
