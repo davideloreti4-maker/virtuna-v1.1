@@ -117,9 +117,14 @@ type ActionProps = {
   trailingArrow?: boolean;
   /** Its accessible description (a failed test's "Couldn't test" on the sheet's Test). */
   describedBy?: string;
+  /**
+   * Its accessible name when `label` alone says too little out of context (the remix pointer's "Open" is
+   * "Open remix of @handle"). It must start with `label`, so the name holds the words on screen.
+   */
+  ariaLabel?: string;
 };
 
-function Action({ variant, icon, label, onClick, href, trailingArrow = false, describedBy }: ActionProps & { variant: "primary" | "secondary" }) {
+function Action({ variant, icon, label, onClick, href, trailingArrow = false, describedBy, ariaLabel }: ActionProps & { variant: "primary" | "secondary" }) {
   const body = (
     <>
       {icon ? (
@@ -137,7 +142,7 @@ function Action({ variant, icon, label, onClick, href, trailingArrow = false, de
   if (href) {
     return (
       <Button asChild variant={variant} size="md" className={className}>
-        <Link href={href} aria-describedby={describedBy}>
+        <Link href={href} aria-label={ariaLabel} aria-describedby={describedBy}>
           {body}
         </Link>
       </Button>
@@ -151,6 +156,7 @@ function Action({ variant, icon, label, onClick, href, trailingArrow = false, de
       className={className}
       onClick={onClick}
       disabled={!onClick}
+      aria-label={ariaLabel}
       aria-describedby={describedBy}
     >
       {body}

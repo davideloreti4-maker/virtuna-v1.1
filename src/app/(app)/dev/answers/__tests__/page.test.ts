@@ -25,7 +25,7 @@ async function thrown(run: () => unknown): Promise<string> {
   return "nothing thrown";
 }
 
-type Props = { state: string; skin: string; frames: string | null };
+type Props = { state: string; skin: string; frames: string | null; remixPage: boolean };
 const propsOf = (element: unknown) => (element as { props: Props }).props;
 
 afterEach(() => {
@@ -55,6 +55,14 @@ describe("/dev/answers", () => {
     const Page = await load(true);
     expect(propsOf(await Page(search({ state: "p9", frames: "/dev-frames" })))).toMatchObject({ state: "p9", frames: "/dev-frames" });
     expect(propsOf(await Page(search({ state: "p9" })))).toMatchObject({ frames: null });
+  });
+
+  // Remix page plan, Task 7: the remix page's switch forced on for this page only.
+  it("remixPage=1 forces the remix's pointer on; anything else, or nothing, leaves it off", async () => {
+    const Page = await load(true);
+    expect(propsOf(await Page(search({ state: "p11c", remixPage: "1" })))).toMatchObject({ state: "p11c", remixPage: true });
+    expect(propsOf(await Page(search({ state: "p11c", remixPage: "0" })))).toMatchObject({ remixPage: false });
+    expect(propsOf(await Page(search({ state: "p11c" })))).toMatchObject({ remixPage: false });
   });
 
   it("takes the dark skin", async () => {

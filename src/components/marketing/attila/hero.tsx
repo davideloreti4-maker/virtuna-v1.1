@@ -4,8 +4,8 @@ import { MavenLogo } from "@/components/brand/maven-logo";
 import { cn } from "@/lib/utils";
 
 import { NAMED_END, shareWord, tcode } from "./hero/film-script";
-import { FlopToViral } from "./flop-to-viral";
 import { resultHtml } from "./hero/film-markup";
+import { HeroLoop } from "./hero-loop/hero-loop";
 import { HeroFilm } from "./hero/hero-film";
 import h from "./hero/hero.module.css";
 import { Story } from "./hero/story";
@@ -171,9 +171,10 @@ const RESULT = { __html: resultHtml() } as const;
  * The hero, v2 (owner 2026-12-07; phone first, the traffic is TikTok's and Instagram's in-app browsers): the headline
  * opens it (owner 2026-12-09: the pill that stood over it went; "Test your video on 1,000 viewers", "1,000 viewers" in
  * the accent; "before you post it." in the quiet grey), the line of what the test does (simulate how the audience
- * reacts, see where they swipe away), the action (with "See how it works" beside it from 960 px), the pair under it (flop-to-viral.tsx: one
- * creator's 604-view post beside her 2M one, shown with her OK), then the moving strip of real viral posts
- * (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
+ * reacts, see where they swipe away; from 960 px only), the action (with "See how it works" beside it from 960 px), and
+ * the loop (owner 2026-12-11, hero-loop/: a post before and after, the before tested on Attila in small panels beside
+ * it), between the headline and the action on a phone, beside the words from 960 px; then the moving strip of real
+ * viral posts (formats.tsx). The floating action (float-start.tsx) stands in for the button on a phone, as VolumeReel's bar does.
  *
  * Then the simulation, a section of its own (#clone, owner 2026-12-08): its headline and line, the app's window across
  * the line into the ink, the example's label under it. Under 960 px the window is the test story (hero/story.tsx): the
@@ -195,25 +196,30 @@ export function Hero() {
   return (
     <>
     <section className={h.hero} aria-labelledby="attila-hero">
-      <h1 id="attila-hero" className={h.h1}>
-        {/* the grey half starts its own line with a break, not as a block: the whole headline stays one block of text,
-            so it is the page's largest paint (a block span is scored apart, and half the headline lost to the strip).
-            "1,000 viewers", the title's end, in the accent (an inline <b>, not a block either) */}
-        {w.title.slice(0, w.title.length - w.titleHot.length)}
-        <b className={h.hot}>{w.titleHot}</b> <br />
-        <span>{w.titleEnd}</span>
-      </h1>
-      <p className={h.sub}>{w.sub}</p>
-      <div className={h.go}>
-        <HandleField variant="ink" where="hero" />
-        <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>
-          {w.demo}
-        </a>
-        {/* the review pill (trust.tsx, its entry in proof-data.ts RATING) is off the page until there are real numbers
-            (owner 2026-12-08: "remove the review pill for now") */}
+      {/* the headline, the loop, the line and the action: one column on a phone (headline, loop, action: the line under
+          the headline shows from 960 px), two from 960 px (the words left, the loop right; hero.module.css .top) */}
+      <div className={h.top}>
+        <h1 id="attila-hero" className={h.h1}>
+          {/* the grey half starts its own line with a break, not as a block: the whole headline stays one block of text,
+              so it is the page's largest paint (a block span is scored apart, and half the headline lost to the strip).
+              "1,000 viewers", the title's end, in the accent (an inline <b>, not a block either) */}
+          {w.title.slice(0, w.title.length - w.titleHot.length)}
+          <b className={h.hot}>{w.titleHot}</b> <br />
+          <span>{w.titleEnd}</span>
+        </h1>
+        {/* the loop (owner 2026-12-11, after pamelys.com's hero; it replaced the 604 → 2M cards): a post before and after,
+            the before tested on Attila in small panels beside it (hero-loop/) */}
+        <HeroLoop />
+        <p className={h.sub}>{w.sub}</p>
+        <div className={h.go}>
+          <HandleField variant="ink" where="hero" />
+          <a href="#steal" className={cn(styles.btn, styles.lineBtn, h.demo)}>
+            {w.demo}
+          </a>
+          {/* the review pill (trust.tsx, its entry in proof-data.ts RATING) is off the page until there are real numbers
+              (owner 2026-12-08: "remove the review pill for now") */}
+        </div>
       </div>
-      {/* the pair under the button (owner 2026-12-09): 604 views beside 2M, Attila's read of each (flop-to-viral.tsx) */}
-      <FlopToViral />
       <Formats />
     </section>
     {/* the simulation, a section of its own like the others (owner 2026-12-08: "move the simulation video and title

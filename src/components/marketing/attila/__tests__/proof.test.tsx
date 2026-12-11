@@ -9,6 +9,7 @@ import { AttilaLanding } from "../landing";
 import { COVERS } from "../cover-row-data";
 import { Formats } from "../formats";
 import { handleOf } from "../ledger-data";
+import { LOOP_PAIRS } from "../hero-loop/loop-data";
 import { FOUNDER, RATING, RESULTS, type ResultEntry } from "../proof-data";
 import { mockAllowed, mockProofLive, shown } from "../proof-gate";
 import { Results } from "../results";
@@ -23,16 +24,17 @@ afterEach(() => {
 });
 
 /**
- * The mocks the page draws: none today. The results + founder are off the page and the rating pill is off too (owner
- * 2026-12-09); the hero's pair is no mock since the owner took its Example tag off (2026-12-09, flop-to-viral-data.ts).
- * The checks below still hold every mock that comes back to the page to its tag.
+ * The mocks the page draws: the hero's loop while it holds example pairs (owner 2026-12-11: empty phones until the real
+ * posts; one mark for the loop). The results + founder are off the page and the rating pill is off too (owner
+ * 2026-12-09). The checks below hold every mock on the page to its tag.
  */
-const PAGE_MOCKS: readonly { mock?: boolean }[] = [];
+const PAGE_MOCKS: readonly { mock?: boolean }[] = LOOP_PAIRS.some((p) => p.mock) ? [{ mock: true }] : [];
 /** Every word of a mock entry a visitor could read: names, handles, quotes, results. */
 const mockWords = [
   ...RESULTS.filter((e) => e.mock).flatMap((e) => [e.name, e.handle, `${e.tested.views} views`]),
   ...FOUNDER.filter((e) => e.mock).flatMap((e) => [e.name, e.quote]),
   ...RATING.filter((e) => e.mock).map((e) => `${e.count} reviews`),
+  ...LOOP_PAIRS.filter((p) => p.mock).flatMap((p) => [WORDS.loop.views(p.before.views), WORDS.loop.views(p.after.views)]),
 ];
 
 /** Every text node on the page that holds a mock entry's words: each must stand inside a marked mock ([data-mock]). */
@@ -85,10 +87,10 @@ describe("the switch: mock proof on the live page, never unmarked", () => {
     expect(container.querySelector("[data-mock]")).toBeNull();
     for (const id of ["results", "founder"]) expect(document.getElementById(id)).toBeNull();
     expect(container.querySelector("[data-trust]")).toBeNull();
-    // the pair under the hero's button is no mock (owner 2026-12-09: its Example tag removed): drawn whatever the switch
-    // says, with no mark
-    expect(container.querySelector("[data-vs]")).not.toBeNull();
-    expect(container.querySelector("[data-vs][data-mock], [data-vs] [data-mock]")).toBeNull();
+    // the hero's loop (owner 2026-12-11): its example pairs go with the switch; only the owner's real pairs will stay,
+    // with no mark. The 604 → 2M pair it replaced is gone
+    if (LOOP_PAIRS.every((p) => p.mock)) expect(container.querySelector("[data-loop]")).toBeNull();
+    expect(container.querySelector("[data-vs]")).toBeNull();
     // the strip of real posts is real data, not proof: it stays, and nothing in it says mock
     expect(container.querySelector("[data-formats]")).not.toBeNull();
     const text = container.textContent!;
@@ -362,10 +364,8 @@ describe("the moving strip under the hero's button: real posts, not proof", () =
     vi.stubEnv("LANDING_MOCK_PROOF", "off");
     render(<AttilaLanding />);
     const strip = document.querySelector("[data-formats]")!;
-    // under the button, after the pair (604 views beside 2M), which is drawn in production too since it is no mock
-    // (owner 2026-12-09)
-    expect(strip.previousElementSibling).toHaveAttribute("data-vs");
-    expect(strip.previousElementSibling!.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
+    // under the hero's words and button (and the loop with them, owner 2026-12-11)
+    expect(strip.previousElementSibling!.querySelector("a[data-start-main]")).not.toBeNull();
     // the hero ends on it; the simulation is a section of its own after it (owner 2026-12-08)
     expect(strip.nextElementSibling).toBeNull();
     expect(strip.closest("section")!.nextElementSibling!.id).toBe("clone");

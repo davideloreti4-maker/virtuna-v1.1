@@ -99,6 +99,28 @@ export const WORDS = {
      *  the end" (owner 2026-12-09: one figure, "we show 3 times the same number almost"; the end figure, not a live count) */
     stayed: (total: string) => `of ${total} stayed to the end`,
   },
+  // The loop in the hero (hero-loop/; owner 2026-12-11, after pamelys.com's hero): a creator's post before and after,
+  // the before tested on Attila in small panels beside it (the app's own pieces, their words the app's), then the after
+  // sliding out. "Before" / "After" only for a pair posted in that order (hero-loop/loop-view.ts inOrder).
+  loop: {
+    views: (n: string) => `${n} views`,
+    before: "Before",
+    after: "After",
+    flopped: "Flopped",
+    viral: "Went viral",
+    /** under each post at rest: "310" then "of 1,000 stayed" */
+    stayed: (total: string) => `of ${total} stayed`,
+    // the panels: the app's own words (audience-panel.tsx, audience-ring.tsx, curve.tsx)
+    watching: "Watching",
+    left: "Left",
+    kept: "Stayed",
+    ringWatching: "watching",
+    ringStayed: "stayed",
+    /** the loop's name for a reader; the moving parts are hidden from them, each pair is said once in a list */
+    label: "Before and after: posts tested on Attila first",
+    pair: (before: string, beforeStayed: string, after: string, afterStayed: string, total: string, sentence: string) =>
+      `Before: ${before} views; ${beforeStayed} of ${total} simulated viewers stayed. ${sentence} After: ${after} views; ${afterStayed} of ${total} stayed.`,
+  },
   // Section 1 (steal/steal.tsx): the app's own screens, from a viral video to her own hook, tested. The window's words
   // are the app's (steal-screens.tsx); these are the page's around it.
   steal: {

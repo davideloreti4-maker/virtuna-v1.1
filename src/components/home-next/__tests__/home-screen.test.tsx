@@ -533,9 +533,9 @@ describe("HomeScreen — one screen on a phone (owner 2026-12-10: \"users should
   it("the carousel takes the room left, up to what its widest cards need; the page centres the rest", () => {
     const { container } = render(<HomeScreen {...props({ remixes: <div data-testid="carousel" /> })} />);
     const tight = screen.getByTestId("carousel").parentElement!;
-    // Hidden only under what its smallest card needs (88 wide: 132 tall + 50 around it), not under a 120 card's 272.
-    expect(tight.className).toContain("[@container_home-room_(max-height:181.98px)]:hidden");
-    expect(tight.className).not.toContain("(max-height:271.98px)]:hidden");
+    // Never hidden for height (owner 2026-12-11: "carousel ad back on mobile and desktop always"): the page keeps the
+    // room an 88 card needs by its compact form (home-stats.test.tsx); the cards only shrink.
+    expect(tight.className).not.toMatch(/max-height:[0-9.]+px\)\]:hidden/);
     const room = tight.parentElement!;
     expect(room).toHaveClass("mt-5", "md:mt-8");
     // 320: the room a 152 card needs (152 × 3 / 2 + 92 around it). A tall phone's slack is shared above and below.
@@ -641,6 +641,56 @@ describe("HomeScreen — from md, Claude desktop's new chat (item 10)", () => {
     const withFace = render(<HomeScreen {...props({ face: FACE })} />);
     expect(column(withFace.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-192px),234px)]");
     expect(withFace.container.querySelector('[data-part="page"]')).not.toHaveClass("md:pt-[clamp(40px,12vh,140px)]");
+  });
+
+  const STATS = {
+    accountId: "acct-1",
+    platform: "tiktok" as const,
+    handle: "nia",
+    followers: 12_400,
+    avgViews: 38_000,
+    engagement: 0.061,
+    countedOn: "2026-12-11",
+    stale: false,
+  };
+
+  it("with the account's figures the profile block is the item before the field: the figures go with the greeting, under it", () => {
+    const { container } = render(<HomeScreen {...props({ face: FACE, stats: STATS, remixes: <div data-testid="carousel" />, recentOnDesktop: true })} />);
+    const profile = container.querySelector<HTMLElement>('[data-part="profile"]')!;
+    const dock = dockOf(container);
+    // The block, not its parts, takes the order (its parts would otherwise leave the figures after the greeting's
+    // place), and its 16 is under its last line, the figures: the field's box 24 under them.
+    expect(profile).toHaveClass("md:-order-2", "md:mb-4");
+    expect(profile.parentElement).toHaveAttribute("data-part", "page");
+    expect(dock).toHaveClass("md:-order-1");
+    const [face, head, stats] = [...profile.children] as [HTMLElement, HTMLElement, HTMLElement];
+    expect(stats).toHaveAttribute("data-part", "stats");
+    // (Their phone orders, `max-md:order-1` / `-2`, stay.)
+    for (const el of [face, head, stats]) expect(el.className).not.toMatch(/(^|\s)md:-?order-/);
+    // The figures stay 8 under the greeting (main's), not 24.
+    expect(head).not.toHaveClass("md:mb-4");
+    expect(stats).toHaveClass("mt-2");
+    // The greeting keeps its desk weight and tracking inside the block.
+    expect(within(head).getByRole("heading", { level: 1 })).toHaveClass("md:font-normal", "md:tracking-[-0.02em]!");
+    for (const el of [guideOf(), screen.getByTestId("carousel").parentElement!.parentElement!, recentSection()!]) {
+      expect(el.className).not.toMatch(/\bmd:-?order-/);
+    }
+  });
+
+  it("the page's top from md gives the figures' room back (their 39 and the 8 above them), drawn or held while on their way", () => {
+    // Face and figures: the face's 72 and the figures' 47 off the bare top.
+    const both = render(<HomeScreen {...props({ face: FACE, stats: STATS })} />);
+    expect(column(both.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-239px),187px)]");
+    cleanup();
+    // The figures alone, held unseen while on their way: the same room.
+    const held = render(<HomeScreen {...props({ face: null, stats: null, statsPending: true })} />);
+    expect(held.container.querySelector('[data-part="stats"]')).toHaveAttribute("data-pending");
+    expect(column(held.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-167px),259px)]");
+    cleanup();
+    // No figures and none on their way: the top as before (the picture's only).
+    const none = render(<HomeScreen {...props({ face: FACE, stats: null, statsPending: false })} />);
+    expect(none.container.querySelector('[data-part="profile"]')).toBeNull();
+    expect(column(none.container)).toHaveClass("md:pt-[clamp(40px,calc(50vh-192px),234px)]");
   });
 
   it("New chat (the empty chat) keeps its docked field: not part of this change", () => {
