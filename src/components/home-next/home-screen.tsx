@@ -15,9 +15,11 @@ import {
 import { Avatar } from "@/components/ui/avatar";
 import { PlatformBadge, type PlatformId } from "@/components/brand/platform-logo";
 import { ScrollEdge } from "@/components/shell/glass";
+import type { AccountStats } from "@/hooks/queries/use-account-stats";
 import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { cn } from "@/lib/utils";
 
+import { HomeStats } from "./home-stats";
 import { SectionHead } from "./section-head";
 import { SkillGuide, type HomeSkillId } from "./skill-chips";
 
@@ -115,6 +117,11 @@ export interface HomeScreenProps {
   firstRun?: { face: React.ReactNode; status: React.ReactNode; card: React.ReactNode } | null;
   /** A quiet line over the field (the "Confirm your email" line). */
   aboveField?: React.ReactNode;
+  /** The current account's figures, drawn under the greeting (plan 2026-12-11-home-stats-line). Null or absent: no
+   *  line, Home as before. */
+  stats?: AccountStats | null;
+  /** An account's figures are on their way: the line holds its place, unseen, so nothing moves when they land. */
+  statsPending?: boolean;
 }
 
 /** The creator as Home shows them: their picture (or initials), and the account's platform and handle. */
@@ -200,16 +207,32 @@ const SKILLS_UNDER_TASK_TIGHT = [
  * the card 24 + 240, the room's own 20 = 331; so with 513 of page or less the room would be under 182: not drawn, and
  * the page centres the rest. With the creator's picture above the greeting (#764: 16 + 48 + 16, and the greeting's
  * own 16 goes) it holds 395, so the room goes at 577 or less: the page's own face child (`data-part="face"`) picks
- * that threshold. A greeting on two lines (a long name on a narrow phone) needs 31 more: there the room's own query
- * still hides the carousel, with the room kept, as before.
+ * that threshold. With the account's figures (plan 2026-12-11-home-stats-line) the picture and the figures share one
+ * row (`PROFILE_ROW`, the page's `data-part="profile"` child): its 16 + the row's 48 (the picture; the figures beside
+ * it are 39) + 16 under it, and the greeting's own 16 goes, as with the picture alone: 395 held, gone at 577 or less.
+ * Without a picture the row is the figures' 39: 386 held, gone at 568 or less. While the figures are on their way the
+ * row holds its place, so the threshold does not change under the creator. A greeting on two lines (a long name on a
+ * narrow phone) needs 31 more: there the room's own query still hides the carousel, with the room kept, as before.
  */
 const HOME_PAGE = "max-md:[container-type:size] max-md:[container-name:home-page]";
-/** The room gone: on a page too short for it (`HOME_PAGE`; the taller threshold when the page holds the picture), or
- *  when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing, the room's inner box
- *  is empty). */
+/** The picture, the greeting and the figures (`data-part="profile"`). Desktop: a column, as the page drew them before
+ *  (the picture, the greeting, the figures under it). Phone: the picture (order 1) and the figures (order 2) in one
+ *  row, centred as a group, 16 apart; the greeting (order 3) a line of its own under them, 16 below; 16 under the top
+ *  bar, as the picture's own row was. */
+const PROFILE_ROW =
+  "flex flex-col max-md:mt-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-center max-md:gap-x-4 max-md:gap-y-4";
+/** The picture in that row gives way on a page under 320 wide (a phone under about 352): the row needs the picture's 48,
+ *  16 and the figures' 255 at their widest (YouTube's "Subscribers"), and wrapped the figures would add a line the
+ *  room thresholds do not count. The figures stay; the menu still shows the picture. */
+const PROFILE_FACE = "max-md:order-1 max-md:mb-0 max-md:@max-[320px]:hidden";
+/** The room gone: on a page too short for it (`HOME_PAGE`; a taller threshold when the page holds the picture, or the
+ *  row of the picture and the figures), or when the carousel draws nothing (no proven videos came back: `RemixCarousel` renders nothing,
+ *  the room's inner box is empty). */
 const CAROUSEL_ROOM_GONE = [
   "max-md:[@container_home-page_(max-height:512.98px)]:hidden",
   "max-md:in-[[data-part=page]:has(>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
+  "max-md:in-[[data-part=page]:has(>[data-part=profile])]:[@container_home-page_(max-height:567.98px)]:hidden",
+  "max-md:in-[[data-part=page]:has(>[data-part=profile]>[data-part=face])]:[@container_home-page_(max-height:576.98px)]:hidden",
   "max-md:has-[>:empty]:hidden",
 ].join(" ");
 const CAROUSEL_TIGHT = [
@@ -295,6 +318,8 @@ export function HomeScreen({
   face = null,
   firstRun = null,
   aboveField = null,
+  stats = null,
+  statsPending = false,
 }: HomeScreenProps): React.JSX.Element {
   const recentId = useId();
   // Every skill, by stage, as one card; the armed one in its place (phone Home and New chat).
@@ -358,6 +383,40 @@ export function HomeScreen({
       {greeting ?? "\u00A0"}
     </h1>
   );
+  // The account's figures are drawn (or hold their place): on a phone the picture and the figures share one row
+  // (`PROFILE_ROW`). Not in the first run (its status line is under the greeting).
+  const profileRow = !firstRun && (stats !== null || statsPending);
+  // On a phone 16 under the top bar (the picture's 16 when it is there). No line under the greeting (owner 2026-12-10:
+  // "remove the earned line"); in the first run, its status line.
+  const head = (
+    <div
+      data-part="head"
+      className={cn(
+        "flex items-center gap-3 px-1",
+        // In the figures' row: a line of its own under the picture and the figures on a phone, no margin of its own.
+        profileRow ? "max-md:order-3 max-md:basis-full" : ["md:mt-0", (firstRun || !face) && "mt-4"],
+      )}
+    >
+      {/* Phone: the greeting alone, centred (owner 2026-12-11: "center the headline"). The creator's picture
+          stood beside it (owner 2026-12-09) until, under the top bar's two round buttons, it read as a second
+          top bar (owner 2026-12-11: "a doubled top navigation ... make this better and clean"); Profile is in
+          the menu. In the first run, the face with its build ring stays beside it: it is a button (the build
+          sheet). */}
+      {firstRun && (
+        <span data-part="face-phone" className="flex shrink-0 md:hidden">
+          {firstRun.face}
+        </span>
+      )}
+      {firstRun ? (
+        <div className="min-w-0 flex-1">
+          {heading}
+          {firstRun.status}
+        </div>
+      ) : (
+        heading
+      )}
+    </div>
+  );
   return (
     <div data-testid="home-next" className={cn("@container relative flex w-full flex-1 flex-col max-md:min-h-0", HOME_NO_SCROLL)}>
       {/* Phone: the Claude app's top bar (owner 2026-12-10): the menu at the left, New chat at the right, no
@@ -376,30 +435,22 @@ export function HomeScreen({
               {firstRun.face}
             </div>
           ) : (
-            face && <FaceBlock face={face} className="max-md:mt-4" />
+            !profileRow && face && <FaceBlock face={face} className="max-md:mt-4" />
           )}
-          {/* On a phone 16 under the top bar (the picture's 16 when it is there). No line under the greeting
-              (owner 2026-12-10: "remove the earned line"); in the first run, its status line. */}
-          <div data-part="head" className={cn("flex items-center gap-3 px-1 md:mt-0", (firstRun || !face) && "mt-4")}>
-            {/* Phone: the greeting alone, centred (owner 2026-12-11: "center the headline"). The creator's picture
-                stood beside it (owner 2026-12-09) until, under the top bar's two round buttons, it read as a second
-                top bar (owner 2026-12-11: "a doubled top navigation ... make this better and clean"); Profile is in
-                the menu. In the first run, the face with its build ring stays beside it: it is a button (the build
-                sheet). */}
-            {firstRun && (
-              <span data-part="face-phone" className="flex shrink-0 md:hidden">
-                {firstRun.face}
-              </span>
-            )}
-            {firstRun ? (
-              <div className="min-w-0 flex-1">
-                {heading}
-                {firstRun.status}
-              </div>
-            ) : (
-              heading
-            )}
-          </div>
+          {profileRow ? (
+            // The account's figures (plan 2026-12-11-home-stats-line). Phone: the picture at the left of the three
+            // figures in one row, centred as a group, the greeting under it (owner 2026-12-11, a TikTok / Instagram
+            // profile's header), in place of the picture's own row. Desktop: as without them, the picture above the
+            // greeting, then the figures under it. One order in the page (picture, greeting, figures), so a screen
+            // reader hears the greeting first; the phone's row is drawn by `order`.
+            <div data-part="profile" className={PROFILE_ROW}>
+              {face && <FaceBlock face={face} className={PROFILE_FACE} />}
+              {head}
+              <HomeStats stats={stats} pending={statsPending} className="mt-2 max-md:order-2 max-md:mt-0" />
+            </div>
+          ) : (
+            head
+          )}
 
           {/* The first run's first Test card, in the carousel's place, under the greeting (the v6 board). */}
           {firstRun && <div className="peer mt-6 md:mx-auto md:mt-8 md:w-full md:max-w-[720px]">{firstRun.card}</div>}
