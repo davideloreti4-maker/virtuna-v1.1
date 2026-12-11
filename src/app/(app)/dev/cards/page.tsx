@@ -546,8 +546,8 @@ const THREAD_VIEWS: { id: string; label: string; note: string; node: React.React
                 props: {
                   kind: "text",
                   action: "explore",
-                  label: "Name a niche or a competitor to scan — or leave it blank to pull your niche.",
-                  placeholder: "e.g. fitness coaches, @creator…",
+                  label: "Which niche or account should I scan? Leave it empty to use your niche.",
+                  placeholder: "fitness coaches, @creator",
                   platform: "tiktok",
                 },
               },

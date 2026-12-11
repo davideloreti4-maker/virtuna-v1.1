@@ -3,25 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 
 import { CheckoutModal } from "@/components/app/checkout-modal";
+import { WallSurface } from "@/components/app/wall-surface";
 import { useSubscription } from "@/hooks/use-subscription";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import type { CreditQuotaExceeded } from "@/lib/billing/quota-error";
-import { PLANS, TRIAL, getPlan, isPaidPlanId, usageVsCreator, type PaidPlanId } from "@/lib/pricing";
-import { localWhen } from "@/lib/billing/local-when";
+import type { PaidPlanId } from "@/lib/pricing";
 import { useCalibratedAudience } from "@/hooks/use-calibrated-audience";
 import { track } from "@/lib/analytics/funnel-events";
 import { browserStorage } from "@/lib/onboarding/browser-storage";
 import { paywallClosed, paywallPaid } from "@/lib/paywall/open";
 import { clearPickedPlan, readPickedPlan } from "@/lib/paywall/picked-plan";
-import { trialOfferMessage } from "@/lib/paywall/words";
+import { wallView } from "@/lib/paywall/wall-words";
 
 /**
  * THE WALL — what a customer sees when this week's usage is used, or a funnel door.
@@ -46,24 +37,15 @@ import { trialOfferMessage } from "@/lib/paywall/words";
  *   · PLAN SPENT — offer the next plan up, and say when the current one resets, because
  *     "wait until the 16th" is a perfectly good answer that costs them nothing.
  *
- * ── Why JUST ACTIVATED is its own wall ──────────────────────────────────────────────────────
- * It is the highest-intent moment the product has, and it was being served the most generic
- * copy in the file. A creator who has just spent ~135 seconds watching us read their account,
- * seen ten personas built from it, and read one card written for one of those people, was told:
- * "You don't have a plan yet." That sentence is about US. Everything they have done for the
- * last three minutes is about THEM.
+ * ── The just-activated creator ────────────────────────────────────────────────────────────
+ * The creator who finished onboarding (a calibrated audience on file, no plan, no trial history) gets the trial's
+ * door and is counted as `activation_wall_shown`, the beat between the free card and `checkout_paid`. The wall used
+ * to quote their room back ("9 more people to write for … That card was written for one of the 10 people"), but it
+ * fired on ANY refused action, a plain chat question included (seen live), so it claimed a card nobody had just
+ * read. It now says what the trial gives, plainly (owner 2026-12-11: the old words "look like AI slop").
  *
- * Subscription-app paywall research is unusually consistent on this point: surfacing the user's
- * own stated goal in the paywall headline converts meaningfully better than a generic benefits
- * list, and the onboarding paywall — reached at peak motivation, right after setup — carries
- * roughly half of all trial starts. This product has something better than a stated goal: it
- * has ten personas it derived from their real account. So the wall quotes those back.
- *
- * Identified WITHOUT a new reason code, deliberately. The activation entitlement falls through
- * to the ordinary free-tier allowance once spent (lib/billing/quota.ts), which is the right
- * behaviour — an entitlement that no longer applies should be invisible, not a second refusal
- * vocabulary. So the wall recognises the PERSON instead: free tier, no trial history, and a
- * calibrated audience on file. Nobody else can be in that state.
+ * The words are `wallView`'s (lib/paywall/wall-words.ts), one pure function with the walls' order; the drawing is
+ * `WallSurface`'s: Claude desktop's small dialog from 768, the Claude app's sheet on a phone (spec 2026-12-11).
  *
  * ── After the payment ───────────────────────────────────────────────────────────────────────
  * A wall `openPaywall` raised keeps the action its creator asked for (Test on my viewers, Remix).
@@ -77,14 +59,6 @@ interface ReadingLimitDialogProps {
   onClose: () => void;
 }
 
-/** The next plan up from `tier`, or null at the top (Studio) / off-plan. */
-function nextPlanUp(tier: string): PaidPlanId | null {
-  if (!isPaidPlanId(tier)) return null;
-  const i = PLANS.findIndex((p) => p.id === tier);
-  const next = PLANS[i + 1];
-  return next ? next.id : null;
-}
-
 /**
  * After `checkout_paid`, for a wall that keeps an action: the plan arrives by webhook, so the wall says it is
  * waiting for it, and says so plainly when it has not landed in time (the action is then not run).
@@ -96,110 +70,32 @@ const PAID = "Payment received";
 const STILL_ACTIVATING = "Your plan is still activating. Try again in a moment.";
 
 export function ReadingLimitDialog({ quota, open, onClose }: ReadingLimitDialogProps) {
-  const [checkoutPlan, setCheckoutPlan] = useState<PaidPlanId | null>(null);
+  // The door the creator opened: its plan, and whether it is the $1 trial. Only a customer with no plan AND no
+  // trial history enters through the trial; an upgrade or a returning ex-subscriber pays the plan's price (a second
+  // $1 trial would be a free month, with a fresh trial pool on top).
+  const [checkout, setCheckout] = useState<{ plan: PaidPlanId; trial: boolean } | null>(null);
   const walled = useRef(false);
   // The plan picked on the landing (a plan card's button), read once as the wall mounts: the trial starts on it.
   // Its yearly flag is not honoured: the checkout has no yearly billing until PR #589, so the plan is monthly.
   const [picked] = useState(() => readPickedPlan(browserStorage("local")));
   // Set once a wall that keeps an action (`openPaywall`'s) is paid: the wait for the plan, shown where the wall
   // was, then the plain news when the plan did not land in time. For that wall only.
-  const [paid, setPaid] = useState<{ wall: CreditQuotaExceeded; state: "unlocking" | "activating" } | null>(null);
-  // The NO PLAN wall is reached by two different people: someone who never subscribed, and
-  // someone who trialled, converted and cancelled (cancellation returns tier `free` but
-  // `trial_used_at` survives it, by design). Only the first is still owed a dollar.
-  // This component is dynamically imported and rendered only once a 402 has landed, so the
-  // fetch costs nothing until a customer is actually standing at the wall.
+  const [paid, setPaid] = useState<{ wall: CreditQuotaExceeded; trial: boolean; state: "unlocking" | "activating" } | null>(null);
+  // Someone who trialled, converted and cancelled is tier `free` again but keeps `trial_used_at`: no second dollar.
+  // This component is dynamically imported and mounts only after a 402, so these reads cost nothing until someone
+  // is actually at the wall.
   const { trialUsed } = useSubscription();
-  // Only read for the personalised branch below; the dialog is dynamically imported and mounts
-  // only after a 402, so this fetch costs nothing until someone is actually at the wall.
   const { audience: calibrated } = useCalibratedAudience();
-
-  const plan = isPaidPlanId(quota.tier) ? getPlan(quota.tier) : null;
-  // The /go funnel visitor who just spent the anonymous demo pool. They are tier `free` with
-  // no plan, so without this they fell into the no-plan branch and the dialog opened with
-  // "You don't have a plan yet" — a sentence that contradicts its own body ("That was your
-  // free test…") and answers a question nobody asked, on a page that spent its whole length
-  // promising "free · no account". State what actually happened instead.
-  const demo = quota.reason === "demo_used";
-  // The same visitor, one step earlier: they tapped something the free demo never included, and
-  // their free Test may still be sitting untouched. "That's your free test used" would be false
-  // here, and "You don't have a plan yet" answers a question nobody asked — name the situation.
-  const trialRequired = quota.reason === "trial_required";
-  // No upsell inside a trial (they already paid): that wall ends in a date, never a checkout. Studio has no plan above it.
-  const upgrade = quota.inTrial ? null : nextPlanUp(quota.tier);
-  const noPlan = !plan;
-  // When this usage resets, read from the refusal itself, in the viewer's time. A funnel door (the demo, the trial
-  // wall, the per-IP cap) carries none.
-  const resetAt = localWhen(quota.resetsAt);
-
-  // JUST ACTIVATED — the creator who finished onboarding and spent their one free card: a
-  // calibrated audience they own, no plan, and no trial history.
-  //
-  // ⚠️ `!demo && !trialRequired` is load-bearing. The comment here used to claim anonymous /go
-  // visitors were "excluded by construction … and have no calibrated audience at all". They are
-  // not: middleware exempts anonymous users from the /welcome redirect but does not block them,
-  // and both `/welcome` and `/audience/new` render for an anonymous session while
-  // `/api/audiences/calibrate` and `/api/audiences` admit them on a bare `getUser()`. So an
-  // anonymous visitor CAN own a calibrated audience — and then tier `free` made `noPlan` true
-  // and this predicate fired underneath a `demo_used` verdict.
-  //
-  // The title already ordered `demo`/`trialRequired` above this branch; the description and the
-  // CTA did not, so the wall contradicted itself — "That's your free test used" over a body
-  // about a card written for their room, and a "Write for all 10 — $1" button. Measured live.
-  // Ordering the FACT here keeps all three in agreement instead of only the heading.
-  // The funnel's per-IP cap (`ip_daily_cap`, PAY_FIRST_REFUSAL) is a connection's daily limit, not a spent free card:
-  // never the activation wall, and never counted as `activation_wall_shown`.
-  const justActivated =
-    noPlan &&
-    !trialUsed &&
-    !quota.inTrial &&
-    !demo &&
-    !trialRequired &&
-    quota.reason !== "ip_daily_cap" &&
-    Boolean(calibrated);
+  const view = wallView({ quota, trialUsed, hasAudience: Boolean(calibrated), pickedPlan: picked?.plan ?? null });
   const personaCount = calibrated?.personas?.length ?? 0;
-  const audienceName = calibrated?.name ?? null;
 
-  // THE NO-PLAN DOOR. With the dollar still theirs it starts the trial, on the plan picked on the landing when
-  // there is one; without (trial used) it is the full-price plan, as before. Every word about that plan below
-  // (its price after the trial, its name in the checkout) is read off this.
-  const trialOffered = noPlan && !trialUsed;
-  const doorPlan = getPlan(trialOffered ? (picked?.plan ?? "starter") : "starter");
-  // What the dollar buys, in place of the server's sentence, on a `trial_required` wall that can offer the
-  // trial. Read off the reason, not `trialRequired` above: whichever wall the reason is drawn as, a creator who
-  // asked for a Test is told what the trial tests.
-  const trialOffer = trialOffered && quota.reason === "trial_required" ? trialOfferMessage(doorPlan) : null;
-
-  // §8's `activation_wall_shown` — the beat between the free card and `checkout_paid`. Fired
-  // once per mount and only for the personalised branch, so the ratio it feeds
-  // (first_card_shown → activation_wall_shown → checkout_paid) measures this wall specifically
-  // rather than every 402 in the product.
+  // §8's `activation_wall_shown`: fired once per mount and only for the just-activated creator, so the ratio it
+  // feeds (first_card_shown → activation_wall_shown → checkout_paid) measures this wall, not every 402.
   useEffect(() => {
-    if (!open || !justActivated || walled.current) return;
+    if (!open || !view.activation || walled.current) return;
     walled.current = true;
     track("activation_wall_shown", { personaCount });
-  }, [open, justActivated, personaCount]);
-
-  // The title states the SITUATION; the server's message states the ACTION. Keep them distinct —
-  // the no-plan title used to be the server's sentence verbatim, so the dialog said
-  // "Start a plan to run a Reading" twice, as its own heading and its own body.
-  const title = quota.inTrial
-    ? "You've used your trial's usage"
-    : trialRequired
-      ? "That one needs the trial"
-      : demo
-        ? "That's your free test used"
-        : justActivated
-          ? // Their audience, their numbers. "9 more people" is literally true — the card
-            // they just read was written for one of the ten, and the other nine are sitting
-            // there uncalibrated-for. It also answers "what do I get" with something they
-            // have already seen working, rather than with a feature list.
-            personaCount > 1
-            ? `${personaCount - 1} more people to write for`
-            : "Your audience is ready"
-          : noPlan
-            ? "You don't have a plan yet"
-            : "You've hit this week's limit";
+  }, [open, view.activation, personaCount]);
 
   // The wall leaves the screen and its action has not run: the action it kept (`openPaywall`'s) is dropped.
   const close = () => {
@@ -207,123 +103,62 @@ export function ReadingLimitDialog({ quota, open, onClose }: ReadingLimitDialogP
     onClose();
   };
 
-  // `checkout_paid`. The pick has been bought, so it is cleared. A wall that keeps no action (a server 402's)
+  // `checkout_paid`. A trial's pick has been bought, so it is cleared. A wall that keeps no action (a server 402's)
   // closes, as before. One that does stays up for the wait: the plan arrives by webhook after the payment, and
   // `paywallPaid` closes the wall and runs the action once it shows, or reports that it did not in time.
   const onPaid = () => {
-    setCheckoutPlan(null);
-    if (trialOffered) clearPickedPlan(browserStorage("local"));
+    const bought = checkout;
+    setCheckout(null);
+    if (bought?.trial) clearPickedPlan(browserStorage("local"));
     const landing = paywallPaid(quota, onClose);
     if (!landing) {
       onClose();
       return;
     }
-    setPaid({ wall: quota, state: "unlocking" });
+    const trial = Boolean(bought?.trial);
+    setPaid({ wall: quota, trial, state: "unlocking" });
     // No catch: a throw from the action is the action's, and surfaces as it does when it runs without a wall.
     void landing.then((outcome) => {
-      if (outcome === "activating") setPaid({ wall: quota, state: "activating" });
+      if (outcome === "activating") setPaid({ wall: quota, trial, state: "activating" });
     });
   };
 
-  // PAID, THE PLAN ON ITS WAY — the same dialog, so the wall is never a blank screen between the payment and
-  // the action. Closing it here drops the action; the creator can ask again.
+  // PAID, THE PLAN ON ITS WAY — the same surface, so the wall is never a blank screen between the payment and the
+  // action. Closing it here drops the action; the creator can ask again.
   if (paid?.wall === quota) {
     const unlocking = paid.state === "unlocking";
     return (
-      <Dialog open={open} onOpenChange={(isOpen) => !isOpen && close()}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>{unlocking ? (trialOffered ? UNLOCKING_TRIAL : UNLOCKING_PLAN) : PAID}</DialogTitle>
-            <DialogDescription aria-live="polite">{unlocking ? UNLOCKING : STILL_ACTIVATING}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="secondary" onClick={close}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <WallSurface
+        open={open}
+        onClose={close}
+        title={unlocking ? (paid.trial ? UNLOCKING_TRIAL : UNLOCKING_PLAN) : PAID}
+        body={unlocking ? UNLOCKING : STILL_ACTIVATING}
+        usage={null}
+        primary={null}
+        dismiss="Close"
+      />
     );
   }
 
+  const door = view.primary;
   return (
     <>
-      <Dialog open={open} onOpenChange={(isOpen) => !isOpen && close()}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            {/* The server writes this copy, where the tier and the window are known — EXCEPT on
-                the activation wall, where the server knows the quota but not the audience, and
-                the audience is the whole point. The server's sentence there is the generic
-                "start a plan" line, which is what this wall exists to stop saying. And on the
-                trial's wall (`trialOffer`): what the dollar buys names the plan picked on the
-                landing, which the server does not know. */}
-            <DialogDescription aria-live="polite">
-              {justActivated ? (
-                <>
-                  That card was written for one of the {personaCount || "ten"} people
-                  {audienceName ? ` in ${audienceName}’s room` : " in your room"}. The trial opens
-                  the rest — every skill, tested against all of them.
-                </>
-              ) : (
-                trialOffer ?? quota.message
-              )}
-            </DialogDescription>
-          </DialogHeader>
+      <WallSurface
+        open={open}
+        onClose={close}
+        title={view.title}
+        body={view.body}
+        usage={view.usage}
+        dismiss={view.dismiss}
+        primary={door && { label: door.label, onClick: () => setCheckout({ plan: door.plan, trial: door.trial }) }}
+      />
 
-          {/* px-6 to sit on DialogHeader's own p-6 gutter — without it these lines run to the
-              dialog's edge while the description above them stays inset. */}
-          {(resetAt || upgrade) && (
-            <div className="space-y-1 px-6 text-sm text-foreground-secondary">
-              {resetAt && (
-                <p>{quota.inTrial ? <>Your {plan ? plan.name : "plan"} plan starts {resetAt}.</> : <>Resets {resetAt}.</>}</p>
-              )}
-              {upgrade && (
-                <p>
-                  {getPlan(upgrade).name} gives you {usageVsCreator(getPlan(upgrade))} for {getPlan(upgrade).price}
-                  {getPlan(upgrade).priceSuffix}.
-                </p>
-              )}
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="secondary" onClick={close}>
-              {/* Not "Cancel": nothing is being cancelled — they are going back to the app. */}
-              Close
-            </Button>
-
-            {noPlan && (
-              <Button variant="primary" onClick={() => setCheckoutPlan(doorPlan.id)}>
-                {trialUsed
-                  ? `Upgrade · ${doorPlan.price}/month`
-                  : justActivated
-                    ? // Benefit-led, not mechanism-led. "Start for $1" names what they pay;
-                      // this names what they get, which is the thing they just watched work.
-                      `Write for all ${personaCount || 10} — ${TRIAL.price}`
-                    : `Start for ${TRIAL.price}`}
-              </Button>
-            )}
-
-            {upgrade && (
-              <Button variant="primary" onClick={() => setCheckoutPlan(upgrade)}>
-                Upgrade to {getPlan(upgrade).name}
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {checkoutPlan && (
+      {checkout && (
         <CheckoutModal
-          open={!!checkoutPlan}
-          onClose={() => setCheckoutPlan(null)}
-          planId={checkoutPlan}
-          // Only a customer with no plan AND no trial history enters through the $1 trial. An
-          // existing subscriber upgrading pays the plan price — handing them a second $1 trial
-          // would be a free month, and (per the webhook's stamp-once guard) a fresh 5-Reading
-          // cap on top. A returning ex-subscriber is in the same position.
-          trial={noPlan && !trialUsed}
+          open
+          onClose={() => setCheckout(null)}
+          planId={checkout.plan}
+          trial={checkout.trial}
           onComplete={onPaid}
         />
       )}

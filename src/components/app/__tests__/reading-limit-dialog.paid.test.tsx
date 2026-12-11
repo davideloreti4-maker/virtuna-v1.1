@@ -14,6 +14,9 @@ import { readPickedPlan, writePickedPlan } from "@/lib/paywall/picked-plan";
 import * as pricing from "@/lib/pricing";
 import { TRIAL, getPlan, type PaidPlanId } from "@/lib/pricing";
 
+/** The new look is on in production: the wall is Claude's dialog (wall-surface.flag-off.test.tsx: the old one). */
+vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
+
 /**
  * THE WALL, PAID — from `openPaywall` to the action running, through the real listener, dialog, checkout
  * modal, subscription hook and picked-plan store. Two things are stood in for, both I/O: `fetch` (the plan,
@@ -57,7 +60,7 @@ const answer = (body: unknown) => new Response(JSON.stringify(body));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** The sentence worked out from pricing a second time, not read from the code under test. */
 const offer = (planId: PaidPlanId) =>
-  `Test your videos on your audience for ${TRIAL.price}. ${TRIAL.days} days, then ${getPlan(planId).price} a month. Cancel anytime.`;
+  `Every skill, tested on your audience. ${TRIAL.price} for ${TRIAL.days} days, then ${getPlan(planId).price} a month. Cancel anytime.`;
 
 beforeEach(() => {
   plan = FREE;
@@ -178,7 +181,7 @@ describe("the plan picked on the landing", () => {
     // The checkout is left (Escape), then the wall is closed: nothing was bought.
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("button", { name: "finish-payment" })).toBeNull());
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
     await gone();
     expect(readPickedPlan(window.localStorage)).toEqual(pick);
 
@@ -195,7 +198,7 @@ describe("the plan picked on the landing", () => {
     const pending = vi.fn();
     render(<CreditWallListener />);
     await ask(pending);
-    await pay(`Upgrade · ${getPlan("starter").price}/month`);
+    await pay(`Start ${getPlan("starter").name}`);
     expect(checkouts[0]).toMatchObject({ planId: "starter", trial: false });
     expect(await screen.findByRole("dialog", { name: "Unlocking your plan…" })).toBeTruthy();
     plan = { tier: "starter", isTrial: false, trialUsed: true };
@@ -294,7 +297,7 @@ describe("after the payment, the action the creator asked for", () => {
     render(<CreditWallListener />);
     const wall = await ask(pending);
     const raised = raisedWall()!;
-    fireEvent.click(within(wall).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(wall).getByRole("button", { name: "Not now" }));
     await gone();
     // Asked of the module directly: a payment reported for the closed wall has nothing to run.
     expect(paywallPaid(raised)).toBeNull();
@@ -333,7 +336,9 @@ describe("after the payment, the action the creator asked for", () => {
     };
     act(() => raiseCreditWall(server));
     const wall = await screen.findByRole("dialog");
-    expect(await within(wall).findByText(server.message)).toBeTruthy();
+    // The server's sentence is not shown (the wall writes its own words); the trial's door is the same.
+    expect(await within(wall).findByRole("heading", { name: "Start your trial to keep going" })).toBeTruthy();
+    expect(within(wall).queryByText(server.message)).toBeNull();
     const reads = planReads();
     await pay();
     await gone();
@@ -381,7 +386,7 @@ describe("what the trial's wall says", () => {
     // Once the audience has been read (it decides the just-activated wall), the wall is still the trial's.
     await wait(50);
     expect(within(wall).getByText(offer("starter"))).toBeTruthy();
-    expect(within(wall).queryByText(/written for one of the/)).toBeNull();
+    expect(within(wall).queryByText(/written for|write for all|more people/i)).toBeNull();
     expect(within(wall).getByRole("button", { name: `Start for ${TRIAL.price}` })).toBeTruthy();
   });
 
@@ -390,7 +395,7 @@ describe("what the trial's wall says", () => {
     const wall = await ask();
     const body = within(wall).getByText(offer("starter")).textContent ?? "";
     expect(body).not.toContain("—");
-    expect(body).toContain("Test your videos");
+    expect(body).toContain("Every skill, tested on your audience.");
     expect(body).not.toMatch(/credit/i);
     expect(body).toContain(`${TRIAL.days} days`);
   });

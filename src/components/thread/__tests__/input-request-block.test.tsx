@@ -12,6 +12,7 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-li
 import type { InputRequestBlock } from "@/lib/tools/blocks";
 import { validateBlock } from "@/lib/tools/block-registry";
 import { RUN_FAILURE_SENTINEL, runErrorCopy, UPSTREAM_LIMIT_MESSAGE } from "@/lib/net/run-failure";
+import { SKILL_CAPABILITIES, type SkillInputAction } from "@/lib/tools/skill-capabilities";
 
 // ── Mutable mock state per stream hook (flip fields, then render) ─────────────────
 const remixState = { start: vi.fn(async () => {}), isStreaming: false, error: null as string | null, isDone: false, stages: [] as unknown[] };
@@ -107,7 +108,7 @@ describe("Remix field (kind: link)", () => {
     expect(screen.getByLabelText("Paste the video link")).toBeTruthy();
     const input = screen.getByLabelText("Paste the video link") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "https://tiktok.com/@x/video/1" } });
-    fireEvent.click(screen.getByText("Adapt it →"));
+    fireEvent.click(screen.getByText("Adapt"));
     expect(remixState.start).toHaveBeenCalledWith("https://tiktok.com/@x/video/1", "tiktok");
   });
 
@@ -117,13 +118,13 @@ describe("Remix field (kind: link)", () => {
     expect(input.value).toBe("https://tiktok.com/@x/video/9");
     // Seeded, but NOT auto-run — the creator's tap is still what spends.
     expect(remixState.start).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Adapt it →"));
+    fireEvent.click(screen.getByText("Adapt"));
     expect(remixState.start).toHaveBeenCalledWith("https://tiktok.com/@x/video/9", "tiktok");
   });
 
   it("an empty field runs nothing", () => {
     renderField(REMIX);
-    fireEvent.click(screen.getByText("Adapt it →"));
+    fireEvent.click(screen.getByText("Adapt"));
     expect(remixState.start).not.toHaveBeenCalled();
   });
 
@@ -133,7 +134,7 @@ describe("Remix field (kind: link)", () => {
     renderField(REMIX, onComplete);
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("input-request-done")).toBeTruthy();
-    expect(screen.queryByText("Adapt it →")).toBeNull();
+    expect(screen.queryByText("Adapt")).toBeNull();
   });
 
   it("an error keeps the field (no reload) with plain-language copy", () => {
@@ -142,7 +143,7 @@ describe("Remix field (kind: link)", () => {
     renderField(REMIX, onComplete);
     expect(onComplete).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toMatch(/public video URL/i);
-    expect(screen.getByText("Adapt it →")).toBeTruthy();
+    expect(screen.getByText("Adapt")).toBeTruthy();
   });
 
   // The remix route refuses a link that is not a TikTok or Instagram video before spending
@@ -157,7 +158,7 @@ describe("Remix field (kind: link)", () => {
       "Remix works with TikTok and Instagram links. Paste a TikTok or Instagram video link.",
     );
     expect(screen.getByRole("alert").textContent).not.toMatch(/public video URL/i);
-    expect(screen.getByText("Adapt it →")).toBeTruthy();
+    expect(screen.getByText("Adapt")).toBeTruthy();
   });
 
   // The stream hook NAMES that refusal (as it names offline and signed out), and a named cause
@@ -171,21 +172,21 @@ describe("Remix field (kind: link)", () => {
     expect(shown).not.toMatch(/maven:/);
     expect(shown).toBe(`${copy.headline} ${copy.body}`);
     expect(shown).toContain("Remix works with TikTok and Instagram links. Paste a TikTok or Instagram video link.");
-    expect(screen.getByText("Adapt it →")).toBeTruthy();
+    expect(screen.getByText("Adapt")).toBeTruthy();
   });
 });
 
 describe("Explore field (kind: text, niche optional)", () => {
   it("an EMPTY niche is allowed — it runs an un-niched pull", () => {
     renderField(EXPLORE);
-    fireEvent.click(screen.getByText("Scan it →"));
+    fireEvent.click(screen.getByText("Scan"));
     expect(exploreState.start).toHaveBeenCalledWith({ niche: undefined });
   });
 
   it("a typed niche is passed through", () => {
     renderField(EXPLORE);
     fireEvent.change(screen.getByLabelText("Name a niche"), { target: { value: "  fitness coaches " } });
-    fireEvent.click(screen.getByText("Scan it →"));
+    fireEvent.click(screen.getByText("Scan"));
     expect(exploreState.start).toHaveBeenCalledWith({ niche: "fitness coaches" });
   });
 
@@ -207,7 +208,7 @@ describe("Explore field (kind: text, niche optional)", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "No standout videos found for “app promo”. Nothing was charged. Try a different search.",
     );
-    expect(screen.getByText("Scan it →")).toBeTruthy();
+    expect(screen.getByText("Scan")).toBeTruthy();
   });
 
   // The stream hook names an empty search (the route's `cause: "no_results"`), so this is the
@@ -220,7 +221,7 @@ describe("Explore field (kind: text, niche optional)", () => {
     expect(shown).toMatch(/^No standout videos found\./);
     expect(shown).toMatch(/Nothing was charged\./);
     expect(shown).not.toMatch(/reach that source|on our side/i);
-    expect(screen.getByText("Scan it →")).toBeTruthy();
+    expect(screen.getByText("Scan")).toBeTruthy();
   });
 
   // A NAMED cause reaches this field as a sentinel string (run-failure.ts). Printed raw it put
@@ -246,7 +247,7 @@ describe("Read field (kind: text, concept required)", () => {
     const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ block: {} }) }));
     vi.stubGlobal("fetch", fetchMock);
     renderField(READ, onComplete);
-    fireEvent.click(screen.getByText("Read it →"));
+    fireEvent.click(screen.getByText("Read"));
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/tools/read",
@@ -259,7 +260,7 @@ describe("Read field (kind: text, concept required)", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     renderField({ ...READ, props: { ...READ.props, prefill: undefined } });
-    fireEvent.click(screen.getByText("Read it →"));
+    fireEvent.click(screen.getByText("Read"));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -268,7 +269,7 @@ describe("Read field (kind: text, concept required)", () => {
     const fetchMock = vi.fn(async () => ({ ok: false, json: async () => ({ error: "concept is required" }) }));
     vi.stubGlobal("fetch", fetchMock);
     renderField(READ, onComplete);
-    fireEvent.click(screen.getByText("Read it →"));
+    fireEvent.click(screen.getByText("Read"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/concept is required/i));
     expect(onComplete).not.toHaveBeenCalled();
   });
@@ -277,13 +278,13 @@ describe("Read field (kind: text, concept required)", () => {
 describe("Account field (kind: none — a confirm button)", () => {
   it("renders a run BUTTON and no text input", () => {
     renderField(ACCOUNT);
-    expect(screen.getByText("Read my account →")).toBeTruthy();
+    expect(screen.getByText("Read my account")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("the tap runs the account read asking the route to PERSIST", () => {
     renderField(ACCOUNT);
-    fireEvent.click(screen.getByText("Read my account →"));
+    fireEvent.click(screen.getByText("Read my account"));
     expect(accountState.start).toHaveBeenCalledWith({ persist: true });
   });
 
@@ -302,7 +303,7 @@ describe("Account field (kind: none — a confirm button)", () => {
     expect(onComplete).not.toHaveBeenCalled();
     expect(screen.getByRole("status").textContent).toMatch(/not enough history/i);
     // The run button is still available.
-    expect(screen.getByText("Read my account →")).toBeTruthy();
+    expect(screen.getByText("Read my account")).toBeTruthy();
   });
 
   // The stream hook names the usage cap (the route's `cause: "upstream_limit"`) and a scrape TikTok
@@ -335,7 +336,7 @@ describe("Account field (kind: none — a confirm button)", () => {
 describe("Test field (kind: upload — a video file OR a TikTok or Instagram link)", () => {
   it("renders the video drop, a URL field, and the Test CTA", () => {
     renderField(TEST);
-    expect(screen.getByText("Test it →")).toBeTruthy();
+    expect(screen.getByText("Test")).toBeTruthy();
     expect(screen.getByPlaceholderText("https://tiktok.com/…")).toBeTruthy();
   });
 
@@ -344,7 +345,7 @@ describe("Test field (kind: upload — a video file OR a TikTok or Instagram lin
     fireEvent.change(screen.getByPlaceholderText("https://tiktok.com/…"), {
       target: { value: "https://tiktok.com/@x/video/1" },
     });
-    fireEvent.click(screen.getByText("Test it →"));
+    fireEvent.click(screen.getByText("Test"));
     expect(analysisState.start).toHaveBeenCalledWith({
       input_mode: "video_url",
       content_type: "video",
@@ -358,7 +359,7 @@ describe("Test field (kind: upload — a video file OR a TikTok or Instagram lin
     fireEvent.change(screen.getByPlaceholderText("https://tiktok.com/…"), {
       target: { value: "https://www.instagram.com/reel/DgkqUK1xkF0/" },
     });
-    fireEvent.click(screen.getByText("Test it →"));
+    fireEvent.click(screen.getByText("Test"));
     expect(analysisState.start).toHaveBeenCalledWith({
       input_mode: "video_url",
       content_type: "video",
@@ -374,7 +375,7 @@ describe("Test field (kind: upload — a video file OR a TikTok or Instagram lin
     );
     // Seeded, but NOT auto-run — a paid Max run still waits for the creator's tap (D-05).
     expect(analysisState.start).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Test it →"));
+    fireEvent.click(screen.getByText("Test"));
     expect(analysisState.start).toHaveBeenCalledWith({
       input_mode: "video_url",
       content_type: "video",
@@ -392,7 +393,7 @@ describe("Test field (kind: upload — a video file OR a TikTok or Instagram lin
       "https://www.instagram.com/reel/DgkqUK1xkF0/",
     );
     expect(screen.queryByRole("alert")).toBeNull();
-    expect((screen.getByText("Test it →").closest("button") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByText("Test").closest("button") as HTMLButtonElement).disabled).toBe(false);
     expect(analysisState.start).not.toHaveBeenCalled();
   });
 
@@ -401,7 +402,7 @@ describe("Test field (kind: upload — a video file OR a TikTok or Instagram lin
     fireEvent.change(screen.getByPlaceholderText("https://tiktok.com/…"), {
       target: { value: "not a link" },
     });
-    fireEvent.click(screen.getByText("Test it →"));
+    fireEvent.click(screen.getByText("Test"));
     expect(analysisState.start).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toBe("Paste a TikTok or Instagram video link.");
   });
@@ -428,9 +429,9 @@ describe("Test field (kind: upload — a video file OR a TikTok or Instagram lin
     analysisState.phase = "complete";
     analysisState.analysisId = "an-2";
     renderField(TEST, onComplete);
-    await waitFor(() => expect(screen.getByText("See the full breakdown →")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("See the full breakdown")).toBeTruthy());
     expect(onComplete).not.toHaveBeenCalled();
-    expect((screen.getByText("See the full breakdown →") as HTMLAnchorElement).getAttribute("href")).toBe("/analyze/an-2");
+    expect((screen.getByText("See the full breakdown") as HTMLAnchorElement).getAttribute("href")).toBe("/analyze/an-2");
   });
 
   it("a run that ended on an unreadable link shows the cause's words, never the sentinel", () => {
@@ -473,7 +474,7 @@ describe("Field run capsules", () => {
     // The read route is a plain POST — hold it open to observe the in-flight state.
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     renderField(READ);
-    fireEvent.click(screen.getByText("Read it →"));
+    fireEvent.click(screen.getByText("Read"));
     expect(await screen.findByText("Reading it past your audience")).toBeTruthy();
     // The field question is gone while running (the capsule row carries the job).
     expect(screen.queryByText("What should I read?")).toBeNull();
@@ -527,5 +528,130 @@ describe("Field run capsules", () => {
     // Step 1 is the active one at t=0 (elapsed floors haven't advanced the spine yet).
     expect(screen.getByLabelText("Fetching your video: active")).toBeTruthy();
     expect(screen.getByLabelText("Watching it frame by frame: pending")).toBeTruthy();
+  });
+});
+
+// ── Plain words (owner 2026-12-11: "these texts and CTAs look like ai slop, and the emdashes also") ──
+// Built from the registry's REAL copy (the words the loop puts on the block), so a label or
+// placeholder that brings a dash back fails here too: no em dash, no arrow, and each button a plain
+// verb, in every state a creator can see.
+
+/** The block the chat loop emits for `action`: kind, label and placeholder from SKILL_CAPABILITIES. */
+function fromRegistry(action: SkillInputAction, prefill?: string): InputRequestBlock {
+  const cap = SKILL_CAPABILITIES[action];
+  return {
+    type: "input-request",
+    props: {
+      kind: cap.kind,
+      action,
+      label: cap.label,
+      ...(cap.placeholder ? { placeholder: cap.placeholder } : {}),
+      ...(prefill ? { prefill } : {}),
+    },
+  };
+}
+
+/** Every word the card shows: its text, and the hint inside each field. */
+function shownWords(container: HTMLElement): string {
+  const hints = [...container.querySelectorAll("[placeholder]")].map((el) => el.getAttribute("placeholder") ?? "");
+  return [container.textContent ?? "", ...hints].join("\n");
+}
+
+const NOT_PLAIN = /[—→]/;
+const ALL_ACTIONS = Object.keys(SKILL_CAPABILITIES) as SkillInputAction[];
+
+describe("Plain words (2026-12-11)", () => {
+  it.each(ALL_ACTIONS)("the %s card at rest shows no em dash and no arrow", (action) => {
+    const { container } = renderField(fromRegistry(action));
+    expect(shownWords(container)).not.toMatch(NOT_PLAIN);
+  });
+
+  it.each([
+    ["remix", "Adapt"],
+    ["explore", "Scan"],
+    ["read", "Read"],
+    ["predict", "Predict"],
+    ["profile", "Read"],
+    ["account", "Read my account"],
+    ["test", "Test"],
+  ] as const)("the %s card's button is the plain verb %j", (action, verb) => {
+    renderField(fromRegistry(action));
+    expect(screen.getByRole("button", { name: verb })).toBeTruthy();
+  });
+
+  it("the explore card asks a plain question and hints with examples", () => {
+    renderField(fromRegistry("explore"));
+    expect(screen.getByLabelText("Which niche or account should I scan? Leave it empty to use your niche.")).toBeTruthy();
+    expect(screen.getByPlaceholderText("fitness coaches, @creator")).toBeTruthy();
+  });
+
+  it.each([
+    ["remix", () => { remixState.isDone = true; }, "Done. Your remix is in the thread above."],
+    ["explore", () => { exploreState.isDone = true; }, "Done. The outliers are in the thread above."],
+    ["account", () => { accountState.block = { type: "account-read", props: {} }; }, "Done. Your account read is in the thread above."],
+  ] as const)("the %s receipt says Done plainly", (action, arrange, text) => {
+    arrange();
+    renderField(fromRegistry(action));
+    expect(screen.getByTestId("input-request-done").textContent).toBe(text);
+  });
+
+  it.each([
+    ["read", "Read", "Done. Your audience's take is in the thread above."],
+    ["predict", "Predict", "Done. Your panel's forecast is in the thread above."],
+    ["profile", "Read", "Done. The profile is in the thread above."],
+  ] as const)("the %s receipt, after a real submit, says Done plainly", async (action, verb, text) => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ block: {} }) })));
+    renderField(fromRegistry(action, "something to run"));
+    fireEvent.click(screen.getByRole("button", { name: verb }));
+    await waitFor(() => expect(screen.getByTestId("input-request-done").textContent).toBe(text));
+  });
+
+  it("the test receipt says Done plainly once its card is built", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ block: { type: "video-test-card" } }) })));
+    analysisState.phase = "complete";
+    analysisState.analysisId = "an-4";
+    renderField(fromRegistry("test"));
+    await waitFor(() =>
+      expect(screen.getByTestId("input-request-done").textContent).toBe("Done. Your result is in the thread above."),
+    );
+  });
+
+  it("a request that throws reads as two plain sentences", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
+    renderField(fromRegistry("read", "cold plunges"));
+    fireEvent.click(screen.getByRole("button", { name: "Read" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Something went wrong. Try again."));
+  });
+
+  it.each([
+    ["resolve_failed", "Couldn't open that link. Check it's a public video URL and try again."],
+    ["adapt_failed", "Couldn't adapt that one. Try again or use a different video."],
+  ])("remix %s reads plainly", (code, text) => {
+    remixState.error = code;
+    renderField(fromRegistry("remix"));
+    expect(screen.getByRole("alert").textContent).toBe(text);
+  });
+
+  it("a test whose card could not be built says so plainly, and still opens the full breakdown", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => ({ error: "boom" }) })));
+    analysisState.phase = "complete";
+    analysisState.analysisId = "an-3";
+    const { container } = renderField(fromRegistry("test"));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("Analyzed, but couldn't build the result card."),
+    );
+    expect(screen.getByText("Your video is analyzed.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "See the full breakdown" }).getAttribute("href")).toBe("/analyze/an-3");
+    expect(shownWords(container)).not.toMatch(NOT_PLAIN);
+  });
+
+  it("a test still finishing its analysis says so plainly", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, json: async () => ({ error: "analysis_not_ready" }) })));
+    analysisState.phase = "complete";
+    analysisState.analysisId = "an-5";
+    renderField(fromRegistry("test"));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("Still finishing the analysis. Try again in a moment."),
+    );
   });
 });
