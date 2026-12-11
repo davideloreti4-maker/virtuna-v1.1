@@ -290,9 +290,12 @@ describe("runChatAgentStream [router mode]", () => {
       { streamComplete: stream, model: "m", seed: 1, skills: [makeHooks()], billing: billing(), web: null });
     expect(onBlock).not.toHaveBeenCalled();
     expect(res.uiBlocks).toEqual([]);
-    expect(res.toolCalls).toEqual([{ name: "emit_card", ran: false, note: `router: ${recipe} not offered` }]);
+    expect(res.toolCalls).toEqual([{ name: "emit_card", ran: false, note: `router: ${recipe} not offered`, kind: "app-recipe" }]);
     const round2 = stream.mock.calls[1]![0].messages as Msg[];
-    expect(round2.find((m) => m.role === "tool")!.content).toContain("the app makes ideas, hooks and scripts; compose other answers only");
+    const refusal = JSON.parse(round2.find((m) => m.role === "tool")!.content!) as { error: string; note: string };
+    expect(refusal.error).toBe("the app makes ideas, hooks and scripts");
+    expect(refusal.note).toContain("do not call emit_card again this turn");
+    expect(names(stream.mock.calls[1]![0])).not.toContain("emit_card");
     expect(JSON.stringify(stream.mock.calls[0]![0].messages)).toContain("This never makes ideas, hooks or scripts: the app makes those.");
   });
 
