@@ -73,7 +73,9 @@ export function DiscoverTabs({ tab, onTab, panelId, idBase }: DiscoverTabsProps)
             className={cn(
               "relative h-11 shrink-0 whitespace-nowrap text-ui font-semibold transition-colors duration-150",
               // The underline sits on the hairline, covering it under the selected tab.
-              "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-foreground after:transition-opacity after:duration-150",
+              // On a phone there is no line under the tabs to sit on: the underline stands inside the tab, all
+              // 2 of it (the tab list scrolls sideways, so anything below its box is cut off).
+              "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-foreground after:transition-opacity after:duration-150 max-md:after:bottom-0",
               selected ? "text-foreground after:opacity-100" : "text-foreground-secondary after:opacity-0 hover:text-foreground",
             )}
           >

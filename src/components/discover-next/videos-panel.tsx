@@ -4,7 +4,7 @@ import * as React from "react";
 import { useEffect, useId, useRef } from "react";
 
 import { Chip } from "@/components/ui/chip";
-import { videoHref } from "@/lib/discover-next/discover-view";
+import { DEFAULT_DISCOVER_VIEW, videoHref } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
 import type { CardVideo } from "@/lib/discover-next/hub-data";
 import { cn } from "@/lib/utils";
@@ -104,6 +104,8 @@ export function VideosPanel({
   offer,
 }: VideosPanelProps): React.JSX.Element {
   const lineId = useId();
+  // Outliers as it opens: its note (nothing narrows or searches it) and the first order.
+  const atRest = note !== null && orderWord === DISCOVER_STRINGS.orders[DEFAULT_DISCOVER_VIEW.order];
   const listRef = useRef<HTMLUListElement>(null);
   const visible = videos.slice(0, shown);
   const hasMore = videos.length > shown;
@@ -150,9 +152,10 @@ export function VideosPanel({
       {countLine !== null && (
         // The line wraps rather than cut its count: at 320, with the longest filter names, Clear and the
         // order word beside it, the number is the part a cut would lose. The row keeps its first line level.
-        // On a phone the line at rest (Outliers' count with its note: nothing narrows or searches the grid)
-        // is not drawn (owner 2026-12-11: as quiet as Claude); narrowed or searched, it is, as before.
-        <div className={cn("flex min-h-11 items-start gap-3 pt-3 md:pt-3.5", note !== null && "max-md:hidden")}>
+        // On a phone the line at rest (Outliers' count with its note, nothing narrowing or searching the grid,
+        // in the first order) is not shown (owner 2026-12-11: as quiet as Claude), only read; narrowed,
+        // searched or put in another order, it shows as before, so the order in force is on the screen.
+        <div className={cn("flex min-h-11 items-start gap-3 pt-3 md:pt-3.5", atRest && "max-md:sr-only")}>
           <p id={lineId} data-part="count" className="min-w-0 break-words text-ui font-[640] text-foreground tabular-nums">
             {countLine}
             {/* The note wraps whole: at 320 "377 outliers ·" then "videos that blew up", never a word alone. */}
@@ -190,7 +193,7 @@ export function VideosPanel({
       ) : (
         // With no line above it (a phone's Outliers at rest), 16 under the field.
         visible.length > 0 && (
-          <div className={cn("@container mt-1.5", note !== null && "max-md:mt-4")}>
+          <div className={cn("@container mt-1.5", atRest && "max-md:mt-4")}>
             <ul ref={listRef} aria-label={DISCOVER_STRINGS.tabs.videos} className={GRID}>
               {visible.map((video) => (
                 <li key={video.id}>
