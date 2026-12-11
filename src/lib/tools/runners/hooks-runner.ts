@@ -69,6 +69,7 @@ import type { IntentLens } from "@/lib/audience/intent-lens";
 import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { HookCardBlockSchema } from "@/lib/tools/blocks";
 import type { HookCardBlock, HookProof } from "@/lib/tools/blocks";
+import { plainDashes } from "@/lib/tools/plain-dashes";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the rank-1 hook's SIM personas; with no SIM on this
 // path it moves to the fired simulation. Only the RunnerPinContext type is still referenced (the
 // accepted-but-unused `pin` input, kept so the route call site is unchanged).
@@ -920,21 +921,26 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
       subject: candidate.hook.hookLine,
     });
 
+    // Every text field the card renders goes through the chat's dash guard (`plainDashes`), as on idea cards:
+    // creator-visible copy carries no em or en dash, and the writer puts them in anyway. Only here, at the
+    // build: the checks above (slot leaks, thesis, attribution) read the writer's own text. Data fields
+    // (rank, band, fraction, channel, proof, target) are left as they are.
+    const { visualHook } = candidate.hook;
     const blockData = {
       type: "hook-card" as const,
       props: {
-        hookLine: candidate.hook.hookLine,
+        hookLine: plainDashes(candidate.hook.hookLine),
         // The audience tag = the person this hook was WRITTEN FOR (calibrated run), else empty. Was
         // deriveAudienceArchetype(SIM personas); with no SIM it comes from the assignment binding.
         audienceArchetype: target?.archetype ?? "",
-        mechanism: candidate.hook.mechanism,
+        mechanism: plainDashes(candidate.hook.mechanism),
         // Attila's pick: only when the writer gave one, so a run without it keeps the card's old shape.
-        ...(candidate.hook.why ? { why: candidate.hook.why } : {}),
-        seedHook: candidate.hook.seedHook,
+        ...(candidate.hook.why ? { why: plainDashes(candidate.hook.why) } : {}),
+        seedHook: plainDashes(candidate.hook.seedHook),
         rank,
         band: candidate.band,
         fraction: candidate.fraction,
-        scrollQuote: candidate.scrollQuote,
+        scrollQuote: plainDashes(candidate.scrollQuote),
         model: "sim1-flash" as const,
         // PROJECTION (new call system): band/fraction/quote are the WRITER'S self-estimate, not a
         // measured room reaction. The renderer gates ALL measurement language ("the room reacted",
@@ -944,7 +950,9 @@ export async function runHooksPipeline(input: HooksPipelineInput): Promise<Hooks
         channel: candidate.hook.channel,
         // Visual hook (owner 2026-07-22) — the first-frame execution beside the spoken line.
         // Omitted when the hook is purely spoken (parser returned none) → pre-visualHook shape.
-        ...(candidate.hook.visualHook ? { visualHook: candidate.hook.visualHook } : {}),
+        ...(visualHook
+          ? { visualHook: { technique: plainDashes(visualHook.technique), onScreen: plainDashes(visualHook.onScreen) } }
+          : {}),
         predictedFailureMode: null, // S5: rubric critic removed (was OFF / ~100% fail)
         // personas + population INTENTIONALLY OMITTED — the per-card cast and the N-individual
         // projection are MEASURED artefacts of the fired simulation, not the generation-time card.

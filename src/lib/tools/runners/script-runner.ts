@@ -58,6 +58,7 @@ import type { IntentLens } from "@/lib/audience/intent-lens";
 import { creatorNiche, type ProfileRow } from "@/lib/kc/profile-role-map";
 import { ScriptCardBlockSchema } from "@/lib/tools/blocks";
 import type { HookProof, ScriptCardBlock } from "@/lib/tools/blocks";
+import { plainDashes } from "@/lib/tools/plain-dashes";
 // pinPredictedSignature (the FLYWHEEL pin) pinned the opener's SIM personas; with no SIM on this path
 // it moves to the fired simulation. Only the RunnerPinContext type is still referenced (the
 // accepted-but-unused `pin` input, kept so the route call site is unchanged).
@@ -555,6 +556,21 @@ function coerceProduction(raw: unknown): StructuredProduction | undefined {
 // selectLeadScrollQuote was removed with the opener SIM (new Qwen call system): the lead quote is now
 // the gen call's self-emitted `stopQuote`, not a pick from a reacted panel.
 
+/** A dash between two times: "0–3s", "3s – 15s", "0:22—0:28", "28s—30s". The left time keeps its unit. */
+const TIMING_RANGE_DASH = /(\d(?:\s*(?:seconds?|secs?|s))?)\s*[–—]+\s*(?=\d)/giu;
+
+/**
+ * A beat's timing as a plain time range: "0–3s" → "0-3s". The contract asks the writer for an en-dash
+ * range, so nearly every beat has one. `plainDashes` reads a dash by its neighbours, and a timing does not
+ * always give it the right ones: a plain digit range becomes "0 to 3s", but "3s – 15s" and "28s—30s" come
+ * out as two sentences ("3s. 15s"), which the new look's reader (beat-timing.ts) cannot parse, though it
+ * parsed the en-dash original. So a dash between two times becomes a hyphen, which that reader and the old
+ * card's narrow timing column both take; any other dash in the field still goes through `plainDashes`.
+ */
+function plainTiming(timing: string): string {
+  return plainDashes(timing.replace(TIMING_RANGE_DASH, "$1-"));
+}
+
 // ─── runScriptPipeline ────────────────────────────────────────────────────────
 
 /**
@@ -855,16 +871,27 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
     subject: script.openingBeatSeed,
   });
 
+  // Every text field the card renders goes through the chat's dash guard (`plainDashes`), as on idea cards:
+  // creator-visible copy carries no em or en dash, and the writer puts them in anyway. Only here, at the
+  // build: the anchor, judge and madlib checks above read the writer's own text. The pass is a pure
+  // function, so an opening seed equal to the first beat's content stays equal to it.
+  const { production } = script;
   const blockData = {
     type: "script-card" as const,
     props: {
-      // beats carry their per-beat `filming` cue through directly — the schema allows it optional,
+      // beats carry their per-beat `filming` cue through when present — the schema allows it optional,
       // and generateScriptStructured only attaches it when the model returned a non-empty one.
-      beats: script.beats,
-      openingBeatSeed: script.openingBeatSeed,
+      beats: script.beats.map((b) => ({
+        label: plainDashes(b.label),
+        content: plainDashes(b.content),
+        timing: plainTiming(b.timing),
+        retentionMarker: plainDashes(b.retentionMarker),
+        ...(b.filming !== undefined ? { filming: plainDashes(b.filming) } : {}),
+      })),
+      openingBeatSeed: plainDashes(script.openingBeatSeed),
       band,
       fraction,
-      scrollQuote,
+      scrollQuote: plainDashes(scrollQuote),
       model: "sim1-flash" as const,
       // PROJECTION (new call system): the opener band/fraction/quote are the WRITER'S self-estimate,
       // not a measured opener reaction. The renderer gates ALL measurement language on this; the
@@ -874,9 +901,18 @@ export async function runScriptPipeline(input: ScriptPipelineInput): Promise<Scr
       // projection are MEASURED artefacts of the fired simulation, not the generation-time card.
       // Ready-to-film (owner 2026-07-22) — each omitted when the model returned it empty, so an
       // ungrounded/uncooperative run keeps the exact pre-wiring block shape (regression-safe).
-      ...(script.topic ? { topic: script.topic } : {}),
-      ...(script.format ? { format: script.format } : {}),
-      ...(script.production ? { production: script.production } : {}),
+      ...(script.topic ? { topic: plainDashes(script.topic) } : {}),
+      ...(script.format ? { format: plainDashes(script.format) } : {}),
+      ...(production
+        ? {
+            production: {
+              shots: plainDashes(production.shots),
+              onScreenText: plainDashes(production.onScreenText),
+              setup: plainDashes(production.setup),
+              ...(production.edit !== undefined ? { edit: plainDashes(production.edit) } : {}),
+            },
+          }
+        : {}),
       ...(proof ? { proof } : {}),  // §11f — only when a real source was attributed
       // Did the RUN earn a grounding claim, regardless of what the script cited? Set from the
       // shared WARRANT (warrant.ts), NOT from `proof` — a grounded run where the model attributed

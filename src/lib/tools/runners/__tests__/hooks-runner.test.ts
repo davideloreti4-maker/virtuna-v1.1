@@ -20,6 +20,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { HookCardBlock } from "@/lib/tools/blocks";
+import { plainDashes } from "@/lib/tools/plain-dashes";
 
 // ─── Mock Qwen client ─────────────────────────────────────────────────────────
 
@@ -280,8 +281,9 @@ describe("runHooksPipeline (new call system — generate-and-project)", () => {
     const { runHooksPipeline } = await import("@/lib/tools/runners/hooks-runner");
     const { blocks } = await runHooksPipeline({ ask: "hooks", platform: "tiktok", profileRow: null });
 
-    const withVisual = blocks.find((b) => b.props.hookLine === response.hooks[0]!.hookLine);
-    const spokenOnly = blocks.find((b) => b.props.hookLine === response.hooks[1]!.hookLine);
+    // The card carries the line after the dash pass, so look it up the same way.
+    const withVisual = blocks.find((b) => b.props.hookLine === plainDashes(response.hooks[0]!.hookLine));
+    const spokenOnly = blocks.find((b) => b.props.hookLine === plainDashes(response.hooks[1]!.hookLine));
     expect(withVisual!.props.visualHook).toEqual({ technique: "crash-zoom", onScreen: "Deadpan face, no text" });
     expect(spokenOnly!.props.visualHook).toBeUndefined();
   });
@@ -615,6 +617,7 @@ describe("runHooksPipeline Stage A guards", () => {
 
     const seeds = (blocks as HookCardBlock[]).map((b) => b.props.seedHook);
     expect(seeds).not.toContain("0");
-    expect(seeds).toContain("Executable hook line 1 — the verbatim text");
+    // The hookLine as the card carries it: the dash pass turns its " — " into a stop.
+    expect(seeds).toContain("Executable hook line 1. The verbatim text");
   });
 });
