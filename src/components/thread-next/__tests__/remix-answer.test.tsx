@@ -1007,10 +1007,9 @@ describe("RemixAnswer — the pointer to its page", () => {
     expect(screen.getByRole("link", { name: "Open remix" })).toHaveTextContent(/^Open$/);
   });
 
-  it("the flag on: no How to film it, no test, no strip, no format, nothing that opens a sheet, a panel or a dialog", () => {
+  it("the flag on: no How to film it, no strip, no format, nothing that opens a sheet, a panel or a dialog", () => {
     const { container } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage />);
     expect(screen.queryByRole("button", { name: "How to film it" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Test the hook/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Built on/ })).toBeNull();
     expect(container.querySelector('[data-part="format"]')).toBeNull();
     expect(container.querySelector("[aria-haspopup]")).toBeNull();
@@ -1076,31 +1075,32 @@ describe("RemixAnswer — the pointer to its page", () => {
     expect(open()).toHaveAttribute("href", "/remix/bp-fixture-01?v=1");
   });
 
-  it("its places in a landing: the still and the line 0, the actions 1, the pager 2; the header takes none", () => {
+  it("its places in a landing: the still and the line 0, the slot 1, the actions 2, the pager 3; the header takes none", () => {
     const iOf = (el: Element | null) => (el as HTMLElement | null)?.style.getPropertyValue("--i") ?? null;
     const { unmount } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage />);
     expect(screen.getByRole("button", { name: "Copy hook" }).closest(".land")).toBeNull();
     expect(iOf(screen.getByText(/I’m eating your last ramen/).closest(".land"))).toBe("0");
     expect(iOf(document.querySelector('[data-part="cover"]')!.closest(".land"))).toBe("0");
-    expect(iOf(open().closest(".land"))).toBe("1");
+    expect(iOf(screen.getByRole("button", { name: /^Test the hook: / }).closest(".land"))).toBe("1");
+    expect(iOf(open().closest(".land"))).toBe("2");
     expect(scriptIt().closest(".land")).toBe(open().closest(".land"));
     unmount();
     render(<RemixAnswer items={RUN} hookOf={empty} onScript={() => {}} remixPage />);
-    expect(iOf(screen.getByRole("button", { name: "Next" }).closest(".land"))).toBe("2");
+    expect(iOf(screen.getByRole("button", { name: "Next" }).closest(".land"))).toBe("3");
   });
 
   it("remixLands: the pointer's last place for the thread's chips; today's card keeps its own", () => {
-    expect(remixLands(REMIX_FILMED, false, true).last).toBe(1);
-    expect(remixLands(REMIX_FILMED, true, true).last).toBe(2);
+    expect(remixLands(REMIX_FILMED, false, true).last).toBe(2);
+    expect(remixLands(REMIX_FILMED, true, true).last).toBe(3);
     expect(remixLands(REMIX_FILMED, false, false).last).toBe(3);
     expect(remixLands(REMIX_FILMED, true, false).last).toBe(4);
     // No blueprint: today's card whatever the switch.
     expect(remixLands(REMIX_CAMERA, false, true).last).toBe(3);
     // Without the switch given, the build's.
-    expect(remixLands(REMIX_FILMED, false).last).toBe(REMIX_PAGE_ENABLED ? 1 : 3);
+    expect(remixLands(REMIX_FILMED, false).last).toBe(REMIX_PAGE_ENABLED ? 2 : 3);
   });
 
-  it("has no axe violations, one version and three", async () => {
+  it("has no axe violations, one version and three, waiting and tested", async () => {
     const one = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(one.container)).toHaveNoViolations();
@@ -1108,6 +1108,130 @@ describe("RemixAnswer — the pointer to its page", () => {
     const three = render(<RemixAnswer items={RUN} hookOf={empty} onScript={() => {}} remixPage />);
     // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
     expect(await axe(three.container)).toHaveNoViolations();
+    three.unmount();
+    const busy = render(
+      <RemixAnswer items={[REMIX_FILMED]} hookOf={() => ({ state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k" })} onScript={() => {}} remixPage busy />,
+    );
+    // @ts-expect-error -- vitest-axe matcher type augmentation not picked up
+    expect(await axe(busy.container)).toHaveNoViolations();
+  });
+
+  // Polish round 1 (owner 2026-12-11 eve): the hook's test is back on the pointer, under its line, exactly
+  // today's slot (`HookTest`, fed by the same `hookOf`).
+  describe("its hook's test", () => {
+    const HOOK = REMIX_FILMED.props.adaptedHook;
+    const slot = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-part="hook-test"]')!;
+
+    it("'Test the hook' under the line, before the actions, in today's box; a tap tests this hook", () => {
+      const onSimulate = vi.fn();
+      const hookOf = vi.fn((_text: string) => ({ state: { kind: "empty" } as GaugeState, onSimulate }));
+      const today = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={hookOf} onScript={() => {}} remixPage={false} />);
+      const todaysBox = slot(today.container).className;
+      today.unmount();
+      hookOf.mockClear();
+
+      const { container } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={hookOf} onScript={() => {}} remixPage />);
+      expect(hookOf).toHaveBeenCalledWith(HOOK);
+      expect(slot(container).className).toBe(todaysBox);
+      const pill = within(slot(container)).getByRole("button", { name: `Test the hook: ${HOOK}` });
+      expect(pill).toHaveTextContent(/^Test the hook$/);
+      const line = screen.getByText(`“${HOOK}”`);
+      expect(line.compareDocumentPosition(slot(container)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(slot(container).compareDocumentPosition(open()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // The actions row stays: Open (the ink), then Script it.
+      expect(open()).toHaveClass("bg-action");
+      expect(open().compareDocumentPosition(scriptIt()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.click(pill);
+      expect(onSimulate).toHaveBeenCalledTimes(1);
+      // Its one polite region, as today's card.
+      expect(container.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+      expect(container.querySelector('[data-part="hook-news"]')).toBeEmptyDOMElement();
+    });
+
+    it("a tested hook: ONE link to its result, named number first, as today's card; no page yet: the chip, no link", () => {
+      const { container, rerender } = render(
+        <RemixAnswer items={[REMIX_FILMED]} hookOf={() => ({ state: { kind: "done", value: 41 }, href: "/simulation/hook/t/k" })} remixPage />,
+      );
+      const link = within(slot(container)).getByRole("link", { name: `41% would stop to watch: open the result for ${HOOK}` });
+      expect(link).toHaveAttribute("href", "/simulation/hook/t/k");
+      expect(screen.queryByRole("button", { name: /^Test the hook/ })).toBeNull();
+      expect(screen.getAllByRole("link")).toEqual([link, open()]);
+      rerender(<RemixAnswer items={[REMIX_FILMED]} hookOf={() => ({ state: { kind: "done", value: 41 }, href: null })} remixPage />);
+      expect(within(slot(container)).getByRole("img", { name: "41% would stop to watch" })).toBeInTheDocument();
+      expect(within(slot(container)).queryByRole("link")).toBeNull();
+    });
+
+    it("a failed test: 'Couldn't test' before the pill, as today's card", () => {
+      const { container } = render(
+        <RemixAnswer items={[REMIX_FILMED]} hookOf={() => ({ state: { kind: "empty" }, failed: true, onSimulate: () => {} })} remixPage />,
+      );
+      expect(within(slot(container)).getByRole("button", { name: `Test the hook: ${HOOK}` })).toHaveAccessibleDescription("Couldn't test");
+    });
+
+    it("the pager: each page's slot tests its own hook; a flip to a page already tested says nothing", () => {
+      const tested = RUN[1]!.props.adaptedHook;
+      const fired: string[] = [];
+      const hookOf = (text: string) => ({
+        state: (text === tested ? { kind: "done", value: 52 } : { kind: "empty" }) as GaugeState,
+        onSimulate: () => fired.push(text),
+      });
+      const { container } = render(<RemixAnswer items={RUN} hookOf={hookOf} remixPage />);
+      fireEvent.click(within(slot(container)).getByRole("button", { name: `Test the hook: ${RUN[0]!.props.adaptedHook}` }));
+      expect(fired).toEqual([RUN[0]!.props.adaptedHook]);
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      expect(within(slot(container)).getByRole("img", { name: "52% would stop to watch" })).toBeInTheDocument();
+      expect(container.querySelector('[data-part="hook-news"]')).toBeEmptyDOMElement();
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      fireEvent.click(within(slot(container)).getByRole("button", { name: `Test the hook: ${RUN[2]!.props.adaptedHook}` }));
+      expect(fired).toEqual([RUN[0]!.props.adaptedHook, RUN[2]!.props.adaptedHook]);
+    });
+  });
+
+  // Polish round 1 (final review I2): leaving the thread drops every test in it, so Open waits while one runs,
+  // as the thread's result links do (owner 2026-12-08): drawn as an action with nowhere to go, disabled.
+  describe("Open while a test runs in the thread (busy)", () => {
+    it("busy: Open is no link but a disabled button, still 'Open' on it and named for its remix, first in the row", () => {
+      render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} onScript={() => {}} remixPage busy />);
+      expect(screen.queryByRole("link", { name: /^Open\b/ })).toBeNull();
+      const waiting = screen.getByRole("button", { name: "Open remix of @creator_one" });
+      expect(waiting.tagName).toBe("BUTTON");
+      expect(waiting).toBeDisabled();
+      expect(waiting).not.toHaveAttribute("href");
+      expect(waiting).toHaveTextContent(/^Open$/);
+      expect(waiting).toHaveClass("bg-action");
+      expect(waiting.compareDocumentPosition(scriptIt()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // Script it does not leave the thread: it stays a control.
+      expect(scriptIt()).toBeEnabled();
+    });
+
+    it("no receipt: 'Open remix' while it waits too", () => {
+      render(<RemixAnswer items={[remix("Plain", { blueprintId: "bp-plain-01" })]} hookOf={empty} remixPage busy />);
+      expect(screen.getByRole("button", { name: "Open remix" })).toBeDisabled();
+    });
+
+    it("not busy, or busy no more: the link to its page", () => {
+      const { rerender } = render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} remixPage busy />);
+      expect(screen.queryByRole("link", { name: /^Open\b/ })).toBeNull();
+      rerender(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} remixPage busy={false} />);
+      expect(open().tagName).toBe("A");
+      expect(open()).toHaveAttribute("href", "/remix/bp-fixture-01?v=1");
+      expect(open()).toHaveAccessibleName("Open remix of @creator_one");
+      cleanup();
+      render(<RemixAnswer items={[REMIX_FILMED]} hookOf={empty} remixPage />);
+      expect(open()).toHaveAttribute("href", "/remix/bp-fixture-01?v=1");
+    });
+
+    it.each([
+      ["the flag off", REMIX_FILMED, false],
+      ["no blueprint", REMIX_CAMERA, true],
+    ] as const)("%s: busy leaves today's card exactly as it is", (_, block, remixPage) => {
+      const plain = (html: string) => html.replace(/ (id|aria-describedby|aria-labelledby|aria-controls)="[^"]*"/g, "");
+      const idle = render(<RemixAnswer items={[block]} hookOf={empty} onScript={() => {}} remixPage={remixPage} />);
+      const before = plain(idle.container.innerHTML);
+      idle.unmount();
+      const { container } = render(<RemixAnswer items={[block]} hookOf={empty} onScript={() => {}} remixPage={remixPage} busy />);
+      expect(plain(container.innerHTML)).toBe(before);
+    });
   });
 });
 

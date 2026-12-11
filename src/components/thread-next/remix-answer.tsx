@@ -58,10 +58,11 @@ import { NO_RING, useFocusHold } from "./use-focus-hold";
  *
  * With the remix page on (`REMIX_PAGE_ENABLED`, `remixPage` here; remix page spec 2026-12-11 §1), a page whose
  * remix has its blueprint is a pointer to its own page instead (`RemixPointer`): "Remix of @handle" heads it, the
- * original's still beside its views and this version's line, then Open (`/remix/<blueprintId>?v=<variant>`, a
- * link) and Script it. Its test, its format and "How to film it" live on the page, so the pointer has none, and
- * nothing of it opens a sheet, a panel or a dialog. The pager stays, each page pointing to its own version. Any
- * other remix (the switch off, a block without a blueprint) is the card above, unchanged.
+ * original's still beside its views and this version's line, under it the line's test (today's slot, polish round
+ * 1), then Open (`/remix/<blueprintId>?v=<variant>`, a link; it waits while a test runs in the thread, `busy`) and
+ * Script it. Its format and "How to film it" live on the page, so the pointer has none, and nothing of it opens a
+ * sheet, a panel or a dialog. The pager stays, each page pointing to its own version. Any other remix (the switch
+ * off, a block without a blueprint) is the card above, unchanged.
  */
 
 /**
@@ -326,13 +327,14 @@ function cardLands(item: RemixCardBlock, paged: boolean) {
   return { source, headline, slot, button, pager, last: next - 1 };
 }
 
-/** The pointer's places: the still with its line, the actions, the pager. */
+/** The pointer's places: the still with its line, the slot, the actions, the pager. */
 function pointerLands(paged: boolean) {
   let next = 0;
   const body = next++;
+  const slot = next++;
   const actions = next++;
   const pager = paged ? next++ : null;
-  return { body, actions, pager, last: next - 1 };
+  return { body, slot, actions, pager, last: next - 1 };
 }
 
 /**
@@ -356,14 +358,19 @@ export function remixLands(item: RemixCardBlock, paged: boolean, remixPage: bool
  * The pointer to a remix's page (remix page spec §1), in the card's grammar: the header "Remix of @handle"
  * ("Remix" with no receipt) with the page's Copy hook and Save; the original's still (the source row's cover,
  * the receipt's else the card's own; none when it has neither) beside its views, said once ("854K views", the
- * source strip's figure, never its multiple), and this version's line in quotes; then Open, the ink, a link to
- * the page ("Open remix of @handle" to a screen reader), and Script it beside it (the page has no Script it of
- * its own yet).
+ * source strip's figure, never its multiple), and this version's line in quotes; under it the line's test, today's
+ * slot in today's spacing (`HookTest`, one per page; polish round 1, owner 2026-12-11); then Open, the ink, a link
+ * to the page ("Open remix of @handle" to a screen reader), and Script it beside it (the page has no Script it of
+ * its own yet). While a test runs in the thread (`busy`) Open waits as the thread's result links do: leaving would
+ * drop every test in it (final review I2), so it is drawn as an action with nowhere to go, disabled, its words and
+ * its name unchanged.
  */
 function RemixPointer({
   item,
   href,
   index,
+  hook,
+  busy,
   onScript,
   save,
   paged,
@@ -372,6 +379,10 @@ function RemixPointer({
   /** Its page (`remixPageOf`). */
   href: string;
   index: number;
+  /** Its line's test, as `RemixAnswer`'s `hookOf` gives it. */
+  hook: HookTestOf;
+  /** A test runs in the thread: Open waits. */
+  busy: boolean;
   onScript?: (adaptedHook: string) => void;
   save?: React.ReactNode;
   paged: boolean;
@@ -387,7 +398,8 @@ function RemixPointer({
         left={<b className="block truncate text-reading font-[640] leading-[21px] text-foreground">{handle ? `Remix of @${handle}` : "Remix"}</b>}
         right={<HookActions key={index} hook={adaptedHook} save={save} />}
       />
-      <div data-part="remix-pointer" className="land flex items-start gap-3 px-0.5 pt-1" style={landStyle(land.body)}>
+      {/* pb-1 as today's headline's, so the slot sits as far under the line as it does on today's card. */}
+      <div data-part="remix-pointer" className="land flex items-start gap-3 px-0.5 pb-1 pt-1" style={landStyle(land.body)}>
         {hasSource(item.props) && <ProofCover src={cover} slim />}
         <div className={cn("min-w-0 flex-1", PROSE)}>
           {views && <p className="text-meta leading-[18px] text-foreground-secondary tabular-nums">{views} views</p>}
@@ -396,14 +408,17 @@ function RemixPointer({
           </p>
         </div>
       </div>
+      {/* Per page, as on today's card: a flip mounts the next page's test afresh, so its region starts from that page's state. */}
+      <HookTest key={index} text={adaptedHook} hook={hook} style={landStyle(land.slot)} />
       <div className="land mt-3 flex flex-wrap items-center gap-2 md:mt-4" style={landStyle(land.actions)}>
         {/* The video page's mark (a frame with a play mark), never the expand glyph's arrows (no arrows in buttons);
-            named for the remix it opens, so a screen reader's list of links tells one Open from another. */}
+            named for the remix it opens, so a screen reader's list of links tells one Open from another. No href
+            while busy: the shared action is then a disabled button (no href, no onClick). */}
         <AnswerPrimary
           icon={<VideoIcon size={20} aria-hidden className="shrink-0" />}
           label="Open"
           ariaLabel={handle ? `Open remix of @${handle}` : "Open remix"}
-          href={href}
+          href={busy ? undefined : href}
         />
         <AnswerSecondary
           icon={<DocIcon size={20} aria-hidden className="shrink-0" />}
@@ -422,6 +437,7 @@ export function RemixAnswer({
   save,
   loadBeats = readBlueprint,
   remixPage = REMIX_PAGE_ENABLED,
+  busy = false,
 }: {
   items: RemixCardBlock[];
   /** The adapted hook's test: its state, whether its last run failed, what a tap on the pill does, and its result page (step 2). */
@@ -433,6 +449,8 @@ export function RemixAnswer({
   loadBeats?: (blueprintId: string) => Promise<unknown>;
   /** The remix page's switch (`REMIX_PAGE_ENABLED` unless given; /dev/answers forces it): on, a remix with its blueprint points to its page. */
   remixPage?: boolean;
+  /** A test runs in the thread (the text sim's `busy`): the pointer's Open waits. Today's card ignores it. */
+  busy?: boolean;
 }) {
   const [page, setPage] = useState(0);
   // What each read that answered found, by blueprint and variant (`readKey`): kept for the life of the card.
@@ -451,7 +469,16 @@ export function RemixAnswer({
   const key = film ? readKey(film) : null;
 
   const body = pageHref ? (
-    <RemixPointer item={item} href={pageHref} index={index} onScript={onScript} save={save?.(item, index)} paged={paged} />
+    <RemixPointer
+      item={item}
+      href={pageHref}
+      index={index}
+      hook={hookOf(adaptedHook)}
+      busy={busy}
+      onScript={onScript}
+      save={save?.(item, index)}
+      paged={paged}
+    />
   ) : (
     <>
       <CardHeader

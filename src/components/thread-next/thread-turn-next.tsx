@@ -352,6 +352,7 @@ function RemixPart({ part, origins }: { part: Extract<AnswerPart, { kind: "remix
       onScript={writeScript ? (hook) => writeScript(hook, "") : undefined}
       // Each page saves with its OWN block's origin (a run's pages are separate blocks).
       save={(item, i) => <CardSave origin={origins[i] ?? null} itemType="remix" title={item.props.adaptedHook} snapshot={item.props} />}
+      busy={!!sim?.busy}
     />
   );
 }

@@ -333,7 +333,8 @@ describe("/dev/answers: the remix's pointer (remixPage=1)", () => {
     expect(open()).toHaveAttribute("href", "/remix/bp-dev-camera?v=0");
     expect(open()).toHaveAccessibleName("Open remix of @lacapture");
     expect(screen.getByRole("button", { name: "Script it" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Test the hook/ })).toBeNull();
+    // Polish round 1 (owner 2026-12-11): the hook's test is back on the pointer.
+    expect(screen.getByRole("button", { name: /^Test the hook/ })).toBeInTheDocument();
   });
 
   it("p11b: three versions of one run, each page's Open its own version", () => {
