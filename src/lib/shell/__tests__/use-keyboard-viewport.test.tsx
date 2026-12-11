@@ -351,3 +351,110 @@ describe("globals.css: the page is exactly the frame (owner 2026-12-10)", () => 
     expect(css).toMatch(/\[data-keyboard-dock\] \{\s*transition: transform 200ms cubic-bezier\(0\.35, 0, 0\.45, 1\);/);
   });
 });
+
+// ─── Round 6 (owner 2026-12-11, "the composer or the page bugs out / moves around") ─────────────────
+// Measured in the iOS 26.2 simulator: with the keyboard up the layout viewport is taller than what shows, so
+// Safari lets a swipe scroll the document itself by the keyboard's height (334 on Home); the frame slid up under
+// the top bar while the band and the raised field were held in place. The Claude app's screen does not move. So
+// while the keyboard is up on iOS, a swipe no scroller under the finger can take is not the page's to move.
+
+function SwipeHarness() {
+  useKeyboardViewport();
+  return (
+    <>
+      <p data-testid="plain">Good morning</p>
+      <div data-testid="thread" style={{ overflowY: "auto" }}>
+        <p data-testid="line">a line</p>
+      </div>
+      <div data-testid="carousel" style={{ overflowX: "auto" }}>
+        <span data-testid="card">a card</span>
+      </div>
+      <div data-keyboard-dock="">
+        <textarea aria-label="Message" />
+      </div>
+    </>
+  );
+}
+
+function sized(el: HTMLElement, box: { sh?: number; ch?: number; st?: number; sw?: number; cw?: number; sl?: number }) {
+  const def = (k: string, v: number | undefined) => v !== undefined && Object.defineProperty(el, k, { value: v, configurable: true });
+  def("scrollHeight", box.sh);
+  def("clientHeight", box.ch);
+  def("scrollTop", box.st);
+  def("scrollWidth", box.sw);
+  def("clientWidth", box.cw);
+  def("scrollLeft", box.sl);
+}
+
+/** One finger down at (100, 400) on `el`, then moved by (dx, dy): the move event, to read `defaultPrevented`. */
+function swipe(el: Element, dx: number, dy: number): Event {
+  const start = new Event("touchstart", { bubbles: true, cancelable: true });
+  Object.defineProperty(start, "touches", { value: [{ clientX: 100, clientY: 400 }] });
+  el.dispatchEvent(start);
+  const move = new Event("touchmove", { bubbles: true, cancelable: true });
+  Object.defineProperty(move, "touches", { value: [{ clientX: 100 + dx, clientY: 400 + dy }] });
+  el.dispatchEvent(move);
+  const end = new Event("touchend", { bubbles: true, cancelable: true });
+  Object.defineProperty(end, "changedTouches", { value: [{ clientX: 100 + dx, clientY: 400 + dy }] });
+  el.dispatchEvent(end);
+  return move;
+}
+
+describe("useKeyboardViewport: the page stays put under a swipe while the keyboard is up (owner 2026-12-11)", () => {
+  afterEach(() => {
+    delete (navigator as unknown as Record<string, unknown>).userAgent;
+    if (userAgent) Object.defineProperty(Navigator.prototype, "userAgent", userAgent);
+  });
+
+  async function keyboardUp(getByRole: (role: string, o?: object) => HTMLElement) {
+    act(() => getByRole("textbox", { name: "Message" }).focus());
+    await keyboard(507, 0);
+    expect(root()).toHaveClass("kb-open");
+  }
+
+  it("on iOS, a swipe on a part that does not scroll is not the page's to move", async () => {
+    asIPhone();
+    const { getByRole, getByTestId } = render(<SwipeHarness />);
+    await keyboardUp(getByRole);
+    expect(swipe(getByTestId("plain"), 0, -60).defaultPrevented).toBe(true);
+    expect(swipe(getByTestId("plain"), 0, 60).defaultPrevented).toBe(true);
+  });
+
+  it("a scroller with room that way takes the swipe; at its end the swipe stops there", async () => {
+    asIPhone();
+    const { getByRole, getByTestId } = render(<SwipeHarness />);
+    await keyboardUp(getByRole);
+    const thread = getByTestId("thread");
+    // Room below (finger up scrolls down): the thread's swipe.
+    sized(thread, { sh: 1000, ch: 400, st: 0 });
+    expect(swipe(getByTestId("line"), 0, -60).defaultPrevented).toBe(false);
+    // At the top, the finger moving down has no room: nothing moves.
+    expect(swipe(getByTestId("line"), 0, 60).defaultPrevented).toBe(true);
+    // At the end, the finger moving up has no room; down has.
+    sized(thread, { st: 600 });
+    expect(swipe(getByTestId("line"), 0, -60).defaultPrevented).toBe(true);
+    expect(swipe(getByTestId("line"), 0, 60).defaultPrevented).toBe(false);
+  });
+
+  it("a sideways swipe on a carousel with room is the carousel's", async () => {
+    asIPhone();
+    const { getByRole, getByTestId } = render(<SwipeHarness />);
+    await keyboardUp(getByRole);
+    sized(getByTestId("carousel"), { sw: 900, cw: 390, sl: 0 });
+    expect(swipe(getByTestId("card"), -80, 5).defaultPrevented).toBe(false);
+    expect(swipe(getByTestId("card"), 80, 5).defaultPrevented).toBe(true);
+  });
+
+  it("leaves every swipe alone with the keyboard down, and off iOS", async () => {
+    asIPhone();
+    const { getByTestId, unmount } = render(<SwipeHarness />);
+    expect(swipe(getByTestId("plain"), 0, -60).defaultPrevented).toBe(false);
+    unmount();
+    delete (navigator as unknown as Record<string, unknown>).userAgent;
+    if (userAgent) Object.defineProperty(Navigator.prototype, "userAgent", userAgent);
+    const second = render(<SwipeHarness />);
+    act(() => second.getByRole("textbox", { name: "Message" }).focus());
+    await keyboard(507, 0);
+    expect(swipe(second.getByTestId("plain"), 0, -60).defaultPrevented).toBe(false);
+  });
+});
