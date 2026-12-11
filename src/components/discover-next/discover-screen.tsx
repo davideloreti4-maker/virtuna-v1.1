@@ -36,11 +36,13 @@ import { VideosOutline } from "./videos-panel";
  * - The line: on Collections and Watchlist the tab's note, drawn here; on Outliers the panel's count
  *   line carries it ("372 outliers · videos that blew up").
  * - The field: the lens, the text, the cross while there is text, and on a phone, on Outliers, the
- *   filter mark at its end. Escape clears the field and keeps the focus in it. From 768 the field is
- *   closed into the tab line's Search icon until asked for (Claude desktop's): the icon, a query, or a
- *   container's focus (`DiscoverFieldHandle`) opens it in its place; Escape empties and closes it, and
- *   leaving it empty closes it, the focus back on the icon. There Filter is a 28 icon beside the order
- *   (one place for the menu to stand).
+ *   filter mark at its end.
+ *   - On a phone it is always drawn; Escape clears it and keeps the focus in it.
+ *   - From 768 (Claude desktop's) it is open while it holds a query or has the focus, and otherwise closed
+ *     into the tab line's Search icon. The icon, a query, or a container's focus (`DiscoverFieldHandle`)
+ *     opens it in its place. Escape empties and closes it, the focus back on the icon. The focus leaving
+ *     an empty field closes it, and so does a query emptied from outside once the focus has gone. There
+ *     Filter is a 28 icon beside the order (one place for the menu to stand).
  * - Loading: the same frame, and the grid's outline (busy, no count).
  * - On a phone, once the header has scrolled away (the field's row is its last part), a run of
  *   scrolling up brings the place's bar (`PlaceBar`: the opener, "Discover" back to the top, Search,
@@ -98,7 +100,8 @@ export function DiscoverScreen({
   const searchButton = React.useRef<HTMLButtonElement | null>(null);
   const wide = useWide();
   // From 768 the field is closed until asked for (Claude desktop's search icon on the tab line): open while it holds
-  // words, while it has the focus, or once its icon or a container asked for it. A phone always draws it.
+  // words or has the focus. `searching` is the focus: set on focus (and first by `openField`, so the field is drawn
+  // before it takes the focus), cleared on blur. A phone always draws it.
   const [searching, setSearching] = React.useState(false);
   const open = query !== "" || searching;
   const openField = () => {
@@ -172,8 +175,9 @@ export function DiscoverScreen({
               onFocus={() => setSearching(true)}
               onBlur={(e) => {
                 if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-                // Left empty, it closes back into its icon from 768 (a phone draws the field always).
-                if (query === "") setSearching(false);
+                // The focus left: from 768 the field stays open only while it holds words (`open`), so a query emptied
+                // later from outside closes it too. A phone draws the field always.
+                setSearching(false);
               }}
             >
               <SearchIcon size={17} aria-hidden className="shrink-0 text-foreground-secondary" />

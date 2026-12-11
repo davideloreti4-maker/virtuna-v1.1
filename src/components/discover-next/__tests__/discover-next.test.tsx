@@ -531,6 +531,18 @@ describe("DiscoverNext — on a desk: the header as Claude desktop's (item 10)",
     expect(searchBox()).not.toHaveClass("md:hidden");
   });
 
+  it("left with words, then emptied from outside (a navigation), the field closes: open is a query or the focus", () => {
+    renderHub({ href: "/feed?q=meal" });
+    act(() => field().focus());
+    act(() => field().blur());
+    expect(searchBox()).not.toHaveClass("md:hidden");
+    navigate("/feed");
+    expect(field()).toHaveValue("");
+    expect(field()).not.toHaveFocus();
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).not.toHaveClass("hidden");
+  });
+
   it("the count line's Clear opens the field to hand it the focus (a field not drawn cannot take it)", () => {
     renderHub({ href: "/feed?niche=food" });
     expect(searchBox()).toHaveClass("md:hidden");
