@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { GearSix, Plus, SidebarSimple, SignOut } from "@phosphor-icons/react";
+import { GearSix, MagnifyingGlass, Plus, SidebarSimple, SignOut } from "@phosphor-icons/react";
 import { MavenLogo } from "@/components/brand/maven-logo";
 import { useFirstRun } from "@/components/home-next/first-run/first-run-provider";
 import { TenArcs } from "@/components/home-next/first-run/ten-arcs";
@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { useBoardStore } from "@/stores/board-store";
 import { PlatformBadge, platformIdOf } from "@/components/brand/platform-logo";
 import { useShellStore } from "@/stores/shell-store";
+import { useSidebarStore } from "@/stores/sidebar-store";
 import { RecentGhosts } from "./shell-ghosts";
 import {
   EARN,
@@ -54,12 +55,13 @@ import type { ThreadActions } from "./use-thread-actions";
 const MENU_ITEM = `${DESKTOP_MENU_ITEM} py-0`;
 
 /**
- * One row of the sidebar, as in Claude's: 34 tall, 14px, the text at full strength whether or not
- * it is current (only the section label is quiet); the current row is lit by the active tint.
+ * One row of the sidebar, Claude desktop's (measured 2026-12-11): 32 tall on a 34 pitch (the list's 2 gap), 7 in
+ * from the sidebar's sides, the 16 icon at 17 and the word 10 after it, 14 in the ink whether or not it is current;
+ * the current row lit by the active tint (#424242 over the sidebar; Claude's #444444).
  */
 function rowClass(current: boolean): string {
   return cn(
-    "flex h-[34px] shrink-0 items-center gap-[10px] rounded-lg px-2.5 text-reading font-[480] text-foreground transition-colors duration-150",
+    "flex h-8 shrink-0 items-center gap-2.5 rounded-lg pl-2.5 pr-2 text-reading font-[480] text-foreground transition-colors duration-150",
     SHELL_FOCUS,
     current ? "bg-active" : "hover:bg-hover",
   );
@@ -73,7 +75,7 @@ function OwnRow({ item, current }: { item: { label: string; href: string; icon: 
   const Glyph = item.icon;
   return (
     <Link href={item.href} aria-current={current ? "page" : undefined} className={rowClass(current)}>
-      <Glyph size={18} aria-hidden />
+      <Glyph size={16} aria-hidden />
       <span className="truncate">{item.label}</span>
     </Link>
   );
@@ -82,9 +84,9 @@ function OwnRow({ item, current }: { item: { label: string; href: string; icon: 
 /**
  * The desktop sidebar (new look, spec §6.2), Claude desktop's: 278 wide, a panel of its own as in Claude's
  * (redesign 2026-11-26: on the bare ground it had no separation from the page): its own tone
- * (`--color-sidebar`) edged by a hairline; brand, New chat, the four places, You, Recent, then the
- * account under a divider. Collapsed it is hidden, not a rail: nothing is drawn and nothing in it takes
- * focus (`inert`); its toggle alone stays, in a 44 strip at the window's top left. The same shortcut (⌘\)
+ * (`--color-sidebar`) edged by a hairline; the top strip, New chat and Search, the four places, Profile and
+ * Earn, Recent, then the account under a divider. Collapsed it is hidden, not a rail: nothing is drawn and
+ * nothing in it takes focus (`inert`); its toggle alone stays, in a 44 strip at the window's top left. The same shortcut (⌘\)
  * and the same persisted choice as the legacy sidebar; below 1100px it starts hidden until the creator
  * chooses (useSideNavCollapse). Shown from 768px up; on a phone the left drawer holds the same rows.
  */
@@ -99,6 +101,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   const fr = firstRun.read;
   const building = fr !== null && (fr.build ? isBuilding(fr) : !fr.noAccount);
   const setAutoRail = useShellStore((s) => s.setAutoRail);
+  const setCommandOpen = useSidebarStore((s) => s.setCommandOpen);
   const recentLabelId = useId();
   const activeThreadId = useBoardStore((s) => s.activeThreadId);
   const { data: threads, isLoading: threadsLoading } = useThreadList();
@@ -198,30 +201,24 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
         {/* Its own width, so the rows do not reflow while the sidebar slides shut: the sidebar's inside its 1px line
             (Claude's rows run 7 to 270 of its 278). From the constant, so the two cannot drift. */}
         <div style={{ width: SIDE_NAV_WIDTH - 1 }} className="flex h-full shrink-0 flex-col gap-0.5 px-[7px]">
-          {/* Brand */}
-          <div className="mb-2 flex h-[38px] items-center justify-between pl-2.5">
-            <Link href="/" aria-label="Attila home" className={cn("flex h-[34px] items-center rounded-lg text-foreground", SHELL_FOCUS)}>
+          {/* The top strip, 44 as Claude's title bar: the mark where its window buttons are, the toggle at the right.
+              The first row's box starts 5 under it (Claude: 49). */}
+          <div className="mb-[3px] flex h-11 shrink-0 items-center justify-between pl-2.5">
+            <Link href="/" aria-label="Attila home" className={cn("flex h-8 items-center rounded-lg text-foreground", SHELL_FOCUS)}>
               <MavenLogo size={16} wordmark="maven" />
             </Link>
             {toggleButton(navToggle)}
           </div>
 
-          {/* New chat */}
-          <button
-            type="button"
-            onClick={actions.newThread}
-            // Named explicitly so a screen reader does not read the shortcut hint as part of the name.
-            aria-label="New chat"
-            aria-keyshortcuts="Meta+N"
-            // A row like the others, marked by an ink dot (the primary action's colour, never coral);
-            // as in Claude's, New is the sidebar's first row, not a card.
-            className={cn(rowClass(false), "mb-1 pl-[7px] font-[560]")}
-          >
-            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-action text-action-foreground">
-              <Plus size={13} weight="bold" />
-            </span>
+          {/* New chat and Search, Claude's first two rows: plain rows, the plus and the glass as their icons. ⌘N and
+              ⌘K still work and are announced; the letters are not written on the row (Claude's are not). */}
+          <button type="button" onClick={actions.newThread} aria-keyshortcuts="Meta+N" className={rowClass(false)}>
+            <Plus size={16} aria-hidden />
             <span>New chat</span>
-            <kbd aria-hidden className="ml-auto font-sans text-label tabular-nums text-foreground-muted">⌘N</kbd>
+          </button>
+          <button type="button" onClick={() => setCommandOpen(true)} aria-keyshortcuts="Meta+K" className={rowClass(false)}>
+            <MagnifyingGlass size={16} aria-hidden />
+            <span>Search</span>
           </button>
 
           {/* The four places, in the desktop order */}
@@ -234,8 +231,8 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
               const lit = litOf(fr);
               return (
                 <button key={place.id} type="button" onClick={firstRun.openSheet} data-first-run-nav="" className={rowClass(active)}>
-                  <span aria-hidden className="flex size-[18px] shrink-0 items-center justify-center">
-                    <TenArcs size={18} stroke={2} gapDeg={10} tone={(i) => ({ color: "var(--color-foreground)", opacity: i < lit ? 1 : 0.18 })} />
+                  <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
+                    <TenArcs size={16} stroke={2} gapDeg={10} tone={(i) => ({ color: "var(--color-foreground)", opacity: i < lit ? 1 : 0.18 })} />
                   </span>
                   <span className="truncate">{place.label}</span>
                   <span className="ml-auto text-label text-foreground-secondary">{FIRST_RUN_WORDS.sidebar.building}</span>
@@ -250,7 +247,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
                 onClick={place.id === "home" ? goHome : undefined}
                 className={rowClass(active)}
               >
-                <Glyph size={18} aria-hidden />
+                <Glyph size={16} aria-hidden />
                 <span className="truncate">{place.label}</span>
               </Link>
             );

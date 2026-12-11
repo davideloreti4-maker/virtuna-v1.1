@@ -140,10 +140,12 @@ afterEach(() => {
 });
 
 describe('SideNav — places', () => {
-  it('lists the four places in the desktop order, after the brand: Library sits next to the threads, then Profile, then Earn', () => {
+  it('lists the rows in the desktop order: New chat and Search first, the four places (Library next to the chats), then Profile, then Earn', () => {
     renderNav();
-    expect(within(nav()).getAllByRole('link').map(nameOf)).toEqual([
-      'Attila home', 'Home', 'Discover', 'Audience', 'Library', 'Profile', 'Earn',
+    // The rows are the column's own links and buttons: the top strip and the chats sit in boxes of their own.
+    const column = nav().firstElementChild as HTMLElement;
+    expect([...column.children].filter((el) => el.matches('a, button')).map(nameOf)).toEqual([
+      'New chat', 'Search', 'Home', 'Discover', 'Audience', 'Library', 'Profile', 'Earn',
     ]);
   });
 
@@ -391,6 +393,24 @@ describe('SideNav — new chat', () => {
     fireEvent.click(within(nav()).getAllByRole('button', { name: 'New chat' })[0]!);
     expect(useBoardStore.getState().activeThreadId).toBeNull();
     expect(router.push).toHaveBeenCalledWith('/home');
+  });
+
+  it('New chat is a plain row: no ⌘N written on it, the shortcut still announced and working', () => {
+    renderNav(<WithShortcuts />);
+    // The action is the first of the two buttons named "New chat" (the untitled newest chat's row is the other).
+    const button = within(nav()).getAllByRole('button', { name: 'New chat' })[0]!;
+    expect(button.textContent).toBe('New chat');
+    expect(button).toHaveAttribute('aria-keyshortcuts', 'Meta+N');
+    useBoardStore.setState({ activeThreadId: 't3' });
+    fireEvent.keyDown(window, { key: 'n', metaKey: true });
+    expect(useBoardStore.getState().activeThreadId).toBeNull();
+  });
+
+  it('Search opens the ⌘K palette', () => {
+    useSidebarStore.setState({ commandOpen: false });
+    renderNav();
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect(useSidebarStore.getState().commandOpen).toBe(true);
   });
 });
 
