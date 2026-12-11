@@ -33,7 +33,8 @@ export function useFirstRunRead(enabled: boolean, paidReturn: boolean) {
     queryKey: FIRST_RUN_KEY,
     enabled,
     queryFn: async (): Promise<FirstRunRead> => {
-      const res = await fetch(`/api/funnel/first-run${paidReturn ? "?paid=1" : ""}`, { cache: "no-store" });
+      // The path stays one literal so the 401 guard (session-401-coverage.test.ts) can resolve it to its route.
+      const res = await fetch("/api/funnel/first-run" + (paidReturn ? "?paid=1" : ""), { cache: "no-store" });
       if (!res.ok) throw new Error(`first-run read ${res.status}`);
       return (await res.json()) as FirstRunRead;
     },
