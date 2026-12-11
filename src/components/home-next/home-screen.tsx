@@ -202,47 +202,62 @@ const SKILLS_UNDER_TASK_TIGHT = [
  * does not scroll, and the carousel shows at every common size (owner 2026-12-11): what the page holds above the
  * carousel's room gives way, in this order, so the room keeps 182 (an 88 card):
  *   1. the cards shrink to 88 (above, `CAROUSEL_TIGHT`);
- *   2. the skills card goes compact (`COMPACT`): each row its title alone (44 instead of 60; an armed skill's
- *      header loses its line and its hint), the stage tabs stay; and the card's 24 above becomes 16, the room's 20
- *      becomes 12. The card is 192 instead of 240: the page holds 64 less;
- *   3. without the figures, on the shortest pages, the picture above the greeting (`FACE_GIVES_WAY`; the menu still
- *      shows it), the greeting's own 16 back.
+ *   2. the skills card goes compact (`COMPACT`): each row its title alone (44 instead of 60; the second line, and an
+ *      armed skill's promise line and hint, kept for a screen reader), the stage tabs stay; and the card's 24 above
+ *      becomes 16, the room's 20 becomes 12. The card is 192 instead of 240: the page holds 64 less;
+ *   3. without the figures, the picture above the greeting (`FACE_GIVES_WAY`; the menu still shows it), the
+ *      greeting's own 16 back;
+ *   4. the header's top (16), the card's (16) and the room's (12) all become 8: 20 less;
+ *   5. the card's own top and foot (8 each) become 4, its stage tabs (an armed skill's back button) 40 become 32 (the
+ *      tap area stays 44, `tap-44`), and its list sits right under them (4): 20 less, the card 172.
  * With the account's figures (`profileRow`) the phone draws no greeting (it stays the page's heading for a screen
  * reader): the picture and the figures are the header.
  *
  * What the page holds above the room (the greeting is 28 to 35 tall with the width; 35 here, the widest phone's, so
  * the room is never short of 182 on a narrower one):
- *   figures' row   16 + 48 (the picture; the figures beside it 39)        + 24 + 240 + 20 = 348   compact  284
- *   picture        16 + 48 + 16 + 35                                        + 24 + 240 + 20 = 399   compact  335
- *   neither        16 + 35                                                  + 24 + 240 + 20 = 335   compact  271
- * so the card goes compact under 348 + 182 = 530 of page with the figures, under 399 + 182 = 581 with the picture,
- * under 335 + 182 = 517 with neither; with the picture, compact, the picture goes under 335 + 182 = 517 (then 271).
- * The room is whole (182 or more) down to 466 of page with the figures, 453 without. The page is the window less the
- * top band (57) and the field's room under it (72; 116 with the quiet line over the field): 390×844 715 of page,
- * 393×659 530, 375×667 538, 375×600 471, 320×568 439. A greeting on two lines (a long name on a narrow phone, without
- * the figures) needs about 31 more than this counts.
+ *                  header               card        room    held   +182 = the next step under
+ *   figures   1    16 + 48 (picture)    24 + 240    20      348    530
+ *             2    16 + 48              16 + 192    12      284    466
+ *             4     8 + 48               8 + 192     8      264    446
+ *             5     8 + 48               8 + 172     8      244    426 (the floor)
+ *   picture   1    16 + 48 + 16 + 35    24 + 240    20      399    581
+ *             2    16 + 48 + 16 + 35    16 + 192    12      335    517 (3: the picture goes)
+ *   neither   1    16 + 35              24 + 240    20      335    517
+ *             2,3  16 + 35              16 + 192    12      271    453
+ *             4     8 + 35               8 + 192     8      251    433
+ *             5     8 + 35               8 + 172     8      231    413 (the floor)
+ * The page is the window less the top band (57) and the field's room under it (72; 116 with the quiet line over the
+ * field, "Confirm your email"): 390×844 715 of page, 393×659 530, 375×667 538, 375×600 471 (427 with the line),
+ * 320×568 439, an iPhone SE in Safari (about 375×550) about 421. Under the floor the carousel's foot goes under the
+ * field (never hidden). A greeting on two lines (a long name on a narrow phone, without the figures) needs about 31
+ * more than this counts. On a phone under about 352 wide the picture leaves the figures' row (`PROFILE_FACE`): the
+ * row is the figures' 39, 9 less.
  */
 const HOME_PAGE = "max-md:[container-type:size] max-md:[container-name:home-page]";
-/** The skills card's compact form and the room's smaller top, at the page height its header asks for (`HOME_PAGE`).
- *  Written out per threshold: Tailwind reads whole class names. */
+/** Steps 2, 4 and 5 (`HOME_PAGE`) on the skills card, the room and the greeting, at the page heights its header asks
+ *  for. Written out per threshold: Tailwind reads whole class names. Step 4's 8 is marked important (`!`): it must win
+ *  over step 2's 16 / 12 and the header's own 16, which match on the same pages. */
 const COMPACT = {
-  /** The figures' row: compact under 530 of page. */
+  /** The figures' row: steps under 530, 466, 446. */
   figures: {
     guide:
-      "max-md:[@container_home-page_(max-height:529.98px)]:mt-4 max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-line]]:hidden max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-row]]:py-1",
-    room: "max-md:[@container_home-page_(max-height:529.98px)]:mt-3",
+      "max-md:[@container_home-page_(max-height:529.98px)]:mt-4 max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-line]]:sr-only max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:529.98px)]:[&_[data-part=skill-row]]:py-1 max-md:[@container_home-page_(max-height:465.98px)]:mt-2! max-md:[@container_home-page_(max-height:445.98px)]:py-1 max-md:[@container_home-page_(max-height:445.98px)]:[&_[data-part=skill-bar]]:h-8 max-md:[@container_home-page_(max-height:445.98px)]:[&_ul]:mt-0",
+    room: "max-md:[@container_home-page_(max-height:529.98px)]:mt-3 max-md:[@container_home-page_(max-height:465.98px)]:mt-2!",
+    head: "",
   },
-  /** The picture above the greeting: compact under 581. */
+  /** The picture above the greeting: step 2 under 581 (3 under 517), 4 under 453, 5 under 433. */
   picture: {
     guide:
-      "max-md:[@container_home-page_(max-height:580.98px)]:mt-4 max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-line]]:hidden max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-row]]:py-1",
-    room: "max-md:[@container_home-page_(max-height:580.98px)]:mt-3",
+      "max-md:[@container_home-page_(max-height:580.98px)]:mt-4 max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-line]]:sr-only max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:580.98px)]:[&_[data-part=skill-row]]:py-1 max-md:[@container_home-page_(max-height:452.98px)]:mt-2! max-md:[@container_home-page_(max-height:432.98px)]:py-1 max-md:[@container_home-page_(max-height:432.98px)]:[&_[data-part=skill-bar]]:h-8 max-md:[@container_home-page_(max-height:432.98px)]:[&_ul]:mt-0",
+    room: "max-md:[@container_home-page_(max-height:580.98px)]:mt-3 max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
+    head: "max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
   },
-  /** Neither, the greeting alone: compact under 517. */
+  /** Neither, the greeting alone: steps under 517, 453, 433. */
   greeting: {
     guide:
-      "max-md:[@container_home-page_(max-height:516.98px)]:mt-4 max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-line]]:hidden max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-row]]:py-1",
-    room: "max-md:[@container_home-page_(max-height:516.98px)]:mt-3",
+      "max-md:[@container_home-page_(max-height:516.98px)]:mt-4 max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-line]]:sr-only max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-row]]:min-h-11 max-md:[@container_home-page_(max-height:516.98px)]:[&_[data-part=skill-row]]:py-1 max-md:[@container_home-page_(max-height:452.98px)]:mt-2! max-md:[@container_home-page_(max-height:432.98px)]:py-1 max-md:[@container_home-page_(max-height:432.98px)]:[&_[data-part=skill-bar]]:h-8 max-md:[@container_home-page_(max-height:432.98px)]:[&_ul]:mt-0",
+    room: "max-md:[@container_home-page_(max-height:516.98px)]:mt-3 max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
+    head: "max-md:[@container_home-page_(max-height:452.98px)]:mt-2!",
   },
 } as const;
 /** Without the figures, the picture above the greeting gives way under 517 of page (step 3 above); the greeting then
@@ -251,10 +266,10 @@ const FACE_GIVES_WAY = "max-md:[@container_home-page_(max-height:516.98px)]:hidd
 const HEAD_AFTER_FACE_GAVE_WAY = "max-md:[@container_home-page_(max-height:516.98px)]:mt-4";
 /** The picture, the greeting and the figures (`data-part="profile"`). Desktop: a column, as the page drew them before
  *  (the picture, the greeting, the figures under it). Phone: the picture (order 1) and the figures (order 2) in one
- *  row, centred as a group, 16 apart, 16 under the top bar; the greeting is not drawn there (`max-md:sr-only`, still
- *  the page's heading). */
+ *  row, centred as a group, 16 apart, 16 under the top bar (8 at step 4, `HOME_PAGE`); the greeting is not drawn there
+ *  (`max-md:sr-only`, still the page's heading). */
 const PROFILE_ROW =
-  "flex flex-col max-md:mt-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-center max-md:gap-x-4 max-md:gap-y-4";
+  "flex flex-col max-md:mt-4 max-md:flex-row max-md:flex-wrap max-md:items-center max-md:justify-center max-md:gap-x-4 max-md:gap-y-4 max-md:[@container_home-page_(max-height:465.98px)]:mt-2!";
 /** The picture in that row gives way on a page under 320 wide (a phone under about 352): the row needs the picture's 48,
  *  16 and the figures' 255 at their widest (YouTube's "Subscribers"), and wrapped the figures would add a line the
  *  page's arithmetic does not count. The figures stay; the menu still shows the picture. */
@@ -425,7 +440,7 @@ export function HomeScreen({
         // heading for a screen reader), drawn from md up. Under the picture: its own 16 back when the picture gives way.
         profileRow
           ? "max-md:sr-only"
-          : ["md:mt-0", firstRun || !face ? "mt-4" : HEAD_AFTER_FACE_GAVE_WAY],
+          : ["md:mt-0", firstRun || !face ? "mt-4" : HEAD_AFTER_FACE_GAVE_WAY, compact?.head],
       )}
     >
       {/* Phone: the greeting alone, centred (owner 2026-12-11: "center the headline"). The creator's picture

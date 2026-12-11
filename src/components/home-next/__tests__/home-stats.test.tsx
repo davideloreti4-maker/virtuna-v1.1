@@ -143,6 +143,8 @@ describe("HomeScreen draws the stats line", () => {
     // In the page's order the greeting comes before the figures (a screen reader hears it first).
     expect([...profile.children].map((c) => c.getAttribute("data-part"))).toEqual(["face", "head", "stats"]);
     expect(within(profile.children[1] as HTMLElement).getByRole("heading", { level: 1 })).toHaveTextContent("Good morning, Nia.");
+    // One heading on the page: the greeting, not drawn on a phone but still the heading.
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     // No picture of its own above, outside the header.
     expect(document.querySelectorAll('[data-part="face"]')).toHaveLength(1);
     // The skills card after it.
@@ -156,6 +158,8 @@ describe("HomeScreen draws the stats line", () => {
     expect(profile).toHaveClass(
       "flex", "flex-col", "max-md:mt-4", "max-md:flex-row", "max-md:flex-wrap", "max-md:items-center", "max-md:justify-center",
       "max-md:gap-x-4", "max-md:gap-y-4",
+      // Step 4 (`HOME_PAGE`): the row's 16 under the top bar becomes 8 under 466 of page.
+      "max-md:[@container_home-page_(max-height:465.98px)]:mt-2!",
     );
     const [face, head, stats] = [...profile.children] as [HTMLElement, HTMLElement, HTMLElement];
     expect(face).toHaveClass("max-md:order-1", "max-md:mb-0", "mb-4", "max-md:@max-[320px]:hidden");
@@ -177,15 +181,22 @@ describe("HomeScreen draws the stats line", () => {
     expect(line()).toHaveClass("invisible", "max-md:order-2");
   });
 
-  /** The page's compact rules on the skills card and the room at one page height (the `home-page` container). */
-  const compactAt = (px: string) => ({
+  /** The page's steps on the skills card and the room (the `home-page` container): step 2 (compact) at `c`, step 4 (the
+   *  tops to 8) at `s4`, step 5 (the card's padding, its tabs and its list) at `s5`. */
+  const q = (px: string) => `max-md:[@container_home-page_(max-height:${px})]`;
+  const compactAt = (c: string, s4: string, s5: string) => ({
     guide: [
-      `max-md:[@container_home-page_(max-height:${px})]:mt-4`,
-      `max-md:[@container_home-page_(max-height:${px})]:[&_[data-part=skill-line]]:hidden`,
-      `max-md:[@container_home-page_(max-height:${px})]:[&_[data-part=skill-row]]:min-h-11`,
-      `max-md:[@container_home-page_(max-height:${px})]:[&_[data-part=skill-row]]:py-1`,
+      `${q(c)}:mt-4`,
+      // The second lines stay for a screen reader: sr-only, never display:none.
+      `${q(c)}:[&_[data-part=skill-line]]:sr-only`,
+      `${q(c)}:[&_[data-part=skill-row]]:min-h-11`,
+      `${q(c)}:[&_[data-part=skill-row]]:py-1`,
+      `${q(s4)}:mt-2!`,
+      `${q(s5)}:py-1`,
+      `${q(s5)}:[&_[data-part=skill-bar]]:h-8`,
+      `${q(s5)}:[&_ul]:mt-0`,
     ],
-    room: `max-md:[@container_home-page_(max-height:${px})]:mt-3`,
+    room: [`${q(c)}:mt-3`, `${q(s4)}:mt-2!`],
   });
   const parts = () => ({
     guide: document.querySelector<HTMLElement>('[data-part="skill-guide"]')!,
@@ -207,40 +218,43 @@ describe("HomeScreen draws the stats line", () => {
     expect(tight).toContain("[@container_home-room_(max-height:271.98px)]:[--remix-card-w:clamp(88px,");
   });
 
-  it("with the figures: the skills card goes compact under 530 of page (348 held + 182 for an 88 card)", () => {
+  it("with the figures: compact under 530 of page (348 held + 182), the tops to 8 under 466, step 5 under 446", () => {
     render(<HomeScreen {...props({ stats: STATS, face: FACE, ...REMIXES })} />);
     const { guide, room, face } = parts();
-    const rules = compactAt("529.98px");
+    const rules = compactAt("529.98px", "465.98px", "445.98px");
     expect(guide).toHaveClass(...rules.guide);
-    expect(room).toHaveClass(rules.room);
+    expect(room).toHaveClass(...rules.room);
+    expect(guide.className).not.toMatch(/skill-line\]\]:hidden/);
     // Keyed on the page container (`home-page`), which the page is on a phone.
     expect(document.querySelector('[data-part="page"]')).toHaveClass("max-md:[container-type:size]", "max-md:[container-name:home-page]");
     // The picture in the row never gives way for height (only for width).
     expect(face!.className).not.toMatch(/max-height/);
   });
 
-  it("with the picture, no figures: the greeting stays; compact under 581, the picture gives way under 517", () => {
+  it("with the picture, no figures: the greeting stays; compact under 581, the picture goes under 517, then 453, 433", () => {
     render(<HomeScreen {...props({ face: FACE, ...REMIXES })} />);
     const { guide, room, face, head } = parts();
-    expect(guide).toHaveClass(...compactAt("580.98px").guide);
-    expect(room).toHaveClass(compactAt("580.98px").room);
+    const rules = compactAt("580.98px", "452.98px", "432.98px");
+    expect(guide).toHaveClass(...rules.guide);
+    expect(room).toHaveClass(...rules.room);
     expect(face).toHaveClass("max-md:[@container_home-page_(max-height:516.98px)]:hidden");
-    // The greeting is drawn, and takes its own 16 back when the picture gives way.
+    // The greeting is drawn, takes its own 16 back when the picture gives way, and 8 at step 4.
     expect(head.className).not.toMatch(/sr-only/);
-    expect(head).toHaveClass("max-md:[@container_home-page_(max-height:516.98px)]:mt-4");
+    expect(head).toHaveClass(`${q("516.98px")}:mt-4`, `${q("452.98px")}:mt-2!`);
   });
 
-  it("neither picture nor figures: the greeting stays; compact under 517", () => {
+  it("neither picture nor figures: the greeting stays; compact under 517, then 453, 433", () => {
     render(<HomeScreen {...props({ ...REMIXES })} />);
     const { guide, room, face, head } = parts();
     expect(face).toBeNull();
-    expect(guide).toHaveClass(...compactAt("516.98px").guide);
-    expect(room).toHaveClass(compactAt("516.98px").room);
-    expect(head).toHaveClass("mt-4");
+    const rules = compactAt("516.98px", "452.98px", "432.98px");
+    expect(guide).toHaveClass(...rules.guide);
+    expect(room).toHaveClass(...rules.room);
+    expect(head).toHaveClass("mt-4", `${q("452.98px")}:mt-2!`);
     expect(head.className).not.toMatch(/sr-only/);
   });
 
-  it("the compact form hides each row's second line and makes the rows 44: the parts it reaches are marked", () => {
+  it("the parts the steps reach are marked: each row and its second line; the stage tabs (step 5's 32)", () => {
     render(<HomeScreen {...props({ stats: STATS, face: FACE, ...REMIXES })} />);
     const rows = document.querySelectorAll('[data-part="skill-row"]');
     expect(rows.length).toBe(3);
@@ -248,15 +262,17 @@ describe("HomeScreen draws the stats line", () => {
       expect(row).toHaveClass("min-h-[60px]", "py-2");
       expect(row.querySelectorAll('[data-part="skill-line"]')).toHaveLength(1);
     }
-    // The stage tabs are not touched.
-    expect(screen.getByRole("group", { name: "Stage" }).closest("[data-part]")).toHaveAttribute("data-part", "skill-guide");
+    const tabs = screen.getByRole("group", { name: "Stage" });
+    expect(tabs).toHaveAttribute("data-part", "skill-bar");
+    expect(tabs).toHaveClass("h-10");
   });
 
-  it("an armed skill's card: its promise line and its hint are the compact form's to hide too", () => {
+  it("an armed skill's card: its promise line and its hint are lines too, its back button the bar", () => {
     render(<HomeScreen {...props({ stats: STATS, face: FACE, activeSkill: "hooks", ...REMIXES })} />);
     const lines = [...document.querySelectorAll('[data-part="skill-guide"] [data-part="skill-line"]')].map((l) => l.textContent);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe("Or type your own topic below.");
+    expect(screen.getByRole("button", { name: "All skills" })).toHaveAttribute("data-part", "skill-bar");
   });
 
   it("the first run: none of it (its page and its thresholds are its own)", () => {
@@ -266,7 +282,7 @@ describe("HomeScreen draws the stats line", () => {
     expect(document.querySelector('[data-part="head"]')!.className).not.toMatch(/sr-only|home-page/);
   });
 
-  it("no stats: Home exactly as before (the picture its own part above the greeting)", () => {
+  it("no stats: no `profile` part, the same markup with null figures as with none given; the picture its own part above the greeting", () => {
     // The same markup, React's generated ids aside.
     const markup = (el: HTMLElement) => el.innerHTML.replace(/_r_[a-z0-9]+_/g, "_r_");
     const { container: before } = render(<HomeScreen {...props({ face: FACE })} />);

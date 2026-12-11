@@ -204,6 +204,7 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
             <button
               type="button"
               aria-label="All skills"
+              data-part="skill-bar"
               onClick={() => {
                 backPressed.current = true;
                 onClear();
@@ -236,7 +237,7 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
   return (
     <section data-part="skill-guide" data-view="stages" aria-label="Skills" className={card}>
       <div className={arrival === "back" ? ARRIVAL.back : undefined}>
-        <div role="group" aria-label="Stage" className="grid h-10 grid-cols-3 gap-0.5 rounded-lg bg-surface-sunken p-[3px]">
+        <div role="group" aria-label="Stage" data-part="skill-bar" className="grid h-10 grid-cols-3 gap-0.5 rounded-lg bg-surface-sunken p-[3px]">
           {/* Numbered and short ("1 Find"), so the order reads at a glance and fits a 360 phone (the
               full names truncated there); the full name is each step's accessible name and its list's. */}
           {stages.map((s, index) => (
@@ -276,7 +277,8 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
 }
 
 /** A skill as the Skills sheet draws it: its icon on a disc, its name, what it does; a tap arms it. A page may draw the
- *  card compact (Home on a short phone, `home-screen.tsx` `COMPACT`): every `skill-line` hidden, every `skill-row` 44. */
+ *  card compact (Home on a short phone, `home-screen.tsx` `COMPACT`): every `skill-line` kept for a screen reader only,
+ *  every `skill-row` 44; shorter still, the `skill-bar` (the stage tabs, an armed skill's back button) 32. */
 function SkillRow({ id, onPick }: { id: HomeSkillId; onPick(id: HomeSkillId): void }) {
   const uid = useId();
   const Icon = ICON_BY_SKILL[id];
