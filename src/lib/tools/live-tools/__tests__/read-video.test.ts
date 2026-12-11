@@ -164,10 +164,25 @@ describe("read_video check (free, before any cap slot)", () => {
     expect(beats[2]!.length).toBeLessThanOrEqual(300);
   });
 
-  it("a library hit with no stored words says so rather than leaving the model to guess", async () => {
-    const { deps } = fakes({ findInLibrary: vi.fn(async () => ({ ...ROW, spoken_hook: null, outlier_multiplier: null })) });
-    const result = await check({ url: LINK }, ctx, deps);
-    expect(result).toMatchObject({ ok: true, result: { from: "library", hook: null, multiplier: null, beats: [], note: expect.any(String) } });
+  it("a library row with no beat sentence is no answer: nothing to cite, so it goes on to the live path", async () => {
+    for (const sections of [undefined, [], [[], ["   "]]]) {
+      const { deps } = fakes({
+        findInLibrary: vi.fn(async () => ROW),
+        beatTranscripts: vi.fn(async (ids: string[]) => new Map(sections ? [[ids[0]!, sections]] : [])),
+      });
+      expect(await check({ url: LINK }, ctx, deps)).toBeNull();
+    }
+  });
+
+  it("a library hit with one beat sentence is enough, and a missing hook or multiplier reads as null", async () => {
+    const { deps } = fakes({
+      findInLibrary: vi.fn(async () => ({ ...ROW, spoken_hook: null, outlier_multiplier: null })),
+      beatTranscripts: vi.fn(async (ids: string[]) => new Map([[ids[0]!, [[], ["Cook once."]]]])),
+    });
+    expect(await check({ url: LINK }, ctx, deps)).toEqual({
+      ok: true,
+      result: expect.objectContaining({ from: "library", hook: null, multiplier: null, beats: ["Cook once."] }),
+    });
   });
 
   it("a miss, a shortlink (no id to look up) and a failed library read all go on to the live path", async () => {
@@ -199,11 +214,23 @@ describe("read_video through the runner", () => {
     });
 
   it("a library hit claims no cap slot and resolves nothing", async () => {
-    const { deps } = fakes({ findInLibrary: vi.fn(async () => ROW) });
+    const { deps } = fakes({
+      findInLibrary: vi.fn(async () => ROW),
+      beatTranscripts: vi.fn(async (ids: string[]) => new Map([[ids[0]!, [["Nobody tells you this."]]]])),
+    });
     const claim = vi.fn(async () => "ok" as const);
     expect(await runner(deps, claim)("read_video", { url: LINK }, ctx)).toMatchObject({ ok: true, result: { from: "library" } });
     expect(claim).not.toHaveBeenCalled();
     expect(deps.resolve).not.toHaveBeenCalled();
+  });
+
+  it("a library row with no beat sentence claims a slot and reads the video live", async () => {
+    const { deps, cleanup } = fakes({ findInLibrary: vi.fn(async () => ROW) });
+    const claim = vi.fn(async () => "ok" as const);
+    expect(await runner(deps, claim)("read_video", { url: LINK }, ctx)).toMatchObject({ ok: true, result: { from: "live" } });
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(deps.resolve).toHaveBeenCalledTimes(1);
+    expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
   it("a miss claims a slot, then reads the video live", async () => {
@@ -298,6 +325,30 @@ describe("read_video run (the live path)", () => {
     const { deps, cleanup } = fakes({ decode: vi.fn(async () => Promise.reject(new Error("model down"))) });
     expect(await run({ url: LINK }, ctx, deps)).toMatchObject({ ok: false, tell_the_creator: "I couldn't read that video's structure." });
     expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed read logs the error's name and the step, never its message (it may carry the signed link)", async () => {
+    const SIGNED = "https://storage.example/videos/tmp/req-1.mp4?token=invented-token";
+    const leak = new TypeError(`fetch failed for ${SIGNED}`);
+    for (const [over, step] of [
+      [{ analyze: vi.fn(async () => Promise.reject(leak)) }, "omni"],
+      [{ decode: vi.fn(async () => Promise.reject(leak)) }, "decode"],
+    ] as const) {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { deps } = fakes({ resolve: vi.fn(async () => ({ signedUrl: SIGNED, cleanup: vi.fn(async () => {}) })), ...over });
+      expect(await run({ url: LINK }, ctx, deps)).toMatchObject({ ok: false, error: "the video's structure could not be read" });
+      const lines = warn.mock.calls.map((c) => c.map(String).join(" "));
+      warn.mockRestore();
+      const failed = lines.filter((l) => l.includes("decode_failed"));
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toContain('"error":"TypeError"');
+      expect(failed[0]).toContain(`"step":"${step}"`);
+      for (const l of lines) {
+        expect(l).not.toContain("storage.example");
+        expect(l).not.toContain("invented-token");
+        expect(l).not.toContain("fetch failed");
+      }
+    }
   });
 
   it("a decode that comes back empty, or an omni read with no structure, is a decode failure, cleaned up", async () => {

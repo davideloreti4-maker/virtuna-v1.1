@@ -5,7 +5,8 @@
  *
  * `check` (free, before the runner claims a cap slot): the link must be a TikTok or Instagram video, and a video the
  * library already holds (`outlier_teardowns`, matched on platform + id) is answered from its row and stored words. A
- * shortlink carries no id, so it cannot be looked up and goes live; a failed library read goes live too.
+ * row with no stored beat sentence gives the model nothing to cite, so it goes live. A shortlink carries no id, so it
+ * cannot be looked up and goes live; a failed library read goes live too.
  *
  * `run` (a claimed slot): the remix pipeline's own path (remix-runner.ts): resolve + re-host the mp4 (Apify), omni
  * reads it, decode says why it worked, and the blueprint gives the timed beats. The temp mp4 is removed in a finally,
@@ -134,6 +135,8 @@ export async function check(args: Record<string, unknown>, ctx: LiveToolContext,
     .map((sentences) => clip(sentences.join(" ")))
     .filter((s): s is string => s !== null)
     .slice(0, MAX_LIBRARY_BEATS);
+  // A hit must carry at least one beat sentence; a row without one is read live instead.
+  if (beats.length === 0) return null;
 
   return {
     ok: true,
@@ -147,7 +150,6 @@ export async function check(args: Record<string, unknown>, ctx: LiveToolContext,
       format: clip(row.format),
       why: clip(row.why_it_works),
       beats,
-      ...(beats.length === 0 ? { note: "the library holds no spoken beats for this video" } : {}),
     },
   };
 }
@@ -169,6 +171,8 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
     return { ...RESOLVE_FAILED };
   }
 
+  // Which step failed, for the log: an error's message may echo the signed mp4 link, so it is never logged.
+  let step: "omni" | "decode" | "blueprint" = "omni";
   try {
     // Stop between the paid steps spends nothing more.
     if (ctx.signal?.aborted) return { ...STOPPED };
@@ -176,8 +180,10 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
     const structural = omniOutputToStructuralInput(omni);
     if (!structural) return { ...DECODE_FAILED };
     if (ctx.signal?.aborted) return { ...STOPPED };
+    step = "decode";
     const decode = await d.decode(structural);
     if (!decode) return { ...DECODE_FAILED };
+    step = "blueprint";
     const blueprint = buildBlueprint(structural);
 
     // A fixed-bucket grid (or no grid at all) is no timed perception: no beats, and its duration may be invented.
@@ -207,7 +213,7 @@ export async function run(args: Record<string, unknown>, ctx: LiveToolContext, d
       },
     };
   } catch (err) {
-    log.warn("decode_failed", { error: err instanceof Error ? err.message : String(err) });
+    log.warn("decode_failed", { error: err instanceof Error ? err.name : "unknown", step });
     return { ...DECODE_FAILED };
   } finally {
     try {
