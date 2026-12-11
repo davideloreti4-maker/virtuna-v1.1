@@ -15,7 +15,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePinThread, useRenameThread, useThreadList } from "@/hooks/queries";
 import { libraryKeys } from "@/hooks/queries/use-library";
@@ -35,7 +34,6 @@ import {
   RECENT_LIMIT,
   SHELL_FOCUS,
   SIDE_NAV_ORDER,
-  SIDE_NAV_RAIL,
   SIDE_NAV_WIDTH,
   PROFILE,
   activePlace,
@@ -59,23 +57,11 @@ const MENU_ITEM = `${DESKTOP_MENU_ITEM} py-0`;
  * One row of the sidebar, as in Claude's: 34 tall, 14px, the text at full strength whether or not
  * it is current (only the section label is quiet); the current row is lit by the active tint.
  */
-function rowClass(current: boolean, collapsed: boolean): string {
+function rowClass(current: boolean): string {
   return cn(
-    "flex h-[34px] shrink-0 items-center gap-[10px] rounded-lg text-reading font-[480] text-foreground transition-colors duration-150",
+    "flex h-[34px] shrink-0 items-center gap-[10px] rounded-lg px-2.5 text-reading font-[480] text-foreground transition-colors duration-150",
     SHELL_FOCUS,
-    collapsed ? "w-[40px] justify-center" : "px-2.5",
     current ? "bg-active" : "hover:bg-hover",
-  );
-}
-
-/** In the rail a control shows no text, so it gets a tooltip. */
-function Hint({ label, show, children }: { label: string; show: boolean; children: React.ReactElement }) {
-  if (!show) return children;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
-    </Tooltip>
   );
 }
 
@@ -83,31 +69,24 @@ function Hint({ label, show, children }: { label: string; show: boolean; childre
  * A row of its own after the places (You, Earn): not a place, the same row, lit when current. Its
  * name alone, nothing at the right (Earn, ruling 10).
  */
-function OwnRow({ item, current, collapsed }: { item: { label: string; href: string; icon: ShellIcon }; current: boolean; collapsed: boolean }) {
+function OwnRow({ item, current }: { item: { label: string; href: string; icon: ShellIcon }; current: boolean }) {
   const Glyph = item.icon;
   return (
-    <Hint label={item.label} show={collapsed}>
-      <Link
-        href={item.href}
-        aria-current={current ? "page" : undefined}
-        aria-label={collapsed ? item.label : undefined}
-        className={rowClass(current, collapsed)}
-      >
-        <Glyph size={18} aria-hidden />
-        {!collapsed && <span className="truncate">{item.label}</span>}
-      </Link>
-    </Hint>
+    <Link href={item.href} aria-current={current ? "page" : undefined} className={rowClass(current)}>
+      <Glyph size={18} aria-hidden />
+      <span className="truncate">{item.label}</span>
+    </Link>
   );
 }
 
 /**
- * The desktop sidebar (new look, spec §6.2). 248 wide, a panel of its own as in Claude's
+ * The desktop sidebar (new look, spec §6.2), Claude desktop's: 278 wide, a panel of its own as in Claude's
  * (redesign 2026-11-26: on the bare ground it had no separation from the page): its own tone
  * (`--color-sidebar`) edged by a hairline; brand, New chat, the four places, You, Recent, then the
- * account under a divider. Collapses to a 56px
- * icon rail with the same shortcut (⌘\) and the same persisted choice as the legacy sidebar;
- * below 1100px it starts as the rail until the creator chooses (useSideNavCollapse).
- * Shown from 768px up; on a phone the left drawer holds the same rows.
+ * account under a divider. Collapsed it is hidden, not a rail: nothing is drawn and nothing in it takes
+ * focus (`inert`); its toggle alone stays, in a 44 strip at the window's top left. The same shortcut (⌘\)
+ * and the same persisted choice as the legacy sidebar; below 1100px it starts hidden until the creator
+ * chooses (useSideNavCollapse). Shown from 768px up; on a phone the left drawer holds the same rows.
  */
 export function SideNav({ actions }: { actions: ThreadActions }) {
   const pathname = usePathname();
@@ -133,7 +112,7 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   const current = activePlace(pathname);
   const threadOpen = useShellStore((s) => s.threadOpen);
 
-  // Below 1100px the sidebar starts as the rail, unless the creator already chose. This is the
+  // Below 1100px the sidebar starts hidden, unless the creator already chose. This is the
   // app's default, so it goes to the unpersisted autoRail, never to the saved choice. The store
   // already starts with this value (shell-store), so the first frame is right; this re-checks on
   // every mount, both ways: a mount on a wide window clears a default left from a narrow one.
@@ -150,8 +129,8 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
     .slice(0, RECENT_LIMIT);
   // Inside a thread the thread's own row is the current thing, not Home: two highlights said two
   // things (review 2026-11-23; the reference marks the thread only). Only while that row is on
-  // screen to be marked: on the rail, or for a thread that is not among the recent ones, Home keeps
-  // the mark, so something always says where the creator is.
+  // screen to be marked: while the sidebar is hidden, or for a thread that is not among the recent
+  // ones, Home keeps the mark, so something always says where the creator is.
   const chatOnScreen = threadOpen && pathname === "/home";
   const inThread = chatOnScreen && !collapsed && recent.some((thread) => thread.id === activeThreadId);
 
@@ -189,161 +168,138 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
   );
 
   return (
-    <nav
-      aria-label="App navigation"
-      style={{ width: collapsed ? SIDE_NAV_RAIL : SIDE_NAV_WIDTH }}
-      className={cn(
-        "fixed inset-y-0 left-0 z-[var(--z-sidebar)] hidden flex-col gap-0.5 border-r border-border bg-[var(--color-sidebar)] px-2 pb-2 pt-3 md:flex",
-        "transition-[width] duration-150 ease-[var(--ease-out-cubic)] motion-reduce:transition-none",
-        collapsed && "items-center",
-      )}
-    >
-      {/* Brand */}
-      <div className={cn("mb-2 flex items-center", collapsed ? "flex-col gap-2" : "h-[38px] justify-between pl-2.5")}>
-        <Link
-          href="/"
-          aria-label="Attila home"
-          className={cn("flex h-[34px] items-center rounded-lg text-foreground", SHELL_FOCUS, collapsed && "w-[40px] justify-center")}
-        >
-          <MavenLogo size={16} wordmark={collapsed ? "none" : "maven"} />
-        </Link>
-        {collapseButton}
-      </div>
-
-      {/* New chat */}
-      <Hint label="New chat" show={collapsed}>
-        <button
-          type="button"
-          onClick={actions.newThread}
-          // Named explicitly so a screen reader does not read the shortcut hint as part of the name.
-          aria-label="New chat"
-          aria-keyshortcuts="Meta+N"
-          // A row like the others, marked by an ink dot (the primary action's colour, never coral);
-          // as in Claude's, New is the sidebar's first row, not a card.
-          className={cn(rowClass(false, collapsed), "mb-1 font-[560]", !collapsed && "pl-[7px]")}
-        >
-          <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-action text-action-foreground">
-            <Plus size={13} weight="bold" />
-          </span>
-          {!collapsed && (
-            <>
-              <span>New chat</span>
-              <kbd aria-hidden className="ml-auto font-sans text-label tabular-nums text-foreground-muted">⌘N</kbd>
-            </>
-          )}
-        </button>
-      </Hint>
-
-      {/* The four places, in the desktop order */}
-      {SIDE_NAV_ORDER.map((id) => {
-        const place = PLACES.find((candidate) => candidate.id === id);
-        if (!place) return null;
-        const Glyph = place.icon;
-        const active = current === place.id && !(place.id === "home" && inThread);
-        if (place.id === "audience" && building && fr) {
-          const lit = litOf(fr);
-          return (
-            <Hint key={place.id} label={`${place.label} · ${FIRST_RUN_WORDS.sidebar.building}`} show={collapsed}>
-              <button
-                type="button"
-                onClick={firstRun.openSheet}
-                aria-label={collapsed ? `${place.label}, ${FIRST_RUN_WORDS.sidebar.building}` : undefined}
-                data-first-run-nav=""
-                className={rowClass(active, collapsed)}
-              >
-                <span aria-hidden className="flex size-[18px] shrink-0 items-center justify-center">
-                  <TenArcs size={18} stroke={2} gapDeg={10} tone={(i) => ({ color: "var(--color-foreground)", opacity: i < lit ? 1 : 0.18 })} />
-                </span>
-                {!collapsed && (
-                  <>
-                    <span className="truncate">{place.label}</span>
-                    <span className="ml-auto text-label text-foreground-secondary">{FIRST_RUN_WORDS.sidebar.building}</span>
-                  </>
-                )}
-              </button>
-            </Hint>
-          );
-        }
-        return (
-          <Hint key={place.id} label={place.label} show={collapsed}>
-            <Link
-              href={place.href}
-              aria-current={active ? "page" : undefined}
-              aria-label={collapsed ? place.label : undefined}
-              onClick={place.id === "home" ? goHome : undefined}
-              className={rowClass(active, collapsed)}
-            >
-              <Glyph size={18} aria-hidden />
-              {!collapsed && <span className="truncate">{place.label}</span>}
+    <>
+      <nav
+        aria-label="App navigation"
+        inert={collapsed}
+        style={{ width: collapsed ? 0 : SIDE_NAV_WIDTH }}
+        className={cn(
+          "fixed inset-y-0 left-0 z-[var(--z-sidebar)] hidden overflow-hidden bg-[var(--color-sidebar)] md:flex",
+          "transition-[width] duration-150 ease-[var(--ease-out-cubic)] motion-reduce:transition-none",
+          !collapsed && "border-r border-border",
+        )}
+      >
+        {/* Its own width, so the rows do not reflow while the sidebar slides shut. */}
+        <div className="flex h-full w-[278px] shrink-0 flex-col gap-0.5 px-[7px]">
+          {/* Brand */}
+          <div className="mb-2 flex h-[38px] items-center justify-between pl-2.5">
+            <Link href="/" aria-label="Attila home" className={cn("flex h-[34px] items-center rounded-lg text-foreground", SHELL_FOCUS)}>
+              <MavenLogo size={16} wordmark="maven" />
             </Link>
-          </Hint>
-        );
-      })}
+            {collapseButton}
+          </div>
 
-      {/* You (plan 2026-11-24-you) and Earn (plan 2026-11-24-earn): after the places, as the drawings
-          have them; rows, not places. */}
-      <OwnRow item={PROFILE} current={profileActive(pathname)} collapsed={collapsed} />
-      <OwnRow item={EARN} current={earnActive(pathname)} collapsed={collapsed} />
+          {/* New chat */}
+          <button
+            type="button"
+            onClick={actions.newThread}
+            // Named explicitly so a screen reader does not read the shortcut hint as part of the name.
+            aria-label="New chat"
+            aria-keyshortcuts="Meta+N"
+            // A row like the others, marked by an ink dot (the primary action's colour, never coral);
+            // as in Claude's, New is the sidebar's first row, not a card.
+            className={cn(rowClass(false), "mb-1 pl-[7px] font-[560]")}
+          >
+            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-action text-action-foreground">
+              <Plus size={13} weight="bold" />
+            </span>
+            <span>New chat</span>
+            <kbd aria-hidden className="ml-auto font-sans text-label tabular-nums text-foreground-muted">⌘N</kbd>
+          </button>
 
-      {/* Recent: while the list loads, ghost rows in its place, so the list does not pop in under a
-          bare sidebar (loading audit L6). Nothing to read yet: hidden from a screen reader. */}
-      {!collapsed && threadsLoading && <RecentGhosts />}
-      {!collapsed && recent.length > 0 && (
-        <div className="mt-5 flex min-h-0 flex-1 flex-col gap-0.5">
-          <p id={recentLabelId} className="mx-2.5 mb-1 text-label font-[560] leading-5 text-foreground-secondary">
-            Recent
-          </p>
-          <ul aria-labelledby={recentLabelId} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-            {recent.map((thread) => {
-              // The open thread is on screen only on /home.
-              const isActive = pathname === "/home" && thread.id === activeThreadId;
+          {/* The four places, in the desktop order */}
+          {SIDE_NAV_ORDER.map((id) => {
+            const place = PLACES.find((candidate) => candidate.id === id);
+            if (!place) return null;
+            const Glyph = place.icon;
+            const active = current === place.id && !(place.id === "home" && inThread);
+            if (place.id === "audience" && building && fr) {
+              const lit = litOf(fr);
               return (
-                <li key={thread.id}>
-                  <ThreadRow
-                    thread={thread}
-                    isActive={isActive}
-                    onOpen={() => actions.openThread(thread.id)}
-                    onDelete={() => {
-                      void actions.deleteThread(thread.id, isActive).then((deleted) => {
-                        if (deleted) libraryFollows();
-                      });
-                    }}
-                    onTogglePin={() =>
-                      // Each call's own promise: a per-call `onSuccess` is dropped when a second call follows quickly.
-                      void pinThread.mutateAsync({ id: thread.id, pinned: thread.pinned_at == null }).then(libraryFollows, () => {})
-                    }
-                    onRename={(title) => void renameThread.mutateAsync({ id: thread.id, title }).then(libraryFollows, () => {})}
-                  />
-                </li>
+                <button key={place.id} type="button" onClick={firstRun.openSheet} data-first-run-nav="" className={rowClass(active)}>
+                  <span aria-hidden className="flex size-[18px] shrink-0 items-center justify-center">
+                    <TenArcs size={18} stroke={2} gapDeg={10} tone={(i) => ({ color: "var(--color-foreground)", opacity: i < lit ? 1 : 0.18 })} />
+                  </span>
+                  <span className="truncate">{place.label}</span>
+                  <span className="ml-auto text-label text-foreground-secondary">{FIRST_RUN_WORDS.sidebar.building}</span>
+                </button>
               );
-            })}
-          </ul>
-        </div>
-      )}
+            }
+            return (
+              <Link
+                key={place.id}
+                href={place.href}
+                aria-current={active ? "page" : undefined}
+                onClick={place.id === "home" ? goHome : undefined}
+                className={rowClass(active)}
+              >
+                <Glyph size={18} aria-hidden />
+                <span className="truncate">{place.label}</span>
+              </Link>
+            );
+          })}
 
-      {/* Account */}
-      {/* Under a divider that runs the sidebar's width, as in Claude's. */}
-      <div className={cn("-mx-2 mt-auto border-t border-border px-2 pt-2", collapsed && "flex justify-center")}>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              // The name is part of the label, so what a sighted creator reads is what they can say.
-              aria-label={profileLoading ? "Account" : `Account: ${name}`}
-              className={cn(
-                "flex items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors duration-150 hover:bg-hover",
-                SHELL_FOCUS,
-                collapsed ? "justify-center" : "w-full",
-              )}
-            >
-              {/* The creator's picture (owner 2026-11-26: their connected account's, when they have not
-                  uploaded one; the profile read falls back to it) with the platform's mark at its corner. */}
-              <span className="relative inline-flex shrink-0">
-                <Avatar src={profile?.avatar ?? undefined} alt="" fallback={profileLoading ? "" : initials} size="sm" className="h-8 w-8" />
-                {accountPlatform && <PlatformBadge platform={accountPlatform} size={14} className="absolute -bottom-0.5 -right-0.5" />}
-              </span>
-              {!collapsed && (
-                <>
+          {/* You (plan 2026-11-24-you) and Earn (plan 2026-11-24-earn): after the places, as the drawings
+              have them; rows, not places. */}
+          <OwnRow item={PROFILE} current={profileActive(pathname)} />
+          <OwnRow item={EARN} current={earnActive(pathname)} />
+
+          {/* Recent: while the list loads, ghost rows in its place, so the list does not pop in under a
+              bare sidebar (loading audit L6). Nothing to read yet: hidden from a screen reader. */}
+          {threadsLoading && <RecentGhosts />}
+          {recent.length > 0 && (
+            <div className="mt-5 flex min-h-0 flex-1 flex-col gap-0.5">
+              <p id={recentLabelId} className="mx-2.5 mb-1 text-label font-[560] leading-5 text-foreground-secondary">
+                Recent
+              </p>
+              <ul aria-labelledby={recentLabelId} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+                {recent.map((thread) => {
+                  // The open thread is on screen only on /home.
+                  const isActive = pathname === "/home" && thread.id === activeThreadId;
+                  return (
+                    <li key={thread.id}>
+                      <ThreadRow
+                        thread={thread}
+                        isActive={isActive}
+                        onOpen={() => actions.openThread(thread.id)}
+                        onDelete={() => {
+                          void actions.deleteThread(thread.id, isActive).then((deleted) => {
+                            if (deleted) libraryFollows();
+                          });
+                        }}
+                        onTogglePin={() =>
+                          // Each call's own promise: a per-call `onSuccess` is dropped when a second call follows quickly.
+                          void pinThread.mutateAsync({ id: thread.id, pinned: thread.pinned_at == null }).then(libraryFollows, () => {})
+                        }
+                        onRename={(title) => void renameThread.mutateAsync({ id: thread.id, title }).then(libraryFollows, () => {})}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          {/* Account */}
+          {/* Under a divider that runs the sidebar's width, as in Claude's. */}
+          <div className="-mx-2 mt-auto border-t border-border px-2 pt-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  // The name is part of the label, so what a sighted creator reads is what they can say.
+                  aria-label={profileLoading ? "Account" : `Account: ${name}`}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors duration-150 hover:bg-hover",
+                    SHELL_FOCUS,
+                  )}
+                >
+                  {/* The creator's picture (owner 2026-11-26: their connected account's, when they have not
+                      uploaded one; the profile read falls back to it) with the platform's mark at its corner. */}
+                  <span className="relative inline-flex shrink-0">
+                    <Avatar src={profile?.avatar ?? undefined} alt="" fallback={profileLoading ? "" : initials} size="sm" className="h-8 w-8" />
+                    {accountPlatform && <PlatformBadge platform={accountPlatform} size={14} className="absolute -bottom-0.5 -right-0.5" />}
+                  </span>
                   <span className="min-w-0 flex-1">
                     {profileLoading ? (
                       <span aria-hidden data-part="ghost-name" className="ghost-bar my-[5px] block h-[11px] w-28 rounded-full" />
@@ -356,31 +312,38 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
                       </span>
                     )}
                   </span>
-                </>
-              )}
-            </button>
-          </DropdownMenuTrigger>
-          {/* The shared primitive's panel names `bg-popover`, which this app does not define, and
-              sits at z-50, under the sidebar (--z-sidebar 250). Given the menu's surface
-              (`DESKTOP_MENU`) and the modal layer here; as wide as its rows, never narrower than
-              Claude's small "…" menus (160). */}
-          <DropdownMenuContent
-            side="top"
-            align="start"
-            className={cn("z-[var(--z-modal)] min-w-[160px]", DESKTOP_MENU)}
-          >
-            <DropdownMenuItem className={MENU_ITEM} onSelect={() => router.push("/settings")}>
-              <GearSix size={16} aria-hidden />
-              Settings
-            </DropdownMenuItem>
-            {/* AuthGuard's auth listener owns the redirect to /login; do not navigate here too. */}
-            <DropdownMenuItem className={MENU_ITEM} onSelect={() => { void supabase.auth.signOut(); }}>
-              <SignOut size={16} aria-hidden />
-              Log out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </nav>
+                </button>
+              </DropdownMenuTrigger>
+              {/* The shared primitive's panel names `bg-popover`, which this app does not define, and
+                  sits at z-50, under the sidebar (--z-sidebar 250). Given the menu's surface
+                  (`DESKTOP_MENU`) and the modal layer here; as wide as its rows, never narrower than
+                  Claude's small "…" menus (160). */}
+              <DropdownMenuContent
+                side="top"
+                align="start"
+                className={cn("z-[var(--z-modal)] min-w-[160px]", DESKTOP_MENU)}
+              >
+                <DropdownMenuItem className={MENU_ITEM} onSelect={() => router.push("/settings")}>
+                  <GearSix size={16} aria-hidden />
+                  Settings
+                </DropdownMenuItem>
+                {/* AuthGuard's auth listener owns the redirect to /login; do not navigate here too. */}
+                <DropdownMenuItem className={MENU_ITEM} onSelect={() => { void supabase.auth.signOut(); }}>
+                  <SignOut size={16} aria-hidden />
+                  Log out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </nav>
+      {collapsed && (
+        // Claude desktop keeps its toggle in the title bar when the sidebar is shut: here a 44 strip over the
+        // page's top-left, holding only the toggle (the rest of the strip lets taps through).
+        <div data-part="desk-strip" className="fixed left-0 top-0 z-[var(--z-sidebar)] hidden h-11 items-center pl-[7px] md:flex">
+          {collapseButton}
+        </div>
+      )}
+    </>
   );
 }

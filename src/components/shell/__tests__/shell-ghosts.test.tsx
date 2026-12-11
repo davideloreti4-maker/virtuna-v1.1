@@ -39,4 +39,18 @@ describe('the shell while the session is checked (loading audit 2026-12-05, L1)'
     expect(panel.querySelectorAll('.ghost-bar').length).toBeGreaterThanOrEqual(20);
     expect(panel.textContent).toBe('Recent');
   });
+
+  it('the ghost sidebar is the open one, 278 wide, from 1100 up only: below, the real one starts hidden', () => {
+    const { container } = render(<NextShellSkeleton />);
+    const panel = container.querySelector<HTMLElement>('[data-part="shell-skeleton"] [aria-hidden]')!;
+    const classes = panel.className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(['hidden', 'min-[1100px]:flex', 'w-[var(--wide)]']));
+    expect(classes).not.toContain('md:flex');
+    expect(panel.style.getPropertyValue('--wide')).toBe('278px');
+    expect(panel.style.getPropertyValue('--rail')).toBe('');
+    // The brand row on Claude's 44 strip, the rows 32 tall.
+    expect(panel.firstElementChild!.className).toContain('h-11');
+    const rows = [...panel.children].slice(1, 8);
+    expect(rows.every((row) => row.className.split(/\s+/).includes('h-8'))).toBe(true);
+  });
 });

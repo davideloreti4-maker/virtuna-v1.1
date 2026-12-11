@@ -200,18 +200,20 @@ describe('NextShell — what frames a screen', () => {
 describe('NextShell — the content column', () => {
   const offset = () => screen.getByRole('main').style.marginLeft;
 
-  it('starts where the sidebar ends: 248 expanded, 56 once ⌘\\ makes it the rail', () => {
+  it('starts where the sidebar ends: 278 open, 0 once ⌘\\ hides it, and the thread title gets its lead', () => {
     renderShell();
-    expect(offset()).toBe('248px');
+    expect(offset()).toBe('278px');
+    expect(screen.getByRole('main').style.getPropertyValue('--desk-lead')).toBe('0px');
     fireEvent.keyDown(window, { key: '\\', metaKey: true });
-    expect(offset()).toBe('56px');
+    expect(offset()).toBe('0px');
+    expect(screen.getByRole('main').style.getPropertyValue('--desk-lead')).toBe('40px');
   });
 
-  it('on a narrow window with no choice made, starts beside the rail the sidebar starts as', () => {
+  it('on a narrow window with no choice made, starts with the sidebar hidden: the page from the left edge', () => {
     setWidth(1000);
     renderShell();
     expect(useSidebarStore.getState().isCollapsed).toBe(false);
-    expect(offset()).toBe('56px');
+    expect(offset()).toBe('0px');
   });
 });
 

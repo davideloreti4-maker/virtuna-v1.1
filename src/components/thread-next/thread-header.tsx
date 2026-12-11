@@ -12,6 +12,8 @@ import { useThreadTitle } from "@/components/shell/use-thread-title";
  * the muted ink (the drawing's `--t3`). A long title truncates; the audience keeps its width. No Share: nothing can be
  * shared yet (no route, no public page).
  *
+ * While the sidebar is hidden the title moves right by `--desk-lead` (the shell's), clear of the toggle.
+ *
  * The title is tracked inline: the app-wide `h1 { letter-spacing: -0.02em }` in globals.css is
  * unlayered, so it beats any tracking utility.
  */
@@ -19,7 +21,7 @@ const TITLE_TRACKING: React.CSSProperties = { letterSpacing: "-0.014em" };
 
 export function DesktopThreadHeader({ title, audience }: { title: string; audience: string | null }) {
   return (
-    <div className="hidden h-[68px] shrink-0 items-center gap-2.5 pl-3 pr-8 md:flex">
+    <div className="hidden h-[68px] shrink-0 items-center gap-2.5 pl-[calc(12px+var(--desk-lead,0px))] pr-8 md:flex">
       <h1 style={TITLE_TRACKING} className="min-w-0 truncate text-title font-[640] text-foreground">
         {title}
       </h1>

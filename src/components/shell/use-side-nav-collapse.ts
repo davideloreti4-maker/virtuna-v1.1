@@ -6,7 +6,7 @@ import { useSidebarStore } from "@/stores/sidebar-store";
 import { SIDE_NAV_CHOICE_KEY } from "./nav-config";
 
 /**
- * Whether the desktop sidebar shows as the rail, and the creator's toggle (button and ⌘\).
+ * Whether the desktop sidebar is hidden, and the creator's toggle (button and ⌘\).
  *
  * Two sources: the creator's own choice (sidebar-store's persisted `isCollapsed`) and the app's
  * narrow-window default (shell-store's `autoRail`, not persisted). Toggling is always a choice:
