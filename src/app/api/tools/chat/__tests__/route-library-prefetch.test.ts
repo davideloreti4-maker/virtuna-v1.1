@@ -142,13 +142,18 @@ describe("CHAT_LIBRARY_PREFETCH=on", () => {
     expect(toolNames()).not.toContain("search_corpus");
     expect(lastRequest()).toBe(requestAt(0));
 
-    // The library step comes before the first word; the Sources after the last one, under it.
+    // After the last word: the library step (no detail) around the Sources block, which is marked to sit under it.
     const fs = frames(sse);
-    const firstToken = fs.findIndex((f) => f.event === "token");
-    expect(fs.findIndex((f) => f.event === "step" && f.data.kind === "library")).toBeLessThan(firstToken);
+    const lastToken = fs.map((f) => f.event).lastIndexOf("token");
+    const steps = fs.filter((f) => f.event === "step");
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.every((f) => fs.indexOf(f) > lastToken && f.data.kind === "library" && f.data.detail === undefined)).toBe(true);
     const sources = fs.findIndex((f) => f.event === "block");
-    expect(sources).toBeGreaterThan(fs.map((f) => f.event).lastIndexOf("token"));
+    expect(sources).toBeGreaterThan(lastToken);
     expect((fs[sources]!.data.block as { props: { under?: boolean } }).props.under).toBe(true);
+    expect(fs.filter((f) => f.event === "run-step").map((f) => f.data)).toEqual([
+      { id: "tool:0:0", words: "Looked through proven videos", status: "done" },
+    ]);
 
     // Stored: the words, then the Sources row (only the named creator), written after them.
     expect(blocksOfRow("text")?.[0]?.props.text).toBe(ANSWER);
@@ -156,6 +161,12 @@ describe("CHAT_LIBRARY_PREFETCH=on", () => {
     expect(stored?.map((b) => b.type)).toEqual(["corpus-references"]);
     expect((stored![0]!.props.sources as Array<{ handle: string }>).map((s) => s.handle)).toEqual(["wheelthrown_ana"]);
     expect(stored![0]!.props.under).toBe(true);
+    // What the Sources say they matched: the creator's own ask, never the niche the search also used.
+    expect(stored![0]!.props.query).toBe(ASK);
+    // The turn's steps ride its text row: the library step, with no query.
+    expect((storedRow("text")!.body as { steps?: unknown }).steps).toEqual([
+      { id: "tool:0:0", words: "Looked through proven videos", status: "done" },
+    ]);
     expect(String(storedRow("sources")!.created_at) > String(storedRow("text")!.created_at)).toBe(true);
     expect(storedRow("blocks")).toBeUndefined();
 
@@ -170,11 +181,23 @@ describe("CHAT_LIBRARY_PREFETCH=on", () => {
 
   it("a short follow-up searches with the previous ask, then the niche", async () => {
     seedTurn("6a1f2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", { ask: "how long should a pottery reel be?", answer: "Around thirty seconds." });
-    script([textRound("On Instagram the same holds.")]);
+    script([textRound("On Instagram the same holds: @wheelthrown_ana ran it at that length.")]);
     await readAll(await post({ ask: "and for instagram?", turnId: TURN }));
     expect((executeCorpusSearch as Mock).mock.calls[0]![0]).toEqual({
       query: `and for instagram? how long should a pottery reel be? ${NICHE}`,
     });
+    // The Sources' query is this turn's ask alone, never the previous ask the search borrowed.
+    expect(blocksOfRow("sources")?.[0]?.props.query).toBe("and for instagram?");
+  });
+
+  it("an answer that names no row: no library step, no Sources, no sources row", async () => {
+    script([textRound("You're welcome. Good luck with the next firing.")]);
+    const sse = await readAll(await post({ ask: "thanks", turnId: TURN }));
+    const fs = frames(sse);
+    expect(loopInput()).toHaveProperty("prefetched");
+    expect(fs.filter((f) => f.event === "step" || f.event === "run-step" || f.event === "block")).toEqual([]);
+    expect(storedRow("sources")).toBeUndefined();
+    expect((storedRow("text")!.body as { steps?: unknown }).steps).toBeUndefined();
   });
 
   it("run, panel and field decisions get no seed", async () => {

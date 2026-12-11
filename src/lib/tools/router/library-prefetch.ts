@@ -34,6 +34,14 @@ export function prefetchQuery(parts: { ask: string; previousAsk?: string | null;
   return [ask, previous, oneLine(parts.niche)].filter(Boolean).join(" ").slice(0, PREFETCH_QUERY_CAP).trimEnd();
 }
 
+/**
+ * What a prefetched answer's Sources say they matched: the creator's own ask this turn, one line, capped as the query
+ * is. Never the previous ask or the niche the search also used (the old look prints it as "Matched on ...").
+ */
+export function sourcesAsk(ask: string): string {
+  return oneLine(ask).slice(0, PREFETCH_QUERY_CAP).trimEnd();
+}
+
 export type PrefetchSearch = Awaited<ReturnType<typeof executeCorpusSearch>>;
 
 /** A search that came back: its result as the tool would hand it to the model, and how long it took. */

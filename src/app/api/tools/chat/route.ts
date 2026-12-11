@@ -93,7 +93,7 @@ import {
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
 import { FREE_SKILL_TOOLS, type SkillToolArgs } from "@/lib/tools/skill-dispatch";
 import { isChatApifyToolsEnabled, isChatLibraryPrefetchEnabled, isChatRouterEnabled } from "@/lib/tools/router/flags";
-import { PREFETCH_WAIT_MS, prefetchQuery, startLibraryPrefetch, waitForPrefetch } from "@/lib/tools/router/library-prefetch";
+import { PREFETCH_WAIT_MS, prefetchQuery, sourcesAsk, startLibraryPrefetch, waitForPrefetch } from "@/lib/tools/router/library-prefetch";
 import { routeTurn } from "@/lib/tools/router/router";
 import { decideRoute, type Decision } from "@/lib/tools/router/decide";
 import { cardsOnScreen } from "@/lib/tools/router/cards-on-screen";
@@ -1201,7 +1201,13 @@ async function handleChatTurn(request: Request): Promise<Response> {
                       ? "empty"
                       : null;
               if (!reason && hit) {
-                prefetched = { args: { query: hit.query }, content: hit.search.content, citable: hit.search.citable, record: hit.search.record };
+                prefetched = {
+                  args: { query: hit.query },
+                  ask: sourcesAsk(rawAsk),
+                  content: hit.search.content,
+                  citable: hit.search.citable,
+                  record: hit.search.record,
+                };
               }
               log.info("chat prefetch", {
                 turnId,

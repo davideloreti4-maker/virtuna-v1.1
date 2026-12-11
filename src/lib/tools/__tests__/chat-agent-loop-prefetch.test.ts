@@ -1,9 +1,9 @@
 /**
  * chat-agent-loop-prefetch.test.ts — a routed chat question seeded with the library search the route ran beside the
  * router (CHAT_LIBRARY_PREFETCH, Task 15). Round 1 reads the search as a tool exchange already in the conversation,
- * is offered neither search_corpus nor emit_card, and answers in words; the library step shows before round 1; the
- * Sources hold only the rows the answer names, sent after the words and kept apart from the turn's blocks. Anything
- * but router mode with no routed decision ignores the seed, byte for byte.
+ * is offered neither search_corpus nor emit_card, and answers in words. The Sources hold only the rows the answer
+ * names, sent after the words with the library step (no detail) around them, and kept apart from the turn's blocks;
+ * with no named row there is neither. Anything but router mode with no routed decision ignores the seed, byte for byte.
  *
  * I/O faked at the boundary: the model stream, and the library's embedding and match RPC (the search itself, its
  * warrant and its tool result are the real `executeCorpusSearch` + `retrieveCachedExamples`).
@@ -70,13 +70,15 @@ const ON_SUBJECT = [
 /** Above the recall floor, below the warrant floor: rows the model may read, none it may cite. */
 const OFF_SUBJECT = ON_SUBJECT.map((r) => ({ ...r, similarity: 0.45 }));
 
-const QUERY = "what makes a pottery reel get rewatched? pottery";
+const QUERY = "what makes a pottery reel get rewatched? and for the kiln? pottery";
+/** The creator's own words this turn: what the Sources say they matched (never the earlier ask or the niche). */
+const ASK = "what makes a pottery reel get rewatched?";
 async function prefetch(rows: SharedMatchRow[] = ON_SUBJECT): Promise<PrefetchedSearch> {
   const rpc = vi.fn(async () => ({ data: rows, error: null }));
   const retrieve: typeof retrieveCachedExamples = (input, deps) =>
     retrieveCachedExamples(input, { ...deps, supabase: { rpc } as unknown as SupabaseClient, embedQuery: async () => [0.1, 0.2] });
   const res = await executeCorpusSearch({ query: QUERY }, "tiktok", 0, retrieve, { includeRowIds: false });
-  return { args: { query: QUERY }, content: res.content, citable: res.citable, record: res.record };
+  return { args: { query: QUERY }, ask: ASK, content: res.content, citable: res.citable, record: res.record };
 }
 
 // ── The model, at its boundary ──
@@ -183,17 +185,14 @@ describe("runChatAgentStream [library prefetch]", () => {
     expect(res.toolCalls).toEqual([{ name: "search_corpus", ran: true, note: "prefetch" }]);
   });
 
-  it("the library step shows before round 1: started, with its query, done", async () => {
+  it("the library step shows only with the Sources: after the last word, around the Sources block, with no detail", async () => {
     const events: string[] = [];
     const stream = scripted([[text(ANSWER)]], events);
-    const { input } = harness(events);
-    await runChatAgentStream(input({ prefetched: await prefetch() }), deps(stream));
-    expect(events.slice(0, 4)).toEqual([
-      "step 0:0 active",
-      `step 0:0 active ${QUERY}`,
-      "step 0:0 done",
-      "round 1",
-    ]);
+    const h = harness(events);
+    await runChatAgentStream(h.input({ prefetched: await prefetch() }), deps(stream));
+    expect(events[0]).toBe("round 1");
+    expect(events.slice(events.lastIndexOf("token") + 1)).toEqual(["step 0:0 active", "block corpus-references", "step 0:0 done"]);
+    expect(h.frames.every((f) => f.detail === undefined)).toBe(true);
   });
 
   it("the seed counts as the turn's first search: the same query later is refused as a repeat, and later rounds offer both tools again", async () => {
@@ -229,7 +228,8 @@ describe("runChatAgentStream [library prefetch]", () => {
     expect(block.props.sources.map((s) => s.handle)).toEqual(["wheelthrown_ana", "kiln.notes"]);
     expect(block.props.under).toBe(true);
     expect(block.props.warrant).toBe("topical");
-    expect(block.props.query).toBe(QUERY);
+    // The creator's own ask, never the earlier ask or the niche the search also used.
+    expect(block.props.query).toBe(ASK);
     expect(events.lastIndexOf("token")).toBeLessThan(events.indexOf("block corpus-references"));
     expect(res.afterText).toEqual([block]);
     expect(res.uiBlocks).toEqual([]);
@@ -238,7 +238,7 @@ describe("runChatAgentStream [library prefetch]", () => {
     expect(v.ok && (v.block.props as { under?: boolean }).under).toBe(true);
   });
 
-  it("an answer that names none of them, or rows with no warrant, shows no Sources", async () => {
+  it("an answer that names none of them, or rows with no warrant, shows no Sources and no step", async () => {
     for (const [rows, words] of [
       [ON_SUBJECT, "You're welcome. Good luck with the next firing."],
       [OFF_SUBJECT, ANSWER],
@@ -248,6 +248,7 @@ describe("runChatAgentStream [library prefetch]", () => {
       const seed = await prefetch(rows);
       const res = await runChatAgentStream(h.input({ prefetched: seed }), deps(stream));
       expect(h.blocks).toEqual([]);
+      expect(h.frames).toEqual([]);
       expect(res).not.toHaveProperty("afterText");
     }
   });
@@ -287,15 +288,15 @@ describe("rowsNamedIn", () => {
     expect(named("Not ana.", "ana.b")).toEqual([]);
   });
 
-  // Probe 2026-12-11: the model wrote "Ben Kaluza's VFX tutorials" for the row of handle benkaluza.
+  // A probe answer named a creator by a name made of the handle's words, not by the handle.
   it("a handle written as a name: capitalized words that spell it", () => {
-    expect(named("Ben Kaluza's VFX tutorials run that length.", "benkaluza")).toEqual(["benkaluza"]);
-    expect(named("As Peter Visuals showed, the ending matters.", "peter.visuals")).toEqual(["peter.visuals"]);
-    expect(named("Short Form Strategies proved it.", "shortformstrategies")).toEqual(["shortformstrategies"]);
+    expect(named("Mara Quill's glaze tutorials run that length.", "maraquill")).toEqual(["maraquill"]);
+    expect(named("As Juno Frames showed, the ending matters.", "juno.frames")).toEqual(["juno.frames"]);
+    expect(named("Quiet Clay Lessons proved it.", "quietclaylessons")).toEqual(["quietclaylessons"]);
   });
 
   it("ordinary words that happen to spell a handle are not a name", () => {
-    expect(named("Short form strategies work for this.", "shortformstrategies")).toEqual([]);
-    expect(named("ben kaluza in lower case is not a name here", "benkaluza")).toEqual([]);
+    expect(named("Quiet clay lessons work for this.", "quietclaylessons")).toEqual([]);
+    expect(named("mara quill in lower case is not a name here", "maraquill")).toEqual([]);
   });
 });

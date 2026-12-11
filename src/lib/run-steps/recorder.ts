@@ -194,6 +194,8 @@ export function createRunRecorder(input: RunRecorderInput): RunRecorder {
     } else if (event === "block") {
       // A composed card reached the creator: the card step that ends next made it (derive.ts `card-shown`).
       if (blockType(d.block) === "composed-card") apply({ type: "card-shown" });
+      // Sources reached the creator: the library step with no query that ends next is theirs (`sources-shown`).
+      if (blockType(d.block) === "corpus-references") apply({ type: "sources-shown" });
       const urls = webSourceUrls(d.block);
       if (urls) apply({ type: "web-sources", urls });
     } else if (event === "error") {

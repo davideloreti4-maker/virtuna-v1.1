@@ -427,9 +427,9 @@ export interface ChatAgentStreamInput {
   /**
    * CHAT_LIBRARY_PREFETCH (Task 15): the library search the route ran beside the router, for a turn the router sent
    * to chat. Round 1 reads it as a `search_corpus` call already made, with its result and one app note, and is offered
-   * neither `search_corpus` nor `emit_card`, so it answers in words. The library step shows before round 1; the
-   * Sources (only the rows the answer names) come after the words, in `afterText`. Ignored unless router mode with
-   * no `routed` decision and grounding on: anywhere else the requests are the ones sent without it.
+   * neither `search_corpus` nor `emit_card`, so it answers in words. The Sources (only the rows the answer names) come
+   * after the words, in `afterText`, with the library step around them; no named row, neither. Ignored unless router
+   * mode with no `routed` decision and grounding on: anywhere else the requests are the ones sent without it.
    */
   prefetched?: PrefetchedSearch;
 }
@@ -437,6 +437,11 @@ export interface ChatAgentStreamInput {
 /** A library search made before the model speaks (`prefetched`): `executeCorpusSearch`'s own result for `args`. */
 export interface PrefetchedSearch {
   args: { query: string };
+  /**
+   * The creator's own words this turn, one line, capped: what the Sources say they matched. Never the query itself,
+   * which may carry the previous ask and the niche.
+   */
+  ask: string;
   /** The tool result the model reads, as `executeCorpusSearch` returned it. */
   content: string;
   /** The rows that may go under a Sources header (the warrant's citable subset). */
@@ -446,7 +451,7 @@ export interface PrefetchedSearch {
 
 /** The seeded search's call id (`prefetched`): the assistant message that carries it and its result share it. */
 export const PREFETCH_CALL_ID = "prefetch_1";
-/** The seeded search's step id, in the "<round>:<index>" form: before round 1. */
+/** The seeded search's step id, in the "<round>:<index>" form (round 0: before the model's rounds). */
 const PREFETCH_STEP_ID = "0:0";
 /**
  * What the seeded result adds for the model (`app_note`). In the tool result, not the system prompt, so the system
@@ -473,8 +478,9 @@ function withPrefetchNote(content: string): string {
  * The rows whose creator the answer names, in the rows' own order. A row with no handle is never named. Named is:
  * - the handle, case-insensitive, with or without the `@`, as a word of its own ("glaze.dailytips" is not
  *   "glaze.daily"; a full stop after a handle ends the sentence, not the handle);
- * - or the handle written as a name: two or three capitalized words, apart only by spaces, that spell it ("Ben
- *   Kaluza's" for benkaluza, measured in the probe). Capitalized only: "short form strategies" in a sentence is words.
+ * - or the handle written as a name: two or three capitalized words, apart only by spaces, that spell it ("Mara
+ *   Quill's" for maraquill; a probe answer named a creator so). Capitalized only: "quiet clay lessons" in a sentence
+ *   is words.
  */
 export function rowsNamedIn(text: string, rows: readonly RetrievedExample[]): RetrievedExample[] {
   const plain = text.replace(/\\/g, "").toLowerCase();
@@ -1908,8 +1914,8 @@ export async function runChatAgentStream(
    * THE PREFETCHED SEARCH (CHAT_LIBRARY_PREFETCH, Task 15), before round 1: router mode, no routed decision (a chat
    * turn), grounding on. The search the route ran beside the router goes in as the `search_corpus` call it is, with
    * its result and the app note: a shape the model already reads, and the one HONESTY ABOUT PROOF speaks of. It is
-   * the turn's first search for the governor (the same query again is a repeat). Its step shows now, before round 1
-   * (amendment B): the search already ran, and the creator sees progress while the model starts.
+   * the turn's first search for the governor (the same query again is a repeat). Its step is not shown here: only
+   * with its Sources, at the end (controller ruling, fix round 1).
    */
   const prefetch = routerMode && !input.routed && input.grounding && !deps.signal?.aborted ? (input.prefetched ?? null) : null;
   if (prefetch) {
@@ -1922,9 +1928,6 @@ export async function runChatAgentStream(
     messages.push({ role: "tool", tool_call_id: PREFETCH_CALL_ID, content: withPrefetchNote(prefetch.content) });
     searchGovernor.check(args);
     toolCalls.push({ name: "search_corpus", ran: true, note: "prefetch" });
-    steps.start(PREFETCH_STEP_ID, "library");
-    steps.detail(PREFETCH_STEP_ID, stepDetail("library", args));
-    steps.done(PREFETCH_STEP_ID);
   }
 
   for (let round = 1; round <= maxRounds; round++) {
@@ -2595,7 +2598,9 @@ export async function runChatAgentStream(
    * A prefetched answer's Sources (owner 2026-12-11): only the rows its words name, and only with today's warrant
    * rule (topical or structural, at least one row). The warrant alone cannot keep Sources off "thanks" (a raw ask
    * clears the floor), the naming does. Sent after the last word and marked `under`, so they are drawn under the
-   * words, live and stored (the route writes them after the text row). Never for a turn that ended early.
+   * words, live and stored (the route writes them after the text row). Never for a turn that ended early. The library
+   * step shows only here, around them, with no detail (no ask, no niche, no query): started, the Sources, ended, the
+   * way a composed card vouches for its card step (derive.ts `sources-shown`). No named row: no step at all.
    */
   const afterText: unknown[] = [];
   if (prefetch && !deps.signal?.aborted) {
@@ -2603,13 +2608,15 @@ export async function runChatAgentStream(
     const named = rowsNamedIn(answer, prefetch.citable);
     if ((warrant === "topical" || warrant === "structural") && named.length > 0) {
       const block = corpusReferencesBlock(
-        prefetch.args.query,
+        prefetch.ask,
         warrant,
         named,
         prefetch.record.facets as Record<string, string> | undefined,
         { under: true },
       );
+      steps.start(PREFETCH_STEP_ID, "library");
       input.onBlock(block);
+      steps.done(PREFETCH_STEP_ID);
       afterText.push(block);
     }
   }

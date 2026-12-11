@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   PREFETCH_QUERY_CAP,
   prefetchQuery,
+  sourcesAsk,
   startLibraryPrefetch,
   waitForPrefetch,
 } from "@/lib/tools/router/library-prefetch";
@@ -52,6 +53,13 @@ describe("prefetchQuery", () => {
     expect(PREFETCH_QUERY_CAP).toBe(300);
     expect(q.startsWith("why this? x x")).toBe(true);
     expect(q).not.toMatch(/\s{2,}|\n|\s$/);
+  });
+});
+
+describe("sourcesAsk", () => {
+  it("is the ask alone, on one line, capped like the query", () => {
+    expect(sourcesAsk("  and for\n instagram?  ")).toBe("and for instagram?");
+    expect(sourcesAsk("x ".repeat(400)).length).toBeLessThanOrEqual(PREFETCH_QUERY_CAP);
   });
 });
 
