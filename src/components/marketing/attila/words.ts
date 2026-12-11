@@ -50,6 +50,9 @@ export const WORDS = {
     clone: {
       title: "Your audience, cloned.",
       titleEnd: "Test your video on them before you post.",
+      // the line under the headline (owner 2026-12-11: "add some text back", then "too much text, too noisy, match the
+      // references"): one short line, Pamelys' length (9-16 words, measured 2026-12-11); only what the window shows
+      lede: "Your video plays to your 1,000 viewers. See who leaves, and at which second.",
     },
   },
   // The handle field beside the action (handle-start.tsx). It is optional: an empty field starts the same setup.
@@ -126,6 +129,9 @@ export const WORDS = {
   steal: {
     title: "Steal what blew up.",
     titleEnd: "Make it yours. Test it first.",
+    // the line under the headline (owner 2026-12-11): Discover's outliers (their ▲ figure is the views over the
+    // creator's usual), Remix this, the test; two lines at most on a phone (the window and its headline fit one screen)
+    lede: "Find videos that beat their creator’s usual views. Make one yours, then test it.",
     label:
       "Attila on a phone, with an example account: Discover’s outliers, a video with 10 times its creator’s usual views, Remix this, then a new chat where the remix card gives her own hook. She tests the hook on her viewers: 64 of 100 would stop to watch.",
   },
@@ -133,6 +139,9 @@ export const WORDS = {
   viewers: {
     title: "Your 1,000 viewers.",
     titleEnd: "From your account.",
+    // the line under the headline (owner 2026-12-11): the ten groups are the app's (Audience page, "Who they are"); one
+    // line on a phone (the window is 560 tall: with its headline it fits one in-app screen only so)
+    lede: "Ten groups, built from your account.",
   },
   // Section: results (results.tsx). One card per creator; the entries are proof-data.ts's. The title says the days
   // when every card took the same number of them, and a span that is true of all of them when they differ.
@@ -156,6 +165,8 @@ export const WORDS = {
     // owner 2026-12-08: "these creators are printing millions" (of views: every remix shown has 2.3M plays or more)
     title: "These creators are printing millions.",
     titleEnd: "Remixing viral videos.",
+    // the line under the headline (owner 2026-12-11): what the pair below shows
+    lede: "They take a format that already went viral and make it their own.",
     tabs: "Creators",
     followers: (n: string) => `${n} followers`,
     /** a switcher tab's name for a reader: "Nick DiGiovanni, 13.8M followers" */
@@ -178,6 +189,9 @@ export const WORDS = {
     // the offer's headline (owner 2026-12-08: "the headline is bad"; no counts): the promise, then the price in grey
     title: "Know before you post.",
     titleEnd: (price: string) => `Start for ${price}.`,
+    // the line under the headline, from 1024 px only (owner 2026-12-11): what every card lists. On a phone the Pro card
+    // and its headline fit one in-app screen, and the card says it anyway
+    lede: "Every plan has your 1,000 viewers and the whole library.",
     // The offer's plan cards (offer-card.tsx; owner 2026-12-08: "the standard for SaaS", to convert the TikTok and
     // Instagram traffic): one card per plan, stacked on a phone, each with who it is for, its monthly price, its usage,
     // its own $1 button and its terms under it; then what every plan includes. No test or credit amounts anywhere.

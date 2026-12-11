@@ -78,6 +78,7 @@ export function Remixers() {
         <h2 id="attila-remixers" className={styles.h2}>
           {w.title} <span className={styles.dim}>{w.titleEnd}</span>
         </h2>
+        <p className={cn(styles.lede, x.rmLede)}>{w.lede}</p>
         {REMIXERS.map((r, i) => (
           <div
             key={r.id}

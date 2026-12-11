@@ -396,7 +396,15 @@
 }
 /* a title's second tone: what follows the claim, in the quiet grey (as the headline's) */
 .dim { color: rgba(255, 255, 255, 0.42); }
+/* a section's line under its headline (owner 2026-12-11: "add some text back", kept short): one plain line in the muted
+   grey, the hero's line's size from 1024 px (19 / 30); 12 under the headline, the visual 24 under it as before */
+.lede { max-width: 34em; margin-top: 12px; font-size: 16px; line-height: 25px; color: var(--mute); text-wrap: pretty; }
+/* from 1024 px only: a lede a phone has no room for (the Pro card with its headline fits one in-app screen, 708 px
+   under the header) */
+.lede.wide { display: none; }
 @media (min-width: 1024px) {
+  .lede { max-width: 30em; margin-top: 20px; font-size: 19px; line-height: 30px; text-wrap: balance; }
+  .lede.wide { display: block; }
   .label { margin-bottom: 22px; font-size: 13px; }
 }
 
@@ -859,7 +867,8 @@ i.founderFace { outline: 1px dashed rgba(255, 255, 255, 0.3); outline-offset: -1
 .close h2 .dim { display: block; }
 .micro { margin-top: 12px; text-align: center; font-size: 13.5px; line-height: 19px; color: var(--cream-mute); }
 @media (min-width: 960px) {
-  .close { margin-top: 160px; padding-top: 160px; }
+  /* 112 over the band (the page's rhythm between sections) and 120 in it, not 160 + 160 (owner 2026-12-11: spacing off) */
+  .close { margin-top: 112px; padding-top: 120px; }
   .closeMark { margin-bottom: 36px; }
   .closeMark svg { width: 56px; }
   .close h2 { max-width: 12em; font-size: 84px; line-height: 0.98; letter-spacing: -0.04em; }

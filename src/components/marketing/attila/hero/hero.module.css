@@ -110,7 +110,9 @@
     grid-template-rows: 1fr auto auto auto 1fr;
     grid-template-areas: ". loop" "h1 loop" "sub loop" "go loop" ". loop";
     column-gap: 56px;
-    max-width: 1200px;
+    /* the page's width (1120, as the header and every section), so the headline starts on the logo's line at 1440 and
+       the loop's Example tag stays inside the page (1200 put both 40 px outside it) */
+    max-width: 1120px;
     margin: 0 auto;
     text-align: left;
   }
@@ -135,6 +137,8 @@
   /* the simulation's section: 112 over its headline, the headline and its line centred over the wide window */
   .sim { padding-top: 112px; }
   .simH { text-align: center; }
+  /* one line from 1024 px: the window under it stays near the first screen (e2e: within 1.6 screens) */
+  .sim .simLede { margin: 20px auto 0; max-width: 760px; text-align: center; text-wrap: balance; }
 }
 
 /* the window, across the line between the paper and the ink band */
@@ -521,4 +525,12 @@
   .stage *,
   .stage *::before,
   .stage *::after { transition: none !important; animation: none !important; }
+}
+
+/* 960 to 1200 wide (a small laptop, a tablet on its side): the loop a size down (hero-loop/loop.module.css, 452 wide) and
+   the headline 47 to 58 px with the width, so it keeps its three lines (at 1024 it broke into five beside the full
+   548 px loop) */
+@media (min-width: 960px) and (max-width: 1199.98px) {
+  .top { grid-template-columns: minmax(0, 1fr) 452px; column-gap: 48px; }
+  .h1 { font-size: clamp(44px, 4.9vw, 58px); }
 }

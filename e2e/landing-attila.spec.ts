@@ -330,11 +330,12 @@ test.describe("first screen", () => {
         if (f.on) await expect(page.locator('form[data-handle-field="hero"]')).toBeInViewport({ ratio: 1 });
         /* desktop: the first screen is the hero's words, its action and the strip of real posts under it (VolumeReel's
            first screen has no window either); the window is the next section's (owner 2026-12-08: the simulation in a
-           section of its own), within a screen and a half */
+           section of its own), within 1.6 screens (1.5 until 2026-12-11, when the owner asked for text under each
+           section's headline: its line moves the window down ~50 px, to ~1.5) */
         if (s.name === "desktop") {
           await expect(page.locator("[data-formats]")).toBeInViewport();
           const top = await page.locator("[data-film-window]").evaluate((el) => el.getBoundingClientRect().top / innerHeight);
-          expect(top).toBeLessThan(1.5);
+          expect(top).toBeLessThan(1.6);
         }
         /* line counts: a layout that fails by wrapping is invisible to every other check here. Desktop: the headline in
            3 lines at most (two columns since 2026-12-11, the loop at its right; it stood in 2 across the page before).

@@ -4,6 +4,7 @@ import styles from "./landing.module.css";
 import { OfferCard } from "./offer-card";
 import { priceWords, type PriceWords } from "./price-words";
 import x from "./sections.module.css";
+import { WORDS } from "./words";
 
 /**
  * The offer (owner 2026-12-08): the promise, then the price in the quiet grey ("Know before you post. Start for $1."),
@@ -19,6 +20,7 @@ export function Offer({ words }: { words?: PriceWords } = {}) {
         <h2 id="attila-price" className={cn(styles.h2, x.oh)}>
           {w.offerTitle} <span className={styles.dim}>{w.offerTitleEnd}</span>
         </h2>
+        <p className={cn(styles.lede, styles.wide, x.oLede)}>{WORDS.offer.lede}</p>
         <OfferCard card={w.card} />
       </div>
     </section>
