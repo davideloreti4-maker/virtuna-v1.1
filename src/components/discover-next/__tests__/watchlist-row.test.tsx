@@ -12,6 +12,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 
+import { MENU_CANCEL, MENU_ITEM } from "@/components/library-next/row-menu-layer";
 import type { WatchlistSource } from "@/lib/discover/watchlist-reads";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
@@ -217,6 +218,18 @@ describe.each(["phone", "desk"] as const)("WatchlistRow — the menu (%s)", (vie
     expect(screen.getByRole("dialog", { name: "@jay.makes" })).toBeInTheDocument();
     expect(rows()).toEqual(["Pull their best videos", "Open on TikTok", "Remove"]);
     expect(item("Pull their best videos")).toHaveFocus();
+  });
+
+  // On a desk Claude desktop's menu row (`MENU_ITEM` holds `MD_DESKTOP_MENU_ITEM`); Remove in the red there.
+  it("its items are the menu's rows; Remove adds the desk's red; the question's Cancel and Remove are 28 on a desk", () => {
+    renderRow();
+    open();
+    expect(item("Pull their best videos").className).toBe(MENU_ITEM);
+    expect(within(dialog()).getByRole("link", { name: "Open on TikTok, opens in a new tab" }).className).toBe(MENU_ITEM);
+    expect(item("Remove").className.split(/\s+/)).toEqual(expect.arrayContaining(["md:h-7", "md:text-sm", "md:text-error", "md:[&>svg]:text-error"]));
+    fireEvent.click(item("Remove"));
+    expect(item("Cancel").className).toBe(MENU_CANCEL);
+    expect(confirming().className.split(/\s+/)).toEqual(expect.arrayContaining(["h-11", "md:h-7", "md:text-sm", "text-error"]));
   });
 
   it("by keyboard: Enter on the row opens it with the focus on the first item; Escape closes it and the focus is back on the row", async () => {

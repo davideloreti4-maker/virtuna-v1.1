@@ -15,6 +15,7 @@ vi.setConfig({ testTimeout: 20_000 });
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import { DEV_PAGES } from "@/app/(app)/dev/audience/fixtures";
+import { MD_DESKTOP_MENU_ITEM_TWO } from "@/components/shell/desktop-menu";
 import { switcherChoicesOf, type SwitcherChoice } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS as S } from "@/lib/audience-next/audience-words";
 
@@ -140,12 +141,13 @@ describe.each([
 ] as const)("AudienceSwitcher on %s", (_label, view) => {
   beforeEach(() => widthIs(view));
 
-  it("is named Audience and described as whose viewers Attila simulates, with a heading and a Close", () => {
+  // The phone's sheet bar has its cross; Claude desktop's menus have none (Escape or a press outside closes them).
+  it(`is named Audience and described as whose viewers Attila simulates, with a heading${view === "phone" ? " and a Close" : ", no Close"}`, () => {
     show({ open: true });
     expect(dialog()).toHaveAccessibleDescription(S.switcherLine);
     expect(within(dialog()).getByRole("heading", { level: 2, name: S.switcherTitle })).toBeInTheDocument();
     expect(within(dialog()).getByText(S.switcherLine)).toBeInTheDocument();
-    expect(within(dialog()).getByRole("button", { name: S.close })).toBeInTheDocument();
+    expect(within(dialog()).queryByRole("button", { name: S.close }) !== null).toBe(view === "phone");
   });
 
   it("lists the audiences in the choices' order, each with its face, name and line; New audience last", () => {
@@ -190,12 +192,14 @@ describe.each([
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it("Close and Escape close it", () => {
+  it(view === "phone" ? "Close and Escape close it" : "Escape closes it", () => {
     const { onOpenChange } = show({ open: true });
-    fireEvent.click(within(dialog()).getByRole("button", { name: S.close }));
-    expect(onOpenChange).toHaveBeenLastCalledWith(false);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    press(pill());
+    if (view === "phone") {
+      fireEvent.click(within(dialog()).getByRole("button", { name: S.close }));
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      press(pill());
+    }
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -215,7 +219,7 @@ describe.each([
     expect(rows()[0]).toHaveFocus();
   });
 
-  it("on close the focus goes back to the pill (Escape and Close)", async () => {
+  it(`on close the focus goes back to the pill (Escape${view === "phone" ? " and Close" : ""})`, async () => {
     show();
     press(pill());
     await settle();
@@ -223,6 +227,7 @@ describe.each([
     await settle();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(pill()).toHaveFocus();
+    if (view === "desk") return;
 
     press(pill());
     await settle();
@@ -250,13 +255,26 @@ describe("AudienceSwitcher — phone and desk", () => {
     expect(sheet!.querySelector('[data-slot="sheet-body"]')).toHaveClass("overflow-y-auto");
   });
 
-  it("from 768: a menu under the pill at its end edge, 360 wide, not a sheet", () => {
+  it("from 768: a menu under the pill at its end edge, 300 wide (Claude desktop's rich menu), not a sheet", () => {
     widthIs("desk");
     show({ open: true });
     expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull();
     expect(dialog()).toHaveAttribute("data-side", "bottom");
     expect(dialog()).toHaveAttribute("data-align", "end");
-    expect(dialog()).toHaveClass("w-[360px]", "overflow-y-auto");
+    expect(dialog()).toHaveClass("w-[300px]", "overflow-y-auto", "bg-float", "rounded-2xl");
+  });
+
+  // Claude desktop's two-line menu row from 768 (`shell/desktop-menu.ts`); the phone's row keeps its own classes.
+  it("from 768 its rows are the desktop menu's two-line rows, the name 14 regular", () => {
+    widthIs("desk");
+    show({ open: true });
+    const classes = (el: Element) => el.className.split(/\s+/);
+    for (const r of rows()) {
+      expect(classes(r)).toEqual(expect.arrayContaining(MD_DESKTOP_MENU_ITEM_TWO.split(" ")));
+      expect(classes(r)).toEqual(expect.arrayContaining(["min-h-[60px]", "max-md:min-h-[72px]"]));
+    }
+    const name = document.getElementById(rows()[0]!.getAttribute("aria-labelledby")!)!;
+    expect(classes(name)).toEqual(expect.arrayContaining(["md:text-sm", "md:font-normal!", "max-md:text-lead"]));
   });
 
   it("has no axe violations closed (the pill in the page)", async () => {

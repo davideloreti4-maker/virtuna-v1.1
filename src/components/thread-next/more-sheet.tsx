@@ -5,16 +5,16 @@ import { PlatformLogo } from "@/components/brand/platform-logo";
 import { useId } from "react";
 
 import { getSkill, type ToolId } from "@/components/app/home/composer-controls";
+import { DESKTOP_MENU, DESKTOP_MENU_ITEM_TWO, DESKTOP_MENU_LINE, DESKTOP_MENU_SEPARATOR } from "@/components/shell/desktop-menu";
 import { DiscoverIcon, type ShellIcon } from "@/components/shell/icons";
 import { PhoneSheetBar, SHEET_LINE, SHEET_NAME, SHEET_ROW, SHEET_ROW_TWO, SheetGlyph, SheetGroup } from "@/components/shell/phone-sheet";
-import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 
 import { CheckIcon } from "./answer-icons";
-import { BulbIcon, CloseIcon, DocIcon, LoopIcon, PenIcon, PersonIcon, PulseIcon, ScissorsIcon } from "./field-icons";
+import { BulbIcon, DocIcon, LoopIcon, PenIcon, PersonIcon, PulseIcon, ScissorsIcon } from "./field-icons";
 import { useReturnFocus } from "./use-return-focus";
 
 /**
@@ -26,9 +26,11 @@ import { useReturnFocus } from "./use-return-focus";
  * On the phone it is the Claude app's sheet (owner 2026-12-10, measured on its sheets: `PhoneSheetBar`, the
  * skills as one card of its model picker's two-line rows, a check on the one in use, reading a file in its own
  * card; `MorePhoneBody`). From 768 up it is a popover standing on
- * the field's top edge, left-aligned with it, at the sheet's own phone width, so the drawn
- * content keeps its geometry: Radix Popover anchored to the field's outer element through
- * `anchorRef` (the one prop added to the planned interface; without it the sheet is used on
+ * the field's top edge, left-aligned with it, drawn as Claude desktop's menu (spec 2026-12-11 popup polish part 2,
+ * `shell/desktop-menu.ts`): the model picker's two-line rows, a 16 icon before each, a check on the one in use,
+ * reading a file after a separator, the width the rows need, no title and no ✕ (Claude's menus have neither; the
+ * layer is named "Skills" for a screen reader, and focus lands on the first row): Radix Popover anchored to the field's outer element
+ * through `anchorRef` (the one prop added to the planned interface; without it the sheet is used on
  * every width). Both are Radix layers: Escape and a tap outside close them. A tap on the field's
  * More button is such a tap outside: it closes the popover, and the field does not reopen it.
  */
@@ -118,17 +120,10 @@ export function LensControl({ lens, onLensChange }: { lens: Lens; onLensChange(l
   );
 }
 
-/** A row's leading icon on its sunken disc. */
-function IconDisc({ icon: Icon }: { icon: ShellIcon }) {
-  return (
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-foreground">
-      <Icon size={18} aria-hidden />
-    </span>
-  );
-}
-
+/** A skill on the desktop menu: the model picker's two-line row (`DESKTOP_MENU_ITEM_TWO`), the skill's 16 icon
+ *  before it, a check on the one the next send uses. */
 function Row({
-  icon,
+  icon: Icon,
   label,
   line,
   selected = false,
@@ -149,71 +144,55 @@ function Row({
       aria-labelledby={`${id}-name`}
       aria-describedby={`${id}-line`}
       aria-current={selected || undefined}
-      className={cn(
-        "-mx-1 flex min-h-[60px] w-[calc(100%+8px)] items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors duration-150 hover:bg-hover",
-        selected && "bg-active hover:bg-active",
-      )}
+      className={DESKTOP_MENU_ITEM_TWO}
     >
-      <IconDisc icon={icon} />
+      <Icon size={16} aria-hidden />
       <span className="min-w-0 flex-1">
-        <span id={`${id}-name`} className="block text-ui font-[560] text-foreground">{label}</span>
-        <span id={`${id}-line`} className={cn("block text-meta text-foreground-secondary", selected && LIT_QUIET)}>{line}</span>
+        <span id={`${id}-name`} className="block">{label}</span>
+        <span id={`${id}-line`} className={DESKTOP_MENU_LINE}>{line}</span>
       </span>
+      {selected && <CheckIcon size={16} aria-hidden />}
     </button>
   );
 }
 
-/* Dark: the lit row (white 15%) on the sheet's lighter fill leaves secondary text at 3.9:1, under
-   the 4.5 floor; on the lit row the quiet words go to full strength instead
-   (next-look-contrast.test.ts, "a lit row in a menu"). Light keeps them secondary (it passes). */
-const LIT_QUIET = "dark:text-foreground";
-
 function MoreBody({
-  title,
   skills,
   onSelectSkill,
   onReadFile,
   selected,
   onOpenChange,
-}: MoreSheetProps & { title: React.ReactNode }) {
+}: MoreSheetProps) {
   const close = () => onOpenChange(false);
   return (
-    <>
-      <div className="mt-1 flex h-11 items-center justify-between px-1">
-        {title}
-        <IconButton surface="card" aria-label="Close" onClick={close} className="h-8 w-8 [&_svg]:size-[15px]">
-          <CloseIcon strokeWidth={2.6} aria-hidden />
-        </IconButton>
-      </div>
-
-      <div className="flex flex-col">
-        {skills.map((skill) => (
-          <Row
-            key={skill.id}
-            icon={ICON_BY_SKILL[skill.id] ?? BulbIcon}
-            label={skill.label}
-            line={skill.line}
-            selected={skill.id === selected}
-            onClick={() => {
-              onSelectSkill(skill.id);
-              close();
-            }}
-          />
-        ))}
+    <div className="flex flex-col">
+      {skills.map((skill) => (
         <Row
-          icon={DocIcon}
-          label="Read a file"
-          line="Reads a person from a screenshot"
+          key={skill.id}
+          icon={ICON_BY_SKILL[skill.id] ?? BulbIcon}
+          label={skill.label}
+          line={skill.line}
+          selected={skill.id === selected}
           onClick={() => {
-            // First, inside the tap: the composer clicks its file input here, and iOS Safari
-            // drops a picker opened after the gesture.
-            onReadFile();
+            onSelectSkill(skill.id);
             close();
           }}
         />
-      </div>
-
-    </>
+      ))}
+      {/* Reading a file is an action, not a skill: after a separator (the phone gives it its own card). */}
+      <div aria-hidden className={DESKTOP_MENU_SEPARATOR} />
+      <Row
+        icon={DocIcon}
+        label="Read a file"
+        line="Reads a person from a screenshot"
+        onClick={() => {
+          // First, inside the tap: the composer clicks its file input here, and iOS Safari
+          // drops a picker opened after the gesture.
+          onReadFile();
+          close();
+        }}
+      />
+    </div>
   );
 }
 
@@ -282,7 +261,6 @@ function MorePhoneBody({ skills, onSelectSkill, onReadFile, selected, onOpenChan
 export function MoreSheet(props: MoreSheetProps): React.JSX.Element {
   const { open, onOpenChange, anchorRef } = props;
   const wide = useMediaQuery("(min-width: 768px)");
-  const titleId = useId();
 
   // The menu opens from the field's button, not from a Radix trigger, so on close focus goes back to
   // what had it (`useReturnFocus`), unless something already took focus (the text, after a pick).
@@ -297,18 +275,15 @@ export function MoreSheet(props: MoreSheetProps): React.JSX.Element {
           align="start"
           sideOffset={10}
           collisionPadding={12}
-          aria-labelledby={titleId}
+          aria-label="Skills"
           {...popoverFocus}
-          className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[393px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-2xl border-0 bg-float p-0 px-4 pb-4 pt-1 text-foreground shadow-[var(--shadow-float)]!"
+          // The menu's surface; as wide as its rows (`w-auto` over the primitive's `w-72`).
+          className={cn(
+            "z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-auto max-w-[calc(100vw-24px)] overflow-y-auto p-0",
+            DESKTOP_MENU,
+          )}
         >
-          <MoreBody
-            {...props}
-            title={
-              <h2 id={titleId} className="text-title font-[640] text-foreground">
-                Skills
-              </h2>
-            }
-          />
+          <MoreBody {...props} />
         </PopoverContent>
       </Popover>
     );

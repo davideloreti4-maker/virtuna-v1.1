@@ -38,17 +38,18 @@ import {
   earnActive,
   profileActive,
 } from "./nav-config";
+import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from "./desktop-menu";
 import type { ShellIcon } from "./icons";
 import { ThreadRow } from "./thread-row";
 import { useSideNavCollapse } from "./use-side-nav-collapse";
 import type { ThreadActions } from "./use-thread-actions";
 
 /**
- * An account menu row: the text role and colour, the button radius, and the "active" tint while
- * highlighted (Radix focuses the item under the pointer too, so this covers hover). The hover
- * tint (4% in light) was too faint to see which row is highlighted.
+ * An account menu row: Claude desktop's menu row (spec 2026-12-11 popup polish part 2), highlighted in white
+ * 7.5% under the pointer or the keyboard (Radix focuses the item under the pointer too). `py-0` drops the
+ * primitive's own `py-1.5`: the row's height is the shared 28.
  */
-const MENU_ITEM = "rounded-xl text-ui text-foreground focus:bg-active";
+const MENU_ITEM = `${DESKTOP_MENU_ITEM} py-0`;
 
 /**
  * One row of the sidebar, as in Claude's: 34 tall, 14px, the text at full strength whether or not
@@ -327,13 +328,13 @@ export function SideNav({ actions }: { actions: ThreadActions }) {
             </button>
           </DropdownMenuTrigger>
           {/* The shared primitive's panel names `bg-popover`, which this app does not define, and
-              sits at z-50, under the sidebar (--z-sidebar 250). Given its surface and layer here.
-              The shadow is `!`: cn() keeps the primitive's `shadow-md` beside an arbitrary
-              shadow, and `.shadow-md` comes later in the CSS, so it would win. */}
+              sits at z-50, under the sidebar (--z-sidebar 250). Given the menu's surface
+              (`DESKTOP_MENU`) and the modal layer here; as wide as its rows, never narrower than
+              Claude's small "…" menus (160). */}
           <DropdownMenuContent
             side="top"
             align="start"
-            className="z-[var(--z-modal)] min-w-[200px] rounded-2xl border-0 bg-float p-1.5 text-foreground shadow-[var(--shadow-float)]!"
+            className={cn("z-[var(--z-modal)] min-w-[160px]", DESKTOP_MENU)}
           >
             <DropdownMenuItem className={MENU_ITEM} onSelect={() => router.push("/settings")}>
               <GearSix size={16} aria-hidden />

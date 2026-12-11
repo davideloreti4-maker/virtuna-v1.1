@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { ArrowClockwise, ChatCircle, LinkBreak, PencilSimple, Trash } from "@phosphor-icons/react";
 
 import { DotsIcon } from "@/components/library-next/library-icons";
-import { MENU_ITEM, MENU_PILL, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
+import { MENU_CANCEL, MENU_FIELD, MENU_ITEM, MENU_ITEM_DESTRUCTIVE, MENU_PILL, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
 import { IconButton } from "@/components/ui/icon-button";
 import { NAME_MAX, type AudiencePage } from "@/lib/audience-next/audience-model";
 import { AUDIENCE_STRINGS, deleteQuestion, disconnectItem, disconnectQuestion, moreLabel, renameLabel } from "@/lib/audience-next/audience-words";
@@ -164,8 +164,7 @@ export function AudienceMenu({
             enterKeyHint="done"
             autoComplete="off"
             spellCheck={false}
-            // 16 on the phone: iOS zooms the page into a field set smaller. 15 on a desk.
-            className="h-11 w-full min-w-0 rounded-lg bg-surface-sunken px-4 text-title text-foreground placeholder:text-foreground-muted md:h-10 md:text-ui"
+            className={MENU_FIELD}
           />
         </MenuRow>
         <MenuRow>
@@ -180,7 +179,7 @@ export function AudienceMenu({
           </button>
         </MenuRow>
         <MenuRow>
-          <button type="button" onClick={close} className={cn(MENU_ITEM, "justify-center text-foreground-secondary")}>
+          <button type="button" onClick={close} className={MENU_CANCEL}>
             {S.cancel}
           </button>
         </MenuRow>
@@ -193,7 +192,7 @@ export function AudienceMenu({
           {/* Not selectable: the second click of a double click on the menu's item lands here and would
               leave a word highlighted. */}
           <div className="flex min-w-0 select-none flex-col justify-center gap-0.5 px-2 py-2">
-            <p id={questionId} className="break-words text-ui font-[560] text-foreground">
+            <p id={questionId} className="break-words text-ui font-[560] text-foreground md:text-sm">
               {question}
             </p>
             <p id={lineId} className="text-meta text-foreground-secondary">
@@ -202,7 +201,7 @@ export function AudienceMenu({
           </div>
         </MenuRow>
         <MenuRow>
-          <button ref={cancelRef} type="button" onClick={close} className={cn(MENU_ITEM, "justify-center text-foreground-secondary")}>
+          <button ref={cancelRef} type="button" onClick={close} className={MENU_CANCEL}>
             {S.cancel}
           </button>
         </MenuRow>
@@ -244,7 +243,7 @@ export function AudienceMenu({
           </MenuRow>
         )}
         <MenuRow>
-          <button type="button" onClick={askRemove} className={MENU_ITEM}>
+          <button type="button" onClick={askRemove} className={cn(MENU_ITEM, MENU_ITEM_DESTRUCTIVE)}>
             {disconnect ? (
               <LinkBreak size={18} aria-hidden className="shrink-0 text-foreground-secondary" />
             ) : (

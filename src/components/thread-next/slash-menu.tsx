@@ -4,6 +4,7 @@ import * as React from "react";
 import { useId } from "react";
 
 import type { ToolId } from "@/components/app/home/composer-controls";
+import { MD_DESKTOP_MENU, MD_DESKTOP_MENU_ITEM_TWO } from "@/components/shell/desktop-menu";
 import { DiscoverIcon, type ShellIcon } from "@/components/shell/icons";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,11 @@ import { MORE_SKILLS } from "./more-sheet";
  * field and filters the list (`query`, the text after "/"). It lives exactly as long as the text
  * starts with "/": a tap outside does not close it, and Escape and Enter are the composer's. Enter
  * takes the first listed row, which is marked (`data-enter`) and drawn as the highlighted one.
+ *
+ * The phone and the desktop draw the same markup. From 768 up it is Claude desktop's menu (spec 2026-12-11 popup
+ * polish part 2), through the `md:` forms of `shell/desktop-menu.ts` only, so the phone stays as it is: the model
+ * picker's two-line rows, the skill's bare 16 icon in the light grey (the phone's disc dissolves), a fixed width so
+ * the menu does not jump as the typed query filters it.
  */
 
 export interface SlashSkill { id: ToolId; label: string; line: string; words: readonly string[] }
@@ -92,20 +98,25 @@ function SkillRow({
       className={cn(
         "group/row flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors duration-150",
         marked ? "bg-surface-sunken" : "hover:bg-surface-sunken",
+        // Desktop: the menu's two-line row; the marked row in its highlight (white 7.5%).
+        MD_DESKTOP_MENU_ITEM_TWO,
+        marked && "md:bg-hover",
       )}
     >
-      {/* More's icon disc. On the highlighted row (and a hovered one) it turns to the menu's own fill, so
-          it stays a disc on the sunken fill instead of dissolving into it. */}
+      {/* On the phone the icon sits on a disc. On the highlighted row (and a hovered one) it turns to the menu's
+          own fill, so it stays a disc on the sunken fill instead of dissolving into it. On desktop the disc goes:
+          the bare 16 icon in the light grey. */}
       <span
         className={cn(
           "flex size-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors duration-150",
           marked ? "bg-float" : "bg-surface-sunken group-hover/row:bg-float",
+          "md:size-4 md:bg-transparent md:text-foreground/80 md:[&>svg]:size-4",
         )}
       >
         <Icon size={18} aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span id={`${id}-name`} className="block text-ui font-[560] text-foreground">{skill.label}</span>
+        <span id={`${id}-name`} className="block text-ui font-[560] text-foreground md:text-sm md:font-normal">{skill.label}</span>
         <span id={`${id}-line`} className="block text-meta text-foreground-secondary">{skill.line}</span>
       </span>
     </button>
@@ -134,14 +145,18 @@ export function SlashMenu({ query, onSelect, anchorRef, side }: SlashMenuProps):
         onOpenAutoFocus={keep}
         onCloseAutoFocus={keep}
         onInteractOutside={keep}
-        className="z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-float p-2 text-foreground shadow-[var(--shadow-float)]!"
+        className={cn(
+          "z-[var(--z-modal)] max-h-[var(--radix-popover-content-available-height)] w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-4xl border-0 bg-float p-2 text-foreground shadow-[var(--shadow-float)]!",
+          MD_DESKTOP_MENU,
+          "md:w-[300px]",
+        )}
       >
         {matches.length > 0 ? (
           matches.map((skill, i) => (
             <SkillRow key={skill.id} skill={skill} marked={i === 0} onSelect={pick} />
           ))
         ) : (
-          <p className="px-3 py-3 text-meta text-foreground-secondary">No skill by that name</p>
+          <p className="px-3 py-3 text-meta text-foreground-secondary md:px-2 md:py-1.5">No skill by that name</p>
         )}
       </PopoverContent>
     </Popover>

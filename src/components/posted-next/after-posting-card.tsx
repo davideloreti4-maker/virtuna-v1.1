@@ -5,7 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LinkBreak } from "@phosphor-icons/react";
 
-import { MENU_ITEM, MENU_PILL, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
+import { MENU_CANCEL, MENU_ITEM, MENU_PILL, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Posted, PostedUsual } from "@/lib/posted/posted";
@@ -103,7 +103,7 @@ export function RemovePostedRows({ cancelRef, onRemove, onCancel }: RemovePosted
     <>
       <MenuRow>
         {/* Not selectable: a double click on the menu's item lands here and would highlight a word. */}
-        <p id={questionId} className="min-w-0 select-none px-2 text-ui font-[560] text-foreground">
+        <p id={questionId} className="min-w-0 select-none px-2 text-ui font-[560] text-foreground md:text-sm">
           {POSTED_STRINGS.removeConfirm}
         </p>
       </MenuRow>
@@ -120,7 +120,7 @@ export function RemovePostedRows({ cancelRef, onRemove, onCancel }: RemovePosted
         </button>
       </MenuRow>
       <MenuRow>
-        <button ref={cancelRef} type="button" onClick={onCancel} className={cn(MENU_ITEM, "justify-center text-foreground-secondary")}>
+        <button ref={cancelRef} type="button" onClick={onCancel} className={MENU_CANCEL}>
           {POSTED_STRINGS.cancel}
         </button>
       </MenuRow>

@@ -154,10 +154,23 @@ describe.each(["phone", "desk"] as const)("AudienceMenu — the items (%s)", (vi
     if (view === "desk") expect(dialog()).toHaveAttribute("data-side");
   });
 
-  it.each([
-    ["Escape", () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })],
-    ["Close", () => fireEvent.click(item(S.close))],
-  ])("closing with %s sends nothing and hands the focus back to More", async (_how, close) => {
+  // On a desk Claude desktop's menu row (`MENU_ITEM` holds `MD_DESKTOP_MENU_ITEM`); the remove in the red there.
+  it("its rows are the menu's rows; the remove adds the desk's red; Rename's field and Save are 28 on a desk", () => {
+    renderMenu();
+    open();
+    expect(item(S.rename).className).toBe(MENU_ITEM);
+    expect(item(disconnectItem("nia.tests")).className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["md:h-7", "md:text-sm", "md:text-error", "md:[&>svg]:text-error"]),
+    );
+    fireEvent.click(item(S.rename));
+    expect(within(dialog()).getByRole("textbox").className.split(/\s+/)).toEqual(expect.arrayContaining(["h-11", "text-title", "md:h-7", "md:text-sm"]));
+    expect(item(S.save).className.split(/\s+/)).toEqual(expect.arrayContaining(["h-11", "md:h-7", "md:text-sm"]));
+  });
+
+  // The phone's sheet bar has its cross; Claude desktop's menus have none (Escape or a press outside closes them).
+  const closers: Array<[string, () => void]> = [["Escape", () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })]];
+  if (view === "phone") closers.push(["Close", () => fireEvent.click(item(S.close))]);
+  it.each(closers)("closing with %s sends nothing and hands the focus back to More", async (_how, close) => {
     const { p } = renderMenu();
     open();
     close();
@@ -166,6 +179,12 @@ describe.each(["phone", "desk"] as const)("AudienceMenu — the items (%s)", (vi
     expect(more()).toHaveFocus();
     expect(p.onRename).not.toHaveBeenCalled();
     expect(p.onRemove).not.toHaveBeenCalled();
+  });
+
+  it(view === "phone" ? "the sheet's bar has a Close" : "the desk's menu has no Close: its header is a plain label", () => {
+    renderMenu();
+    open();
+    expect(within(dialog()).queryByRole("button", { name: S.close }) !== null).toBe(view === "phone");
   });
 });
 

@@ -5,7 +5,7 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { LinkBreak, Star } from "@phosphor-icons/react";
 
-import { MENU_ITEM, MENU_PILL, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
+import { MENU_CANCEL, MENU_ITEM, MENU_ITEM_DESTRUCTIVE, MENU_PILL, MenuRow, RowMenuLayer } from "@/components/library-next/row-menu-layer";
 import { cn } from "@/lib/utils";
 
 import { DISCONNECT_LINE } from "./you-words";
@@ -107,7 +107,7 @@ export function AccountMenu({ handle, name: given, primary, onMakePrimary, onDis
           {/* Not selectable: the second click of a double click on the menu's Disconnect lands here
               and would leave a word of the warning highlighted. */}
           <div className="flex min-w-0 select-none flex-col justify-center gap-0.5 px-2 py-2">
-            <p id={questionId} className="break-words text-ui font-[560] text-foreground">
+            <p id={questionId} className="break-words text-ui font-[560] text-foreground md:text-sm">
               {`Disconnect ${name}?`}
             </p>
             <p id={lineId} className="text-meta text-foreground-secondary">
@@ -116,7 +116,7 @@ export function AccountMenu({ handle, name: given, primary, onMakePrimary, onDis
           </div>
         </MenuRow>
         <MenuRow>
-          <button ref={cancelRef} type="button" onClick={close} className={cn(MENU_ITEM, "justify-center text-foreground-secondary")}>
+          <button ref={cancelRef} type="button" onClick={close} className={MENU_CANCEL}>
             Cancel
           </button>
         </MenuRow>
@@ -142,7 +142,7 @@ export function AccountMenu({ handle, name: given, primary, onMakePrimary, onDis
           </MenuRow>
         )}
         <MenuRow>
-          <button ref={primary ? firstRef : undefined} type="button" onClick={askDisconnect} className={MENU_ITEM}>
+          <button ref={primary ? firstRef : undefined} type="button" onClick={askDisconnect} className={cn(MENU_ITEM, MENU_ITEM_DESTRUCTIVE)}>
             <LinkBreak size={18} aria-hidden className="shrink-0 text-foreground-secondary" />
             Disconnect
           </button>

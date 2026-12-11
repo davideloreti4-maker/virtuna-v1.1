@@ -3,10 +3,13 @@
 import * as React from "react";
 import { useRef, useState } from "react";
 
+import { DESKTOP_MENU, DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
+import { CheckIcon } from "@/components/thread-next/answer-icons";
 import { Chip } from "@/components/ui/chip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DISCOVER_ORDERS, type DiscoverOrder } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
+import { cn } from "@/lib/utils";
 
 import { ChevronDownIcon } from "./discover-icons";
 
@@ -15,6 +18,9 @@ import { ChevronDownIcon } from "./discover-icons";
  * words, and a menu of the three orders, the current one checked. A choice applies at once and closes
  * the menu; the focus goes back to the button. Arrow keys, Home and End move through the choices.
  * (On a phone the order is chosen in the filter's sheet.) Presentational.
+ *
+ * Drawn as Claude desktop's menu (`shell/desktop-menu.ts`): its surface, hugging its rows; rows of 28 in 14
+ * regular, the current one's check at its end.
  */
 
 export interface OrderMenuProps {
@@ -22,9 +28,6 @@ export interface OrderMenuProps {
   onOrder(next: DiscoverOrder): void;
 }
 
-
-const ITEM =
-  "flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-ui font-[560] text-foreground transition-colors duration-150 hover:bg-hover aria-checked:bg-active";
 
 export function OrderMenu({ order, onOrder }: OrderMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -65,9 +68,9 @@ export function OrderMenu({ order, onOrder }: OrderMenuProps): React.JSX.Element
           items().find((item) => item.getAttribute("aria-checked") === "true")?.focus();
         }}
         onKeyDown={move}
-        className="z-[var(--z-modal)] w-[200px] rounded-3xl border-0 bg-float p-1.5 text-foreground shadow-[var(--shadow-float)]!"
+        className={cn("z-[var(--z-modal)] w-max min-w-[160px] p-0", DESKTOP_MENU)}
       >
-        <div ref={itemsRef} className="flex flex-col gap-0.5">
+        <div ref={itemsRef} className="flex flex-col">
           {DISCOVER_ORDERS.map((o) => (
             <button
               key={o}
@@ -79,9 +82,10 @@ export function OrderMenu({ order, onOrder }: OrderMenuProps): React.JSX.Element
                 setOpen(false);
                 if (o !== order) onOrder(o);
               }}
-              className={ITEM}
+              className={DESKTOP_MENU_ITEM}
             >
               {DISCOVER_STRINGS.orders[o]}
+              {order === o && <CheckIcon data-check="" size={16} aria-hidden className="ml-auto" />}
             </button>
           ))}
         </div>

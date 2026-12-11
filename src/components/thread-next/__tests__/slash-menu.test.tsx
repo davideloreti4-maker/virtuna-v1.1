@@ -13,6 +13,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
 import type { ToolId } from "@/components/app/home/composer-controls";
+import { MD_DESKTOP_MENU, MD_DESKTOP_MENU_ITEM_TWO } from "@/components/shell/desktop-menu";
 import { MORE_SKILLS, SKILL_MENU } from "../more-sheet";
 import { SLASH_SKILLS, SlashMenu, slashMatches, type SlashMenuProps } from "../slash-menu";
 
@@ -184,6 +185,28 @@ describe("SlashMenu", () => {
     await settle();
     expect(layer()).toBeInTheDocument();
     expect(document.activeElement).toBe(textarea);
+  });
+
+  // Popup polish part 2 (2a): the phone and the desktop draw the same markup, so the desktop menu
+  // (`shell/desktop-menu.ts`) comes only through `md:` classes and the phone's classes are as they were.
+  it("from 768 up it is the desktop menu, through md: classes only; the phone's classes are unchanged", () => {
+    renderOpen();
+    const [first, second] = rows();
+    expect(layer()).toHaveClass(MD_DESKTOP_MENU);
+    expect(first).toHaveClass(MD_DESKTOP_MENU_ITEM_TWO);
+    expect(second).toHaveClass(MD_DESKTOP_MENU_ITEM_TWO);
+    expect(first).toHaveClass("md:bg-hover");
+    expect(second).not.toHaveClass("md:bg-hover");
+
+    const phone = (el: Element) => [...el.classList].filter((c) => !c.startsWith("md:")).sort();
+    const was = (classes: string) => classes.split(" ").sort();
+    expect(phone(first!)).toEqual(was("group/row flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors duration-150 bg-surface-sunken"));
+    expect(phone(second!)).toEqual(was("group/row flex min-h-[56px] w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors duration-150 hover:bg-surface-sunken"));
+    expect(phone(first!.querySelector("span")!)).toEqual(was("flex size-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors duration-150 bg-float"));
+    expect(phone(first!.querySelector('[id$="-name"]')!)).toEqual(was("block text-ui font-[560] text-foreground"));
+    expect(phone(layer()).filter((c) => /^(?:w|p|px|py|rounded|bg|shadow|border)-/.test(c)).sort()).toEqual(
+      was("w-[360px] rounded-4xl border-0 bg-float p-2 shadow-[var(--shadow-float)]! shadow-md"),
+    );
   });
 
   it("is a layer named Skills, standing on the side it is asked for", async () => {
