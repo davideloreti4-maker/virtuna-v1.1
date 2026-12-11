@@ -14,6 +14,7 @@ import { axe } from "vitest-axe";
 
 vi.mock("@/lib/flags/new-look", () => ({ NEW_LOOK_ENABLED: true }));
 
+import { DESKTOP_DIALOG_FIELD } from "@/components/shell/desktop-dialog";
 import { postedKeys, type PostedPiece } from "@/hooks/queries/use-posted";
 import { POSTED_STRINGS } from "@/lib/posted/posted-words";
 import { PostedSheet } from "../posted-sheet";
@@ -133,14 +134,51 @@ describe("PostedSheet on a phone", () => {
 describe("PostedSheet on a desk", () => {
   beforeEach(() => widthIs("desk"));
 
-  it("a centred dialog, not a sheet: no handle; the same content, the field focused", () => {
+  it("Claude desktop's small dialog (as its Rename), not a sheet: the title, what to paste, the field focused, Cancel then Add link at the right; no ✕, no handle", () => {
     render(<Page />);
     openSheet();
+    expect(dialog()).toHaveAttribute("data-desktop-dialog", "dialog");
     expect(dialog()).toHaveAttribute("data-posted-sheet", "dialog");
+    expect(document.querySelector("[data-desktop-panel]")).toBeNull();
     expect(document.querySelector('[data-slot="sheet-handle"]')).toBeNull();
+    expect(within(dialog()).getByRole("heading", { name: POSTED_STRINGS.sheetTitle })).toBeInTheDocument();
     expect(dialog()).toHaveAccessibleDescription(POSTED_STRINGS.sheetText);
+    expect(within(dialog()).queryByRole("button", { name: /close|✕/i })).toBeNull();
     expect(field()).toHaveFocus();
-    expect(addLink()).toBeInTheDocument();
+    expect(field()).toHaveClass(...DESKTOP_DIALOG_FIELD.split(" "));
+    expect(field()).toHaveAttribute("placeholder", POSTED_STRINGS.placeholder);
+    const actions = dialog().querySelector<HTMLElement>("[data-posted-actions]")!;
+    expect(within(actions).getAllByRole("button").map((b) => b.textContent)).toEqual([POSTED_STRINGS.cancel, POSTED_STRINGS.submit]);
+    expect(addLink()).toHaveAttribute("type", "submit");
+    expect(within(actions).getByRole("button", { name: POSTED_STRINGS.cancel })).toHaveAttribute("type", "button");
+  });
+
+  it("Cancel closes it, sends nothing, and the focus is back on what opened it", async () => {
+    render(<Page />);
+    openSheet();
+    fireEvent.change(field(), { target: { value: PASTED } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: POSTED_STRINGS.cancel }));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open" })).toHaveFocus();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("while the request runs Cancel waits too: it does not close the dialog", async () => {
+    const answer = deferred<Response>();
+    post = () => answer.promise;
+    render(<Page />);
+    openSheet();
+    fireEvent.change(field(), { target: { value: PASTED } });
+    fireEvent.click(addLink());
+    const cancel = within(dialog()).getByRole("button", { name: POSTED_STRINGS.cancel });
+    expect(cancel).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(cancel);
+    await settle();
+    expect(dialog()).toBeInTheDocument();
+    await act(async () => answer.resolve(json({ posted: reading() }, 201)));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts()).toHaveLength(1);
   });
 });
 

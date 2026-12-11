@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { DiscoverScreen } from "@/components/discover-next/discover-screen";
-import { FollowSheet, type FollowStatus } from "@/components/discover-next/follow-sheet";
-import { WatchlistPanel } from "@/components/discover-next/watchlist-panel";
+import { WatchlistPanel, type FollowStatus } from "@/components/discover-next/watchlist-panel";
 import type { WatchlistSource } from "@/lib/discover/watchlist-reads";
 import { discoverSearchText } from "@/lib/discover-next/discover-view";
 import { filterRows, rowKey } from "@/lib/discover-next/watchlist";
@@ -13,10 +12,11 @@ import { BROKEN_COVER, DEV_VIDEOS } from "./fixtures";
 
 /**
  * The Watchlist chip on local state, for /dev/discover (`page.tsx`): the real screen, panel, rows, row
- * menus and Follow sheet over made-up creators. Nothing here sends anything: the search narrows the
- * rows, Remove takes a row off here, Follow shows "Reading @handle" for a moment and closes, and Pull
- * does nothing. @nia.cooks carries a profile, so its row is a link to the creator's page (the real
- * route, not a fixture). The other chips are on `?state=videos` and `?state=collections`.
+ * menus and Follow row (the field in the list) over made-up creators. Nothing here sends anything: the
+ * search narrows the rows, Remove takes a row off here, Follow shows "Reading @handle" for a moment and
+ * empties the field (nobody is added), and Pull does nothing. @nia.cooks carries a profile, so its row
+ * is a link to the creator's page (the real route, not a fixture). The other chips are on
+ * `?state=videos` and `?state=collections`.
  */
 
 /** The states the page can open in (`page.tsx` checks the name). */
@@ -95,15 +95,13 @@ const SOURCES: WatchlistSource[] = [
   row({ key: "p-ari", handle: "ari.codes", held: true, trackedIds: ["t-ari"] }),
 ];
 
-/** How long the made-up Follow "reads" before it closes. */
+/** How long the made-up Follow "reads" before it is done. */
 const READING_MS = 1500;
 
 export function DevWatchlist({ state }: { state: DevWatchlistState }) {
   const [sources, setSources] = useState<WatchlistSource[]>(state === "watchlist" ? SOURCES : []);
   const [query, setQuery] = useState("");
-  const [followOpen, setFollowOpen] = useState(false);
   const [status, setStatus] = useState<FollowStatus>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -121,30 +119,19 @@ export function DevWatchlist({ state }: { state: DevWatchlistState }) {
         searching={typed !== ""}
         libraryCount={DEV_VIDEOS.length}
         onVideos={noop}
-        onFollow={(from) => {
-          opener.current = from;
-          setStatus(null);
-          setFollowOpen(true);
+        followStatus={status}
+        onFollow={(handle) => {
+          setStatus({ kind: "reading", handle });
+          return new Promise<boolean>((done) => {
+            timer.current = setTimeout(() => {
+              setStatus(null);
+              done(true);
+            }, READING_MS);
+          });
         }}
         onPull={noop}
         onRemove={(source) => setSources((now) => now.filter((s) => rowKey(s) !== rowKey(source)))}
         onRetry={noop}
-      />
-      <FollowSheet
-        open={followOpen}
-        onOpenChange={(next) => {
-          setFollowOpen(next);
-          if (!next) setStatus(null);
-        }}
-        status={status}
-        onFollow={(handle) => {
-          setStatus({ kind: "reading", handle });
-          timer.current = setTimeout(() => {
-            setStatus(null);
-            setFollowOpen(false);
-          }, READING_MS);
-        }}
-        returnFocus={() => opener.current}
       />
     </DiscoverScreen>
   );

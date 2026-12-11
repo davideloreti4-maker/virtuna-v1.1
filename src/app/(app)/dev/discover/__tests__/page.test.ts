@@ -182,7 +182,7 @@ describe("/dev/discover", () => {
     expect(screen.getByRole("link", { name: "Back to Discover" })).toHaveAttribute("href", "/feed?tab=collections");
   });
 
-  it("watchlist: the Watchlist tab, one card of rows (one that could not be read, one a link to the creator's page), the Follow row last", async () => {
+  it("watchlist: the Watchlist tab, one card of rows (one that could not be read, one a link to the creator's page), the Follow row (the field) last", async () => {
     await shown("watchlist");
     expect(within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name: "Watchlist" })).toHaveAttribute(
       "aria-selected",
@@ -194,18 +194,38 @@ describe("/dev/discover", () => {
     );
     const rows = within(screen.getByRole("list", { name: "Watchlist" })).getAllByRole("button");
     expect(rows.length).toBeGreaterThanOrEqual(5);
-    expect(rows.at(-1)).toHaveAccessibleName("Follow a creator");
+    expect(rows.at(-1)).toHaveAccessibleName("Follow");
+    const items = within(screen.getByRole("list", { name: "Watchlist" })).getAllByRole("listitem");
+    expect(within(items.at(-1)!).getByRole("textbox", { name: "Follow a creator" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "@jay.makes" })).toHaveAccessibleDescription(/followers · \d+ outliers?$/);
     expect(screen.getByText("Couldn't be read")).toBeInTheDocument();
     expect(document.querySelectorAll('[data-part="covers"] img').length).toBeGreaterThan(0);
     expect(screen.queryByRole("list", { name: "Outliers" })).toBeNull();
   });
 
-  it("watchlist-empty: nobody yet, Follow a creator, and the library's count", async () => {
+  it("watchlist-empty: nobody yet, the Follow field in place, and the library's count", async () => {
     await shown("watchlist-empty");
     expect(screen.getByText("Nobody on your watchlist yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Follow a creator" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Follow a creator" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "30 outliers are in the library" })).toBeInTheDocument();
+  });
+
+  it("watchlist: the made-up Follow reads for a moment in the row, then empties the field; nothing opens", async () => {
+    await shown("watchlist");
+    vi.useFakeTimers();
+    const field = screen.getByRole("textbox", { name: "Follow a creator" });
+    fireEvent.change(field, { target: { value: "@kai.wanders" } });
+    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(field.closest("form")!).getByRole("status")).toHaveTextContent("Reading @kai.wanders");
+    expect(field).toHaveAttribute("readonly");
+    await act(async () => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(field).toHaveValue("");
+    expect(field).not.toHaveAttribute("readonly");
+    expect(within(field.closest("form")!).getByRole("status")).toHaveTextContent("");
   });
 
   it("watchlist-error: the watchlist's failure and Try again", async () => {

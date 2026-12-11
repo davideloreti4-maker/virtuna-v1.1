@@ -5,6 +5,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowSquareOut } from "@phosphor-icons/react";
 
 import { SheetShell } from "@/components/discover-next/sheet-shell";
+import { useWide } from "@/components/discover-next/use-wide";
+import { DESKTOP_DIALOG_FIELD, DesktopDialogActions, desktopDialogButton } from "@/components/shell/desktop-dialog";
 import { Button } from "@/components/ui/button";
 import { ErrorLine } from "@/components/you-next/row-parts";
 import { canDelete, type PlanView } from "@/lib/settings/plan-view";
@@ -51,6 +53,9 @@ import {
  *   until the container leaves the page, so nothing offers a second delete.
  * - Each opening starts empty. Enter in the field deletes nothing: the button is the way.
  * - Ink only: nothing here is in colour.
+ * - From 768 Claude desktop's small dialog (`SheetShell desk="small"`, as its "Delete session?"; popup polish
+ *   2026-12-11): the words in 14 grey, the field filled (`DESKTOP_DIALOG_FIELD`), and the two buttons at the right,
+ *   28 tall: Cancel (or Close) then Delete account (or Cancel on Whop). A phone keeps its sheet as it was.
  */
 export type DeleteResult = "deleted" | "plan_renews" | "whop_unreachable" | "failed";
 
@@ -73,11 +78,14 @@ export interface DeleteSheetProps {
 type Face = "blocked" | "confirm";
 
 const BODY = "text-ui text-foreground-secondary";
+/** The desk's words: Claude's small dialog body, 14 in the secondary grey, 2 under the title. */
+const DESK_BODY = "mt-0.5 text-sm text-foreground-secondary";
 const MAIN = "w-full";
 const QUIET = "mt-1.5 w-full text-ui";
 
 export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDelete, onRecheckPlan, returnFocus }: DeleteSheetProps): React.JSX.Element {
   const id = useId();
+  const wide = useWide();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,6 +165,82 @@ export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDel
   // No balance to lose: users never see a count since the weekly usage meter (phase 3, 2026-12-08).
   const body = [DELETE_BODY, CANT_UNDO].join(" ");
 
+  // The field, the same on a phone and a desk but for its look. While it deletes it is held (read-only keeps the focus).
+  const fieldProps = {
+    id: `${id}-field`,
+    ref: fieldRef,
+    type: "text",
+    value: typed,
+    readOnly: busy,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (!busy) setTyped(e.target.value);
+    },
+    autoComplete: "off",
+    autoCapitalize: "characters",
+    autoCorrect: "off",
+    spellCheck: false,
+  } satisfies React.ComponentProps<"input">;
+
+  const desk = (
+    <>
+      {face === "blocked" ? (
+        <>
+          <p className={DESK_BODY}>{blockedBody(plan?.name ?? null, plan?.on ?? null)}</p>
+          <p className={cn("mt-2", DESK_BODY)}>{BLOCKED_NEXT}</p>
+          <DesktopDialogActions>
+            <button type="button" className={desktopDialogButton("secondary")} onClick={() => onOpenChange(false)}>
+              {CLOSE}
+            </button>
+            <a
+              ref={whopRef}
+              href={manageHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={opensWhop(CANCEL_ON_WHOP)}
+              className={cn(desktopDialogButton("primary"), "gap-1.5")}
+            >
+              {CANCEL_ON_WHOP}
+              <ArrowSquareOut size={14} aria-hidden />
+            </a>
+          </DesktopDialogActions>
+        </>
+      ) : (
+        <>
+          <p className={DESK_BODY}>{body}</p>
+          <label htmlFor={`${id}-field`} className="mt-4 block text-sm text-foreground">
+            {TYPE_DELETE}
+          </label>
+          <input {...fieldProps} className={cn("mt-1.5", DESKTOP_DIALOG_FIELD)} />
+          {error && <ErrorLine>{error}</ErrorLine>}
+          <p role="status" className="sr-only">
+            {busy ? DELETING : ""}
+          </p>
+          <DesktopDialogActions>
+            <button
+              type="button"
+              aria-disabled={busy || undefined}
+              onClick={() => {
+                if (!busy) onOpenChange(false);
+              }}
+              className={cn(desktopDialogButton("secondary"), "aria-disabled:opacity-40")}
+            >
+              {CANCEL}
+            </button>
+            <button
+              type="button"
+              aria-disabled={!ready || busy || undefined}
+              aria-busy={busy || undefined}
+              onClick={() => void send()}
+              className={cn(desktopDialogButton("primary"), "aria-disabled:opacity-40")}
+            >
+              {busy ? DELETING : DELETE_ACCOUNT}
+            </button>
+          </DesktopDialogActions>
+        </>
+      )}
+    </>
+  );
+
   return (
     <SheetShell
       open={open}
@@ -165,8 +249,9 @@ export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDel
       busy={busy}
       returnFocus={returnFocus}
       initialFocus={() => fieldRef.current}
+      desk="small"
     >
-      {face === "blocked" ? (
+      {wide ? desk : face === "blocked" ? (
         <>
           <p className={cn("mt-2", BODY)}>{blockedBody(plan?.name ?? null, plan?.on ?? null)}</p>
           <p className={cn("mt-3", BODY)}>{BLOCKED_NEXT}</p>
@@ -186,22 +271,7 @@ export function DeleteSheet({ open, onOpenChange, view, email, manageHref, onDel
           <label htmlFor={`${id}-field`} className={cn("mt-4", FIELD_LABEL)}>
             {TYPE_DELETE}
           </label>
-          <input
-            id={`${id}-field`}
-            ref={fieldRef}
-            type="text"
-            value={typed}
-            // While it deletes the field is held (read-only keeps the focus).
-            readOnly={busy}
-            onChange={(e) => {
-              if (!busy) setTyped(e.target.value);
-            }}
-            autoComplete="off"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            className={cn("mt-1.5", FIELD)}
-          />
+          <input {...fieldProps} className={cn("mt-1.5", FIELD)} />
           {error && <ErrorLine>{error}</ErrorLine>}
           {/* On the page from the start, so "Deleting…" is announced when it begins. */}
           <p role="status" className="sr-only">
