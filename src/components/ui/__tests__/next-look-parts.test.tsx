@@ -72,6 +72,24 @@ describe('IconButton', () => {
     expect(button.classList).toContain('disabled:opacity-40');
     expect(button.classList).toContain('disabled:shadow-none');
   });
+
+  it('comes in 28 for a desk\'s tab line (item 10): the icon at 16, the 44 touch area kept, no size attribute', () => {
+    render(<IconButton aria-label="Search" surface="quiet" size="sm"><svg aria-hidden /></IconButton>);
+    const button = screen.getByRole('button', { name: 'Search' });
+    const cls = button.className.split(/\s+/);
+    expect(cls).toEqual(expect.arrayContaining(['h-7', 'w-7', '[&_svg]:size-4', 'tap-44', 'rounded-lg']));
+    expect(cls).not.toContain('h-[38px]');
+    expect(cls).not.toContain('w-[38px]');
+    expect(cls).not.toContain('[&_svg]:size-[18px]');
+    expect(button).not.toHaveAttribute('size');
+  });
+
+  it('is 38 with an 18 icon unless asked smaller', () => {
+    render(<IconButton aria-label="Back"><svg aria-hidden /></IconButton>);
+    const cls = screen.getByRole('button', { name: 'Back' }).className.split(/\s+/);
+    expect(cls).toEqual(expect.arrayContaining(['h-[38px]', 'w-[38px]', '[&_svg]:size-[18px]']));
+    expect(cls).not.toContain('h-7');
+  });
 });
 
 describe('Button: the two additions', () => {
