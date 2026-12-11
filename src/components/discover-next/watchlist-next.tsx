@@ -13,9 +13,8 @@ import { followingToast, removeRefused } from "@/lib/discover-next/discover-word
 import { armPull } from "@/lib/discover-next/pull-intent";
 import { filterRows, pullInput, removalOf, rowKey, type HubWatchlist } from "@/lib/discover-next/watchlist";
 
-import { FollowSheet, type FollowStatus } from "./follow-sheet";
 import { useRemoveCreator } from "./use-remove-creator";
-import { WatchlistPanel } from "./watchlist-panel";
+import { WatchlistPanel, type FollowStatus } from "./watchlist-panel";
 
 /**
  * The Watchlist chip with its data (spec 3.5): the creators followed, read on the server and handed in
@@ -24,11 +23,11 @@ import { WatchlistPanel } from "./watchlist-panel";
  * - The rows are narrowed by the search as typed (handle or name).
  * - A read that could not tell whom the creator follows (`incomplete`) is the failure, never "nobody
  *   yet": its rows may rest on records the read could not name, so Remove could not clear them.
- * - Follow: the sheet sends the handle through the app's own add (read the account, then follow it);
- *   while it runs the sheet holds and a second submit sends nothing. Done: the sheet closes, a toast
- *   "Following @handle", and the page reads the watchlist again. Refused: the sentence in the sheet,
- *   which blames the handle only when the account could not be read. A lapsed session is the app's
- *   own dialog; the sheet then says nothing and stays, to send again once signed in.
+ * - Follow: the Follow row's field (in the list, no sheet) sends the handle through the app's own add
+ *   (read the account, then follow it); while it runs a second submit sends nothing. Done: the field
+ *   empties, a toast "Following @handle", and the page reads the watchlist again. Refused: the sentence
+ *   under the row, which blames the handle only when the account could not be read. A lapsed session
+ *   is the app's own dialog; the row then says nothing and keeps its text, to send again once signed in.
  * - Pull: the intent is armed, then the pull page opens; only that press starts a pull there.
  * - Remove: the row leaves at once; then every record it rests on is cleared, side by side (each
  *   followed spelling, and the competitor link). All done: the page reads the watchlist again. One
@@ -110,50 +109,42 @@ export function WatchlistNext({ watchlist, failed: readFailed, query, libraryCou
     router.push(pullHref(input));
   };
 
-  // The Follow sheet: open, what it is doing, and what opened it (the focus goes back there).
-  const [followOpen, setFollowOpen] = useState(false);
+  // What the Follow row is doing.
   const [followStatus, setFollowStatus] = useState<FollowStatus>(null);
-  const opener = useRef<HTMLElement | null>(null);
   // Out as of the last submit, not the last render: two submits can land before one.
   const following = useRef(false);
 
-  const openFollow = (from: HTMLElement) => {
-    opener.current = from;
-    setFollowStatus(null);
-    setFollowOpen(true);
-  };
-  const onFollowOpenChange = (next: boolean) => {
-    setFollowOpen(next);
-    if (!next) setFollowStatus(null);
-  };
   // Awaited rather than handed callbacks: a mutation's own callbacks are dropped once this chip has
   // gone (Back while Attila reads), and the follow still lands then. The toast and the router stand
-  // above the chip, so the creator still hears it and the watchlist is still read again.
-  const follow = async (handle: string) => {
-    if (following.current) return;
+  // above the chip, so the creator still hears it and the watchlist is still read again. Answers true
+  // once followed (the row's field then empties).
+  const follow = async (handle: string): Promise<boolean> => {
+    if (following.current) return false;
     following.current = true;
     setFollowStatus({ kind: "reading", handle });
     try {
       const result = await add.mutateAsync(handle);
       setFollowStatus(null);
-      setFollowOpen(false);
       toast({ variant: "success", title: followingToast(result?.handle || handle) });
       router.refresh();
+      return true;
     } catch (error) {
       const refusal = error as Partial<AddChannelError>;
       if (typeof refusal.status === "number" && reportSession401(refusal.status)) {
         setFollowStatus(null);
-        return;
+        return false;
       }
       setFollowStatus({ kind: "failed", handle, step: refusal.step === "follow" ? "follow" : "read" });
+      return false;
     } finally {
       following.current = false;
     }
   };
 
   // "Try again": once the watchlist is read again, its notice goes, and the focus with it: to the
-  // panel's first control, a link (a row with a creator's page) or a button. A retry that fails again
-  // keeps the notice, and the focus on its button.
+  // panel's first control, a link (a row with a creator's page), a button, or the Follow field (nobody
+  // followed: it comes before its Follow, which waits for text). A retry that fails again keeps the
+  // notice, and the focus on its button.
   const panelRef = useRef<HTMLDivElement>(null);
   const retried = useRef(false);
   const retry = () => {
@@ -164,7 +155,7 @@ export function WatchlistNext({ watchlist, failed: readFailed, query, libraryCou
     if (!retried.current || failed) return;
     retried.current = false;
     const active = document.activeElement;
-    if (!active || active === document.body) panelRef.current?.querySelector<HTMLElement>("a[href], button")?.focus();
+    if (!active || active === document.body) panelRef.current?.querySelector<HTMLElement>("a[href], button, input")?.focus();
   }, [failed]);
 
   return (
@@ -176,17 +167,11 @@ export function WatchlistNext({ watchlist, failed: readFailed, query, libraryCou
         searching={query.trim() !== ""}
         libraryCount={libraryCount}
         onVideos={onVideos}
-        onFollow={openFollow}
+        followStatus={followStatus}
+        onFollow={follow}
         onPull={pull}
         onRemove={(source) => void remove(source)}
         onRetry={retry}
-      />
-      <FollowSheet
-        open={followOpen}
-        onOpenChange={onFollowOpenChange}
-        status={followStatus}
-        onFollow={(handle) => void follow(handle)}
-        returnFocus={() => opener.current}
       />
     </div>
   );
