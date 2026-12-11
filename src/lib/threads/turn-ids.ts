@@ -3,7 +3,8 @@
  *
  * The client mints a turnId per send. Every assistant row of the turn gets an id DERIVED from it, so
  * a row written twice (a double exit, a retried write) is the same id and `insertMessageOnce` keeps
- * one. Parts: `run:<n>` (the n-th skill run's cards), `blocks`, `text`, `status`, and `resumed` (the
+ * one. Parts: `run:<n>` (the n-th skill run's cards), `blocks`, `text`, `sources` (a prefetched answer's Sources,
+ * written after its text), `status`, and `resumed` (the
  * marker a "Retry the rest" appends, which is also what makes a second resume of one turn a 409).
  *
  * Name-based uuid in the RFC 4122 v5 layout: sha-1 of `turnId:part`, version and variant bits set.

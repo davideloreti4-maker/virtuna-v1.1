@@ -87,11 +87,13 @@ import {
   sanitizeCards,
   type ChatAgentPriorTurn,
   type ChatAgentStreamInput,
+  type PrefetchedSearch,
   type SkillBilling,
 } from "@/lib/tools/chat-agent-loop";
 import { CHAT_SEED, chatModel, qwenStreamComplete } from "@/lib/tools/chat-model";
 import { FREE_SKILL_TOOLS, type SkillToolArgs } from "@/lib/tools/skill-dispatch";
-import { isChatApifyToolsEnabled, isChatRouterEnabled } from "@/lib/tools/router/flags";
+import { isChatApifyToolsEnabled, isChatLibraryPrefetchEnabled, isChatRouterEnabled } from "@/lib/tools/router/flags";
+import { PREFETCH_WAIT_MS, prefetchQuery, sourcesAsk, startLibraryPrefetch, waitForPrefetch } from "@/lib/tools/router/library-prefetch";
 import { routeTurn } from "@/lib/tools/router/router";
 import { decideRoute, type Decision } from "@/lib/tools/router/decide";
 import { cardsOnScreen } from "@/lib/tools/router/cards-on-screen";
@@ -817,6 +819,14 @@ async function handleChatTurn(request: Request): Promise<Response> {
           summary: chatWindow?.summary ?? null,
           cards,
         }))().catch((err: unknown) => ({ route: null, ms: 0, error: err instanceof Error ? err.message : String(err) }));
+  // CHAT_LIBRARY_PREFETCH (Task 15): the library search starts here too, beside the router, for the turn it sends to
+  // chat (read at (8a-0d3)). Not when the turn is already decided (`skipRouter`), a skill was already chosen, or on a
+  // resume. The creator's words and their niche; a short follow-up adds the previous ask. It never rejects, and a run,
+  // a panel or a field leaves it unread.
+  const prefetchPromise =
+    !skipRouter && !armed && !resumeOf && isCorpusChatToolEnabled() && isChatLibraryPrefetchEnabled()
+      ? startLibraryPrefetch(prefetchQuery({ ask: rawAsk, previousAsk: lastUserText, niche: creatorNiche(profileRow) }), platform)
+      : null;
   // The question row keeps the answer it carries, so the panel shows as answered and is never resolved twice.
   const answerRider = askAnswer && openAsk && answered ? { answer: askAnswer } : {};
 
@@ -990,6 +1000,8 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // question's answer, drawn under the cards. Marked on the predispatch frame (the live turn), on the
             // stored text (done) and on what an early end saves. Only ever set under CHAT_ROUTER.
             let sideAnswer = false;
+            // The router sent this turn to chat (no run, panel or field): the library prefetch may seed it (8a-0d3).
+            let chatDecided = false;
             let loopPriorTurns = priorTurns;
             if (routerOn) {
               const routed = await routerPromise;
@@ -1078,6 +1090,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
               if (finalDecision.kind === "run") {
                 send("predispatch", { skill: finalDecision.skill, certain: true, ...(sideAnswer ? { sideAnswer: true } : {}) });
               }
+              chatDecided = finalDecision.kind === "chat";
               // The creator's answer to the model's own panel: priorTurns were read before this message was written,
               // so the panel replays unanswered ("did not answer"). The copy carries the answer the model asked for.
               const toolCallId = openAsk?.props.toolCallId;
@@ -1172,6 +1185,46 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 ? addCompareHint(countHinted)
                 : countHinted;
 
+            // ── (8a-0d3) THE LIBRARY PREFETCH (CHAT_LIBRARY_PREFETCH, Task 15) ─────────────────
+            // A turn the router sent to chat takes the search started beside the router, if it is back within a second
+            // of the decision (it usually is: it started ~1.5 s earlier). Late, failed or empty: today's path, never
+            // slower than a second more. A comparison (the compare hint fired) keeps today's search and card path, the
+            // case the card was measured for. Logged once, with no ask text.
+            let prefetched: PrefetchedSearch | undefined;
+            if (prefetchPromise && chatDecided) {
+              const compare = bundleAsk !== countHinted;
+              const waited = compare ? null : await waitForPrefetch(prefetchPromise, PREFETCH_WAIT_MS);
+              const hit = waited?.hit ?? null;
+              const record = hit?.search.record ?? null;
+              const reason = compare
+                ? "compare"
+                : waited?.late
+                  ? "late"
+                  : !record || record.error
+                    ? "failed"
+                    : record.rows === 0
+                      ? "empty"
+                      : null;
+              if (!reason && hit) {
+                prefetched = {
+                  args: { query: hit.query },
+                  ask: sourcesAsk(rawAsk),
+                  content: hit.search.content,
+                  citable: hit.search.citable,
+                  record: hit.search.record,
+                };
+              }
+              log.info("chat prefetch", {
+                turnId,
+                used: !!prefetched,
+                ...(reason ? { reason } : {}),
+                searchMs: hit?.searchMs ?? null,
+                waitedMs: waited?.waitedMs ?? 0,
+                rows: record?.rows ?? null,
+                warrant: record?.warrant ?? null,
+              });
+            }
+
             // ── (8a-0e) THE PROSE-CALL PIN (2026-08-13, flagged OFF) ──────────────────────────
             // The count above closed the DISPOSITION half of the dispatch defect. What is left is the
             // model deciding to run and failing to EXPRESS the call, emitting it as creator-visible
@@ -1256,7 +1309,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
                 ...(!routerOn && rawCards ? { forceCards: rawCards } : {}),
                 // CHAT_ROUTER: the loop offers the model no generator and makes the router's decision itself, before
                 // round 1. The pins and riders above are folded into `routed` (its args carry the anchor and pack).
-                ...(routerOn ? { routerMode: true, ...(routedInput ? { routed: routedInput } : {}) } : {}),
+                ...(routerOn
+                  ? { routerMode: true, ...(routedInput ? { routed: routedInput } : {}), ...(prefetched ? { prefetched } : {}) }
+                  : {}),
                 // CHAT_APIFY_TOOLS (Part 2 §5): read_video, find_videos, read_creator. Never for a sealed visitor; the loop
                 // also refuses them on any turn its artefact guard covers. Off: no tool, no directive line.
                 liveTools: isChatApifyToolsEnabled() && !sealed,
@@ -1434,6 +1489,8 @@ async function handleChatTurn(request: Request): Promise<Response> {
             // the write boundary (D-14).
             if (openThread) {
               const text = agentResult.text.trim();
+              // A prefetched answer's Sources (Task 15): drawn under the words, so stored after them, in a row of their own.
+              const afterText = agentResult.afterText ?? [];
               // The turn's steps ride its last row: the text when there is one, else the blocks row, else
               // the last run row (written before the turn's last steps, so they are attached to it now).
               const answer = recorder.forAnswer();
@@ -1452,7 +1509,7 @@ async function handleChatTurn(request: Request): Promise<Response> {
               if (text.length > 0) {
                 // origin:"chat-agent" makes the thread reload as ONE ordered stream in the chat view when
                 // the turn produced any blocks (skill cards OR a field), not just skill cards.
-                const producedBlocks = agentResult.skillRuns.length > 0 || agentResult.uiBlocks.length > 0;
+                const producedBlocks = agentResult.skillRuns.length > 0 || agentResult.uiBlocks.length > 0 || afterText.length > 0;
                 const props = producedBlocks
                   ? { text, origin: "chat-agent", ...(sideAnswer ? { sideAnswer: true } : {}) }
                   : { text };
@@ -1464,6 +1521,9 @@ async function handleChatTurn(request: Request): Promise<Response> {
                   kcStamp().kcGenVersion,
                   answer,
                 );
+                if (afterText.length > 0) {
+                  await insertMessageOnce(deriveRowId(turnId, "sources"), openThread.id, "assistant", afterText, kcStamp().kcGenVersion);
+                }
               } else if (agentResult.uiBlocks.length === 0 && answer) {
                 await writeAnswerSteps(lastRunRow, answer.steps);
               }

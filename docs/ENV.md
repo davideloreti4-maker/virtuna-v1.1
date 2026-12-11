@@ -176,6 +176,11 @@ out ahead of it. The two are independent (the rail is not cron-fed), but `vercel
 schedules **no** crons, so `sync-whop` still gives billing no drift reconciliation. That decision is
 untouched and still open.
 
+**2026-12-11:** `vercel.json` schedules ONE cron, `/api/cron/funnel-mail` (every 15 min). `CRON_SECRET` on Production
+had been empty since 2026-08-21 (every scheduled call answered 401, so no cron had ever run); it now holds a real value.
+`sync-whop`, `delete-retained-videos` and `sweep-orphan-videos` are deliberately NOT scheduled (owner, 2026-12-11): two of
+them delete stored videos and none has ever run in production; scheduling each is its own decision.
+
 Full runbook with the schema pre-flight: `docs/HANDOFF-2026-07-26-sim-surface-video-population.md` §9.
 
 ---

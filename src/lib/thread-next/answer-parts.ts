@@ -29,6 +29,10 @@
  * - `web-sources` (the links a web answer came from, spec 2026-12-07 step progress §4.4): one part per turn, every
  *   such block merged (in order, each page once, at most five), placed right after the last text part, else before
  *   how the turn ended, else last. Not a result card.
+ * - A `corpus-references` marked `under` (the library prefetch's Sources, Task 15: the rows the answer names, sent
+ *   when its words end) is drawn right after the last text part, whatever order the blocks come in (live the turn's
+ *   blocks precede its text), so the words a creator is reading never move; before a `web-sources` row there. An
+ *   unmarked one keeps its place.
  * - `ask-user` (the ask-back panel, Part 2): one `ask` part, the turn's last. The route stores the panel's row
  *   before the text's, but the panel ends the turn: after the words, right above the field. A turn holds one
  *   panel (the loop's rule); were there two, the newer is drawn. Not a result card, so the prose beside it stays.
@@ -155,6 +159,8 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
   let webIndex: number | null = null;
   // The turn's ask-back panel, drawn last.
   let ask: Extract<AnswerPart, { kind: "ask" }> | null = null;
+  // The Sources drawn under the words (`under`), placed once every part is known.
+  let under: Extract<AnswerPart, { kind: "fallback" }> | null = null;
 
   blocks.forEach((raw, index) => {
     const v = validateBlock(raw);
@@ -238,6 +244,10 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
         // (Task 7 critic: two stacked Sources cards above one answer).
         const last = parts[parts.length - 1];
         const cur = block as CorpusReferencesBlock;
+        if (cur.props.under) {
+          under ??= { kind: "fallback", index, block: cur };
+          return;
+        }
         if (last?.kind === "fallback" && last.block.type === "corpus-references") {
           const prev = last.block as CorpusReferencesBlock;
           const seen = new Set(prev.props.sources.map(sourceKey));
@@ -260,6 +270,13 @@ export function partsOf(blocks: readonly unknown[]): AnswerPart[] {
       const at = lastText >= 0 ? lastText + 1 : firstStatus >= 0 ? firstStatus : parts.length;
       parts.splice(at, 0, { kind: "web-sources", index: webIndex, sources });
     }
+  }
+  if (under) {
+    // Right after the words, so before a web-sources row placed there; with no words, above how the turn ended.
+    const lastText = parts.map((p) => p.kind).lastIndexOf("text");
+    const firstStatus = parts.findIndex((p) => p.kind === "status");
+    const at = lastText >= 0 ? lastText + 1 : firstStatus >= 0 ? firstStatus : parts.length;
+    parts.splice(at, 0, under);
   }
   if (ask) parts.push(ask);
 
