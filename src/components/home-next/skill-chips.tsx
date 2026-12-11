@@ -204,6 +204,7 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
             <button
               type="button"
               aria-label="All skills"
+              data-part="skill-bar"
               onClick={() => {
                 backPressed.current = true;
                 onClear();
@@ -216,11 +217,17 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
               <h2 id={`${uid}-name`} className="text-ui font-[640] text-foreground" style={{ letterSpacing: "normal" }}>
                 {LABEL_BY_SKILL[active]}
               </h2>
-              <p className="text-meta text-foreground-secondary">{PROMISE_BY_SKILL[active]}</p>
+              <p data-part="skill-line" className="text-meta text-foreground-secondary">
+                {PROMISE_BY_SKILL[active]}
+              </p>
             </div>
           </div>
           <StarterList skill={active} onFill={onFill} onUpload={onUpload} className="mt-1" />
-          {hint && <p className="px-3 pb-2 pt-1.5 text-label text-foreground-secondary">{hint}</p>}
+          {hint && (
+            <p data-part="skill-line" className="px-3 pb-2 pt-1.5 text-label text-foreground-secondary">
+              {hint}
+            </p>
+          )}
         </div>
       </section>
     );
@@ -230,7 +237,7 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
   return (
     <section data-part="skill-guide" data-view="stages" aria-label="Skills" className={card}>
       <div className={arrival === "back" ? ARRIVAL.back : undefined}>
-        <div role="group" aria-label="Stage" className="grid h-10 grid-cols-3 gap-0.5 rounded-lg bg-surface-sunken p-[3px]">
+        <div role="group" aria-label="Stage" data-part="skill-bar" className="grid h-10 grid-cols-3 gap-0.5 rounded-lg bg-surface-sunken p-[3px]">
           {/* Numbered and short ("1 Find"), so the order reads at a glance and fits a 360 phone (the
               full names truncated there); the full name is each step's accessible name and its list's. */}
           {stages.map((s, index) => (
@@ -269,7 +276,9 @@ export function SkillGuide({ active, onPick, onClear, editOpen = false, onFill, 
   );
 }
 
-/** A skill as the Skills sheet draws it: its icon on a disc, its name, what it does; a tap arms it. */
+/** A skill as the Skills sheet draws it: its icon on a disc, its name, what it does; a tap arms it. A page may draw the
+ *  card compact (Home on a short phone, `home-screen.tsx` `COMPACT`): every `skill-line` kept for a screen reader only,
+ *  every `skill-row` 44; shorter still, the `skill-bar` (the stage tabs, an armed skill's back button) 32. */
 function SkillRow({ id, onPick }: { id: HomeSkillId; onPick(id: HomeSkillId): void }) {
   const uid = useId();
   const Icon = ICON_BY_SKILL[id];
@@ -279,6 +288,7 @@ function SkillRow({ id, onPick }: { id: HomeSkillId; onPick(id: HomeSkillId): vo
       onClick={() => onPick(id)}
       aria-labelledby={`${uid}-name`}
       aria-describedby={`${uid}-line`}
+      data-part="skill-row"
       className="flex min-h-[60px] w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors duration-150 hover:bg-hover active:bg-active"
     >
       <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-foreground">
@@ -288,7 +298,7 @@ function SkillRow({ id, onPick }: { id: HomeSkillId; onPick(id: HomeSkillId): vo
         <span id={`${uid}-name`} className="block text-ui font-[560] text-foreground">
           {LABEL_BY_SKILL[id]}
         </span>
-        <span id={`${uid}-line`} className="block text-meta text-foreground-secondary">
+        <span id={`${uid}-line`} data-part="skill-line" className="block text-meta text-foreground-secondary">
           {PROMISE_BY_SKILL[id]}
         </span>
       </span>

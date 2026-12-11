@@ -352,6 +352,31 @@ describe('NextShell — Back in a chat opened from Library', () => {
     expect(useShellStore.getState().threadBack).toBe('/library');
   });
 
+  it("a remix's page opened from that chat keeps the marker too (a pushed page like the result)", () => {
+    const view = inLibraryChat();
+    navigateTo(view, '/remix/tomRemixDev1');
+    expect(useShellStore.getState().threadBack).toBe('/library');
+    navigateTo(view, '/home');
+    expect(useShellStore.getState().threadBack).toBe('/library');
+  });
+
+  it.each([
+    [3, 'back'],
+    [1, '/home'],
+  ] as const)("a remix's page: Back goes back in history to the chat; opened directly, Home (history %i)", (length, expected) => {
+    setHistoryLength(length);
+    pathname = '/remix/tomRemixDev1';
+    renderShell();
+    fireEvent.click(back()!);
+    if (expected === 'back') {
+      expect(router.back).toHaveBeenCalledTimes(1);
+      expect(router.push).not.toHaveBeenCalled();
+    } else {
+      expect(router.back).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith('/home');
+    }
+  });
+
   it.each(['/library', '/discover', '/audience', '/settings'])(
     'leaving the chat for %s drops the marker: a chat found open again later was not opened from Library',
     (place) => {
@@ -648,6 +673,7 @@ describe("NextShell — the phone's drawer", () => {
 
   it.each([
     '/simulation/a1',
+    '/remix/tomRemixDev1',
     '/feed/video/v1',
     '/feed/collection/meal-prep',
     '/feed/discover',

@@ -211,6 +211,13 @@ function recordedRow(frames: string | null): ResultRow {
 /** The opening tested: a seal's number, read the real way. */
 const OPENING_DONE: GaugeState = { kind: "done", value: stopNumberOf({ population: population(41) }) ?? 0 };
 
+/**
+ * p11's remix on a blueprint (made up), so with `remixPage=1` it points to a page; without, a blueprint alone
+ * changes nothing on today's card (no decode, no plan: no "How to film it").
+ */
+const REMIX_CAMERA_PAGED = { ...REMIX_CAMERA, props: { ...REMIX_CAMERA.props, blueprintId: "bp-dev-camera" } };
+
+/** p11b: a run's three versions on one blueprint (made up), as a run writes them: version n is the blueprint's script n. */
 const MORE_REMIXES = [
   REMIX_CAMERA,
   remix("Nobody tells you the cheapest protein is in the freezer aisle", {
@@ -218,7 +225,7 @@ const MORE_REMIXES = [
     proof: proof({ handle: "nia.tests", views: 1_200_000 }),
   }),
   remix("I ate on $20 a week for a month, here is the list", { proof: proof({ handle: "dij.arc", views: 21000 }) }),
-];
+].map((r, i) => ({ ...r, props: { ...r.props, blueprintId: "bp-dev-run1", blueprintVariant: i } }));
 
 interface DevTurn {
   ask: string;
@@ -511,7 +518,7 @@ function DevAsk({ block, intro, answered }: { block: AskUserBlock; intro?: strin
   );
 }
 
-function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt: number }): DevTurn | null {
+function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt: number; remixPage: boolean }): DevTurn | null {
   const row = recordedRow(ctx.frames);
   const firstFrame = ctx.frames ? `${ctx.frames.replace(/\/+$/, "")}/0.jpg` : null;
   const recorded = videoStateOf(row);
@@ -628,13 +635,21 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p11":
       return {
         ask: "Remix @lacapture’s video",
-        answer: <RemixAnswer items={[REMIX_CAMERA]} hookOf={emptyHook} onScript={noop} save={() => <QuietSaveButton saved={false} onToggle={noop} />} />,
+        answer: (
+          <RemixAnswer
+            items={[REMIX_CAMERA_PAGED]}
+            hookOf={emptyHook}
+            onScript={noop}
+            save={() => <QuietSaveButton saved={false} onToggle={noop} />}
+            remixPage={ctx.remixPage}
+          />
+        ),
         chips: "remix",
       };
     case "p11b":
       return {
         ask: "Remix @lacapture’s video",
-        answer: <RemixAnswer items={MORE_REMIXES} hookOf={emptyHook} onScript={noop} />,
+        answer: <RemixAnswer items={MORE_REMIXES} hookOf={emptyHook} onScript={noop} remixPage={ctx.remixPage} />,
         chips: "remix",
       };
     // "How to film it" on a remix (thread depth, second part §4): a decode, beats and a plan (the beats
@@ -643,7 +658,15 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "p11d":
       return {
         ask: "Remix @creator_one’s video",
-        answer: <RemixAnswer items={[state === "p11c" ? REMIX_FILMED_SEEN : REMIX_DECODED]} hookOf={emptyHook} onScript={noop} loadBeats={readFixedBeats} />,
+        answer: (
+          <RemixAnswer
+            items={[state === "p11c" ? REMIX_FILMED_SEEN : REMIX_DECODED]}
+            hookOf={emptyHook}
+            onScript={noop}
+            loadBeats={readFixedBeats}
+            remixPage={ctx.remixPage}
+          />
+        ),
         chips: "remix",
       };
     // The remix hook's test in the script's slot (owner 2026-12-08, Q4), past p11's pill: waiting, testing, the
@@ -655,7 +678,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
     case "s11f":
       return {
         ask: "Remix @lacapture’s video",
-        answer: <RemixAnswer items={[REMIX_CAMERA]} hookOf={() => REMIX_HOOK_TESTS[state]} onScript={noop} />,
+        answer: <RemixAnswer items={[REMIX_CAMERA]} hookOf={() => REMIX_HOOK_TESTS[state]} onScript={noop} remixPage={ctx.remixPage} />,
         chips: "remix",
       };
     // The fallback card's look, drawn on a composed card's lines (in a thread a composed card has its own
@@ -688,7 +711,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
         ask: "Remix @lacapture’s video, then compare it with two others",
         answer: (
           <div className="flex flex-col gap-4">
-            <RemixAnswer items={[remix("I ate on $20 a week for a month", { proof: D4_VIDEO })]} hookOf={emptyHook} onScript={noop} />
+            <RemixAnswer items={[remix("I ate on $20 a week for a month", { proof: D4_VIDEO })]} hookOf={emptyHook} onScript={noop} remixPage={ctx.remixPage} />
             <ComposedAnswer
               block={composedComparison({
                 receipts: {
@@ -731,7 +754,7 @@ function turnOf(state: DevAnswersState, ctx: { frames: string | null; startedAt:
         answer: (
           <>
             <StepsLine steps={W5_DONE} defaultOpen={state === "w5o"} />
-            <RemixAnswer items={[REMIX_FILMED]} hookOf={emptyHook} onScript={noop} />
+            <RemixAnswer items={[REMIX_FILMED]} hookOf={emptyHook} onScript={noop} remixPage={ctx.remixPage} />
           </>
         ),
         chips: "remix",
@@ -948,14 +971,17 @@ export function DevAnswerTurn({
   state,
   frames = null,
   startedAt: givenStart,
+  remixPage = false,
 }: {
   state: DevAnswersState;
   frames?: string | null;
   /** The running card's start; 41 seconds before the first draw when not given, as drawn. */
   startedAt?: number;
+  /** The remix page's switch for this page (`remixPage=1`): a remix with its blueprint points to its page. Off: today's cards, whatever the build's switch. */
+  remixPage?: boolean;
 }) {
   const [ownStart] = useState(() => Date.now() - 41_000);
-  const s = turnOf(state, { frames, startedAt: givenStart ?? ownStart });
+  const s = turnOf(state, { frames, startedAt: givenStart ?? ownStart, remixPage });
   if (!s) return null;
   if (state === "wl") return <DevLanding wait={s} />;
   return (
@@ -971,7 +997,18 @@ export function DevAnswerTurn({
   );
 }
 
-export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; skin: DevAnswersSkin; frames: string | null }) {
+export function DevAnswers({
+  state,
+  skin,
+  frames,
+  remixPage = false,
+}: {
+  state: DevAnswersState;
+  skin: DevAnswersSkin;
+  frames: string | null;
+  /** `remixPage=1`: the remix page's switch on for this page (remix page plan, Task 7). */
+  remixPage?: boolean;
+}) {
   // The skin for this page only: painted, not stored; the stored choice comes back on leaving.
   useEffect(() => {
     paintTheme(skin);
@@ -1000,7 +1037,7 @@ export function DevAnswers({ state, skin, frames }: { state: DevAnswersState; sk
               and 90 on a desk; the column is the drawing's (16 gutters on a phone, 720 on a desk, and 16 at its
               sides once the panel narrows it). */}
           <div className="mx-auto flex w-full max-w-[752px] flex-col gap-5 px-4 pb-16 pt-[53px] md:pt-[90px]">
-            <DevAnswerTurn state={state} frames={frames} startedAt={startedAt} />
+            <DevAnswerTurn state={state} frames={frames} startedAt={startedAt} remixPage={remixPage} />
           </div>
         </div>
         <SidePanel />

@@ -380,6 +380,205 @@ describe("HomeNext — no earned line (owner 2026-12-10: \"remove the earned lin
   });
 });
 
+describe("HomeNext — the stats line (plan 2026-12-11-home-stats-line)", () => {
+  const STATS = {
+    accountId: "acct-1",
+    platform: "tiktok",
+    handle: "nia.tests",
+    followers: 12_400,
+    avgViews: 38_000,
+    engagement: 0.061,
+    countedOn: "2026-12-11",
+    stale: false,
+  };
+  const ACCOUNT = { platform: "tiktok", handle: "nia.tests", displayName: "Nia Tests", avatar: null };
+  let statsAnswers: unknown[];
+  /** The profile's current account, in turn (the last one kept), as the audience picks change it. */
+  let accounts: unknown[];
+  let profileHeld: Promise<void> | null;
+  let statsHeld: Promise<void> | null;
+  let refreshAnswer: () => Response;
+
+  beforeEach(() => {
+    stubMatchMedia();
+    localStorage.clear();
+    statsAnswers = [];
+    accounts = [ACCOUNT];
+    profileHeld = null;
+    statsHeld = null;
+    refreshAnswer = () => json({ refreshed: true, stats: { ...STATS, stale: false } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/api/profile")) {
+          if (profileHeld) await profileHeld;
+          return json({ name: "Nia Long", avatar: null, email: "x", account: accounts.length > 1 ? accounts.shift() : accounts[0] });
+        }
+        if (url.endsWith("/api/threads/list")) return json({ threads: [] });
+        if (url.startsWith("/api/threads/library")) return json({ chats: [], next: null });
+        if (url === "/api/account-stats/refresh" && init?.method === "POST") return refreshAnswer();
+        if (url === "/api/account-stats") {
+          if (statsHeld) await statsHeld;
+          // The queued answers in turn, the last one kept; none queued: STATS.
+          return json({ stats: statsAnswers.length === 0 ? STATS : statsAnswers.length > 1 ? statsAnswers.shift() : statsAnswers[0] });
+        }
+        return json({}, 404);
+      }),
+    );
+    useSidebarStore.setState({ isCollapsed: false });
+    useShellStore.setState({ autoRail: false });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const statsRequests = () => requested().filter((url) => url === "/api/account-stats");
+  const refreshCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === "/api/account-stats/refresh");
+  const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
+  const line = () => document.querySelector<HTMLElement>('[data-part="stats"]');
+
+  it("the figures with the picture and the greeting, by default, from one read", async () => {
+    renderHomeNext();
+    await waitFor(() => expect(line()?.textContent).toContain("12.4K"));
+    const shown = line()!;
+    // The page's header: the picture, the greeting, the figures (the phone draws the picture and the figures in a row).
+    const profile = shown.parentElement!;
+    expect(profile).toHaveAttribute("data-part", "profile");
+    expect([...profile.children].map((c) => c.getAttribute("data-part"))).toEqual(["face", "head", "stats"]);
+    expect(shown.previousElementSibling).toContainElement(screen.getByRole("heading", { level: 1 }));
+    expect([...shown.querySelectorAll("dd")].map((d) => d.textContent)).toEqual(["12.4K", "38K", "6.1%"]);
+    expect([...shown.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Followers", "Avg views", "Engagement"]);
+    await settle();
+    expect(statsRequests()).toEqual(["/api/account-stats"]);
+    expect(refreshCalls()).toEqual([]); // fresh figures: nothing read again
+  });
+
+  it("no line to draw (no account, no snapshot): Home as before, nothing under the greeting", async () => {
+    statsAnswers = [null];
+    renderHomeNext();
+    await waitFor(() => expect(statsRequests()).toHaveLength(1));
+    await settle();
+    expect(line()).toBeNull();
+    // Today's Home: the picture above the greeting, each its own part of the page.
+    const head = screen.getByRole("heading", { level: 1 }).parentElement!;
+    expect(head.parentElement).toHaveAttribute("data-part", "page");
+    expect(head.previousElementSibling).toHaveAttribute("data-part", "face");
+    expect(head.nextElementSibling).toHaveAttribute("data-part", "skill-guide");
+    expect(document.querySelector('[data-part="profile"]')).toBeNull();
+  });
+
+  it("a failed read: no line", async () => {
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      String(input) === "/api/account-stats" ? json({ error: "server_error" }, 500) : json({ name: "Nia Long", avatar: null, email: "x", account: ACCOUNT }),
+    );
+    renderHomeNext();
+    await waitFor(() => expect(statsRequests()).toHaveLength(1));
+    await settle();
+    expect(line()).toBeNull();
+  });
+
+  it("while an account's figures are on their way, the row holds its place unseen, so nothing moves when they land", async () => {
+    let release!: () => void;
+    statsHeld = new Promise<void>((resolve) => (release = resolve));
+    renderHomeNext();
+    await waitFor(() => expect(line()).toHaveAttribute("data-pending"));
+    expect(line()).toHaveClass("invisible");
+    release();
+    await waitFor(() => expect(line()).not.toHaveAttribute("data-pending"));
+    expect(line()).not.toHaveClass("invisible");
+    expect(line()!.textContent).toContain("12.4K");
+  });
+
+  it("no account on the profile: no held row while the figures are asked for", async () => {
+    let release!: () => void;
+    statsHeld = new Promise<void>((resolve) => (release = resolve));
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/profile")) return json({ name: "Nia Long", avatar: null, email: "x", account: null });
+      if (url === "/api/account-stats") {
+        await statsHeld;
+        return json({ stats: null });
+      }
+      return json({ threads: [], chats: [], next: null });
+    });
+    renderHomeNext();
+    await screen.findByRole("heading", { level: 1, name: /Nia/ });
+    await settle();
+    expect(line()).toBeNull();
+    release();
+  });
+
+  it("an audience pick (the profile key invalidated) redraws the line with the new account's figures", async () => {
+    statsAnswers = [STATS, { ...STATS, accountId: "acct-2", platform: "youtube", followers: 820, avgViews: null, engagement: null }];
+    accounts = [ACCOUNT, { ...ACCOUNT, platform: "youtube" }];
+    const { qc } = renderHomeNext();
+    await waitFor(() => expect(line()?.textContent).toContain("12.4K"));
+    await act(() => qc.invalidateQueries({ queryKey: queryKeys.profile.current() }));
+    await waitFor(() => expect(line()?.textContent).toContain("820"));
+    expect([...line()!.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Subscribers"]);
+  });
+
+  it("stale figures show at once, the account is read again once in the background, then the new figures", async () => {
+    statsAnswers = [{ ...STATS, stale: true, countedOn: "2026-12-01" }, { ...STATS, followers: 13_100 }];
+    renderHomeNext();
+    // The stored figures, not waiting for the read.
+    await waitFor(() => expect(line()?.textContent).toContain("12.4K"));
+    await waitFor(() => expect(line()?.textContent).toContain("13.1K"));
+    expect(refreshCalls()).toHaveLength(1);
+    const [, init] = refreshCalls()[0]!;
+    expect(init).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" } });
+    // The profile was read again too (the picture may have come with the refresh).
+    expect(requested().filter((url) => url.endsWith("/api/profile"))).toHaveLength(2);
+  });
+
+  it("right after a pick, the old account's figures never stand under the new picture: the row holds until both agree", async () => {
+    const NEW = { ...ACCOUNT, handle: "nia.cooks", platform: "instagram" };
+    statsAnswers = [STATS, { ...STATS, accountId: "acct-2", handle: "nia.cooks", platform: "instagram", followers: 820 }];
+    accounts = [ACCOUNT, NEW];
+    const { qc } = renderHomeNext();
+    await waitFor(() => expect(line()?.textContent).toContain("12.4K"));
+
+    // The pick: the profile answers first (the new account); the figures are still the old account's, in the cache.
+    let release!: () => void;
+    statsHeld = new Promise<void>((resolve) => (release = resolve));
+    await act(() => qc.invalidateQueries({ queryKey: queryKeys.profile.current(), refetchType: "none" }));
+    await act(() => qc.refetchQueries({ queryKey: queryKeys.profile.current(), exact: true }));
+    await waitFor(() => expect(line()).toHaveAttribute("data-pending"));
+    expect(line()).toHaveClass("invisible");
+    expect(line()!.textContent).not.toContain("12.4K");
+
+    // The figures land for the same account: drawn.
+    release();
+    await act(() => qc.refetchQueries({ queryKey: [...queryKeys.profile.current(), "stats"] }));
+    await waitFor(() => expect(line()?.textContent).toContain("820"));
+    expect(line()).not.toHaveAttribute("data-pending");
+  });
+
+  it("once per account per day in this browser: Home shown again does not ask again", async () => {
+    statsAnswers = [{ ...STATS, stale: true }];
+    refreshAnswer = () => json({ refreshed: false, reason: "failed" });
+    renderHomeNext();
+    await waitFor(() => expect(refreshCalls()).toHaveLength(1));
+    cleanup();
+    renderHomeNext();
+    await waitFor(() => expect(line()?.textContent).toContain("12.4K"));
+    await settle();
+    expect(refreshCalls()).toHaveLength(1);
+  });
+
+  it("the empty chat (New chat): no line and nothing asked", async () => {
+    renderHomeNext({ mode: "chat" });
+    await screen.findByRole("heading", { level: 1, name: "What are we making?" });
+    await settle();
+    expect(statsRequests()).toEqual([]);
+    expect(line()).toBeNull();
+  });
+});
+
 describe("HomeNext — Recent from Library's summary (Library plan, Task 7)", () => {
   // Times from the real clock, so the lines read "2h ago".
   const at = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();

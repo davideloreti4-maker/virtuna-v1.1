@@ -12,6 +12,7 @@ import { useSideNavCollapse } from "@/components/shell/use-side-nav-collapse";
 import { useThreadActions } from "@/components/shell/use-thread-actions";
 import { shownThreadTitle } from "@/components/shell/use-thread-title";
 import { useThreadList, type ThreadSummary } from "@/hooks/queries";
+import { useAccountStats, useRefreshStaleStats } from "@/hooks/queries/use-account-stats";
 import { libraryKeys, useLibraryRecent } from "@/hooks/queries/use-library";
 import { useProfile } from "@/hooks/queries/use-profile";
 import { greetingNameOf } from "@/lib/funnel-v3/first-run-state";
@@ -188,6 +189,20 @@ export function HomeNext({
   const fr = mode === "home" ? firstRun.read : null;
   const name = (fr && greetingNameOf(fr)) ?? firstNameOf(profile?.name);
   const face = faceOf(profile);
+  // The account's figures under the greeting (plan 2026-12-11-home-stats-line), on Home only (not New chat, not the
+  // first run, which has its status line there). While an account's figures are on their way (first attempt only, as
+  // the heading), the line holds its place; none (no account, no snapshot, a failed read): no line, Home as before.
+  // Stale figures show while the account is read again in the background, once a day.
+  const statsShown = mode === "home" && !fr;
+  const statsQuery = useAccountStats({ enabled: statsShown });
+  const account = profile?.account ?? null;
+  const fetched = statsShown ? (statsQuery.data ?? null) : null;
+  // Right after an audience pick the profile and the figures are read again separately: until both name the same
+  // account, the old account's figures never stand beside the new picture (the row holds its place).
+  const theirs = !!fetched && !!account && (fetched.handle !== account.handle || fetched.platform !== account.platform);
+  const stats = theirs ? null : fetched;
+  const statsPending = statsShown && !!account && ((statsQuery.isPending && statsQuery.failureCount === 0) || theirs);
+  useRefreshStaleStats(stats);
 
   // The summary's rows when they are in and agree with the sidebar's list; else the list's own.
   const page = summary.data;
@@ -246,6 +261,8 @@ export function HomeNext({
       editOpen={editOpen}
       mode={mode}
       face={face}
+      stats={stats}
+      statsPending={statsPending}
       firstRun={fr ? { face: <FirstRunFace fallback={face} />, status: <FirstRunStatus />, card: <FirstRunCard /> } : null}
       // The confirm line reads this tab's storage on its first render: it is only ever drawn after the first read,
       // which the browser asks for once the page runs (never on the server, never while hydrating).
