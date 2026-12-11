@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import { DESK_QUIET, DESK_TITLE } from "@/components/shell/desk-list";
 import { DESKTOP_MENU_ITEM } from "@/components/shell/desktop-menu";
 import { ToastProvider } from "@/components/ui/toast";
 import type { CardVideo, HubData } from "@/lib/discover-next/hub-data";
@@ -132,7 +133,7 @@ const cardNames = () => cards().map((card) => card.getAttribute("aria-label"));
 const countLine = () => document.querySelector('[data-part="count"]')?.textContent ?? null;
 const field = () => screen.getByRole("textbox", { name: "Search" });
 const searchBox = () => screen.getByRole("search");
-/** The desk's tools beside the field (Filter and the order), hidden on a phone. */
+/** The desk's tools on the tab line (Filter and the order), hidden on a phone. */
 const tools = () => document.querySelector<HTMLElement>('[data-part="tools"]')!;
 const showMore = () => screen.queryByRole("button", { name: "Show more" });
 const tab = (name: string) => within(screen.getByRole("tablist", { name: "Discover" })).getByRole("tab", { name });
@@ -476,6 +477,85 @@ describe("DiscoverNext — on a desk: the filter stands on its button, the order
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(trigger).toHaveFocus();
     expect(addressWrites()).toEqual([]);
+  });
+});
+
+describe("DiscoverNext — on a desk: the header as Claude desktop's (item 10)", () => {
+  beforeEach(() => widthIs("desk"));
+  const deskSearch = () => screen.getByRole("button", { name: "Search" });
+
+  it("the title from 768; the tabs as text, every one in the ink, the current one underlined, no line under the row", () => {
+    renderHub();
+    expect(screen.getByRole("heading", { level: 1, name: "Discover" })).toHaveClass(...DESK_TITLE.split(" "));
+    const list = screen.getByRole("tablist", { name: "Discover" });
+    expect(list).toHaveClass("md:gap-7", "md:border-b-0");
+    for (const t of within(list).getAllByRole("tab")) {
+      expect(t).toHaveClass("md:font-normal!", "md:text-foreground", "md:after:hidden", "md:aria-selected:before:opacity-100");
+    }
+  });
+
+  it("the field is not drawn until the tab line's Search opens it; then it has the focus and the icon steps aside", () => {
+    renderHub();
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveClass("h-7", "w-7", "max-md:hidden");
+    fireEvent.click(deskSearch());
+    expect(searchBox()).not.toHaveClass("md:hidden");
+    expect(field()).toHaveFocus();
+    expect(deskSearch()).toHaveClass("hidden");
+  });
+
+  it("a search in the address opens it from the start", () => {
+    renderHub({ href: "/feed?q=meal" });
+    expect(searchBox()).not.toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveClass("hidden");
+  });
+
+  it("Escape empties the field and closes it back into its icon, which takes the focus", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(field()).toHaveValue("");
+    expect(searchBox()).toHaveClass("md:hidden");
+    expect(deskSearch()).toHaveFocus();
+  });
+
+  it("left empty, the field closes when the focus leaves; with words in it, it stays", () => {
+    renderHub();
+    fireEvent.click(deskSearch());
+    act(() => field().blur());
+    expect(searchBox()).toHaveClass("md:hidden");
+    fireEvent.click(deskSearch());
+    typeInto("meal");
+    act(() => field().blur());
+    expect(searchBox()).not.toHaveClass("md:hidden");
+  });
+
+  it("the count line's Clear opens the field to hand it the focus (a field not drawn cannot take it)", () => {
+    renderHub({ href: "/feed?niche=food" });
+    expect(searchBox()).toHaveClass("md:hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(field()).toHaveFocus();
+    expect(searchBox()).not.toHaveClass("md:hidden");
+  });
+
+  it("the tools on the tab line after the search: Filter a 28 icon, the order a quiet 28 text button", () => {
+    renderHub();
+    const row = tools().parentElement!;
+    expect(row).toHaveClass("md:ml-auto", "md:flex");
+    expect(row.contains(deskSearch())).toBe(true);
+    expect(within(tools()).getByRole("button", { name: "Filter" })).toHaveClass("h-7", "w-7");
+    expect(within(tools()).getByRole("button", { name: "Most viewed" })).toHaveClass(...DESK_QUIET.split(" "));
+  });
+});
+
+describe("DiscoverNext — the phone keeps its field (item 10)", () => {
+  it("drawn always, the filter mark in it; no Search icon", () => {
+    renderHub();
+    expect(searchBox()).toHaveClass("flex");
+    expect(searchBox()).not.toHaveClass("hidden");
+    expect(within(searchBox()).getByRole("button", { name: "Filter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search" })).toHaveClass("max-md:hidden");
   });
 });
 

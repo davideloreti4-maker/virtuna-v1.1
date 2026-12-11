@@ -9,7 +9,7 @@ import { FilterPanel, type FilterChoice } from "@/components/discover-next/filte
 import { OrderMenu } from "@/components/discover-next/order-menu";
 import { PullOffer } from "@/components/discover-next/pull-offer";
 import { VideosPanel } from "@/components/discover-next/videos-panel";
-import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
 import { shelvesOf } from "@/lib/discover-next/collections";
 import { DEFAULT_DISCOVER_VIEW, discoverSearchText, type DiscoverView } from "@/lib/discover-next/discover-view";
 import { DISCOVER_STRINGS } from "@/lib/discover-next/discover-words";
@@ -104,10 +104,9 @@ export function DevDiscover({ state }: { state: DevDiscoverState }) {
               open={filterOpen}
               onOpenChange={setFilterOpen}
               anchor={
-                <Chip onClick={(e) => openFilter(e.currentTarget)} className="gap-[7px]">
-                  <FilterIcon size={17} aria-hidden />
-                  {DISCOVER_STRINGS.hub.filter}
-                </Chip>
+                <IconButton surface="quiet" size="sm" aria-label={DISCOVER_STRINGS.hub.filter} onClick={(e) => openFilter(e.currentTarget)}>
+                  <FilterIcon aria-hidden />
+                </IconButton>
               }
               niches={niches}
               applied={applied}
