@@ -154,7 +154,7 @@ describe("planViewOf", () => {
     expect(view).toEqual<PlanView>({
       kind: "plan",
       name: "Studio",
-      price: "$499 a month",
+      price: "$399 a month",
       state: "renews",
       on: "2 Dec",
       meter: { percent: 0, resetsAt: "2026-12-14T00:00:00.000Z", inTrial: false },

@@ -26,7 +26,7 @@ const KEY = process.env.WHOP_API_KEY;
 const EXPECTED = {
   starter: { name: "Creator", price: 49 },
   pro: { name: "Pro", price: 99 },
-  studio: { name: "Studio", price: 499 },
+  studio: { name: "Studio", price: 399 },
 };
 const TRIAL = { initial: 1, days: 3 };
 

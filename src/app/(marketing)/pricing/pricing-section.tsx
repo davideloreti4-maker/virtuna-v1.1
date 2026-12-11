@@ -13,7 +13,7 @@ import { PLANS, TRIAL, USAGE_MULTIPLE, getPlan, usageLabel, type PaidPlanId } fr
 
 /**
  * The /pricing page. Owner-locked 2026-07-13: three paid plans — Creator $49 · Pro $99
- * (best value) · Studio $499 — every one of them startable for $1 for 3 days. There is no
+ * (best value) · Studio $399 — every one of them startable for $1 for 3 days. There is no
  * free plan: the $1 trial is the way in.
  *
  * Prices, names, the meter and the bullets all come from the pricing SSOT

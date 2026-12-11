@@ -32,7 +32,7 @@ describe("See plans", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     press(seePlans());
     expect(await sheet()).toHaveAttribute("data-sheet-shell", "sheet");
-    expect(radios().map((r) => r.textContent)).toEqual(["Creator 1× usage $49", "Pro 5× more usage than Creator $99", "Studio 20× more usage than Creator $499"]);
+    expect(radios().map((r) => r.textContent)).toEqual(["Creator 1× usage $49", "Pro 5× more usage than Creator $99", "Studio 20× more usage than Creator $399"]);
     expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     await waitFor(() => expect(radio("Creator")).toHaveFocus());
   });
@@ -64,7 +64,7 @@ describe("See plans", () => {
     expect(start()).toHaveTextContent("Start Creator · $49 a month");
     expect(dialog.getByText("Billed monthly by Whop. Cancel any time.")).toBeInTheDocument();
     press(radio("Studio"));
-    expect(start()).toHaveTextContent("Start Studio · $499 a month");
+    expect(start()).toHaveTextContent("Start Studio · $399 a month");
     press(start());
     expect(onStartPlan).toHaveBeenCalledWith("studio", false);
   });
