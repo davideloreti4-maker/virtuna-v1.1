@@ -4,6 +4,7 @@ import * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { DESK_HEAD, DESK_LINE, DESK_PILL, DESK_TAB, DESK_TABS, DESK_TITLE } from "@/components/shell/desk-list";
 import { PlusIcon } from "@/components/shell/icons";
 import { GlassButton } from "@/components/shell/glass";
 import { PlaceBar } from "@/components/shell/place-bar";
@@ -11,6 +12,7 @@ import { LIST_FLAT, LIST_MARK, LIST_NO_LINES, LIST_ROW } from "@/components/shel
 import { PlaceTopBar } from "@/components/shell/place-top-bar";
 import { CloseIcon } from "@/components/thread-next/field-icons";
 import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
 import type { LibraryFilter } from "@/lib/library/library-view";
 import { POSTED_STRINGS } from "@/lib/posted/posted-words";
 import { cn } from "@/lib/utils";
@@ -29,15 +31,16 @@ export type { SavedRowData } from "./saved-row";
  * (`library-next.tsx`) reads the chats and the saved pieces, debounces the search and pages;
  * nothing here sends.
  *
- *   phone                                desktop (beside the sidebar, a 980 column)
- *   Library ···················· (⌕)     Library ·············· [⌕ Search      ]
- *   All · Drafts · Tested · Posted ·›    All · Drafts · Tested · Posted · Saved
- *   one card of rows                     one card: a table, Chat · Tested (· After posting)
+ *   phone                                desktop (beside the sidebar, a 980 column; Claude desktop's Recents, item 10)
+ *   Library ···················· (⌕)     Library
+ *   All · Drafts · Tested · Posted ·›    All  Drafts  Tested  Posted  Saved ·········· ⌕ [New chat]
+ *   one card of rows                     the rows on the ground: a table, Chat · Tested (· After posting)
  *   Show more                            Show more
  *
  * - The phone's search is a round button; a tap turns the header into the field with a cross.
- *   Escape or the cross clears the query and hands the focus back to the button. On a desk the
- *   field is always there: Escape clears it and the focus stays in it.
+ *   Escape or the cross clears the query and hands the focus back to the button. From 768 the tab line's
+ *   Search icon opens the field in its place (320): Escape, the cross, or leaving it empty closes it, and
+ *   the focus goes back to the icon. A query in the address opens it.
  * - States: loading (header, chips and six quiet rows, busy), failed, nothing at all, a filter
  *   with nothing, a search with nothing.
  * - Departures from the reference (spec §7): no record ("9 of 12 right"); a fifth chip, Saved; no
@@ -108,7 +111,7 @@ const CHIPS_ROW =
 /** The room the selected chip keeps from either end of the scrolling row: its own 16 inset. */
 const CHIP_ROOM = 16;
 
-/** The width from which the search field is always in the header (Tailwind's `md`). */
+/** From 768 (Tailwind's `md`) the field closes into the tab line's Search icon, which takes the focus back. */
 const DESK = "(min-width: 768px)";
 const onDesk = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(DESK).matches;
 
@@ -222,6 +225,8 @@ export function LibraryScreen({
     else if (!searchFocused) setOpen(false);
   }
   const buttonRef = useRef<HTMLButtonElement>(null);
+  /** The tab line's Search from 768 (Claude desktop's icon): opens the field, and takes the focus back when it closes. */
+  const deskSearchRef = useRef<HTMLButtonElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -235,8 +240,8 @@ export function LibraryScreen({
   const clearSearch = () => {
     onQuery("");
     flushSync(() => setOpen(false));
-    // On a desk the field stays in the header; on a phone it closes and its button comes back.
-    (onDesk() ? fieldRef.current : buttonRef.current)?.focus();
+    // The field closes at every width: on a phone back into the top bar's button, from 768 into the tab line's icon.
+    (onDesk() ? deskSearchRef.current : buttonRef.current)?.focus();
   };
 
   // The selected chip in view where the row scrolls sideways (a phone: five chips do not fit at 320
@@ -502,39 +507,47 @@ export function LibraryScreen({
       />
       {/* 16 under the top bar's band on a phone: the Claude app's ~26 between its bar's pieces and the page. */}
       <div className="mx-auto flex w-full max-w-[1012px] flex-col px-4 pb-6 max-md:pt-4 md:pb-12">
-        {/* Phone: the top bar names the place, so this row holds only the open search (the heading stays for
-            the outline, unseen); closed, the row is not drawn. */}
-        <header
-          className={cn(
-            "flex items-center gap-3 md:h-auto md:justify-between md:pb-[22px] md:pt-11",
-            open ? "h-11 max-md:mt-2" : "max-md:sr-only",
-          )}
-        >
-          {/* The global h1 tracking is unlayered and beats a utility: set inline. */}
+        {/* Phone: the top bar names the place, so the heading stays for the outline, unseen. From 768 the title's own
+            line, Claude desktop's (`DESK_TITLE` at `DESK_HEAD`). */}
+        <header className={cn("flex items-center gap-3 max-md:sr-only", DESK_HEAD)}>
+          {/* The global h1 tracking is unlayered and beats a utility: set inline (from md an important class beats it). */}
           <h1
             ref={headingRef}
             tabIndex={-1}
-            className="min-w-0 flex-1 text-3xl font-bold leading-[35px] text-foreground max-md:sr-only md:flex-none"
+            className={cn("min-w-0 flex-1 text-3xl font-bold leading-[35px] text-foreground max-md:sr-only md:flex-none", DESK_TITLE)}
             style={HEADING_STYLE}
           >
             Library
           </h1>
+        </header>
+
+        {/* The tab line (item 10, Claude desktop's Recents): from 768 the chips as text tabs at the left, then the field
+            (once open) or its Search icon, then New chat. On a phone it draws no box (`DESK_LINE`): the field (open,
+            under the top bar) and the chips stand in the page's column exactly as before, in this order, which is also
+            the order a reader meets them. From 768 the chips are put first by `order`, so there a keyboard meets an
+            open field before the tabs (the field has the focus when it opens; closed, it is not in the order). */}
+        <div className={DESK_LINE}>
           {/* One field: the lens, the field, the cross. A 10 box, 320 wide on a desk, as Discover's search
               (owner 2026-12-04). The cross is a flex item, not placed absolutely: on touch `.tap-44` sets
-              `position: relative` from unlayered CSS. */}
+              `position: relative` from unlayered CSS. Drawn while open, at every width. On a phone it takes the room
+              the header's row gave it (44, 8 under the top bar's band). */}
           <div
             role="search"
             data-part="search"
             className={cn(
-              "h-11 cursor-text items-center gap-2.5 rounded-xl bg-surface-sunken pl-3.5 pr-1 md:w-[320px] md:flex-none",
-              open ? "flex flex-1" : "hidden md:flex",
+              "h-11 cursor-text items-center gap-2.5 rounded-xl bg-surface-sunken pl-3.5 pr-1 md:w-[320px] md:min-w-0",
+              open ? "flex max-md:mt-2" : "hidden",
             )}
             onClick={(e) => {
               if (e.target === e.currentTarget) fieldRef.current?.focus();
             }}
             onFocus={() => setSearchFocused(true)}
             onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSearchFocused(false);
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+              setSearchFocused(false);
+              // From 768 a field left empty closes back into its icon (Claude desktop's). A phone's stays open until
+              // Escape or the cross, as before.
+              if (query === "" && onDesk()) setOpen(false);
             }}
           >
             <SearchIcon size={17} aria-hidden className="shrink-0 text-foreground-secondary" />
@@ -568,24 +581,49 @@ export function LibraryScreen({
               <CloseIcon size={16} strokeWidth={2} aria-hidden />
             </button>
           </div>
-        </header>
 
-        {/* On a phone the chips scroll sideways from screen edge to screen edge when they do not fit
-            (a 320 phone), and end with 16 of space inside the scroll (the 8 gap and an 8 spacer:
-            a flex scroller's end padding is not kept by every browser), so the last chip can clear
-            the edge. 6 above and below for the chips' 44 tap areas and their shadow, taken back
-            outside so nothing moves. From 768, as before. */}
-        <div
-          ref={chipsRef}
-          role="group"
-          aria-label="Filter"
-          className={cn(CHIPS_ROW, "-mb-1.5 mt-1", "md:mx-0 md:mb-0 md:mt-0 md:overflow-visible md:py-0 md:pl-0 md:after:hidden")}
-        >
-          {FILTERS.map((f) => (
-            <Chip key={f.id} data-filter={f.id} selected={filter === f.id} onClick={() => onFilter(f.id)}>
-              {f.label}
-            </Chip>
-          ))}
+          {/* On a phone the chips scroll sideways from screen edge to screen edge when they do not fit
+              (a 320 phone), and end with 16 of space inside the scroll (the 8 gap and an 8 spacer:
+              a flex scroller's end padding is not kept by every browser), so the last chip can clear
+              the edge. 6 above and below for the chips' 44 tap areas and their shadow, taken back
+              outside so nothing moves. From 768 text tabs (`DESK_TABS`, `DESK_TAB`), first on the tab line and
+              holding the line's free room after them (`md:mr-auto`): they are still toggles that filter. */}
+          <div
+            ref={chipsRef}
+            role="group"
+            aria-label="Filter"
+            className={cn(
+              CHIPS_ROW,
+              "-mb-1.5 mt-1",
+              "md:mx-0 md:mb-0 md:mt-0 md:overflow-visible md:py-0 md:pl-0 md:after:hidden",
+              DESK_TABS,
+              "md:order-first md:mr-auto md:shrink-0",
+            )}
+          >
+            {FILTERS.map((f) => (
+              <Chip key={f.id} data-filter={f.id} selected={filter === f.id} onClick={() => onFilter(f.id)} className={DESK_TAB}>
+                {f.label}
+              </Chip>
+            ))}
+          </div>
+
+          {/* The line's end from 768, Claude desktop's: the search icon, then the page's one white pill. No auto margin
+              here: the open field stands between the tabs and these, and the tabs' `md:mr-auto` keeps both at the end. */}
+          <div data-part="desk-actions" className="hidden items-center gap-2 md:flex">
+            <IconButton
+              ref={deskSearchRef}
+              surface="quiet"
+              size="sm"
+              aria-label="Search"
+              onClick={openSearch}
+              className={cn(open && "hidden")}
+            >
+              <SearchIcon aria-hidden />
+            </IconButton>
+            <button type="button" onClick={onNewChat} className={DESK_PILL}>
+              New chat
+            </button>
+          </div>
         </div>
 
         {body}

@@ -1095,7 +1095,9 @@ describe("LibraryNext — opening", () => {
     useShellStore.setState({ threadBack: "/library" });
     renderLibrary();
 
-    fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
+    // The empty notice's New chat (the tab line's pill, a desk's, is the other button with that name).
+    const notice = (await screen.findByText("Nothing here yet.")).closest<HTMLElement>('[role="status"]')!;
+    fireEvent.click(within(notice).getByRole("button", { name: "New chat" }));
 
     expect(getActiveThreadCookie()).toBe(NEW_THREAD_SENTINEL);
     expect(router.push).toHaveBeenCalledWith("/home");
