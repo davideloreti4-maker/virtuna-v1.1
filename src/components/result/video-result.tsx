@@ -88,9 +88,11 @@ function PhoneResult({ model, tabs, panel, after, onOpen }: Parts) {
       <div className={cn("mt-2.5", rest)}>{panel}</div>
       {scrolled && (
         // Pinned right under the header band, 12px under the header like the first card was. The ground
-        // behind it (and the 9px above it) hides the content scrolling under it, as a header would.
+        // behind it (the room above it, and 12px below it) hides the content scrolling under it, as a header
+        // would: without the band below, the next card ran straight into its bottom edge and the two read as
+        // one overlapping stack (owner 2026-12-12: "make them 2 separate panels").
         <div
-          className="fixed inset-x-0 z-[var(--z-sticky)] bg-background px-5"
+          className="fixed inset-x-0 z-[var(--z-sticky)] bg-background px-5 pb-3"
           style={{ top: `calc(env(safe-area-inset-top) + ${PHONE_BAND}px)`, paddingTop: PHONE_TOP_PX }}
         >
           <CompactPlayer model={model} />
